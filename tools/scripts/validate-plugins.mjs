@@ -202,7 +202,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   return { ok: errors.length === 0, errors };
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "validate-plugins.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = validateBuiltPlugins();
   if (!result.ok) {
     for (const err of result.errors) console.error(`FAIL: ${err}`);

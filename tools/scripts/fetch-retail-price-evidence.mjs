@@ -716,4 +716,4 @@ export async function main(args = process.argv.slice(2)) {
   }
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main());
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "fetch-retail-price-evidence.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main());

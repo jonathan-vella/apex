@@ -533,7 +533,7 @@ function main(argv = process.argv.slice(2)) {
   }
 }
 
-const isCli = !globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isCli = !globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "render-sku-manifest-md.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isCli) {
   process.exit(main());
 }

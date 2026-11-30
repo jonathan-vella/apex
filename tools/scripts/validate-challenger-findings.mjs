@@ -534,6 +534,6 @@ export function runValidator(args = process.argv.slice(2), { workspaceRoot = pro
   return r.errors > 0 ? 1 : 0;
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "validate-challenger-findings.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(runValidator());
 }

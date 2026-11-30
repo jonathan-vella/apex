@@ -284,6 +284,44 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   });
   assert.notEqual(preflightRes.isError, true, JSON.stringify(preflightRes));
   assert.equal(preflightRes.structuredContent.ok, true);
+
+  // Regression: bundled server/scripts/record-review.mjs --preflight must run record-review's own CLI (not imported validate-challenger-findings)
+  const reqFile = path.join(wsA, "agent-output", "finops-app", "_meta", "test-review-request.json");
+  fs.writeFileSync(
+    reqFile,
+    `${JSON.stringify(
+      {
+        request_id: "req-phase4-review-1",
+        step: "1",
+        review_depth: "default",
+        artifact_path: "agent-output/finops-app/01-requirements.md",
+        project_name: "finops-app",
+        artifact_type: "requirements",
+        review_focus: "comprehensive",
+        pass_number: 1,
+        output_path: "agent-output/finops-app/challenge-findings-requirements.json",
+        overwrite: false,
+        prior_findings: null,
+        cache_inputs: metaRes.structuredContent.cache_inputs,
+      },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
+  const { spawnSync } = await import("node:child_process");
+  const recCli = spawnSync(
+    process.execPath,
+    [path.join(BUILT_CORE, "server", "scripts", "record-review.mjs"), "--preflight", "--request", reqFile],
+    {
+      cwd: wsA,
+      env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE },
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+    },
+  );
+  assert.equal(recCli.status, 0, `record-review.mjs --preflight failed:\nstdout: ${recCli.stdout}\nstderr: ${recCli.stderr}`);
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {

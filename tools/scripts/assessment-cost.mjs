@@ -1022,7 +1022,7 @@ export function runAssessmentCostCli(args = process.argv.slice(2)) {
   }
 }
 
-const invokedAsScript = !globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] &&
+const invokedAsScript = !globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "assessment-cost.mjs" &&
   fs.existsSync(process.argv[1]) &&
   fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedAsScript) process.exit(runAssessmentCostCli());

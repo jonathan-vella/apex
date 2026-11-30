@@ -200,6 +200,6 @@ function main(argv = process.argv.slice(2)) {
   result.reporter.exitOnError("IaC contract consistency passed");
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "validate-iac-contract-consistency.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main();
 }

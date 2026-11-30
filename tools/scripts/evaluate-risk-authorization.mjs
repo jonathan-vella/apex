@@ -516,4 +516,4 @@ export function main() {
   }
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "evaluate-risk-authorization.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
