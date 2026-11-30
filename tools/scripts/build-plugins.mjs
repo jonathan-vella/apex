@@ -315,14 +315,36 @@ export function hashTree(rootDir) {
 export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } = {}) {
   const outRoot = path.resolve(outputDir);
   if (!skipMcpBuild) {
-    const res = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build"], {
-      cwd: MCP_ROOT,
-      encoding: "utf8",
-      shell: process.platform === "win32",
-      windowsHide: true,
-    });
-    if (res.status !== 0) {
-      throw new Error(`apex-mcp build failed:\n${res.stdout}\n${res.stderr}`);
+    const esbuildBin = path.join(MCP_ROOT, "node_modules/esbuild/bin/esbuild");
+    const targets = [
+      [
+        "src/index.ts",
+        "--bundle",
+        "--platform=node",
+        "--format=esm",
+        "--target=node26",
+        "--define:globalThis.__APEX_MCP_BUNDLED__=true",
+        "--outfile=dist/index.mjs",
+      ],
+      [
+        "src/launch-azure-mcp.ts",
+        "--bundle",
+        "--platform=node",
+        "--format=esm",
+        "--target=node26",
+        "--outfile=dist/launch-azure-mcp.mjs",
+      ],
+    ];
+    for (const args of targets) {
+      const res = spawnSync(process.execPath, [esbuildBin, ...args], {
+        cwd: MCP_ROOT,
+        encoding: "utf8",
+        shell: false,
+        windowsHide: true,
+      });
+      if (res.error || res.status !== 0) {
+        throw new Error(`apex-mcp esbuild failed:\n${res.error?.message || ""}\n${res.stdout}\n${res.stderr}`);
+      }
     }
   }
 
