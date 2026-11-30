@@ -228,6 +228,13 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
     _meta: MODERN_META,
   });
   assert.equal(escapeRes.isError, true);
+
+  // 8. Bundled apex-mcp must NEVER invoke launchAzureMcp on startup (stdio hijacking regression)
+  assert.equal(
+    server.getStderr().includes("Launching apex-azure-mcp"),
+    false,
+    `apex-mcp must not spawn apex-azure-mcp on startup; stderr was:\n${server.getStderr()}`,
+  );
 });
 
 test("PLUGIN_DATA recall cache auto-rebuilds on schema-version bump", async (t) => {

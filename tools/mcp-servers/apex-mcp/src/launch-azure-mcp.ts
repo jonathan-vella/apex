@@ -169,8 +169,11 @@ export function launchAzureMcp(): void {
   });
 }
 
+const isBundledIntoServer = Boolean((globalThis as { __APEX_MCP_BUNDLED__?: boolean }).__APEX_MCP_BUNDLED__);
 const isEntrypoint =
-  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  !isBundledIntoServer &&
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isEntrypoint) {
   launchAzureMcp();
 }
