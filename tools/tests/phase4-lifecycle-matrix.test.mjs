@@ -1,0 +1,263 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const BUILT_CORE = path.join(REPO_ROOT, "dist", "plugins", "plugins", "apex-core");
+const PROTOCOL_VERSION = "2026-07-28";
+
+const MODERN_META = {
+  "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
+  "io.modelcontextprotocol/clientInfo": { name: "apex-phase4-matrix", version: "0.1.0" },
+  "io.modelcontextprotocol/clientCapabilities": {},
+};
+
+function startBuiltPluginMcp({ pluginData, xdgState, extraEnv = {} }) {
+  const entry = path.join(BUILT_CORE, "server", "dist", "index.mjs");
+  assert.ok(fs.existsSync(entry), `Built plugin MCP entry missing: ${entry} (run npm run build:plugins first)`);
+
+  const child = spawn(process.execPath, [entry], {
+    cwd: BUILT_CORE,
+    env: {
+      ...process.env,
+      PLUGIN_ROOT: BUILT_CORE,
+      APEX_PLUGIN_ROOT: BUILT_CORE,
+      PLUGIN_DATA: pluginData,
+      APEX_PLUGIN_DATA: pluginData,
+      XDG_STATE_HOME: xdgState,
+      ...extraEnv,
+    },
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    stderr += chunk;
+  });
+
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let nextId = 0;
+
+  async function request(method, params = {}) {
+    const id = ++nextId;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    const line = await Promise.race([
+      lines.next(),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error(`Timeout waiting for ${method}\nstderr:\n${stderr}`)), 30_000).unref();
+      }),
+    ]);
+    if (line.done) throw new Error(`Server closed stdout during ${method}\nstderr:\n${stderr}`);
+    const response = JSON.parse(line.value);
+    assert.equal(response.id, id);
+    if (response.error) throw new Error(`${method} error: ${JSON.stringify(response.error)}`);
+    return response.result;
+  }
+
+  return {
+    request,
+    close: () => {
+      child.stdin.end();
+      child.kill();
+    },
+  };
+}
+
+test("built release candidate executes full brownfield lifecycle & three-store isolation", async (t) => {
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "apex-phase4-lifecycle-"));
+  const wsA = path.join(tmpBase, "worktree-a");
+  const wsB = path.join(tmpBase, "worktree-b");
+  const pluginData = path.join(tmpBase, "plugin-data");
+  const xdgState = path.join(tmpBase, "xdg-state");
+  fs.mkdirSync(wsA, { recursive: true });
+  fs.mkdirSync(wsB, { recursive: true });
+  fs.mkdirSync(pluginData, { recursive: true });
+  fs.mkdirSync(xdgState, { recursive: true });
+
+  const server = startBuiltPluginMcp({ pluginData, xdgState });
+  t.after(() => {
+    server.close();
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  });
+
+  const disc = await server.request("server/discover", { _meta: MODERN_META });
+  assert.ok(disc.supportedVersions.includes(PROTOCOL_VERSION));
+
+  // 1. Seed a delivery project in brownfield worktree-a (zero APEX repo files)
+  const projDir = path.join(wsA, "agent-output", "finops-app");
+  fs.mkdirSync(path.join(projDir, "_meta"), { recursive: true });
+  const stateFile = path.join(projDir, "_meta", "00-session-state.json");
+  fs.writeFileSync(
+    stateFile,
+    `${JSON.stringify(
+      {
+        schema_version: "session-state-v3",
+        project: "finops-app",
+        current_step: 1,
+        steps: {
+          "1": { name: "Requirements", status: "in_progress", started: "2026-11-30T00:00:00Z" },
+          "2": { name: "Architecture", status: "pending" },
+        },
+        decisions: {},
+        decision_log: [],
+      },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
+  fs.writeFileSync(path.join(projDir, "01-requirements.md"), "# Requirements\n", "utf8");
+
+  // 2. Missing challenger sidecar MUST refuse Step 1 completion (exit 2)
+  const blocked = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace: wsA, action: "complete_step", args: ["finops-app", "1"] },
+    _meta: MODERN_META,
+  });
+  assert.equal(blocked.isError, true);
+  assert.equal(blocked.structuredContent.exitCode, 2);
+  assert.equal(blocked.structuredContent.result.error, "challenger_findings_missing");
+
+  // 3. Audited challenger skip advances Step 1 -> Step 2 cleanly
+  const trans = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: {
+      workspace: wsA,
+      action: "transition",
+      args: [
+        "finops-app",
+        "--from-step",
+        "1",
+        "--to-step",
+        "2",
+        "--complete",
+        "--allow-missing-challenger",
+        "--challenger-skip-reason",
+        "phase4 lifecycle fixture",
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(trans.isError, true, JSON.stringify(trans));
+  assert.equal(trans.structuredContent.result.to_step, "2");
+
+  // 4. policy-source tenant scope (on init-created practical-v1 project) persists privately in XDG_STATE_HOME
+  const initPolicyProj = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace: wsA, action: "init", args: ["policy-demo"] },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(initPolicyProj.isError, true, JSON.stringify(initPolicyProj));
+
+  const tenantPolicy = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: {
+      workspace: wsA,
+      action: "policy_source",
+      args: [
+        "policy-demo",
+        "--tenant",
+        "11111111-2222-3333-4444-555555555555",
+        "--subscription",
+        "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        "--authorize-policy-read",
+        "--owner",
+        "architect",
+        "--request-id",
+        "req-phase4-1",
+        "--environment",
+        "dev",
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(tenantPolicy.isError, true, JSON.stringify(tenantPolicy));
+
+  const showScope = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace: wsA, action: "policy_source", args: ["policy-demo", "--show-private-scope"] },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(showScope.isError, true);
+  const scopeFile = fs.realpathSync(showScope.structuredContent.result.scope_file);
+  assert.ok(scopeFile.startsWith(fs.realpathSync(xdgState)));
+
+  // 5. Corrupt primary state -> recover-state restores from backup
+  fs.writeFileSync(stateFile, "{corrupted", "utf8");
+  const recovered = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: {
+      workspace: wsA,
+      action: "recover_state",
+      args: ["finops-app", "--reason", "phase4 corruption test"],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(recovered.isError, true, JSON.stringify(recovered));
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, "utf8")).project, "finops-app");
+
+  // 6. Per-worktree isolation: second worktree gets its own distinct FTS5 cache under PLUGIN_DATA/recall/
+  const reindexA = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace: wsA, action: "reindex" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(reindexA.isError, true);
+
+  const initB = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace: wsB, action: "init", args: ["other-app"] },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(initB.isError, true);
+
+  const reindexB = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace: wsB, action: "reindex" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(reindexB.isError, true);
+
+  const dbs = fs.readdirSync(path.join(pluginData, "recall")).filter((f) => f.endsWith(".db"));
+  assert.equal(dbs.length, 2, `Expected 2 isolated worktree DBs, found: ${dbs.join(", ")}`);
+  assert.equal(fs.existsSync(path.join(wsA, "tmp")), false);
+  assert.equal(fs.existsSync(path.join(wsB, "tmp")), false);
+
+  // 7. Offline catalog + IaC + requirements validation on built payload
+  const graph = await server.request("tools/call", {
+    name: "apex_catalog",
+    arguments: { action: "workflow_graph" },
+    _meta: MODERN_META,
+  });
+  assert.equal(graph.structuredContent.ok, true);
+
+  const iac = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: { workspace: wsA, action: "validate_handoff" },
+    _meta: MODERN_META,
+  });
+  assert.equal(iac.structuredContent.ok, true);
+});
+
+test("built release candidate is collision-free with microsoft/azure-skills and enforces least privilege", () => {
+  const mcp = JSON.parse(fs.readFileSync(path.join(BUILT_CORE, "mcp.json"), "utf8"));
+  const serverNames = Object.keys(mcp.mcpServers).sort();
+  assert.deepEqual(serverNames, ["apex-azure-mcp", "apex-mcp"]);
+  assert.equal("azure" in mcp.mcpServers, false);
+  assert.equal("azure-mcp" in mcp.mcpServers, false);
+
+  const challenger = fs.readFileSync(
+    path.join(BUILT_CORE, "com.github.copilot", "agents", "challenger-review-subagent.agent.md"),
+    "utf8",
+  );
+  assert.match(challenger, /^user-invocable:\s*false\s*$/m);
+  assert.match(challenger, /^tools:\s*\[read,\s*search\]\s*$/m);
+  assert.equal(challenger.includes("apex-mcp"), false);
+  assert.equal(challenger.includes("apex-azure-mcp"), false);
+});

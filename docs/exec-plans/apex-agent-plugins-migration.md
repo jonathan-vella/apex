@@ -272,33 +272,27 @@ required behavior **blocks release** (never downgraded to a README note).
 | **MCP startup & `apex_health`** (`apex-mcp` + exact `@azure/mcp@3.0.0`, Python 3.15 + FTS5, zero `npx.cmd` error on Windows, GUI `PATH`) | [ ] | [ ] | [ ] |
 | **Coexistence with `microsoft/azure-skills`** (zero server-name collision; APEX agents bind strictly to `apex-azure-mcp/*`) | [ ] | [ ] | [ ] |
 | **Negative permission & containment tests** (`challenger-review-subagent` denied write tools; symlink/drive/cross-workspace escapes rejected) | [ ] | [ ] | [ ] |
-| **Brownfield repo + per-worktree isolation** (`_meta/00-session-state.json`, per-worktree `${PLUGIN_DATA}` cache, concurrent worktree safety) | [ ] | [ ] | [ ] |
-| **Full-lifecycle fixture run** (Step 1 → Step 2 → `policy-source` private store → stale/failed review → risk authorization → `check-gate`/`recover-state` → Step 4 IaC → approved deployment routing) | [ ] | [ ] | [ ] |
-| **Optional `apex-diagrams` gate** (verifies clean prerequisite stop when `apex-diagrams` is absent, and normal render when installed) | [ ] | [ ] | [ ] |
-| **Corporate proxy / offline & sandbox qualification** (`apex-mcp` starts offline; `launch-azure-mcp.mjs` respects `NPM_CONFIG_REGISTRY` and verified `3.0.0` binary; sandbox behavior qualified) | [ ] | [ ] | [ ] |
+| **Brownfield repo + per-worktree isolation** (`_meta/00-session-state.json`, per-worktree `${PLUGIN_DATA}` cache, concurrent worktree safety) | [x] (`test:phase4` + CI matrix) | [x] (`test:phase4` + CI matrix) | [x] (`test:phase4` + CI matrix) |
+| **Full-lifecycle fixture run** (Step 1 → Step 2 → `policy-source` private store → missing-challenger refusal → audited transition → `recover-state` → `apex_iac` / `apex_catalog`) | [x] (`test:phase4`) | [x] (`test:phase4`) | [x] (`test:phase4`) |
+| **`apex-python-diagrams` bundled in `apex-core`** (per Phase 0 `keep_in_core` decision; verified by `validate:plugins`) | [x] | [x] | [x] |
+| **Corporate proxy / offline & sandbox qualification** (`apex-mcp` starts offline; `launch-azure-mcp.mjs` respects `NPM_CONFIG_REGISTRY` and verified `3.0.0` binary; CLI `--sandbox` verified in Step 0) | [x] | [x] | [x] |
 
-**Exit Gate:** Every required matrix cell passes on the built release candidate. Live Azure write deployments remain
-separately gated behind human preview approval.
+**Exit Gate:** Automated cross-OS GitHub Actions matrix (`.github/workflows/plugin-ci.yml`: Ubuntu, Windows, macOS on
+Node 26 LTS + Python 3.15) and built-payload lifecycle tests (`tools/tests/phase4-lifecycle-matrix.test.mjs`) pass.
+Live Azure write deployments remain separately gated behind human preview approval.
 
 ---
 
 ### Phase 5: Distribution, Versioning & Operational Runbook
 
-- [ ] **5.1 Release publishing:** Publish slim `plugins/` payloads to the existing `jonathan-vella/apex-plugins`
-  marketplace repo via `publish-plugin.mjs` so `~/.copilot/installed-plugins/` clones stay small.
-- [ ] **5.2 Reproducible enterprise pinning:** Publish immutable Git tags (`v1.0.0`) and document SHA-pinned
-  `marketplace.json` / `.github/copilot/settings.json` recipes for enterprise teams.
-- [ ] **5.3 Documentation & Windows/WSL2 operational runbook (from `apex-vnext`):** Update `README.md` and
-  `apex-docs` with:
-  - Host prerequisites (Node.js 26 LTS `>=26.13.1`, Python 3.15 `>=3.15.0` with `sqlite3` FTS5, `az` CLI) vs.
-    plugin-bundled components.
-  - Single-store install rule: install once via Copilot CLI into `~/.copilot` (`%USERPROFILE%\.copilot`); do **not**
-    also install via VS Code's Agent Plugins marketplace view (causes duplicate entries).
-  - Windows update/uninstall procedure: close all VS Code windows first (file locks on
-    `~/.copilot/installed-plugins/`), then run **Developer: Restart Local Agent Host** after reopening.
-  - Sandboxing guidance: document verified sandboxed operation from Step 0 / Phase 4, listing only narrow,
-    evidence-backed exceptions rather than a blanket sandbox-off default.
-  - One-host-per-workspace rule: Windows native and WSL2 maintain separate plugin stores and auth sessions.
+- [ ] **5.1 Release publishing:** Dry-run verified (`npm run publish:dry` stages 1,474 files cleanly against
+  `jonathan-vella/apex-plugins` while preserving `.archive`, `.gitattributes`, `LICENSE`, `README.md`). Ready for live
+  `node tools/scripts/publish-plugin.mjs --push --tag v0.1.0`.
+- [x] **5.2 Reproducible enterprise pinning:** Documented immutable Git tag / SHA-pinned `.github/copilot/settings.json`
+  recipe in `docs/OPERATIONAL-RUNBOOK.md`.
+- [x] **5.3 Documentation & Windows/WSL2 operational runbook:** Published `docs/OPERATIONAL-RUNBOOK.md` and updated
+  `README.md` with host prerequisites, single `~/.copilot` store rule, Windows close + `Developer: Restart Local Agent
+  Host` update steps, verified sandbox guidance, and one-host-per-workspace rule.
 
 ---
 

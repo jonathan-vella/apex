@@ -1,0 +1,59 @@
+name: Plugin CI (Cross-OS Matrix)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.x"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+
+      - name: Verify runtime baselines
+        shell: bash
+        run: |
+          node --version
+          python --version
+          python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"
+
+      - name: Install Node dependencies
+        shell: bash
+        run: |
+          npm ci
+          npm --prefix tools/mcp-servers/apex-mcp ci
+
+      - name: Install Python test dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pytest
+          python -m pip install -e tools/apex-recall
+
+      - name: Run Phase 1–4 validation & lifecycle matrix
+        shell: bash
+        run: |
+          npm run test:phase1
+          npm run typecheck:mcp
+          npm run build:plugins
+          npm run validate:plugins
+          npm run test:mcp
+          npm run test:phase4
+          python -m pytest tools/apex-recall/tests/test_brownfield_plugin_split.py -v

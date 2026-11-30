@@ -17,10 +17,12 @@ const DEFAULT_SCHEMAS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.
 export function resolveSchemaPath(schemaFileName, options = {}) {
   if (options.schemaPath) return path.resolve(options.schemaPath);
   if (options.schemaDir) return path.resolve(options.schemaDir, schemaFileName);
-  const pluginRoot = (process.env.APEX_PLUGIN_ROOT || "").trim();
+  const pluginRoot = (process.env.APEX_PLUGIN_ROOT || process.env.PLUGIN_ROOT || "").trim();
   if (pluginRoot) {
-    const candidate = path.resolve(pluginRoot, "tools/schemas", schemaFileName);
-    if (fs.existsSync(candidate)) return candidate;
+    for (const relDir of ["server/schemas", "tools/schemas"]) {
+      const candidate = path.resolve(pluginRoot, relDir, schemaFileName);
+      if (fs.existsSync(candidate)) return candidate;
+    }
   }
   return path.resolve(DEFAULT_SCHEMAS_DIR, schemaFileName);
 }

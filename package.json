@@ -8,14 +8,16 @@
     "node": ">=26.13.1"
   },
   "scripts": {
-    "test:phase1": "node --test tools/tests/*.test.mjs",
+    "test:phase1": "node --test tools/tests/phase1-inprocess-modules.test.mjs tools/tests/workspace-containment.test.mjs",
+    "test:phase4": "node --test tools/tests/phase4-lifecycle-matrix.test.mjs",
     "build:mcp": "npm --prefix tools/mcp-servers/apex-mcp run build",
     "typecheck:mcp": "npm --prefix tools/mcp-servers/apex-mcp run typecheck",
     "test:mcp": "npm --prefix tools/mcp-servers/apex-mcp test",
     "build:plugins": "node tools/scripts/build-plugins.mjs",
     "validate:plugins": "node tools/scripts/validate-plugins.mjs",
     "smoke:plugins": "node tools/scripts/smoke-plugin-install.mjs",
-    "test:all": "npm run test:phase1 && npm run typecheck:mcp && npm run build:plugins && npm run validate:plugins && npm run test:mcp && npm run smoke:plugins"
+    "publish:dry": "node tools/scripts/publish-plugin.mjs",
+    "test:all": "npm run test:phase1 && npm run typecheck:mcp && npm run build:plugins && npm run validate:plugins && npm run test:mcp && npm run test:phase4 && npm run smoke:plugins"
   },
   "dependencies": {
     "ajv": "8.20.0",
