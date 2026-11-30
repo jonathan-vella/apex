@@ -185,8 +185,10 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     _meta: MODERN_META,
   });
   assert.notEqual(showScope.isError, true);
-  const scopeFile = fs.realpathSync(showScope.structuredContent.result.scope_file);
-  assert.ok(scopeFile.startsWith(fs.realpathSync(xdgState)));
+  const scopeFile = fs.realpathSync.native(showScope.structuredContent.result.scope_file);
+  const realXdg = fs.realpathSync.native(xdgState);
+  const norm = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+  assert.ok(norm(scopeFile).startsWith(norm(realXdg)), `Expected ${scopeFile} inside ${realXdg}`);
 
   // 5. Corrupt primary state -> recover-state restores from backup
   fs.writeFileSync(stateFile, "{corrupted", "utf8");

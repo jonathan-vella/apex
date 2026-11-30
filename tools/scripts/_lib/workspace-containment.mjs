@@ -71,11 +71,12 @@ export function resolveContainedPath(workspaceRoot, targetPath, options = {}) {
     );
   }
 
+  const lexicalRoot = path.resolve(workspaceRoot);
   const candidate = path.isAbsolute(targetPath)
     ? path.resolve(targetPath)
     : path.resolve(realRoot, targetPath);
 
-  if (!isWithinRoot(realRoot, candidate, caseInsensitive)) {
+  if (!isWithinRoot(realRoot, candidate, caseInsensitive) && !isWithinRoot(lexicalRoot, candidate, caseInsensitive)) {
     throw new WorkspaceContainmentError(
       `Path escapes workspace root: ${targetPath}`,
       "PATH_ESCAPES_WORKSPACE",
