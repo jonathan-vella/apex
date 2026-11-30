@@ -1,0 +1,421 @@
+#!/usr/bin/env node
+/**
+ * Deterministic Agent Plugins 1.0.0 builder for APEX (`apex-core` and `apex-rfi-rfp`).
+ *
+ * Builds `dist/plugins/` with:
+ * - `.github/plugin/marketplace.json`
+ * - `plugins/apex-core/` (manifests, 21 cleaned agents, 37 runtime skills incl. apex-python-diagrams +
+ *   7 folded A-class rules + decoupled B-class refs, bundled `apex-mcp` & `launch-azure-mcp.mjs`,
+ *   runtime data, schemas, and Python 3.15 `apex_recall` + `discover.py`)
+ * - `plugins/apex-rfi-rfp/` (manifest + `apex-rfi-rfp` skill with fixed `APEX_DATA_DIR` script)
+ * - `dist/plugins.sha256` (deterministic tree hash)
+ *
+ * Normalizes all text files to LF so Windows and Linux builds produce identical digests.
+ */
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const LEGACY_ROOT = path.join(REPO_ROOT, "apex-legacy");
+const MCP_ROOT = path.join(REPO_ROOT, "tools/mcp-servers/apex-mcp");
+const DEFAULT_OUT = path.join(REPO_ROOT, "dist/plugins");
+
+const EXCLUDED_CORE_SKILLS = new Set([
+  "apex-rfi-rfp",
+  "apex-agent-authoring",
+  "apex-vendor-prompting",
+]);
+
+const TEXT_EXTENSIONS = new Set([
+  ".md",
+  ".json",
+  ".mjs",
+  ".js",
+  ".ts",
+  ".py",
+  ".sh",
+  ".ps1",
+  ".yml",
+  ".yaml",
+  ".csv",
+  ".txt",
+  ".bicep",
+  ".tf",
+  ".tfvars",
+  ".sql",
+  ".svg",
+]);
+
+// Per-agent apex-mcp tool grants (least privilege; challenger-review-subagent stays strictly [read, search])
+const AGENT_MCP_TOOLS = {
+  "01-orchestrator": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_requirements", "apex-mcp/apex_catalog", "apex-mcp/apex_health"],
+  "02-requirements": ["apex-mcp/apex_session", "apex-mcp/apex_requirements", "apex-mcp/apex_review", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "03-architect": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_cost", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "04-design": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "04g-governance": ["apex-mcp/apex_session", "apex-mcp/apex_governance", "apex-mcp/apex_review", "apex-mcp/apex_cost", "apex-mcp/apex_iac"],
+  "05-iac-planner": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_cost", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "06b-bicep-codegen": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "06t-terraform-codegen": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "07b-bicep-deploy": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_health"],
+  "07t-terraform-deploy": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_health"],
+  "08-as-built": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "09-diagnose": ["apex-mcp/apex_session", "apex-mcp/apex_health"],
+  "10-challenger": ["apex-mcp/apex_session", "apex-mcp/apex_review"],
+  "11-context-optimizer": ["apex-mcp/apex_session", "apex-mcp/apex_health"],
+  "bicep-validate-subagent": ["apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "bicep-whatif-subagent": ["apex-mcp/apex_iac"],
+  "challenger-review-subagent": [], // STRICTLY READ-ONLY: tools: [read, search] only!
+  "cost-estimate-subagent": ["apex-mcp/apex_cost", "apex-mcp/apex_catalog"],
+  "policy-precheck-subagent": ["apex-mcp/apex_governance", "apex-mcp/apex_iac"],
+  "terraform-plan-subagent": ["apex-mcp/apex_iac"],
+  "terraform-validate-subagent": ["apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+};
+
+// Step 0 adjustment: fold the 7 A-class runtime rules into their owning portable skills/
+const FOLDED_A_CLASS_RULES = [
+  { src: "azure-artifacts.instructions.md", skill: "apex-azure-artifacts" },
+  { src: "sku-manifest.instructions.md", skill: "apex-azure-artifacts" },
+  { src: "governance-discovery.instructions.md", skill: "apex-azure-governance-discovery" },
+  { src: "iac-plan-best-practices.instructions.md", skill: "apex-iac-common" },
+  { src: "azure-yaml.instructions.md", skill: "apex-iac-common" },
+  { src: "iac-bicep-best-practices.instructions.md", skill: "apex-azure-bicep-patterns" },
+  { src: "iac-terraform-best-practices.instructions.md", skill: "apex-terraform-patterns" },
+];
+
+// Phase 0 decoupling: move runtime-referenced B-class reference docs into owning skills/
+const DECOUPLED_B_CLASS_REFS = [
+  { src: "references/iac-security-baseline.md", skill: "apex-azure-defaults" },
+  { src: "references/iac-cost-monitoring.md", skill: "apex-azure-defaults" },
+  { src: "references/iac-policy-compliance.md", skill: "apex-iac-common" },
+  { src: "agent-operating-frame.instructions.md", skill: "apex-workflow-engine" },
+  { src: "lesson-collection.instructions.md", skill: "apex-workflow-engine" },
+];
+
+const SUBAGENT_STEMS = [
+  "bicep-validate-subagent",
+  "bicep-whatif-subagent",
+  "challenger-review-subagent",
+  "cost-estimate-subagent",
+  "policy-precheck-subagent",
+  "terraform-plan-subagent",
+  "terraform-validate-subagent",
+];
+
+function isTextFile(filePath) {
+  return TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
+function writeNormalized(destPath, content) {
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  if (typeof content === "string") {
+    fs.writeFileSync(destPath, content.replace(/\r\n/g, "\n"), "utf8");
+  } else {
+    fs.writeFileSync(destPath, content);
+  }
+}
+
+function copyFileNormalized(srcPath, destPath) {
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  if (isTextFile(srcPath)) {
+    const text = fs.readFileSync(srcPath, "utf8");
+    fs.writeFileSync(destPath, text.replace(/\r\n/g, "\n"), "utf8");
+  } else {
+    fs.copyFileSync(srcPath, destPath);
+  }
+}
+
+function copyDirNormalized(srcDir, destDir, { excludeDirs = new Set(["__pycache__", ".pytest_cache", ".venv", "node_modules", ".snapshots"]), excludeFiles = new Set() } = {}) {
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.isDirectory()) {
+      if (excludeDirs.has(entry.name)) continue;
+      copyDirNormalized(path.join(srcDir, entry.name), path.join(destDir, entry.name), { excludeDirs, excludeFiles });
+    } else if (entry.isFile()) {
+      if (excludeFiles.has(entry.name) || entry.name.endsWith(".pyc")) continue;
+      copyFileNormalized(path.join(srcDir, entry.name), path.join(destDir, entry.name));
+    }
+  }
+}
+
+/**
+ * Clean agent frontmatter & body for Agent Plugins 1.0.0:
+ * - Strip deprecated/Local-only frontmatter (`agents:`, `handoffs:`, `infer:`, `argument-hint:`).
+ * - Replace `azure-mcp/*` with `apex-azure-mcp/*`.
+ * - Add per-agent `apex-mcp/<tool>` grants (never on challenger-review-subagent).
+ * - Rewrite relative `../instructions/...` and `../skills/...` links to portable plugin references.
+ * - Qualify subagent delegation references with `apex-core:<subagent>` note where appropriate.
+ */
+function transformAgentMarkdown(raw, stem) {
+  const text = raw.replace(/\r\n/g, "\n");
+  const fmMatch = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+  if (!fmMatch) throw new Error(`Agent ${stem} is missing YAML frontmatter`);
+  const rawFm = fmMatch[1];
+  let body = fmMatch[2];
+
+  // Parse frontmatter lines, stripping multi-line deprecated blocks (`agents:`, `handoffs:`) and single-line (`infer:`, `argument-hint:`)
+  const lines = rawFm.split("\n");
+  const keptLines = [];
+  let skippingBlock = false;
+  let collectingTools = false;
+  let toolsRaw = "";
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (skippingBlock) {
+      if (/^[ \t]+/.test(line) || line.trim() === "") continue;
+      skippingBlock = false;
+    }
+    if (collectingTools) {
+      toolsRaw += " " + line.trim();
+      if (line.includes("]")) {
+        collectingTools = false;
+        keptLines.push(rewriteToolsLine(toolsRaw, stem));
+      }
+      continue;
+    }
+    if (/^(?:agents|handoffs)\s*:/.test(line)) {
+      skippingBlock = true;
+      continue;
+    }
+    if (/^(?:infer|argument-hint)\s*:/.test(line)) {
+      continue;
+    }
+    if (/^tools\s*:/.test(line)) {
+      if (line.includes("[") && line.includes("]")) {
+        keptLines.push(rewriteToolsLine(line.trim(), stem));
+        continue;
+      }
+      // Handle `tools:` followed by `[...]` on the next line(s)
+      collectingTools = true;
+      toolsRaw = line.trim();
+      continue;
+    }
+    keptLines.push(line);
+  }
+
+  // Rewrite body references for Agent Plugins 1.0.0 portability
+  body = body
+    .replace(/azure-mcp\//g, "apex-azure-mcp/")
+    .replace(/\(\.\.\/\.\.\/instructions\/references\/([^)]+)\)/g, "(skill reference `$1`)")
+    .replace(/\(\.\.\/instructions\/references\/([^)]+)\)/g, "(skill reference `$1`)")
+    .replace(/\(\.\.\/\.\.\/instructions\/([^)]+)\)/g, "(folded plugin skill rule `$1`)")
+    .replace(/\(\.\.\/instructions\/([^)]+)\)/g, "(folded plugin skill rule `$1`)")
+    .replace(/\(\.\.\/skills\/([^)]+)\)/g, "(skill `$1`)")
+    .replace(/\(\.\.\/\.\.\/skills\/([^)]+)\)/g, "(skill `$1`)")
+    .replace(/\.github\/instructions\/references\//g, "skills/apex-azure-defaults/references/")
+    .replace(/\.github\/instructions\//g, "folded skill rule ")
+    .replace(/Run in the VS Code Copilot harness/gi, "Run in a compatible Copilot host (VS Code, Copilot CLI, or Copilot App)");
+
+  // Add concise plugin tool note for non-read-only agents using apex-mcp
+  const mcpTools = AGENT_MCP_TOOLS[stem] ?? [];
+  if (mcpTools.length > 0 && !body.includes("## Plugin Runtime")) {
+    const subagentNote = SUBAGENT_STEMS.some((s) => body.includes(s))
+      ? " When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex-core:<subagent-id>`."
+      : "";
+    body =
+      `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${subagentNote}\n` +
+      body;
+  }
+
+  return `---\n${keptLines.join("\n")}\n---\n${body}`;
+}
+
+function rewriteToolsLine(toolsLine, stem) {
+  if (stem === "challenger-review-subagent") {
+    return "tools: [read, search]";
+  }
+  const m = /tools\s*:\s*\[([^\]]*)\]/.exec(toolsLine);
+  if (!m) return toolsLine;
+  const items = m[1]
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => s.replace(/^["']azure-mcp\/\*["']$/, '"apex-azure-mcp/*"'));
+
+  const extra = AGENT_MCP_TOOLS[stem] ?? [];
+  for (const tool of extra) {
+    const quoted = `"${tool}"`;
+    if (!items.includes(quoted) && !items.includes(tool)) {
+      items.push(quoted);
+    }
+  }
+  return `tools: [${items.join(", ")}]`;
+}
+
+function patchSkillScripts(coreOut, rfiOut) {
+  // Phase 0 item 0.6: fix hardcoded parents[4] in audit_pursuit_skus_and_rates.py
+  const rfiScript = path.join(rfiOut, "skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py");
+  if (fs.existsSync(rfiScript)) {
+    let text = fs.readFileSync(rfiScript, "utf8");
+    text = text.replace(
+      'DEFAULT_DEPRECATIONS_FILE = Path(__file__).resolve().parents[4] / ".github" / "data" / "azure-deprecations.json"',
+      'DEFAULT_DEPRECATIONS_FILE = Path(os.environ.get("APEX_DATA_DIR", str(Path(__file__).resolve().parents[2] / "server" / "data"))) / "azure-deprecations.json"',
+    );
+    if (!text.includes("\nimport os\n")) {
+      text = text.replace("import json\n", "import json\nimport os\n");
+    }
+    writeNormalized(rfiScript, text);
+  }
+
+  // Phase 0 item 0.6: fix cwd-relative DEFAULT_OUT in generate_alz_baseline.py
+  const govScript = path.join(coreOut, "skills/apex-azure-governance-discovery/scripts/generate_alz_baseline.py");
+  if (fs.existsSync(govScript)) {
+    let text = fs.readFileSync(govScript, "utf8");
+    text = text.replace(
+      'DEFAULT_OUT = Path(".github/data/alz-corp-policy-baseline.json.gz")',
+      'DEFAULT_OUT = Path(os.environ.get("APEX_DATA_DIR", ".github/data")) / "alz-corp-policy-baseline.json.gz"',
+    );
+    if (!text.includes("\nimport os\n")) {
+      text = text.replace("import io\n", "import io\nimport os\n");
+    }
+    writeNormalized(govScript, text);
+  }
+
+  // Phase 1 item 1.2: pair run-sql.ps1 alongside run-sql.sh in apex-azure-deploy
+  const runSqlPs1 = path.join(REPO_ROOT, "tools/scripts/run-sql.ps1");
+  const deployScriptsDir = path.join(coreOut, "skills/apex-azure-deploy/scripts");
+  if (fs.existsSync(runSqlPs1) && fs.existsSync(deployScriptsDir)) {
+    copyFileNormalized(runSqlPs1, path.join(deployScriptsDir, "run-sql.ps1"));
+  }
+}
+
+export function hashTree(rootDir) {
+  const files = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) files.push(full);
+    }
+  }
+  walk(rootDir);
+  const hash = createHash("sha256");
+  const relFiles = [];
+  for (const f of files) {
+    const rel = path.relative(rootDir, f).split(path.sep).join("/");
+    relFiles.push(rel);
+    const bytes = fs.readFileSync(f);
+    hash.update(`${rel}\0${createHash("sha256").update(bytes).digest("hex")}\n`);
+  }
+  return { sha256: hash.digest("hex"), files: relFiles };
+}
+
+export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } = {}) {
+  const outRoot = path.resolve(outputDir);
+  if (!skipMcpBuild) {
+    const res = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build"], {
+      cwd: MCP_ROOT,
+      encoding: "utf8",
+      shell: process.platform === "win32",
+      windowsHide: true,
+    });
+    if (res.status !== 0) {
+      throw new Error(`apex-mcp build failed:\n${res.stdout}\n${res.stderr}`);
+    }
+  }
+
+  fs.rmSync(outRoot, { recursive: true, force: true });
+  fs.mkdirSync(outRoot, { recursive: true });
+
+  // 1. Copy marketplace.json
+  copyFileNormalized(
+    path.join(REPO_ROOT, ".github/plugin/marketplace.json"),
+    path.join(outRoot, ".github/plugin/marketplace.json"),
+  );
+
+  // 2. Assemble plugins/apex-core/
+  const coreOut = path.join(outRoot, "plugins/apex-core");
+  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex-core/plugin.json"), path.join(coreOut, "plugin.json"));
+  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex-core/mcp.json"), path.join(coreOut, "mcp.json"));
+
+  // 2a. Migrate 14 main + 7 subagents into com.github.copilot/agents/
+  const agentsOut = path.join(coreOut, "com.github.copilot/agents");
+  const legacyAgentsRoot = path.join(LEGACY_ROOT, ".github/agents");
+  const agentFiles = [
+    ...fs
+      .readdirSync(legacyAgentsRoot, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith(".agent.md"))
+      .map((e) => path.join(legacyAgentsRoot, e.name)),
+    ...fs
+      .readdirSync(path.join(legacyAgentsRoot, "_subagents"), { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith(".agent.md"))
+      .map((e) => path.join(legacyAgentsRoot, "_subagents", e.name)),
+  ].sort();
+
+  for (const srcFile of agentFiles) {
+    const fileName = path.basename(srcFile);
+    const stem = fileName.replace(/\.agent\.md$/, "");
+    const raw = fs.readFileSync(srcFile, "utf8");
+    const transformed = transformAgentMarkdown(raw, stem);
+    writeNormalized(path.join(agentsOut, fileName), transformed);
+  }
+
+  // 2b. Migrate runtime skills into apex-core/skills/ (includes apex-python-diagrams)
+  const legacySkillsRoot = path.join(LEGACY_ROOT, ".github/skills");
+  const coreSkillsOut = path.join(coreOut, "skills");
+  for (const entry of fs.readdirSync(legacySkillsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory() || EXCLUDED_CORE_SKILLS.has(entry.name)) continue;
+    copyDirNormalized(path.join(legacySkillsRoot, entry.name), path.join(coreSkillsOut, entry.name));
+  }
+
+  // 2c. Fold 7 A-class runtime rules into owning skills/ (Step 0 adjustment)
+  const legacyInstructionsRoot = path.join(LEGACY_ROOT, ".github/instructions");
+  for (const rule of FOLDED_A_CLASS_RULES) {
+    const src = path.join(legacyInstructionsRoot, rule.src);
+    const dest = path.join(coreSkillsOut, rule.skill, "references/rules", rule.src);
+    copyFileNormalized(src, dest);
+  }
+
+  // 2d. Decouple B-class runtime references into owning skills/
+  for (const ref of DECOUPLED_B_CLASS_REFS) {
+    const src = path.join(legacyInstructionsRoot, ref.src);
+    const dest = path.join(coreSkillsOut, ref.skill, "references", path.basename(ref.src));
+    copyFileNormalized(src, dest);
+  }
+
+  // 2e. Bundle server/dist/, server/data/, server/schemas/, server/python/
+  copyFileNormalized(path.join(MCP_ROOT, "dist/index.mjs"), path.join(coreOut, "server/dist/index.mjs"));
+  copyFileNormalized(path.join(MCP_ROOT, "dist/launch-azure-mcp.mjs"), path.join(coreOut, "server/dist/launch-azure-mcp.mjs"));
+
+  for (const dataFile of ["avm-bicep-modules.csv", "avm-module-index.json", "avm-terraform-modules.csv", "azure-deprecations.json"]) {
+    copyFileNormalized(path.join(LEGACY_ROOT, ".github/data", dataFile), path.join(coreOut, "server/data", dataFile));
+  }
+  copyFileNormalized(
+    path.join(LEGACY_ROOT, ".github/skills/apex-workflow-engine/templates/workflow-graph.json"),
+    path.join(coreOut, "server/data/workflow-graph.json"),
+  );
+  copyDirNormalized(path.join(REPO_ROOT, "tools/schemas"), path.join(coreOut, "server/schemas"));
+  copyDirNormalized(path.join(REPO_ROOT, "tools/apex-recall/src/apex_recall"), path.join(coreOut, "server/python/apex_recall"));
+  copyFileNormalized(
+    path.join(LEGACY_ROOT, ".github/skills/apex-azure-governance-discovery/scripts/discover.py"),
+    path.join(coreOut, "server/python/discover.py"),
+  );
+
+  // 3. Assemble plugins/apex-rfi-rfp/
+  const rfiOut = path.join(outRoot, "plugins/apex-rfi-rfp");
+  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex-rfi-rfp/plugin.json"), path.join(rfiOut, "plugin.json"));
+  copyDirNormalized(path.join(legacySkillsRoot, "apex-rfi-rfp"), path.join(rfiOut, "skills/apex-rfi-rfp"));
+
+  // 4. Patch skill script path assumptions (Phase 0.6 & Phase 1.2)
+  patchSkillScripts(coreOut, rfiOut);
+
+  // 5. Write deterministic SHA-256 sidecar
+  const tree = hashTree(outRoot);
+  fs.writeFileSync(`${outRoot}.sha256`, `${tree.sha256}  plugins\n`, "utf8");
+
+  return {
+    outputDir: outRoot,
+    sha256: tree.sha256,
+    fileCount: tree.files.length,
+    agentCount: agentFiles.length,
+  };
+}
+
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const result = buildPlugins();
+  console.log(JSON.stringify(result, null, 2));
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "apex-rfi-rfp",
+  "version": "0.1.0",
+  "description": "Optional APEX bid/pursuit pack for Azure RFI, RFP, and BAFO responses with pricing and SKU audit scripts.",
+  "author": {
+    "name": "Jonathan Vella",
+    "url": "https://github.com/jonathan-vella"
+  },
+  "homepage": "https://github.com/jonathan-vella/apex-vnext",
+  "repository": "https://github.com/jonathan-vella/apex-plugins",
+  "license": "MIT",
+  "keywords": [
+    "azure",
+    "rfi",
+    "rfp",
+    "bafo",
+    "presales",
+    "apex"
+  ],
+  "extensions": {
+    "com.github.copilot": {}
+  }
+}

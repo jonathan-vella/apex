@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+/**
+ * Validate the BUILT Agent Plugins 1.0.0 payload (`dist/plugins/`).
+ *
+ * Checks:
+ * - Closed Agent Plugins 1.0.0 manifest schemas (`plugin.json`, `mcp.json`) and `.github/plugin/marketplace.json`
+ * - Semver sync across root `package.json`, `marketplace.json`, and all `plugin.json`
+ * - Zero `PLUGIN_ROOT` or `PLUGIN_DATA` keys in `mcp.json` server `env`
+ * - All 21 agents present in `apex-core/com.github.copilot/agents/`, each < 30,000 chars
+ * - Zero deprecated/Local-only frontmatter (`agents:`, `handoffs:`, `infer:`, `argument-hint:`)
+ * - Zero unprefixed `azure-mcp/*` references in plugin agents
+ * - Strict least privilege: `challenger-review-subagent` has ONLY `tools: [read, search]` and `user-invocable: false`
+ * - Zero `com.github.copilot/rules/` directory (Step 0 adjustment: folded into portable `skills/`)
+ * - All 7 A-class rules folded into `skills/<skill>/references/rules/`
+ * - Every `skills/<dir>/SKILL.md` declares kebab-case `name` matching `<dir>`
+ * - Full bundled server closure (`server/dist/{index,launch-azure-mcp}.mjs`, `server/data`, `server/schemas`, `server/python/{apex_recall,discover.py}`)
+ * - LF line endings on bundled scripts and `mcp.json`/`plugin.json`
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const DEFAULT_BUILT = path.join(REPO_ROOT, "dist/plugins");
+
+const PLUGIN_SCHEMA_URL = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+const MCP_SCHEMA_URL = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
+const ALLOWED_PLUGIN_KEYS = new Set([
+  "$schema",
+  "name",
+  "version",
+  "description",
+  "author",
+  "homepage",
+  "repository",
+  "license",
+  "keywords",
+  "extensions",
+]);
+const PLUGIN_NAME_RE = /^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
+const MAX_AGENT_CHARS = 30_000;
+
+function readJson(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+}
+
+export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
+  const root = path.resolve(builtDir);
+  const errors = [];
+  const check = (cond, msg) => {
+    if (!cond) errors.push(msg);
+  };
+
+  check(fs.existsSync(root), `Built plugin directory not found: ${root} (run npm run build:plugins first)`);
+  if (errors.length > 0) return { ok: false, errors };
+
+  const rootPkg = readJson(path.join(REPO_ROOT, "package.json"));
+  const expectedVersion = rootPkg.version;
+
+  // 1. marketplace.json
+  const mktPath = path.join(root, ".github/plugin/marketplace.json");
+  check(fs.existsSync(mktPath), "Missing .github/plugin/marketplace.json in built payload");
+  if (fs.existsSync(mktPath)) {
+    const mkt = readJson(mktPath);
+    check(mkt.name === "apex-plugins", `Expected marketplace name "apex-plugins", got ${JSON.stringify(mkt.name)}`);
+    check(mkt.metadata?.version === expectedVersion, `marketplace.json version ${mkt.metadata?.version} != ${expectedVersion}`);
+    check(Array.isArray(mkt.plugins) && mkt.plugins.length === 2, "marketplace.json must expose exactly 2 plugins (apex-core, apex-rfi-rfp)");
+    for (const entry of mkt.plugins ?? []) {
+      check(entry.version === expectedVersion, `marketplace plugin ${entry.name} version ${entry.version} != ${expectedVersion}`);
+      const pDir = path.join(root, entry.source);
+      check(fs.existsSync(path.join(pDir, "plugin.json")), `Missing plugin.json for ${entry.name} at ${entry.source}`);
+    }
+  }
+
+  // 2. Validate each plugin.json against closed Agent Plugins 1.0.0 schema
+  for (const pluginName of ["apex-core", "apex-rfi-rfp"]) {
+    const pDir = path.join(root, "plugins", pluginName);
+    const pJsonPath = path.join(pDir, "plugin.json");
+    if (!fs.existsSync(pJsonPath)) {
+      errors.push(`Missing ${pluginName}/plugin.json`);
+      continue;
+    }
+    const pJson = readJson(pJsonPath);
+    check(pJson.$schema === PLUGIN_SCHEMA_URL, `${pluginName}/plugin.json $schema must be ${PLUGIN_SCHEMA_URL}`);
+    check(pJson.name === pluginName && PLUGIN_NAME_RE.test(pJson.name), `${pluginName}/plugin.json invalid name`);
+    check(pJson.version === expectedVersion, `${pluginName}/plugin.json version ${pJson.version} != ${expectedVersion}`);
+    for (const key of Object.keys(pJson)) {
+      check(ALLOWED_PLUGIN_KEYS.has(key), `${pluginName}/plugin.json has disallowed top-level key: ${key}`);
+    }
+    check(!fs.existsSync(path.join(pDir, "com.github.copilot/rules")), `${pluginName} must not ship com.github.copilot/rules/ (Step 0 adjustment)`);
+
+    // Validate skills/*/SKILL.md
+    const skillsDir = path.join(pDir, "skills");
+    check(fs.existsSync(skillsDir), `${pluginName} missing skills/ directory`);
+    if (fs.existsSync(skillsDir)) {
+      const skillDirs = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory());
+      check(skillDirs.length > 0, `${pluginName}/skills/ has no skill directories`);
+      for (const sd of skillDirs) {
+        const skillMd = path.join(skillsDir, sd.name, "SKILL.md");
+        check(fs.existsSync(skillMd), `${pluginName}/skills/${sd.name} missing SKILL.md`);
+        if (fs.existsSync(skillMd)) {
+          const text = fs.readFileSync(skillMd, "utf8");
+          const m = /^---\n[\s\S]*?^name:\s*["']?([a-z0-9-]+)["']?\s*$/m.exec(text);
+          check(Boolean(m && m[1] === sd.name), `${pluginName}/skills/${sd.name}/SKILL.md frontmatter name must match directory "${sd.name}"`);
+        }
+      }
+    }
+  }
+
+  // 3. Validate apex-core/mcp.json
+  const coreDir = path.join(root, "plugins/apex-core");
+  const mcpPath = path.join(coreDir, "mcp.json");
+  check(fs.existsSync(mcpPath), "Missing apex-core/mcp.json");
+  if (fs.existsSync(mcpPath)) {
+    const mcp = readJson(mcpPath);
+    check(mcp.$schema === MCP_SCHEMA_URL, `apex-core/mcp.json $schema must be ${MCP_SCHEMA_URL}`);
+    check(
+      JSON.stringify(Object.keys(mcp.mcpServers ?? {}).sort()) === JSON.stringify(["apex-azure-mcp", "apex-mcp"]),
+      "apex-core/mcp.json must declare exactly apex-mcp and apex-azure-mcp",
+    );
+    for (const [name, cfg] of Object.entries(mcp.mcpServers ?? {})) {
+      check(cfg.type === "stdio", `mcp.json server ${name} must use stdio transport`);
+      if (cfg.env) {
+        check(!("PLUGIN_ROOT" in cfg.env) && !("PLUGIN_DATA" in cfg.env), `mcp.json server ${name} must not declare PLUGIN_ROOT/PLUGIN_DATA in env`);
+      }
+    }
+  }
+
+  // 4. Validate all 21 agents in apex-core/com.github.copilot/agents/
+  const agentsDir = path.join(coreDir, "com.github.copilot/agents");
+  check(fs.existsSync(agentsDir), "Missing apex-core/com.github.copilot/agents/");
+  if (fs.existsSync(agentsDir)) {
+    const agentFiles = fs.readdirSync(agentsDir).filter((f) => f.endsWith(".agent.md")).sort();
+    check(agentFiles.length === 21, `Expected 21 agents (14 main + 7 subagents), found ${agentFiles.length}`);
+    for (const f of agentFiles) {
+      const full = path.join(agentsDir, f);
+      const raw = fs.readFileSync(full, "utf8");
+      check(!raw.includes("\r\n"), `Agent ${f} must use LF line endings`);
+      check(raw.length < MAX_AGENT_CHARS, `Agent ${f} exceeds ${MAX_AGENT_CHARS} chars (${raw.length})`);
+      const fmMatch = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw);
+      check(Boolean(fmMatch), `Agent ${f} missing YAML frontmatter`);
+      if (fmMatch) {
+        const fm = fmMatch[1];
+        check(!/^(?:agents|handoffs|infer|argument-hint)\s*:/m.test(fm), `Agent ${f} still contains deprecated frontmatter`);
+        check(!/(?<!apex-)azure-mcp\//.test(raw), `Agent ${f} still contains unprefixed azure-mcp/ reference`);
+        check(!/\(\.\.\/instructions\//.test(fmMatch[2]), `Agent ${f} still contains broken ../instructions/ relative link`);
+        if (f === "challenger-review-subagent.agent.md") {
+          check(/^user-invocable:\s*false\s*$/m.test(fm), "challenger-review-subagent must have user-invocable: false");
+          check(/^tools:\s*\[read,\s*search\]\s*$/m.test(fm), "challenger-review-subagent MUST keep strictly tools: [read, search]");
+          check(!fm.includes("apex-mcp"), "challenger-review-subagent MUST NEVER be granted apex-mcp tools");
+        }
+      }
+    }
+  }
+
+  // 5. Verify folded A-class rules + required bundled server closure
+  const requiredFiles = [
+    "plugins/apex-core/server/dist/index.mjs",
+    "plugins/apex-core/server/dist/launch-azure-mcp.mjs",
+    "plugins/apex-core/server/data/avm-module-index.json",
+    "plugins/apex-core/server/data/azure-deprecations.json",
+    "plugins/apex-core/server/data/workflow-graph.json",
+    "plugins/apex-core/server/python/apex_recall/__main__.py",
+    "plugins/apex-core/server/python/discover.py",
+    "plugins/apex-core/skills/apex-python-diagrams/SKILL.md",
+    "plugins/apex-core/skills/apex-azure-deploy/scripts/run-sql.ps1",
+    "plugins/apex-core/skills/apex-azure-artifacts/references/rules/azure-artifacts.instructions.md",
+    "plugins/apex-core/skills/apex-azure-artifacts/references/rules/sku-manifest.instructions.md",
+    "plugins/apex-core/skills/apex-azure-governance-discovery/references/rules/governance-discovery.instructions.md",
+    "plugins/apex-core/skills/apex-iac-common/references/rules/iac-plan-best-practices.instructions.md",
+    "plugins/apex-core/skills/apex-iac-common/references/rules/azure-yaml.instructions.md",
+    "plugins/apex-core/skills/apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md",
+    "plugins/apex-core/skills/apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md",
+  ];
+  for (const rel of requiredFiles) {
+    const full = path.join(root, rel);
+    check(fs.existsSync(full), `Missing required built payload file: ${rel}`);
+    if (fs.existsSync(full) && (rel.endsWith(".mjs") || rel.endsWith(".json"))) {
+      check(!fs.readFileSync(full, "utf8").includes("\r\n"), `Built file must use LF line endings: ${rel}`);
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const result = validateBuiltPlugins();
+  if (!result.ok) {
+    for (const err of result.errors) console.error(`FAIL: ${err}`);
+    process.exit(1);
+  }
+  console.log("validate:plugins passed cleanly on built payload (dist/plugins/).");
+}

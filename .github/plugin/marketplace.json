@@ -1,0 +1,25 @@
+{
+  "name": "apex-plugins",
+  "metadata": {
+    "description": "APEX — Agentic Platform Engineering eXperience for Azure (Agent Plugins 1.0.0)",
+    "version": "0.1.0"
+  },
+  "owner": {
+    "name": "Jonathan Vella",
+    "url": "https://github.com/jonathan-vella"
+  },
+  "plugins": [
+    {
+      "name": "apex-core",
+      "description": "Self-contained APEX Azure architecture, governance, IaC, cost, diagram, and deployment workflow with bundled apex-mcp and read-only apex-azure-mcp.",
+      "version": "0.1.0",
+      "source": "plugins/apex-core"
+    },
+    {
+      "name": "apex-rfi-rfp",
+      "description": "Optional APEX bid/pursuit pack for Azure RFI, RFP, and BAFO responses with pricing and SKU audit scripts.",
+      "version": "0.1.0",
+      "source": "plugins/apex-rfi-rfp"
+    }
+  ]
+}

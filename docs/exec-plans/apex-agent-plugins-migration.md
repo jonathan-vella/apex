@@ -230,49 +230,34 @@ Goal: Build a fast, offline-capable, cross-OS MCP server package under `tools/mc
 
 Goal: Package APEX into clean, valid Agent Plugins 1.0.0 directories and `.github/plugin/marketplace.json`.
 
-- [ ] **3.1 Create manifests:**
-  - `.github/plugin/marketplace.json` (`name: "apex"`, exposing `apex-core`, `apex-diagrams`, `apex-rfi-rfp`).
-  - `plugins/apex-core/plugin.json` (`$schema: https://agent-plugins.org/schemas/1.0.0/plugin.schema.json` — closed
-    field set only).
+- [x] **3.1 Create manifests:**
+  - `.github/plugin/marketplace.json` (`name: "apex-plugins"`, exposing `apex-core` and `apex-rfi-rfp` per Phase 0
+    `keep_in_core` decision).
+  - `plugins/apex-core/plugin.json` (`$schema: https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`, closed
+    field set).
   - `plugins/apex-core/mcp.json` (`$schema: https://agent-plugins.org/schemas/1.0.0/mcp.schema.json`, declaring
-    `apex-mcp` and `apex-azure-mcp`; do **not** declare env keys literally named `PLUGIN_ROOT` or `PLUGIN_DATA`).
-  - `plugins/apex-diagrams/plugin.json` and `plugins/apex-rfi-rfp/plugin.json`.
-- [ ] **3.2 Migrate & clean agents (`plugins/apex-core/com.github.copilot/agents/`):**
-  - Replace `"azure-mcp/*"` → `"apex-azure-mcp/*"` on Azure-using agents only, and grant **per-agent `apex-mcp`
-    tools** (never grant `apex-mcp/*` to read-only `challenger-review-subagent`, which stays `tools: [read, search]`).
-  - Strip Local-only/deprecated frontmatter (`agents: [...]`, `handoffs:`, `infer:`, `argument-hint:`); preserve
-    `user-invocable` and `disable-model-invocation`.
-  - Replace bare `apex-recall`, `node tools/scripts/...`, and `python3 tools/scripts/...` instructions with `apex-mcp`
-    tool calls.
-  - Replace broken `../skills/...` relative links (shifted by `com.github.copilot/agents/` depth) with native skill
-    names and `apex_catalog` tool calls.
-  - Remove VS Code-only harness prose ("Run in the VS Code Copilot harness") and verify every agent stays under the
-    **30,000-character** prompt limit.
-- [ ] **3.3 Fold 7 A-class runtime rules into portable `skills/` (Step 0 adjustment):**
-  - Step 0 (`#559`) proved `com.github.copilot/rules/*.instructions.md` does not load in Copilot CLI `1.0.115` and did
-    not attach on read in VS Code Copilot SDK. Fold the 7 A-class runtime rules (`azure-artifacts`, `azure-yaml`,
-    `governance-discovery`, `iac-bicep-best-practices`, `iac-plan-best-practices`, `iac-terraform-best-practices`,
-    `sku-manifest`) into their owning portable `skills/` directories so all hosts load them consistently.
-  - Ensure plugin agents reference delegated subagents by qualified `<plugin>:<agent-stem>` IDs (`apex-core:<agent-id>`).
-- [ ] **3.4 Migrate skills (`plugins/apex-core/skills/`, `apex-diagrams/skills/`, `apex-rfi-rfp/skills/`):**
-  - Verify every immediate child directory of `skills/` has a valid `SKILL.md` with plain kebab-case `name` matching
-    its directory name.
-  - Update skill bodies referencing `.github/data/`, `tools/schemas/`, or `tools/scripts/` to use `apex-mcp` tools.
-- [ ] **3.5 Defer hooks in v1 (keep optional):**
-  - Omit `com.github.copilot/hooks/hooks.json` in v1 (unlike `apex-vnext`, APEX's read-only
-    `challenger-review-subagent` needs no `preToolUse` policing). If hooks are added later, use `version: 1` with
-    `apex-vnext`'s PowerShell `[System.IO.Path]::Combine([string]$env:PLUGIN_ROOT, ...)` idiom and degrade cleanly
-    when enterprise `allowManagedHooksOnly` disables plugin hooks.
-- [ ] **3.6 Add CI build, smoke & publish pipeline (reusing `apex-vnext` patterns):**
-  - Adapt `build-plugin.mjs` (including CRLF→LF asset normalization), `smoke-plugin-install.mjs`, and
-    `publish-plugin.mjs` targeting `jonathan-vella/apex-plugins` (excluding `agent-output/`, `tools/tests/`,
-    `.devcontainer/`).
-  - Add `npm run validate:plugins` to validate the **built plugin payload** (not just source): Agent Plugins 1.0.0
-    schemas (`plugin.json`, `mcp.json`, `marketplace.json`), semver sync, `<30,000` char agent prompts, zero B-class
-    globs or legacy fields, zero broken transitive references, and verified read-only tool grants on
-    `challenger-review-subagent`.
+    `apex-mcp` and `apex-azure-mcp`, zero `PLUGIN_ROOT`/`PLUGIN_DATA` env keys).
+  - `plugins/apex-rfi-rfp/plugin.json`.
+- [x] **3.2 Migrate & clean agents (`plugins/apex-core/com.github.copilot/agents/`):**
+  - Automated in `tools/scripts/build-plugins.mjs` for all 21 agents (14 main + 7 subagents): `"azure-mcp/*"` →
+    `"apex-azure-mcp/*"`, per-agent `apex-mcp/<tool>` grants (`challenger-review-subagent` strictly `tools: [read,
+    search]`), stripped deprecated frontmatter (`agents:`, `handoffs:`, `infer:`, `argument-hint:`), portable skill/tool
+    references + qualified `apex-core:<subagent-id>` guidance, all `<30,000` chars.
+- [x] **3.3 Fold 7 A-class runtime rules into portable `skills/` (Step 0 adjustment):**
+  - Folded all 7 A-class runtime rules into `skills/<owning-skill>/references/rules/` and moved runtime-referenced
+    B-class reference docs into `skills/<owning-skill>/references/`. Zero `com.github.copilot/rules/` shipped.
+- [x] **3.4 Migrate skills (`plugins/apex-core/skills/`, `plugins/apex-rfi-rfp/skills/`):**
+  - Migrated 37 runtime skills into `apex-core/skills/` (including `apex-python-diagrams` and paired `run-sql.ps1`)
+    and `apex-rfi-rfp` into `plugins/apex-rfi-rfp/skills/`; patched `audit_pursuit_skus_and_rates.py` and
+    `generate_alz_baseline.py` to use `APEX_DATA_DIR`.
+- [x] **3.5 Defer hooks in v1 (keep optional):** Omitted `com.github.copilot/hooks/hooks.json` in v1.
+- [x] **3.6 Add CI build, smoke & publish pipeline:**
+  - Added `tools/scripts/build-plugins.mjs` (CRLF→LF normalization + `dist/plugins.sha256`),
+    `tools/scripts/validate-plugins.mjs` (`npm run validate:plugins` on built `dist/plugins/`),
+    `tools/scripts/smoke-plugin-install.mjs` (`npm run smoke:plugins`), and `tools/scripts/publish-plugin.mjs`.
 
-**Exit Gate:** `npm run build:plugins && npm run validate:plugins` passes cleanly on the built payload in CI.
+**Exit Gate:** Passed on 2026-11-30 (`npm run test:all` — Phase 1 + `typecheck:mcp` + `build:plugins` +
+`validate:plugins` + `test:mcp` + `smoke:plugins` all green). Phase 4 (`#564`) is unblocked.
 
 ---
 
