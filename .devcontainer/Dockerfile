@@ -17,7 +17,9 @@ RUN dnf upgrade -y --refresh --setopt=install_weak_deps=False --setopt=tsflags=n
     && visudo --check --file /etc/sudoers.d/vscode
 
 COPY install-build-tools.sh download-checksums.json /tmp/apex-build-tools/
+# Symlink /usr/bin/gh so host ~/.gitconfig entries written by `gh auth setup-git` on WSL/Linux work inside the container.
 RUN bash /tmp/apex-build-tools/install-build-tools.sh \
+    && ln -sf /usr/local/bin/gh /usr/bin/gh \
     && rm -rf /tmp/apex-build-tools \
     && install -d -m 0755 -o vscode -g vscode \
         /home/vscode/.cache /home/vscode/.cache/uv \
@@ -28,7 +30,9 @@ RUN bash /tmp/apex-build-tools/install-build-tools.sh \
 # Feature installs run during the build, before devcontainer.json's containerEnv applies.
 ARG APEX_NPM_REGISTRY_HOST_PATH=registry.npmjs.org/
 ARG APEX_PIP_INDEX_HOST_PATH=pypi.org/simple/
-ENV NPM_CONFIG_REGISTRY="https://${APEX_NPM_REGISTRY_HOST_PATH}" \
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    NPM_CONFIG_REGISTRY="https://${APEX_NPM_REGISTRY_HOST_PATH}" \
     PIP_INDEX_URL="https://${APEX_PIP_INDEX_HOST_PATH}" \
     UV_INDEX_URL="https://${APEX_PIP_INDEX_HOST_PATH}" \
     UV_EXCLUDE_NEWER="7 days"

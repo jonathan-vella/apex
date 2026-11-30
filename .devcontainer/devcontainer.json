@@ -35,6 +35,8 @@
 
   // Environment variables for Python optimization
   "containerEnv": {
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
     "PYTHONDONTWRITEBYTECODE": "1",
     "PYTHONUNBUFFERED": "1",
     // Public registries by default; Microsoft maintainers opt in to the CFS proxy (README: Package Sources).
@@ -49,6 +51,8 @@
   },
 
   "remoteEnv": {
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
     "PATH": "/home/vscode/.local/bin:${containerEnv:PATH}",
     "AZURE_DEFAULTS_LOCATION": "swedencentral",
     // Forward GH_TOKEN from the host process environment inherited by VS Code.
