@@ -717,7 +717,7 @@ export function runDiscovery(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     process.exitCode = runDiscovery();
   } catch (error) {

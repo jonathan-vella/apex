@@ -115,8 +115,7 @@ function main(argv = process.argv.slice(2)) {
 // Export internals for fixture-based unit tests.
 export { loadValidator, validateFile };
 
-const invokedAsScript =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedAsScript = !globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (invokedAsScript) {
   process.exit(main());
 }

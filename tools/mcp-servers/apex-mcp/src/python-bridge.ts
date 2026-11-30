@@ -1,0 +1,191 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { ensureRecallCacheVersion, getPluginDataDir, getPluginRoot, logStderr } from "./paths.js";
+
+export interface PythonProbe {
+  executable: string | null;
+  version: string | null;
+  meetsMinimum: boolean;
+  fts5Available: boolean;
+  error: string | null;
+}
+
+function parsePythonVersion(output: string): [number, number, number] | null {
+  const m = /Python\s+(\d+)\.(\d+)\.(\d+)/i.exec(output);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+export function probePython(): PythonProbe {
+  const candidates = process.env.APEX_PYTHON
+    ? [process.env.APEX_PYTHON]
+    : process.platform === "win32"
+      ? ["python", "py"]
+      : ["python3", "python"];
+
+  for (const bin of candidates) {
+    const args = bin === "py" ? ["-3.15", "--version"] : ["--version"];
+    const res = spawnSync(bin, args, { encoding: "utf8", shell: false, windowsHide: true, timeout: 10_000 });
+    if (res.error || res.status !== 0) continue;
+    const text = `${res.stdout || ""}${res.stderr || ""}`.trim();
+    const parsed = parsePythonVersion(text);
+    if (!parsed) continue;
+    const version = parsed.join(".");
+    const meetsMinimum = parsed[0] > 3 || (parsed[0] === 3 && parsed[1] >= 15);
+    const ftsArgs =
+      bin === "py"
+        ? ["-3.15", "-c", "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"]
+        : ["-c", "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"];
+    const fts = spawnSync(bin, ftsArgs, { encoding: "utf8", shell: false, windowsHide: true, timeout: 10_000 });
+    return {
+      executable: bin,
+      version,
+      meetsMinimum,
+      fts5Available: fts.status === 0 && (fts.stdout || "").includes("FTS5_OK"),
+      error: null,
+    };
+  }
+  return {
+    executable: null,
+    version: null,
+    meetsMinimum: false,
+    fts5Available: false,
+    error: "Python 3.15+ not found on PATH",
+  };
+}
+
+function resolveRecallPythonPath(pluginRoot: string): string {
+  const candidates = [
+    path.join(pluginRoot, "server", "python"),
+    path.join(pluginRoot, "tools", "apex-recall", "src"),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, "apex_recall"))) return dir;
+  }
+  throw new Error(`Bundled apex_recall package not found under ${pluginRoot}`);
+}
+
+export function resolveDiscoverScript(pluginRoot: string = getPluginRoot()): string {
+  const candidates = [
+    path.join(pluginRoot, "server", "python", "discover.py"),
+    path.join(pluginRoot, "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
+    path.join(pluginRoot, "apex-legacy", ".github", "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
+  ];
+  for (const script of candidates) {
+    if (fs.existsSync(script)) return script;
+  }
+  throw new Error(`Bundled discover.py not found under ${pluginRoot}`);
+}
+
+export function runApexRecall(
+  args: string[],
+  workspaceRoot: string,
+  options: { pluginRoot?: string; pluginDataDir?: string; timeoutMs?: number } = {},
+): { exitCode: number; parsed: unknown; stdout: string; stderr: string; cacheRebuilt: boolean } {
+  const pluginRoot = options.pluginRoot || getPluginRoot();
+  const pluginDataDir = options.pluginDataDir || getPluginDataDir();
+  const cacheInfo = ensureRecallCacheVersion(pluginDataDir);
+  const pythonSrc = resolveRecallPythonPath(pluginRoot);
+
+  const probe = probePython();
+  if (!probe.executable) {
+    throw new Error(probe.error || "Python 3.15+ is required for apex-recall");
+  }
+
+  const pyArgs = probe.executable === "py" ? ["-3.15", "-m", "apex_recall", ...args] : ["-m", "apex_recall", ...args];
+  const existingPyPath = process.env.PYTHONPATH ? `${pythonSrc}${path.delimiter}${process.env.PYTHONPATH}` : pythonSrc;
+
+  const res = spawnSync(probe.executable, pyArgs, {
+    cwd: workspaceRoot,
+    env: {
+      ...process.env,
+      PYTHONPATH: existingPyPath,
+      APEX_ROOT: workspaceRoot,
+      APEX_PLUGIN_ROOT: pluginRoot,
+      APEX_PLUGIN_DATA: pluginDataDir,
+      PLUGIN_DATA: pluginDataDir,
+      PYTHONUTF8: "1",
+    },
+    encoding: "utf8",
+    shell: false,
+    windowsHide: true,
+    timeout: options.timeoutMs ?? 60_000,
+  });
+
+  if (res.error) {
+    logStderr("error", "apex-recall subprocess failed", { error: res.error.message });
+    throw res.error;
+  }
+
+  const stdout = (res.stdout || "").trim();
+  const stderr = (res.stderr || "").trim();
+  let parsed: unknown = null;
+  if (stdout) {
+    try {
+      parsed = JSON.parse(stdout);
+    } catch {
+      parsed = { raw: stdout };
+    }
+  }
+
+  return {
+    exitCode: res.status ?? 1,
+    parsed,
+    stdout,
+    stderr,
+    cacheRebuilt: cacheInfo.rebuilt,
+  };
+}
+
+export function runDiscoverPy(
+  args: string[],
+  workspaceRoot: string,
+  options: { pluginRoot?: string; timeoutMs?: number } = {},
+): { exitCode: number; statusLine: unknown; stdout: string; stderr: string } {
+  const pluginRoot = options.pluginRoot || getPluginRoot();
+  const scriptPath = resolveDiscoverScript(pluginRoot);
+  const probe = probePython();
+  if (!probe.executable) {
+    throw new Error(probe.error || "Python 3.15+ is required for discover.py");
+  }
+
+  const pyArgs = probe.executable === "py" ? ["-3.15", scriptPath, ...args] : [scriptPath, ...args];
+  const res = spawnSync(probe.executable, pyArgs, {
+    cwd: workspaceRoot,
+    env: {
+      ...process.env,
+      APEX_ROOT: workspaceRoot,
+      APEX_PLUGIN_ROOT: pluginRoot,
+      PYTHONUTF8: "1",
+    },
+    encoding: "utf8",
+    shell: false,
+    windowsHide: true,
+    timeout: options.timeoutMs ?? 120_000,
+  });
+
+  if (res.error) {
+    logStderr("error", "discover.py subprocess failed", { error: res.error.message });
+    throw res.error;
+  }
+
+  const stdout = (res.stdout || "").trim();
+  const stderr = (res.stderr || "").trim();
+  const firstLine = stdout.split(/\r?\n/)[0] || "";
+  let statusLine: unknown = null;
+  if (firstLine) {
+    try {
+      statusLine = JSON.parse(firstLine);
+    } catch {
+      statusLine = { raw: firstLine };
+    }
+  }
+
+  return {
+    exitCode: res.status ?? 1,
+    statusLine,
+    stdout,
+    stderr,
+  };
+}

@@ -1,0 +1,466 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+
+import { checkH2Order } from "../../../scripts/check-h2-order.mjs";
+import { validateEstimate } from "../../../scripts/cost-estimate.mjs";
+import { deriveProjection, runDeriveSkuAllowlist } from "../../../scripts/derive-sku-allowlist.mjs";
+import { formatBicepTree } from "../../../scripts/format-bicep-tree.mjs";
+import { preflightReviewRequest } from "../../../scripts/record-review.mjs";
+import { renderSkuManifestFile } from "../../../scripts/render-sku-manifest-md.mjs";
+import { buildDiscoveryForm } from "../../../scripts/requirements-discovery.mjs";
+import { validateDecisionSidecars } from "../../../scripts/validate-challenge-findings-decisions.mjs";
+import { validateReview } from "../../../scripts/validate-challenger-findings.mjs";
+import { validateIacContractConsistency } from "../../../scripts/validate-iac-contract-consistency.mjs";
+import { validateIacContracts } from "../../../scripts/validate-iac-contract.mjs";
+import { validateIacHandoffs } from "../../../scripts/validate-iac-handoff.mjs";
+import { validatePolicyPropertyMaps } from "../../../scripts/validate-policy-property-map.mjs";
+
+import { PINNED_AZURE_MCP_VERSION, resolveAzureMcpLaunch } from "./launch-azure-mcp.js";
+import {
+  assertWorkspacePath,
+  assertWorkspaceRoot,
+  ensureRecallCacheVersion,
+  getPluginDataDir,
+  getPluginRoot,
+  getPrivateStateRoot,
+  resolveDataFile,
+  resolveWorkflowGraphFile,
+  worktreeCachePath,
+} from "./paths.js";
+import { probePython, runApexRecall, runDiscoverPy } from "./python-bridge.js";
+import { validateQuestionPayload } from "./question-batching.js";
+
+function jsonResult(payload: unknown, isError = false) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+    structuredContent: (typeof payload === "object" && payload !== null && !Array.isArray(payload)
+      ? payload
+      : { result: payload }) as Record<string, unknown>,
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+function isWsl2(): boolean {
+  if (process.platform !== "linux") return false;
+  if (process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP) return true;
+  try {
+    return fs.readFileSync("/proc/version", "utf8").toLowerCase().includes("microsoft");
+  } catch {
+    return false;
+  }
+}
+
+function probeAzCli(): { installed: boolean; signedIn: boolean; tenantId: string | null } {
+  const ver = spawnSync("az", ["version", "--output", "json"], {
+    encoding: "utf8",
+    shell: process.platform === "win32",
+    windowsHide: true,
+    timeout: 10_000,
+  });
+  if (ver.error || ver.status !== 0) {
+    return { installed: false, signedIn: false, tenantId: null };
+  }
+  const acct = spawnSync("az", ["account", "show", "--query", "tenantId", "--output", "tsv"], {
+    encoding: "utf8",
+    shell: process.platform === "win32",
+    windowsHide: true,
+    timeout: 10_000,
+  });
+  if (acct.error || acct.status !== 0) {
+    return { installed: true, signedIn: false, tenantId: null };
+  }
+  const tenantId = (acct.stdout || "").trim() || null;
+  return { installed: true, signedIn: Boolean(tenantId), tenantId };
+}
+
+const SESSION_ACTIONS = [
+  "init",
+  "show",
+  "handoff",
+  "checkpoint",
+  "start_step",
+  "complete_step",
+  "transition",
+  "decide",
+  "finding",
+  "review_audit",
+  "policy_source",
+  "check_gate",
+  "recover_state",
+  "search",
+  "sessions",
+  "files",
+  "reindex",
+  "health",
+  "decisions",
+  "assessment",
+] as const;
+
+const ACTION_TO_SUBCOMMAND: Record<(typeof SESSION_ACTIONS)[number], string> = {
+  init: "init",
+  show: "show",
+  handoff: "handoff",
+  checkpoint: "checkpoint",
+  start_step: "start-step",
+  complete_step: "complete-step",
+  transition: "transition",
+  decide: "decide",
+  finding: "finding",
+  review_audit: "review-audit",
+  policy_source: "policy-source",
+  check_gate: "check-gate",
+  recover_state: "recover-state",
+  search: "search",
+  sessions: "sessions",
+  files: "files",
+  reindex: "reindex",
+  health: "health",
+  decisions: "decisions",
+  assessment: "assessment",
+};
+
+const catalogCache = new Map<string, unknown>();
+
+function readCachedJson(filePath: string): unknown {
+  if (!catalogCache.has(filePath)) {
+    catalogCache.set(filePath, JSON.parse(fs.readFileSync(filePath, "utf8")));
+  }
+  return catalogCache.get(filePath);
+}
+
+export function createApexMcpServer(): McpServer {
+  const server = new McpServer({
+    name: "apex-mcp",
+    version: "0.1.0",
+  });
+
+  // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
+  server.registerTool(
+    "apex_session",
+    {
+      description:
+        "Manage APEX session state, gated transitions, checkpoints, policy-source, review-audit, check-gate, recover-state, search, and standalone assessments via bundled Python 3.15 apex-recall.",
+      inputSchema: z.object({
+        workspace: z.string().describe("Absolute path to the target repository / worktree."),
+        action: z.enum(SESSION_ACTIONS),
+        args: z.array(z.string()).optional().describe("Positional and flag arguments passed to the apex-recall subcommand."),
+      }),
+    },
+    async ({ workspace, action, args = [] }) => {
+      const realRoot = assertWorkspaceRoot(workspace);
+      const subcmd = ACTION_TO_SUBCOMMAND[action];
+      const cliArgs = [subcmd, ...args];
+      if (!cliArgs.includes("--json")) cliArgs.push("--json");
+
+      const res = runApexRecall(cliArgs, realRoot);
+      const ok = res.exitCode === 0;
+      return jsonResult(
+        {
+          ok,
+          action,
+          exitCode: res.exitCode,
+          cacheRebuilt: res.cacheRebuilt,
+          result: res.parsed,
+          ...(res.stderr ? { stderr: res.stderr } : {}),
+        },
+        !ok,
+      );
+    },
+  );
+
+  // 2. apex_review — in-process review preflight, validation, decisions validation
+  server.registerTool(
+    "apex_review",
+    {
+      description:
+        "Preflight review requests, validate challenger findings sidecars and decision sidecars in-process against an explicit workspace.",
+      inputSchema: z.object({
+        workspace: z.string().describe("Absolute path to the target workspace."),
+        action: z.enum(["preflight", "validate", "validate_decisions"]),
+        targetPath: z.string().optional().describe("Workspace-relative or contained absolute file path."),
+        payload: z.record(z.string(), z.unknown()).optional().describe("Inline JSON payload for preflight or validate."),
+        verifyCurrent: z.boolean().optional().describe("Enable strict cache/freshness verification."),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ workspace, action, targetPath, payload, verifyCurrent = false }) => {
+      const realRoot = assertWorkspaceRoot(workspace);
+      if (action === "preflight") {
+        const input = payload ?? (targetPath ? JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8")) : null);
+        if (!input) return jsonResult({ ok: false, error: "payload or targetPath is required for preflight" }, true);
+        const result = preflightReviewRequest(input, realRoot);
+        return jsonResult({ ok: true, result });
+      }
+      if (action === "validate") {
+        const doc = payload ?? (targetPath ? JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8")) : null);
+        if (!doc) return jsonResult({ ok: false, error: "payload or targetPath is required for validate" }, true);
+        const errors = validateReview(doc, { root: realRoot, verifyCurrent });
+        return jsonResult({ ok: errors.length === 0, errors }, errors.length > 0);
+      }
+      const files = targetPath ? [assertWorkspacePath(realRoot, targetPath).realPath] : [];
+      const result = validateDecisionSidecars({ files, all: files.length === 0, root: realRoot, quiet: true });
+      return jsonResult(result, !result.ok);
+    },
+  );
+
+  // 3. apex_requirements — requirements discovery preflight + TS port of validate_question_batching.py
+  server.registerTool(
+    "apex_requirements",
+    {
+      description:
+        "Validate native ask_user question forms (with optional applicability context) or preflight requirements discovery payloads.",
+      inputSchema: z.object({
+        action: z.enum(["discovery_form", "validate_question_form"]),
+        form: z.unknown().optional().describe("ask_user payload ({ message, requestedSchema }) to validate."),
+        context: z.unknown().optional().describe("Optional applicability context ({ answers, fields })."),
+        requireContext: z.boolean().optional(),
+        stage: z.string().optional().describe("Discovery stage for discovery_form (e.g. business, migration, workload, access)."),
+        answers: z.record(z.string(), z.unknown()).optional().describe("Captured answers for discovery_form."),
+        evidence: z.unknown().optional().describe("Optional workspace evidence for discovery_form."),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ action, form, context, requireContext = false, stage, answers = {}, evidence }) => {
+      if (action === "validate_question_form") {
+        const failures = validateQuestionPayload(form, context ?? null, { requireContext });
+        return jsonResult({ ok: failures.length === 0, failures }, failures.length > 0);
+      }
+      if (!stage) {
+        return jsonResult({ ok: false, error: "stage is required for discovery_form" }, true);
+      }
+      const result = buildDiscoveryForm(stage, answers, evidence);
+      return jsonResult({ ok: true, result });
+    },
+  );
+
+  // 4. apex_cost — in-process cost validation, SKU manifest rendering, and SKU allowlist derivation
+  server.registerTool(
+    "apex_cost",
+    {
+      description:
+        "Validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
+      inputSchema: z.object({
+        workspace: z.string().describe("Absolute path to the target workspace."),
+        action: z.enum(["validate_estimate", "render_sku_manifest", "derive_sku_allowlist"]),
+        project: z.string().optional(),
+        targetPath: z.string().optional(),
+        checkOnly: z.boolean().optional(),
+      }),
+    },
+    async ({ workspace, action, project, targetPath, checkOnly = false }) => {
+      const realRoot = assertWorkspaceRoot(workspace);
+      if (action === "render_sku_manifest") {
+        const res = renderSkuManifestFile({
+          project: project ?? null,
+          inPath: targetPath ? assertWorkspacePath(realRoot, targetPath).realPath : null,
+          root: realRoot,
+        });
+        return jsonResult({ ok: true, ...res });
+      }
+      if (action === "derive_sku_allowlist") {
+        if (targetPath) {
+          const gov = JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8"));
+          return jsonResult({ ok: true, projection: deriveProjection(gov) });
+        }
+        const res = runDeriveSkuAllowlist({
+          project: project ?? null,
+          all: !project,
+          checkOnly,
+          root: realRoot,
+          quiet: true,
+        });
+        return jsonResult({ ok: true, ...res });
+      }
+      if (!targetPath) return jsonResult({ ok: false, error: "targetPath is required for validate_estimate" }, true);
+      const contained = assertWorkspacePath(realRoot, targetPath);
+      const estimate = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
+      const result = validateEstimate(estimate, { cwd: realRoot });
+      return jsonResult(result, !result.ok);
+    },
+  );
+
+  // 5. apex_iac — in-process IaC contract, consistency, policy map, handoff, H2 order, and Bicep formatting
+  server.registerTool(
+    "apex_iac",
+    {
+      description:
+        "Run deterministic IaC validators (contract, consistency, policy-property-map, handoff, H2 heading order) and cross-OS Bicep tree formatting.",
+      inputSchema: z.object({
+        workspace: z.string().describe("Absolute path to the target workspace."),
+        action: z.enum([
+          "validate_handoff",
+          "validate_contract",
+          "validate_contract_consistency",
+          "validate_policy_map",
+          "check_h2_order",
+          "format_bicep",
+        ]),
+        project: z.string().optional(),
+        artifact: z.string().optional(),
+        patterns: z.array(z.string()).optional(),
+        projectDir: z.string().optional(),
+        check: z.boolean().optional(),
+        skipTreeHash: z.boolean().optional(),
+        readiness: z.boolean().optional(),
+        stage: z.enum(["deploy", "post-deploy", "go-live"]).optional(),
+      }),
+    },
+    async ({ workspace, action, project, artifact, patterns = [], projectDir, check = false, skipTreeHash = false, readiness = false, stage = "deploy" }) => {
+      const realRoot = assertWorkspaceRoot(workspace);
+      if (action === "check_h2_order") {
+        const res = checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });
+        return jsonResult(res, res.exitCode !== 0);
+      }
+      if (action === "format_bicep") {
+        const res = formatBicepTree({ projectDir: projectDir ?? "", workspaceRoot: realRoot, check });
+        return jsonResult(res, !res.ok);
+      }
+      if (action === "validate_handoff") {
+        const res = validateIacHandoffs({ root: realRoot, patterns, skipTreeHash });
+        return jsonResult({ ok: res.ok, files: res.files, errors: res.errors, warnings: res.warnings }, !res.ok);
+      }
+      if (action === "validate_contract") {
+        const res = validateIacContracts({ root: realRoot, patterns, readiness, stage });
+        return jsonResult({ ok: res.ok, files: res.files, errors: res.errors, warnings: res.warnings }, !res.ok);
+      }
+      if (action === "validate_contract_consistency") {
+        const res = validateIacContractConsistency({ root: realRoot, patterns });
+        return jsonResult({ ok: res.ok, files: res.files, errors: res.errors, warnings: res.warnings }, !res.ok);
+      }
+      const res = validatePolicyPropertyMaps({ root: realRoot, patterns });
+      return jsonResult({ ok: res.ok, files: res.files, errors: res.errors, warnings: res.warnings }, !res.ok);
+    },
+  );
+
+  // 6. apex_catalog — reads bundled AVM index, deprecations, and workflow-graph.json (in-memory cached)
+  server.registerTool(
+    "apex_catalog",
+    {
+      description:
+        "Query bundled APEX reference catalogs (AVM module index, Azure deprecations, and workflow-graph.json) offline with in-memory caching.",
+      inputSchema: z.object({
+        action: z.enum(["avm_lookup", "deprecations_check", "workflow_graph"]),
+        query: z.string().optional().describe("Substring filter for avm_lookup or deprecations_check."),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ action, query, limit = 25 }) => {
+      if (action === "workflow_graph") {
+        const filePath = resolveWorkflowGraphFile();
+        const graph = readCachedJson(filePath);
+        return jsonResult({ ok: true, source: path.basename(filePath), graph });
+      }
+      if (action === "deprecations_check") {
+        const filePath = resolveDataFile("azure-deprecations.json");
+        const data = readCachedJson(filePath) as Record<string, unknown>;
+        if (!query) return jsonResult({ ok: true, source: path.basename(filePath), data });
+        const q = query.toLowerCase();
+        const entries = Array.isArray(data)
+          ? data
+          : Array.isArray(data.deprecations)
+            ? data.deprecations
+            : Object.entries(data);
+        const matches = entries.filter((item) => JSON.stringify(item).toLowerCase().includes(q)).slice(0, limit);
+        return jsonResult({ ok: true, query, count: matches.length, matches });
+      }
+      const filePath = resolveDataFile("avm-module-index.json");
+      const index = readCachedJson(filePath) as Record<string, unknown>;
+      if (!query) {
+        const keys = Object.keys(index);
+        return jsonResult({ ok: true, source: path.basename(filePath), topLevelKeys: keys });
+      }
+      const q = query.toLowerCase();
+      const rawEntries = Array.isArray(index.modules)
+        ? index.modules
+        : Object.entries(index).map(([k, v]) => ({ key: k, value: v }));
+      const matches = rawEntries.filter((item) => JSON.stringify(item).toLowerCase().includes(q)).slice(0, limit);
+      return jsonResult({ ok: true, query, count: matches.length, matches });
+    },
+  );
+
+  // 7. apex_governance — gated subprocess wrapper around bundled discover.py
+  server.registerTool(
+    "apex_governance",
+    {
+      description:
+        "Invoke bundled Python 3.15 governance discovery (discover.py) for policy discovery, snapshot validation, or rendering.",
+      inputSchema: z.object({
+        workspace: z.string().describe("Absolute path to the target workspace."),
+        action: z.enum(["discover", "validate_snapshot", "render"]),
+        args: z.array(z.string()).optional().describe("Arguments forwarded to discover.py."),
+      }),
+    },
+    async ({ workspace, action, args = [] }) => {
+      const realRoot = assertWorkspaceRoot(workspace);
+      const res = runDiscoverPy(args, realRoot);
+      const ok = res.exitCode === 0;
+      return jsonResult(
+        {
+          ok,
+          action,
+          exitCode: res.exitCode,
+          status: res.statusLine,
+          ...(res.stderr ? { stderr: res.stderr } : {}),
+        },
+        !ok,
+      );
+    },
+  );
+
+  // 8. apex_health — cross-OS/WSL2 environment & plugin health diagnostics
+  server.registerTool(
+    "apex_health",
+    {
+      description:
+        "Report OS, WSL2 detection, Node 26 LTS version, Python 3.15 + FTS5 availability, az CLI login status, pinned Azure MCP 3.0.0 strategy, and storage roots.",
+      inputSchema: z.object({
+        workspace: z.string().optional().describe("Optional absolute workspace path to verify containment and cache path."),
+        checkAz: z.boolean().optional().describe("When true, probe local Azure CLI login status (default false for fast offline checks)."),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ workspace, checkAz = false }) => {
+      const pluginRoot = getPluginRoot();
+      const pluginData = getPluginDataDir();
+      const privateStateRoot = getPrivateStateRoot();
+      const cacheInfo = ensureRecallCacheVersion(pluginData);
+      const python = probePython();
+      const azureMcp = resolveAzureMcpLaunch({ pluginDataDir: pluginData });
+      const nodeParts = process.versions.node.split(".").map(Number);
+      const nodeMeetsMin =
+        nodeParts[0] > 26 ||
+        (nodeParts[0] === 26 && (nodeParts[1] > 13 || (nodeParts[1] === 13 && nodeParts[2] >= 1)));
+
+      const payload: Record<string, unknown> = {
+        ok: nodeMeetsMin && python.meetsMinimum && python.fts5Available,
+        platform: process.platform,
+        arch: process.arch,
+        wsl2: isWsl2(),
+        node: { version: process.versions.node, meetsMinimum: nodeMeetsMin, minimum: "26.13.1" },
+        python,
+        azureMcp: {
+          pinnedVersion: PINNED_AZURE_MCP_VERSION,
+          strategy: azureMcp.strategy,
+          verifiedVersion: azureMcp.verifiedVersion,
+        },
+        roots: {
+          pluginRoot,
+          pluginData,
+          privateStateRoot,
+          recallCacheVersion: cacheInfo.version,
+          ...(workspace ? { workspace: assertWorkspaceRoot(workspace), worktreeCache: worktreeCachePath(workspace, pluginData) } : {}),
+        },
+        ...(checkAz ? { azCli: probeAzCli() } : {}),
+        host: { osRelease: os.release() },
+      };
+      return jsonResult(payload, false);
+    },
+  );
+
+  return server;
+}

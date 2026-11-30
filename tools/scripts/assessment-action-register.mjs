@@ -1020,5 +1020,5 @@ export function runAssessmentActionRegisterCli(args = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   process.exit(runAssessmentActionRegisterCli());

@@ -1,0 +1,306 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_ROOT = path.resolve(PKG_ROOT, "../../..");
+const DIST_INDEX = path.join(PKG_ROOT, "dist", "index.mjs");
+const DIST_LAUNCHER = path.join(PKG_ROOT, "dist", "launch-azure-mcp.mjs");
+const PROTOCOL_VERSION = "2026-07-28";
+
+const MODERN_META = {
+  "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
+  "io.modelcontextprotocol/clientInfo": { name: "apex-mcp-test", version: "1.0.0" },
+  "io.modelcontextprotocol/clientCapabilities": {},
+};
+
+function startApexMcp(envOverrides = {}) {
+  const child = spawn(process.execPath, [DIST_INDEX], {
+    cwd: PKG_ROOT,
+    env: {
+      ...process.env,
+      APEX_PLUGIN_ROOT: REPO_ROOT,
+      ...envOverrides,
+    },
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    stderr += chunk;
+  });
+
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let nextId = 0;
+
+  async function request(method, params = {}) {
+    const id = ++nextId;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    const result = await Promise.race([
+      lines.next(),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error(`Timed out waiting for ${method}\nstderr:\n${stderr}`)), 30_000).unref();
+      }),
+    ]);
+    if (result.done) throw new Error(`Server closed stdout during ${method}\nstderr:\n${stderr}`);
+    const response = JSON.parse(result.value);
+    assert.equal(response.id, id);
+    if (response.error) throw new Error(`${method} JSON-RPC error: ${JSON.stringify(response.error)}`);
+    return response.result;
+  }
+
+  return {
+    request,
+    close: () => {
+      child.stdin.end();
+      child.kill();
+    },
+    getStderr: () => stderr,
+  };
+}
+
+test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownfield workspace", async (t) => {
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "apex-mcp-brownfield-"));
+  const workspace = path.join(tmpBase, "brownfield-repo");
+  const pluginData = path.join(tmpBase, "plugin-data");
+  const xdgState = path.join(tmpBase, "xdg-state");
+  fs.mkdirSync(workspace, { recursive: true });
+  fs.mkdirSync(pluginData, { recursive: true });
+  fs.mkdirSync(xdgState, { recursive: true });
+
+  const server = startApexMcp({
+    PLUGIN_DATA: pluginData,
+    XDG_STATE_HOME: xdgState,
+  });
+  t.after(() => {
+    server.close();
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  });
+
+  // 1. MCP 2026-07-28 discovery + tools/list
+  const discovered = await server.request("server/discover", { _meta: MODERN_META });
+  assert.ok(discovered.supportedVersions.includes(PROTOCOL_VERSION));
+
+  const listed = await server.request("tools/list", { _meta: MODERN_META });
+  const toolNames = listed.tools.map((tool) => tool.name).sort();
+  assert.deepEqual(toolNames, [
+    "apex_catalog",
+    "apex_cost",
+    "apex_governance",
+    "apex_health",
+    "apex_iac",
+    "apex_requirements",
+    "apex_review",
+    "apex_session",
+  ]);
+
+  // 2. apex_health
+  const health = await server.request("tools/call", {
+    name: "apex_health",
+    arguments: { workspace, checkAz: false },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(health.isError, true);
+  assert.equal(health.structuredContent.ok, true);
+  assert.equal(health.structuredContent.node.meetsMinimum, true);
+  assert.equal(health.structuredContent.python.meetsMinimum, true);
+  assert.equal(health.structuredContent.python.fts5Available, true);
+  assert.equal(health.structuredContent.azureMcp.pinnedVersion, "3.0.0");
+
+  // 3. apex_session (brownfield init + reindex + handoff)
+  const initRes = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace, action: "init", args: ["demo"] },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(initRes.isError, true, JSON.stringify(initRes));
+  assert.equal(initRes.structuredContent.result.created, true);
+  assert.ok(fs.existsSync(path.join(workspace, "agent-output", "demo", "_meta", "00-session-state.json")));
+
+  const reindexRes = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace, action: "reindex" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(reindexRes.isError, true);
+  const dbs = fs.readdirSync(path.join(pluginData, "recall")).filter((f) => f.endsWith(".db"));
+  assert.equal(dbs.length, 1);
+  assert.equal(fs.existsSync(path.join(workspace, "tmp")), false);
+
+  const handoffRes = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace, action: "handoff", args: ["demo"] },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(handoffRes.isError, true);
+  assert.equal(handoffRes.structuredContent.result.project, "demo");
+
+  // 4. apex_requirements (TS port of validate_question_batching.py + discovery_form)
+  const validForm = await server.request("tools/call", {
+    name: "apex_requirements",
+    arguments: {
+      action: "validate_question_form",
+      form: {
+        message: "Select target region",
+        requestedSchema: {
+          properties: {
+            region: { type: "string", title: "Azure region", enum: ["swedencentral", "westeurope"] },
+          },
+        },
+      },
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(validForm.isError, true);
+  assert.equal(validForm.structuredContent.ok, true);
+
+  const invalidForm = await server.request("tools/call", {
+    name: "apex_requirements",
+    arguments: {
+      action: "validate_question_form",
+      form: { questions: [] },
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(invalidForm.isError, true);
+  assert.equal(invalidForm.structuredContent.ok, false);
+
+  const discForm = await server.request("tools/call", {
+    name: "apex_requirements",
+    arguments: { action: "discovery_form", stage: "business", answers: {} },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(discForm.isError, true);
+  assert.equal(discForm.structuredContent.ok, true);
+
+  // 5. apex_catalog (workflow_graph, deprecations_check, avm_lookup)
+  const graphRes = await server.request("tools/call", {
+    name: "apex_catalog",
+    arguments: { action: "workflow_graph" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(graphRes.isError, true);
+  assert.ok(graphRes.structuredContent.graph);
+
+  const avmRes = await server.request("tools/call", {
+    name: "apex_catalog",
+    arguments: { action: "avm_lookup", query: "storage", limit: 5 },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(avmRes.isError, true);
+  assert.ok(avmRes.structuredContent.count > 0);
+
+  // 6. apex_iac + apex_review + apex_cost
+  const iacRes = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: { workspace, action: "validate_contract" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(iacRes.isError, true);
+  assert.equal(iacRes.structuredContent.ok, true);
+
+  const decRes = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: { workspace, action: "validate_decisions" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(decRes.isError, true);
+  assert.equal(decRes.structuredContent.ok, true);
+
+  const skuRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: { workspace, action: "derive_sku_allowlist", project: "demo", checkOnly: true },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(skuRes.isError, true);
+  assert.equal(skuRes.structuredContent.ok, true);
+
+  // 7. Workspace containment rejects escaping paths
+  const escapeRes = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: { workspace, action: "validate", targetPath: "../outside.json" },
+    _meta: MODERN_META,
+  });
+  assert.equal(escapeRes.isError, true);
+});
+
+test("PLUGIN_DATA recall cache auto-rebuilds on schema-version bump", async (t) => {
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "apex-mcp-cache-bump-"));
+  const workspace = path.join(tmpBase, "ws");
+  const pluginData = path.join(tmpBase, "plugin-data");
+  fs.mkdirSync(workspace, { recursive: true });
+  fs.mkdirSync(path.join(pluginData, "recall"), { recursive: true });
+  t.after(() => fs.rmSync(tmpBase, { recursive: true, force: true }));
+
+  // Seed a stale v0 cache + marker
+  const staleDb = path.join(pluginData, "recall", "stale.db");
+  fs.writeFileSync(staleDb, "stale-bytes", "utf8");
+  fs.writeFileSync(path.join(pluginData, "recall", ".schema-version"), "0\n", "utf8");
+
+  const server = startApexMcp({
+    PLUGIN_DATA: pluginData,
+    APEX_RECALL_CACHE_SCHEMA_VERSION: "2",
+  });
+  t.after(() => server.close());
+
+  const initRes = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace, action: "init", args: ["bump"] },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(initRes.isError, true);
+  assert.equal(initRes.structuredContent.cacheRebuilt, true);
+  assert.equal(fs.existsSync(staleDb), false);
+  assert.equal(fs.readFileSync(path.join(pluginData, "recall", ".schema-version"), "utf8").trim(), "2");
+});
+
+test("launch-azure-mcp enforces exact @azure/mcp@3.0.0 pin, read-only namespace allowlist, and Windows shell", async () => {
+  const mod = await import(`file:///${DIST_LAUNCHER.replace(/\\/g, "/")}`);
+  const { PINNED_AZURE_MCP_VERSION, AZURE_MCP_READ_ONLY_NAMESPACES, resolveAzureMcpLaunch } = mod;
+
+  assert.equal(PINNED_AZURE_MCP_VERSION, "3.0.0");
+  assert.ok(AZURE_MCP_READ_ONLY_NAMESPACES.length >= 40);
+
+  // 1. Cached binary with exact version 3.0.0 is preferred
+  const cachedPlan = resolveAzureMcpLaunch({
+    pluginDataDir: "/tmp/plugin-data",
+    platform: "linux",
+    existsSync: () => true,
+    probeVersion: () => "3.0.0",
+  });
+  assert.equal(cachedPlan.strategy, "cached-binary");
+  assert.equal(cachedPlan.shell, false);
+  assert.ok(cachedPlan.args.includes("--read-only"));
+  assert.ok(cachedPlan.args.includes("--mode"));
+  assert.ok(cachedPlan.args.includes("namespace"));
+
+  // 2. Unpinned / wrong version on PATH (e.g. 4.0.0-beta.1 or 2.9.0) MUST NOT be reused; falls back to pinned npx
+  const winFallback = resolveAzureMcpLaunch({
+    pluginDataDir: "",
+    platform: "win32",
+    existsSync: () => false,
+    probeVersion: () => "4.0.0-beta.1",
+  });
+  assert.equal(winFallback.strategy, "npx");
+  assert.equal(winFallback.command, "npx");
+  assert.equal(winFallback.shell, true);
+  assert.equal(winFallback.args[0], "-y");
+  assert.equal(winFallback.args[1], "@azure/mcp@3.0.0");
+  assert.ok(winFallback.args.includes("--read-only"));
+
+  // 3. Linux npx uses shell: false
+  const linuxFallback = resolveAzureMcpLaunch({
+    pluginDataDir: "",
+    platform: "linux",
+    existsSync: () => false,
+    probeVersion: () => null,
+  });
+  assert.equal(linuxFallback.strategy, "npx");
+  assert.equal(linuxFallback.shell, false);
+});

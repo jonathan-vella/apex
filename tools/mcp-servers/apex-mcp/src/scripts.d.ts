@@ -1,0 +1,118 @@
+declare module "*/workspace-containment.mjs" {
+  export function resolveContainedPath(
+    workspaceRoot: string,
+    targetPath: string,
+    options?: { allowMissing?: boolean; allowRoot?: boolean; caseInsensitive?: boolean },
+  ): { realRoot: string; realPath: string; relativePosix: string };
+  export function toPosixArtifactPath(
+    workspaceRoot: string,
+    targetPath: string,
+    options?: { allowMissing?: boolean; allowRoot?: boolean; caseInsensitive?: boolean },
+  ): string;
+}
+
+declare module "*/check-h2-order.mjs" {
+  export function checkH2Order(options?: {
+    project?: string | null;
+    artifact?: string | null;
+    filePath?: string | null;
+    root?: string;
+  }): { status: string; exitCode: number; [key: string]: unknown };
+}
+
+declare module "*/cost-estimate.mjs" {
+  export function validateEstimate(
+    estimate: unknown,
+    options?: { cwd?: string },
+  ): { ok: boolean; errors: string[]; warnings: string[] };
+}
+
+declare module "*/derive-sku-allowlist.mjs" {
+  export function deriveProjection(governance: unknown): Record<string, unknown> | null;
+  export function runDeriveSkuAllowlist(options?: {
+    project?: string | null;
+    all?: boolean;
+    checkOnly?: boolean;
+    root?: string;
+    quiet?: boolean;
+  }): { checkOnly: boolean; projects: string[]; findings: unknown[]; mutated: number };
+}
+
+declare module "*/format-bicep-tree.mjs" {
+  export function formatBicepTree(options?: {
+    projectDir?: string;
+    workspaceRoot?: string | null;
+    check?: boolean;
+    bicepBin?: string;
+  }): { ok: boolean; exitCode: number; fileCount: number; driftedFiles: string[]; message: string };
+}
+
+declare module "*/record-review.mjs" {
+  export function preflightReviewRequest(input: unknown, root?: string): unknown;
+}
+
+declare module "*/render-sku-manifest-md.mjs" {
+  export function renderSkuManifestFile(options?: {
+    project?: string | null;
+    inPath?: string | null;
+    outPath?: string | null;
+    root?: string;
+  }): { written: boolean; outPath: string; relativeOutPath: string; revision: unknown; rendered: string };
+}
+
+declare module "*/requirements-discovery.mjs" {
+  export function buildDiscoveryForm(
+    stage: string,
+    answers?: Record<string, unknown>,
+    evidence?: unknown,
+    options?: Record<string, unknown>,
+  ): unknown;
+}
+
+declare module "*/validate-challenge-findings-decisions.mjs" {
+  export function validateDecisionSidecars(options?: {
+    files?: string[];
+    all?: boolean;
+    root?: string;
+    schema?: unknown;
+    quiet?: boolean;
+  }): { ok: boolean; results: Array<{ file: string; valid: boolean; errors: unknown[] }> };
+}
+
+declare module "*/validate-challenger-findings.mjs" {
+  export function validateReview(doc: unknown, options?: { root?: string; verifyCurrent?: boolean }): string[];
+}
+
+declare module "*/validate-iac-contract-consistency.mjs" {
+  export function validateIacContractConsistency(options?: {
+    root?: string;
+    patterns?: string[];
+  }): { ok: boolean; files: string[]; errors: number; warnings: number };
+}
+
+declare module "*/validate-iac-contract.mjs" {
+  export function validateIacContracts(options?: {
+    root?: string;
+    patterns?: string[];
+    readiness?: boolean;
+    stage?: string;
+    schema?: unknown;
+  }): { ok: boolean; files: string[]; errors: number; warnings: number };
+}
+
+declare module "*/validate-iac-handoff.mjs" {
+  export function validateIacHandoffs(options?: {
+    root?: string;
+    patterns?: string[];
+    skipTreeHash?: boolean;
+    schema?: unknown;
+  }): { ok: boolean; files: string[]; errors: number; warnings: number };
+}
+
+declare module "*/validate-policy-property-map.mjs" {
+  export function validatePolicyPropertyMaps(options?: {
+    root?: string;
+    patterns?: string[];
+    schema?: unknown;
+  }): { ok: boolean; files: string[]; errors: number; warnings: number };
+}

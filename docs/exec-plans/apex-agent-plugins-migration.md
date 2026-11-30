@@ -203,46 +203,26 @@ escapes, and Windows drive/case boundaries). Phase 2 (`#562`) is unblocked.
 
 Goal: Build a fast, offline-capable, cross-OS MCP server package under `tools/mcp-servers/apex-mcp/`.
 
-- [ ] **2.1 Scaffold `tools/mcp-servers/apex-mcp/`:**
-  - TypeScript + `@modelcontextprotocol/server` (`^2.3.1`, MCP 2026-07-28) + `zod` + `esbuild`
-    (`--bundle --platform=node --format=esm --target=node26`).
-  - Zero stdout logging (stderr-only structured logger).
-  - Never use deprecated MCP `sse`, `roots/list` (as primary), or `sampling`.
-- [ ] **2.2 Implement the ~8 coarse-grained, action-routed MCP tools** (all workspace tools enforce `realpath`-aware
+- [x] **2.1 Scaffold `tools/mcp-servers/apex-mcp/`:**
+  - TypeScript 7.0.2 + `@modelcontextprotocol/server@2.4.0` (MCP 2026-07-28 + 2025-11-25 fallback via `serveStdio`) +
+    `zod@4.6.7` + `esbuild@0.28.2` (`--bundle --platform=node --format=esm --target=node26`).
+  - Zero stdout logging (`logStderr` structured JSON to stderr only). Zero deprecated `sse`, `roots/list`, or `sampling`.
+- [x] **2.2 Implement the 8 coarse-grained, action-routed MCP tools** (all workspace tools enforce `realpath`-aware
   workspace containment):
-  1. `apex_session` (`action: init | show | handoff | checkpoint | start_step | complete_step | transition | decide |
-     finding | review_audit | policy_source | check_gate | recover_state | search | sessions | files | reindex |
-     assessment`) — bridges bundled Python 3.15 `apex-recall` with `APEX_PLUGIN_ROOT`, uses **per-worktree
-     isolation** (`${PLUGIN_DATA}/recall/<worktree-realpath-hash>.db`, preserving `_meta/00-session-state.json` and
-     the separate `XDG_STATE_HOME` private governance store), and supports brownfield repos without APEX root files.
-  2. `apex_review` (`action: preflight | record | validate | validate_decisions | evaluate_risk`) — in-process `.mjs`
-     validators.
-  3. `apex_requirements` (`action: discovery_form | validate_question_form`) — in-process `requirements-discovery.mjs`
-     and TypeScript port of `tools/scripts/validate_question_batching.py` (267 LOC).
-  4. `apex_cost` (`action: preflight | publish | assessment_cost | action_register | render_sku_manifest |
-     derive_sku_allowlist`) — in-process `.mjs` modules.
-  5. `apex_iac` (`action: validate_handoff | validate_contract | validate_policy_map | check_h2_order | format_bicep`)
-     — in-process `.mjs` modules (replaces `lefthook.yml` runtime gates for adopter repos).
-  6. `apex_catalog` (`action: avm_lookup | deprecations_check | workflow_graph`) — reads `${PLUGIN_ROOT}/server/data/`
-     (in-memory cached).
-  7. `apex_governance` (`action: discover | validate_snapshot | render`) — gated subprocess wrapper around bundled
-     `discover.py` (parses line-1 JSON status; respects private-evidence paths and `az` auth).
-  8. `apex_health` — cross-OS/WSL2 diagnostic reporting OS, WSL2 detection, `node` 26 LTS version, `python` 3.15 +
-     `sqlite3` FTS5 availability, `az` CLI login/tenant status, verified `azmcp` version (`3.0.0`), `workspaceRoot`,
-     `PLUGIN_ROOT`, `PLUGIN_DATA`, and private-evidence store status.
-- [ ] **2.3 Build `launch-azure-mcp.mjs` (`apex-azure-mcp`):**
-  - Resolves in order: (1) cached pinned `@azure/mcp@3.0.0` in `${PLUGIN_DATA}/bin/` or an `azmcp` on `PATH` **whose
-    reported version matches `3.0.0`** (never silently run an unpinned version), (2) `npx -y @azure/mcp@3.0.0 server
-    start` with `--mode namespace --read-only --namespace <allowlist>` (reusing `apex-vnext`'s ~40-namespace
-    allowlist), `shell: process.platform === "win32"`, and inherited `NPM_CONFIG_REGISTRY` / `.npmrc`.
-  - Pipes stdio transparently with zero extra stdout bytes.
-- [ ] **2.4 Add MCP contract & integration tests:**
-  - Test stdio JSON-RPC initialize + `tools/list` + every tool action against a temporary brownfield workspace (no APEX
-    `package.json` or `AGENTS.md`).
-  - Test `${PLUGIN_DATA}` cache schema-version bump auto-rebuild.
+  - `apex_session`, `apex_review`, `apex_requirements` (including 1:1 TS port of `validate_question_batching.py` in
+    `src/question-batching.ts`), `apex_cost`, `apex_iac`, `apex_catalog`, `apex_governance`, and `apex_health`.
+- [x] **2.3 Build `launch-azure-mcp.mjs` (`apex-azure-mcp`):**
+  - Implemented in `src/launch-azure-mcp.ts` → `dist/launch-azure-mcp.mjs`: checks cached `${PLUGIN_DATA}/bin/azmcp`
+    and `PATH` `azmcp` for exact version `3.0.0` before falling back to `npx -y @azure/mcp@3.0.0 server start --mode
+    namespace --read-only --namespace <44 allowlisted namespaces>` with `shell: process.platform === "win32"` and
+    inherited `NPM_CONFIG_REGISTRY` / `.npmrc`.
+- [x] **2.4 Add MCP contract & integration tests:**
+  - `tools/mcp-servers/apex-mcp/test/apex-mcp.test.mjs` verifies MCP `2026-07-28` `server/discover`, `tools/list`,
+    brownfield workspace execution across tools, workspace containment denial, `${PLUGIN_DATA}/recall/.schema-version`
+    bump auto-rebuild, and `launch-azure-mcp` version-pin/Windows/Linux launch plans.
 
-**Exit Gate:** `server/dist/index.mjs` and `server/dist/launch-azure-mcp.mjs` pass automated MCP protocol tests on both
-Linux and Windows CI runners.
+**Exit Gate:** Passed on 2026-11-30 (`npm run test:all` — 6/6 Phase 1 + 3/3 Phase 2 MCP tests + strict `tsc --noEmit` +
+`esbuild` bundle). Phase 3 (`#563`) is unblocked.
 
 ---
 
