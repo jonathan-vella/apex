@@ -383,7 +383,6 @@ def watch_review_inputs(data, project: str, step: str, selected: Path | None) ->
     paths += [
         assets_root / name
         for name in [
-            ".github/agents/_subagents/challenger-review-subagent.agent.md",
             ".github/skills/apex-azure-defaults/references/adversarial-checklists.md",
             ".github/skills/apex-azure-defaults/references/adversarial-review-protocol.md",
             "tools/scripts/validate-challenger-findings.mjs",

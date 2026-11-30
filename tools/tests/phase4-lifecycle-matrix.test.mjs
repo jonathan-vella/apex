@@ -245,19 +245,21 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(iac.structuredContent.ok, true);
 });
 
-test("built release candidate is collision-free with microsoft/azure-skills and enforces least privilege", () => {
+test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {
   const mcp = JSON.parse(fs.readFileSync(path.join(BUILT_CORE, "mcp.json"), "utf8"));
   const serverNames = Object.keys(mcp.mcpServers).sort();
   assert.deepEqual(serverNames, ["apex-azure-mcp", "apex-mcp"]);
   assert.equal("azure" in mcp.mcpServers, false);
   assert.equal("azure-mcp" in mcp.mcpServers, false);
 
-  const challenger = fs.readFileSync(
-    path.join(BUILT_CORE, "com.github.copilot", "agents", "challenger-review-subagent.agent.md"),
+  assert.equal(
+    fs.existsSync(path.join(BUILT_CORE, "com.github.copilot", "agents", "challenger-review-subagent.agent.md")),
+    false,
+  );
+  const architect = fs.readFileSync(
+    path.join(BUILT_CORE, "com.github.copilot", "agents", "03-architect.agent.md"),
     "utf8",
   );
-  assert.match(challenger, /^user-invocable:\s*false\s*$/m);
-  assert.match(challenger, /^tools:\s*\[read,\s*search\]\s*$/m);
-  assert.equal(challenger.includes("apex-mcp"), false);
-  assert.equal(challenger.includes("apex-azure-mcp"), false);
+  assert.ok(architect.includes("rubber-duck"), "03-architect should delegate reviews to rubber-duck");
+  assert.equal(architect.includes("challenger-review-subagent"), false);
 });

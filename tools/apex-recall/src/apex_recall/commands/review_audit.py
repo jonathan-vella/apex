@@ -138,7 +138,7 @@ def reconcile_events(events_path: Path, attempts: list[dict], project: str, step
             if etype == "tool.execution_start" and data.get("toolName") == "task":
                 args = data.get("arguments", {})
                 prompt = args.get("prompt", "")
-                if args.get("agent_type") != "challenger-review-subagent":
+                if args.get("agent_type") not in ("rubber-duck", "challenger-review-subagent"):
                     continue
                 request = _parse_native_review_prompt(prompt, target_project=project, target_step=step, root=root)
                 if request is not None:
@@ -164,7 +164,7 @@ def reconcile_events(events_path: Path, attempts: list[dict], project: str, step
                         args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
                         prompt = args.get("prompt", "")
                         if (
-                            args.get("agent_type") == "challenger-review-subagent"
+                            args.get("agent_type") in ("rubber-duck", "challenger-review-subagent")
                             and isinstance(prompt, str)
                             and (prompt.startswith("APEX_REVIEW\n") or prompt.startswith("APEX_REVIEW_FILE\n"))
                         ):
@@ -186,7 +186,7 @@ def reconcile_events(events_path: Path, attempts: list[dict], project: str, step
                     hook_pre_ok.add(inv_id)
                 elif data.get("hookType") == "postToolUse" and isinstance(inv_id, str):
                     hook_post_ok.add(inv_id)
-            elif etype == "subagent.started" and data.get("agentName") == "challenger-review-subagent":
+            elif etype == "subagent.started" and data.get("agentName") in ("rubber-duck", "challenger-review-subagent"):
                 if (
                     data.get("parentId") is None
                     and data.get("executionMode") == "sync"
@@ -195,7 +195,7 @@ def reconcile_events(events_path: Path, attempts: list[dict], project: str, step
                     cid = data.get("toolCallId")
                     if isinstance(cid, str) and cid:
                         subagent_starts.add(cid)
-            elif etype == "subagent.completed" and data.get("agentName") == "challenger-review-subagent":
+            elif etype == "subagent.completed" and data.get("agentName") in ("rubber-duck", "challenger-review-subagent"):
                 cid = data.get("toolCallId")
                 if isinstance(cid, str) and cid:
                     subagent_completes.add(cid)

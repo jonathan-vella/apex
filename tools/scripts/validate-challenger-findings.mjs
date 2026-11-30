@@ -80,11 +80,12 @@ const REQUIRED_FINDING_FIELDS = [
 ];
 const REQUIRED_CACHE_FIELDS = ["artifact_sha", "checklists_sha", "protocol_sha", "model_policy", "artifact_hash"];
 export const ONE_SHOT_REVIEW_CONTRACT = ".github/skills/apex-azure-defaults/references/one-shot-review.md";
-export const STRUCTURED_REVIEWER = "challenger-review-subagent";
+export const STRUCTURED_REVIEWER = "rubber-duck";
+export const LEGACY_STRUCTURED_REVIEWER = "challenger-review-subagent";
 export const STRUCTURED_REVIEWER_DEFINITION = ".github/agents/_subagents/challenger-review-subagent.agent.md";
 
 export function isRecordedReviewer(reviewer) {
-  return reviewer === STRUCTURED_REVIEWER || reviewer === "rubber-duck";
+  return reviewer === STRUCTURED_REVIEWER || reviewer === LEGACY_STRUCTURED_REVIEWER;
 }
 
 function reviewerMode(reviewer) {
@@ -176,7 +177,7 @@ export function cacheInputs(artifactPath, root = process.cwd(), reviewer) {
           reviewer: mode,
           reviewer_contract: ONE_SHOT_REVIEW_CONTRACT,
           reviewer_contract_sha: hash(worker),
-          ...(mode === STRUCTURED_REVIEWER
+          ...(mode === LEGACY_STRUCTURED_REVIEWER
             ? {
                 reviewer_definition: STRUCTURED_REVIEWER_DEFINITION,
                 reviewer_definition_sha: hash(read(STRUCTURED_REVIEWER_DEFINITION)),
@@ -356,7 +357,7 @@ function validateFindings(file, doc) {
     const fields = [
       ...REQUIRED_CACHE_FIELDS,
       ...(mode === "legacy" ? ["subagent_sha"] : ["reviewer_contract", "reviewer_contract_sha"]),
-      ...(mode === STRUCTURED_REVIEWER ? ["reviewer_definition", "reviewer_definition_sha"] : []),
+      ...(mode === LEGACY_STRUCTURED_REVIEWER ? ["reviewer_definition", "reviewer_definition_sha"] : []),
     ];
     for (const f of fields) {
       if (!isNonEmptyString(doc.cache_inputs[f])) {

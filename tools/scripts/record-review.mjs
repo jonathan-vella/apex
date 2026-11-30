@@ -1052,7 +1052,7 @@ export function recordReview({
   const { input, doc, execution } = extractReview(ready, workerId, parentId, { root });
   requireEvidence(
     execution.reviewer === STRUCTURED_REVIEWER,
-    "New recordings require challenger-review-subagent; historical rubber-duck receipts are read-only compatibility",
+    "New recordings require rubber-duck; historical challenger-review-subagent receipts are read-only compatibility",
   );
   normalizeReviewDoc(doc, input, root);
   const target = outputPath(root, input.project_name, output);

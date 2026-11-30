@@ -57,6 +57,7 @@ def private_root(workspace_root: Path | None = None) -> Path:
     home = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
     if not home.is_absolute():
         raise ValueError("XDG_STATE_HOME must be absolute for private policy storage")
+    home = home.resolve()
     workspace = workspace_root_for(workspace_root)
     root = home / "apex/policy" / digest(str(workspace))
     if root.resolve().is_relative_to(workspace):

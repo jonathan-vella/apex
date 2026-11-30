@@ -49,7 +49,9 @@ const TEXT_EXTENSIONS = new Set([
   ".svg",
 ]);
 
-// Per-agent apex-mcp tool grants (least privilege; challenger-review-subagent stays strictly [read, search])
+const RETIRED_AGENTS = new Set(["challenger-review-subagent.agent.md"]);
+
+// Per-agent apex-mcp tool grants (least privilege; reviews delegate to built-in read-only rubber-duck)
 const AGENT_MCP_TOOLS = {
   "01-orchestrator": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_requirements", "apex-mcp/apex_catalog", "apex-mcp/apex_health"],
   "02-requirements": ["apex-mcp/apex_session", "apex-mcp/apex_requirements", "apex-mcp/apex_review", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
@@ -67,7 +69,6 @@ const AGENT_MCP_TOOLS = {
   "11-context-optimizer": ["apex-mcp/apex_session", "apex-mcp/apex_health"],
   "bicep-validate-subagent": ["apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
   "bicep-whatif-subagent": ["apex-mcp/apex_iac"],
-  "challenger-review-subagent": [], // STRICTLY READ-ONLY: tools: [read, search] only!
   "cost-estimate-subagent": ["apex-mcp/apex_cost", "apex-mcp/apex_catalog"],
   "policy-precheck-subagent": ["apex-mcp/apex_governance", "apex-mcp/apex_iac"],
   "terraform-plan-subagent": ["apex-mcp/apex_iac"],
@@ -97,7 +98,6 @@ const DECOUPLED_B_CLASS_REFS = [
 const SUBAGENT_STEMS = [
   "bicep-validate-subagent",
   "bicep-whatif-subagent",
-  "challenger-review-subagent",
   "cost-estimate-subagent",
   "policy-precheck-subagent",
   "terraform-plan-subagent",
@@ -196,8 +196,9 @@ function transformAgentMarkdown(raw, stem) {
     keptLines.push(line);
   }
 
-  // Rewrite body references for Agent Plugins 1.0.0 portability
+  // Rewrite body references for Agent Plugins 1.0.0 portability and rubber-duck review delegation
   body = body
+    .replace(/challenger-review-subagent/g, "rubber-duck")
     .replace(/azure-mcp\//g, "apex-azure-mcp/")
     .replace(/\(\.\.\/\.\.\/instructions\/references\/([^)]+)\)/g, "(skill reference `$1`)")
     .replace(/\(\.\.\/instructions\/references\/([^)]+)\)/g, "(skill reference `$1`)")
@@ -331,17 +332,17 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   copyFileNormalized(path.join(REPO_ROOT, "plugins/apex/plugin.json"), path.join(pluginOut, "plugin.json"));
   copyFileNormalized(path.join(REPO_ROOT, "plugins/apex/mcp.json"), path.join(pluginOut, "mcp.json"));
 
-  // 2a. Migrate 14 main + 7 subagents into com.github.copilot/agents/
+  // 2a. Migrate 14 main + 6 subagents into com.github.copilot/agents/ (challenger-review-subagent retired in favor of built-in rubber-duck)
   const agentsOut = path.join(pluginOut, "com.github.copilot/agents");
   const legacyAgentsRoot = path.join(LEGACY_ROOT, ".github/agents");
   const agentFiles = [
     ...fs
       .readdirSync(legacyAgentsRoot, { withFileTypes: true })
-      .filter((e) => e.isFile() && e.name.endsWith(".agent.md"))
+      .filter((e) => e.isFile() && e.name.endsWith(".agent.md") && !RETIRED_AGENTS.has(e.name))
       .map((e) => path.join(legacyAgentsRoot, e.name)),
     ...fs
       .readdirSync(path.join(legacyAgentsRoot, "_subagents"), { withFileTypes: true })
-      .filter((e) => e.isFile() && e.name.endsWith(".agent.md"))
+      .filter((e) => e.isFile() && e.name.endsWith(".agent.md") && !RETIRED_AGENTS.has(e.name))
       .map((e) => path.join(legacyAgentsRoot, "_subagents", e.name)),
   ].sort();
 

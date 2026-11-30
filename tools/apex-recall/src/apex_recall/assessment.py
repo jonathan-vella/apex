@@ -878,7 +878,6 @@ def check_reviews(project: str, data: dict, graph: dict) -> list[dict]:
                 path = root / item["path"]
                 _watch(data, path)
             for relative in (
-                ".github/agents/_subagents/challenger-review-subagent.agent.md",
                 ".github/skills/apex-azure-defaults/references/one-shot-review.md",
                 ".github/skills/apex-azure-defaults/references/adversarial-checklists.md",
                 ".github/skills/apex-azure-defaults/references/adversarial-review-protocol.md",

@@ -128,12 +128,13 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 4. Validate all 21 agents in apex-core/com.github.copilot/agents/
+  // 4. Validate all 20 agents in apex/com.github.copilot/agents/ (challenger-review-subagent retired -> built-in rubber-duck)
   const agentsDir = path.join(coreDir, "com.github.copilot/agents");
-  check(fs.existsSync(agentsDir), "Missing apex-core/com.github.copilot/agents/");
+  check(fs.existsSync(agentsDir), "Missing apex/com.github.copilot/agents/");
   if (fs.existsSync(agentsDir)) {
     const agentFiles = fs.readdirSync(agentsDir).filter((f) => f.endsWith(".agent.md")).sort();
-    check(agentFiles.length === 21, `Expected 21 agents (14 main + 7 subagents), found ${agentFiles.length}`);
+    check(agentFiles.length === 20, `Expected 20 agents (14 main + 6 subagents), found ${agentFiles.length}`);
+    check(!agentFiles.includes("challenger-review-subagent.agent.md"), "challenger-review-subagent.agent.md must be retired (use built-in rubber-duck)");
     for (const f of agentFiles) {
       const full = path.join(agentsDir, f);
       const raw = fs.readFileSync(full, "utf8");
@@ -146,11 +147,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(!/^(?:agents|handoffs|infer|argument-hint)\s*:/m.test(fm), `Agent ${f} still contains deprecated frontmatter`);
         check(!/(?<!apex-)azure-mcp\//.test(raw), `Agent ${f} still contains unprefixed azure-mcp/ reference`);
         check(!/\(\.\.\/instructions\//.test(fmMatch[2]), `Agent ${f} still contains broken ../instructions/ relative link`);
-        if (f === "challenger-review-subagent.agent.md") {
-          check(/^user-invocable:\s*false\s*$/m.test(fm), "challenger-review-subagent must have user-invocable: false");
-          check(/^tools:\s*\[read,\s*search\]\s*$/m.test(fm), "challenger-review-subagent MUST keep strictly tools: [read, search]");
-          check(!fm.includes("apex-mcp"), "challenger-review-subagent MUST NEVER be granted apex-mcp tools");
-        }
+        check(!raw.includes("challenger-review-subagent"), `Agent ${f} still references retired challenger-review-subagent`);
       }
     }
   }
