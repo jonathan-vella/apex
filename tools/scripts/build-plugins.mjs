@@ -13,9 +13,9 @@
  * Normalizes all text files to LF so Windows and Linux builds produce identical digests.
  */
 
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -315,37 +315,25 @@ export function hashTree(rootDir) {
 export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } = {}) {
   const outRoot = path.resolve(outputDir);
   if (!skipMcpBuild) {
-    const esbuildBin = path.join(MCP_ROOT, "node_modules/esbuild/bin/esbuild");
-    const targets = [
-      [
-        "src/index.ts",
-        "--bundle",
-        "--platform=node",
-        "--format=esm",
-        "--target=node26",
-        "--define:globalThis.__APEX_MCP_BUNDLED__=true",
-        "--outfile=dist/index.mjs",
-      ],
-      [
-        "src/launch-azure-mcp.ts",
-        "--bundle",
-        "--platform=node",
-        "--format=esm",
-        "--target=node26",
-        "--outfile=dist/launch-azure-mcp.mjs",
-      ],
-    ];
-    for (const args of targets) {
-      const res = spawnSync(process.execPath, [esbuildBin, ...args], {
-        cwd: MCP_ROOT,
-        encoding: "utf8",
-        shell: false,
-        windowsHide: true,
-      });
-      if (res.error || res.status !== 0) {
-        throw new Error(`apex-mcp esbuild failed:\n${res.error?.message || ""}\n${res.stdout}\n${res.stderr}`);
-      }
-    }
+    const mcpRequire = createRequire(path.join(MCP_ROOT, "package.json"));
+    const esbuild = mcpRequire("esbuild");
+    esbuild.buildSync({
+      entryPoints: [path.join(MCP_ROOT, "src/index.ts")],
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      target: "node26",
+      define: { "globalThis.__APEX_MCP_BUNDLED__": "true" },
+      outfile: path.join(MCP_ROOT, "dist/index.mjs"),
+    });
+    esbuild.buildSync({
+      entryPoints: [path.join(MCP_ROOT, "src/launch-azure-mcp.ts")],
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      target: "node26",
+      outfile: path.join(MCP_ROOT, "dist/launch-azure-mcp.mjs"),
+    });
   }
 
   fs.rmSync(outRoot, { recursive: true, force: true });
