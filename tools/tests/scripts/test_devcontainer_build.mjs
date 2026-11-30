@@ -13,9 +13,10 @@ const manifest = JSON.parse(readFileSync(new URL("download-checksums.json", cont
 function fixture(context, architecture = "amd64", missingMember = false) {
   const root = mkdtempSync(path.join(tmpdir(), "apex-build-test-"));
   context.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const directory of ["bin", "downloads", "installed", "temp", "source"]) {
+  for (const directory of ["bin", "downloads", "installed", "usr-bin", "pwsh-dir", "temp", "source"]) {
     mkdirSync(path.join(root, directory));
   }
+  writeFileSync(path.join(root, "shells"), "/bin/sh\n/bin/bash\n");
   copyFileSync(new URL("install-build-tools.sh", containerDir), path.join(root, "install-build-tools.sh"));
   const localManifest = structuredClone(manifest);
   const target = architecture === "arm64" ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu";
@@ -26,14 +27,35 @@ function fixture(context, architecture = "amd64", missingMember = false) {
   writeFileSync(path.join(root, "source", "terraform"), "fixture terraform");
   writeFileSync(path.join(root, "source", "bicep"), "fixture bicep");
   writeFileSync(path.join(root, "source", `azd-linux-${architecture}`), "fixture azd");
+  const azqrDirectory = `azqr-src/bin/linux_${architecture}`;
+  mkdirSync(path.join(root, "source", azqrDirectory), { recursive: true });
+  writeFileSync(path.join(root, "source", azqrDirectory, "azqr"), "fixture azqr");
+  mkdirSync(path.join(root, "source", "pwsh-src"), { recursive: true });
+  writeFileSync(path.join(root, "source", "pwsh-src", "pwsh"), "fixture pwsh");
   const ghDirectory = `gh_${manifest.gh.version}_linux_${architecture}/bin`;
   mkdirSync(path.join(root, "source", ghDirectory), { recursive: true });
   writeFileSync(path.join(root, "source", ghDirectory, "gh"), "fixture gh");
   writeFileSync(path.join(root, "source", "other"), "fixture missing member");
-  for (const tool of ["uv", "gitleaks", "terraform", "gh", "bicep", "azd"]) {
+  for (const tool of ["uv", "gitleaks", "terraform", "gh", "bicep", "azd", "azqr", "powershell"]) {
     const archive = path.join(root, "downloads", `${tool}.download`);
     if (tool === "bicep") {
       copyFileSync(path.join(root, "source", tool), archive);
+    } else if (tool === "azqr") {
+      const packed =
+        missingMember === "azqr"
+          ? spawnSync("python3", ["-m", "zipfile", "-c", archive, "other"], { cwd: path.join(root, "source") })
+          : spawnSync("python3", ["-m", "zipfile", "-c", archive, "bin"], {
+              cwd: path.join(root, "source", "azqr-src"),
+            });
+      assert.equal(packed.status, 0, packed.stderr?.toString());
+    } else if (tool === "powershell") {
+      const packed =
+        missingMember === "powershell"
+          ? spawnSync("tar", ["-czf", archive, "-C", path.join(root, "source"), "other"], { encoding: "utf8" })
+          : spawnSync("tar", ["-czf", archive, "-C", path.join(root, "source", "pwsh-src"), "pwsh"], {
+              encoding: "utf8",
+            });
+      assert.equal(packed.status, 0, packed.stderr?.toString());
     } else {
       const member =
         tool === "uv"
@@ -58,7 +80,7 @@ function fixture(context, architecture = "amd64", missingMember = false) {
   writeFileSync(path.join(root, "download-checksums.json"), JSON.stringify(localManifest));
   writeFileSync(
     path.join(root, "mock.mjs"),
-    String.raw`import {appendFileSync, copyFileSync, writeFileSync} from "node:fs";
+    String.raw`import {appendFileSync, copyFileSync, mkdirSync, writeFileSync} from "node:fs";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 const [command, ...args] = process.argv.slice(2);
@@ -68,18 +90,38 @@ if (command === "uname") {
   process.stdout.write(process.env.TEST_ARCH + "\n");
 } else if (command === "curl") {
   const url = args.at(-1);
-  const tool = url.includes("/gitleaks/") ? "gitleaks" : url.includes("/terraform/") ? "terraform" : url.includes("/cli/cli/") ? "gh" : url.includes("/Azure/bicep/") ? "bicep" : url.includes("/Azure/azure-dev/") ? "azd" : "uv";
+  const tool = url.includes("/gitleaks/")
+    ? "gitleaks"
+    : url.includes("/terraform/")
+      ? "terraform"
+      : url.includes("/cli/cli/")
+        ? "gh"
+        : url.includes("/Azure/bicep/")
+          ? "bicep"
+          : url.includes("/Azure/azure-dev/")
+            ? "azd"
+            : url.includes("/Azure/azqr/")
+              ? "azqr"
+              : url.includes("/PowerShell/PowerShell/")
+                ? "powershell"
+                : "uv";
   if (process.env.TEST_FAILURE === "download-" + tool) process.exit(22);
   const output = args[args.indexOf("--output") + 1];
   if (!output.startsWith(root + path.sep)) process.exit(98);
   if (process.env.TEST_FAILURE === "corrupt-" + tool) writeFileSync(output, "corrupt archive");
   else copyFileSync(path.join(root, "downloads", tool + ".download"), output);
 } else if (command === "install") {
+  if (args[0] === "-d") {
+    const dir = args.at(-1);
+    if (!dir.startsWith(root + path.sep)) process.exit(98);
+    mkdirSync(dir, { recursive: true });
+    process.exit(0);
+  }
   const source = args.at(-2);
   const destination = args.at(-1);
-  if (!source.startsWith(root + path.sep) || !/^\/usr\/local\/bin\/(uv|uvx|gitleaks|terraform|gh|bicep|azd)$/.test(destination)) process.exit(98);
+  if (!source.startsWith(root + path.sep) || !destination.startsWith(path.join(root, "installed") + path.sep)) process.exit(98);
   if (process.env.TEST_FAILURE === "install") process.exit(1);
-  copyFileSync(source, path.join(root, "installed", path.basename(destination)));
+  copyFileSync(source, destination);
 } else if (command === "tar" || command === "sha256sum" || command === "unzip") {
   const result = spawnSync("/usr/bin/" + command, args, {stdio: "inherit"});
   process.exit(result.status ?? 1);
@@ -108,6 +150,10 @@ if (command === "uname") {
           PATH: `${path.join(root, "bin")}:${process.env.PATH}`,
           TMPDIR: path.join(root, "temp"),
           FIXTURE_ROOT: root,
+          APEX_LOCAL_BIN_DIR: path.join(root, "installed"),
+          APEX_USR_BIN_DIR: path.join(root, "usr-bin"),
+          APEX_PWSH_INSTALL_DIR: path.join(root, "pwsh-dir"),
+          APEX_ETC_SHELLS: path.join(root, "shells"),
           TEST_ARCH: arch === "amd64" ? "x86_64" : arch === "arm64" ? "aarch64" : arch,
           TEST_FAILURE: failure,
         },
@@ -135,16 +181,20 @@ test("build uses Azure Linux 4 with explicit user prerequisites and preserves ho
   assert.equal(config.image, undefined);
   const expectedImage =
     process.env.APEX_EXPECTED_BASE_IMAGE ??
-    "mcr.microsoft.com/azurelinux-beta/base/core:4.0@sha256:63ef5dda2fb5681ae3aa5c9597a8c4b24364da91ec459b419fa3c38160595fae";
+    "mcr.microsoft.com/azurelinux/core:4@sha256:73a393085f44f1024d13578f97a638aad1af9d98f498c6b01d10741ce205ed56";
   assert.equal(dockerfile.split("\n")[0], `FROM ${expectedImage}`);
   assert.match(dockerfile, /ARG APEX_NPM_REGISTRY_HOST_PATH=registry\.npmjs\.org\//);
   assert.match(dockerfile, /ARG APEX_PIP_INDEX_HOST_PATH=pypi\.org\/simple\//);
-  assert.match(dockerfile, /dnf install -y/);
+  assert.match(dockerfile, /dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs/);
+  assert.match(dockerfile, /rm -rf \/var\/cache\/libdnf5\/\*/);
   assert.match(dockerfile, /graphviz bats/);
   assert.match(dockerfile, /findutils coreutils-single\b/);
   assert.match(dockerfile, /\bdiffutils\b/);
-  assert.match(dockerfile, /krb5-libs libatomic openssl-libs/);
+  assert.match(dockerfile, /krb5-libs libatomic libstdc\+\+ openssl-libs tzdata/);
   assert.match(dockerfile, /\bunzip\b/);
+  assert.match(dockerfile, /UV_EXCLUDE_NEWER="7 days"/);
+  assert.equal(config.containerEnv.UV_EXCLUDE_NEWER, "7 days");
+  assert.equal(config.containerEnv.UV_LINK_MODE, "copy");
   assert.doesNotMatch(dockerfile, /apt-get|dos2unix|DEBIAN_FRONTEND/);
   assert.match(dockerfile, /useradd --uid 1000 --gid vscode/);
   assert.match(dockerfile, /NOPASSWD:ALL/);
@@ -206,6 +256,9 @@ test("build uses Azure Linux 4 with explicit user prerequisites and preserves ho
   assert.equal(config.remoteUser, "vscode");
   assert.equal(config.remoteEnv.GH_TOKEN, "${localEnv:GH_TOKEN}");
   assert.ok(config.features["ghcr.io/devcontainers/features/node:2"]);
+  assert.equal(config.features["ghcr.io/devcontainers/features/node:2"].nodeGypDependencies, false);
+  assert.equal(config.features["ghcr.io/devcontainers/features/powershell:2"], undefined);
+  assert.equal(lock.features["ghcr.io/devcontainers/features/powershell:2"], undefined);
   assert.equal(config.features["ghcr.io/azure/azure-dev/azd:latest"], undefined);
   assert.equal(lock.features["ghcr.io/azure/azure-dev/azd:latest"], undefined);
   assert.deepEqual(config.overrideFeatureInstallOrder, ["./features/python", "./features/azure-cli"]);
@@ -236,6 +289,7 @@ test("release manifest pins both architectures to versioned upstream assets and 
     gh: { prefix: "https://github.com/cli/cli", tag: (version) => `v${version}` },
     bicep: { prefix: "https://github.com/Azure/bicep", tag: (version) => `v${version}` },
     azd: { prefix: "https://github.com/Azure/azure-dev", tag: (version) => `azure-dev-cli_${version}` },
+    powershell: { prefix: "https://github.com/PowerShell/PowerShell", tag: (version) => `v${version}` },
   };
   for (const [tool, release] of Object.entries(manifest)) {
     assert.match(release.version, /^\d+\.\d+\.\d+$/);
@@ -261,9 +315,20 @@ test("release manifest pins both architectures to versioned upstream assets and 
 
 for (const architecture of ["amd64", "arm64"]) {
   test(`installs only verified ${architecture} archives with executable permissions`, (context) => {
-    const result = fixture(context, architecture).run();
+    const setup = fixture(context, architecture);
+    const result = setup.run();
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.deepEqual(result.installed.sort(), ["azd", "bicep", "gh", "gitleaks", "terraform", "uv", "uvx"]);
+    assert.deepEqual(result.installed.sort(), [
+      "azd",
+      "azqr",
+      "bicep",
+      "gh",
+      "gitleaks",
+      "pwsh",
+      "terraform",
+      "uv",
+      "uvx",
+    ]);
     const operations = result.calls.map(({ command }) => command);
     assert.deepEqual(operations, [
       "uname",
@@ -273,19 +338,26 @@ for (const architecture of ["amd64", "arm64"]) {
       ...["curl", "sha256sum", "tar", "install"],
       ...["curl", "sha256sum", "install"],
       ...["curl", "sha256sum", "tar", "install"],
+      ...["curl", "sha256sum", "unzip", "install"],
+      ...["curl", "sha256sum", "install", "tar"],
     ]);
+    const shells = readFileSync(path.join(setup.root, "shells"), "utf8").trim().split("\n");
+    assert.equal(shells.filter((line) => line === path.join(setup.root, "installed", "pwsh")).length, 1);
     for (const call of result.calls.filter(({ command }) => command === "curl")) {
       assert.ok(call.args.includes("--fail"));
       assert.equal(call.args[call.args.indexOf("--proto") + 1], "=https");
       assert.equal(call.args[call.args.indexOf("--proto-redir") + 1], "=https");
+      assert.ok(call.args.includes("--connect-timeout"));
+      assert.ok(call.args.includes("--max-time"));
     }
     for (const call of result.calls.filter(({ command }) => command === "install")) {
-      assert.deepEqual(call.args.slice(0, 2), ["-m", "0755"]);
+      if (call.args[0] === "-d") assert.deepEqual(call.args.slice(0, 3), ["-d", "-m", "0755"]);
+      else assert.deepEqual(call.args.slice(0, 2), ["-m", "0755"]);
     }
   });
 }
 
-const buildOrder = ["uv", "gitleaks", "terraform", "gh", "bicep", "azd"];
+const buildOrder = ["uv", "gitleaks", "terraform", "gh", "bicep", "azd", "azqr", "powershell"];
 for (const failure of [...buildOrder.flatMap((tool) => [`download-${tool}`, `corrupt-${tool}`]), "install"]) {
   test(`fails closed and cleans up on ${failure}`, (context) => {
     const result = fixture(context).run(failure);
@@ -293,12 +365,14 @@ for (const failure of [...buildOrder.flatMap((tool) => [`download-${tool}`, `cor
     const completed = failure === "install" ? [] : buildOrder.slice(0, buildOrder.indexOf(failure.split("-")[1]));
     assert.deepEqual(
       result.installed.sort(),
-      completed.flatMap((tool) => (tool === "uv" ? ["uv", "uvx"] : [tool])).sort(),
+      completed.flatMap((tool) => (tool === "uv" ? ["uv", "uvx"] : tool === "powershell" ? ["pwsh"] : [tool])).sort(),
     );
     const extractions = result.calls.filter(({ command }) => command === "tar");
     assert.equal(
       extractions.length,
-      failure === "install" ? 1 : completed.filter((tool) => ["uv", "gitleaks", "gh", "azd"].includes(tool)).length,
+      failure === "install"
+        ? 1
+        : completed.filter((tool) => ["uv", "gitleaks", "gh", "azd", "powershell"].includes(tool)).length,
     );
   });
 }
@@ -343,6 +417,28 @@ test("fails when a verified azd archive lacks the standalone binary", (context) 
   const result = fixture(context, "arm64", "azd").run();
   assert.notEqual(result.status, 0);
   assert.deepEqual(result.installed.sort(), ["bicep", "gh", "gitleaks", "terraform", "uv", "uvx"]);
+});
+
+test("fails when a verified azqr archive lacks the standalone binary", (context) => {
+  const result = fixture(context, "arm64", "azqr").run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /azqr binary not found/);
+  assert.deepEqual(result.installed.sort(), ["azd", "bicep", "gh", "gitleaks", "terraform", "uv", "uvx"]);
+});
+
+test("fails when a verified powershell archive lacks the pwsh binary", (context) => {
+  const result = fixture(context, "arm64", "powershell").run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /pwsh binary not found/);
+  assert.deepEqual(result.installed.sort(), ["azd", "azqr", "bicep", "gh", "gitleaks", "terraform", "uv", "uvx"]);
+});
+
+test("registers pwsh in /etc/shells idempotently across repeated installs", (context) => {
+  const setup = fixture(context, "arm64");
+  assert.equal(setup.run("", "arm64", ["powershell"]).status, 0);
+  assert.equal(setup.run("", "arm64", ["powershell"]).status, 0);
+  const shells = readFileSync(path.join(setup.root, "shells"), "utf8").trim().split("\n");
+  assert.equal(shells.filter((line) => line === path.join(setup.root, "installed", "pwsh")).length, 1);
 });
 
 test("rejects malformed checksum before downloading", (context) => {
@@ -396,54 +492,50 @@ for (const failure of ["", "invalid-version", "invalid-pip-version", "uv", "pip"
       assert.match(calls, /uv venv --python \/usr\/local\/python\/current\/bin\/python3 \/opt\/azure-cli/);
       assert.ok(calls.includes(`azure-cli==${feature.options.version.default}`));
       assert.ok(calls.includes(`pip==${feature.options.pipVersion.default}`));
-      assert.match(calls, /ln -s \/opt\/azure-cli\/bin\/az \/usr\/local\/bin\/az/);
+      assert.match(calls, /ln -sf \/opt\/azure-cli\/bin\/az \/usr\/local\/bin\/az/);
       assert.match(calls, /az version --output none/);
     }
-    if (failure === "pip") assert.doesNotMatch(calls, /ln -s|az version/);
+    if (failure === "pip") assert.doesNotMatch(calls, /ln -sf|az version/);
+  });
+}
 
-    for (const failure of ["", "invalid-version", "uv"]) {
-      test(`local Python Feature ${failure ? `rejects ${failure}` : "keeps the managed base separate from project dependencies"}`, (context) => {
-        const root = mkdtempSync(path.join(tmpdir(), "apex-python-feature-test-"));
-        context.after(() => rmSync(root, { recursive: true, force: true }));
-        mkdirSync(path.join(root, "bin"));
-        const log = path.join(root, "commands");
-        writeFileSync(log, "");
-        for (const command of ["uv", "install", "ln", "chown"]) {
-          writeFileSync(
-            path.join(root, "bin", command),
-            `#!/bin/sh\nprintf '%s %s\\n' '${command}' "$*" >> "$CALL_LOG"\nif [ '${command}' = "$FAIL_COMMAND" ]; then echo 'fixture failure' >&2; exit 17; fi\nif [ '${command}' = uv ] && [ "$1 $2" = 'python find' ]; then echo /usr/local/share/apex-python/fixture/bin/python3; fi\n`,
-            { mode: 0o755 },
-          );
-        }
-        const feature = JSON.parse(
-          readFileSync(new URL("features/python/devcontainer-feature.json", containerDir), "utf8"),
-        );
-        const result = spawnSync("bash", [new URL("features/python/install.sh", containerDir).pathname], {
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            PATH: `${path.join(root, "bin")}:${process.env.PATH}`,
-            VERSION: failure === "invalid-version" ? "latest" : feature.options.version.default,
-            PIPVERSION: feature.options.pipVersion.default,
-            CALL_LOG: log,
-            FAIL_COMMAND: failure,
-          },
-        });
-        assert.equal(
-          result.status,
-          failure === "invalid-version" ? 1 : failure ? 17 : 0,
-          result.stdout + result.stderr,
-        );
-        const calls = readFileSync(log, "utf8");
-        if (failure === "invalid-version") assert.equal(calls, "");
-        if (!failure) {
-          assert.ok(calls.includes(`uv python install ${feature.options.version.default}`));
-          assert.match(calls, /uv venv --python .* \/usr\/local\/python\/current/);
-          assert.ok(calls.includes(`pip==${feature.options.pipVersion.default}`));
-          assert.match(calls, /chown -R vscode:vscode \/usr\/local\/python\/current/);
-          assert.doesNotMatch(calls, /--system|apt-get|dnf/);
-        }
-      });
+for (const failure of ["", "invalid-version", "uv"]) {
+  test(`local Python Feature ${failure ? `rejects ${failure}` : "keeps the managed base separate from project dependencies"}`, (context) => {
+    const root = mkdtempSync(path.join(tmpdir(), "apex-python-feature-test-"));
+    context.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(path.join(root, "bin"));
+    const log = path.join(root, "commands");
+    writeFileSync(log, "");
+    for (const command of ["uv", "install", "ln", "chown"]) {
+      writeFileSync(
+        path.join(root, "bin", command),
+        `#!/bin/sh\nprintf '%s %s\\n' '${command}' "$*" >> "$CALL_LOG"\nif [ '${command}' = "$FAIL_COMMAND" ]; then echo 'fixture failure' >&2; exit 17; fi\nif [ '${command}' = uv ] && [ "$1 $2" = 'python find' ]; then echo /usr/local/share/apex-python/fixture/bin/python3; fi\n`,
+        { mode: 0o755 },
+      );
+    }
+    const feature = JSON.parse(
+      readFileSync(new URL("features/python/devcontainer-feature.json", containerDir), "utf8"),
+    );
+    const result = spawnSync("bash", [new URL("features/python/install.sh", containerDir).pathname], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${path.join(root, "bin")}:${process.env.PATH}`,
+        VERSION: failure === "invalid-version" ? "latest" : feature.options.version.default,
+        PIPVERSION: feature.options.pipVersion.default,
+        CALL_LOG: log,
+        FAIL_COMMAND: failure,
+      },
+    });
+    assert.equal(result.status, failure === "invalid-version" ? 1 : failure ? 17 : 0, result.stdout + result.stderr);
+    const calls = readFileSync(log, "utf8");
+    if (failure === "invalid-version") assert.equal(calls, "");
+    if (!failure) {
+      assert.ok(calls.includes(`uv python install ${feature.options.version.default}`));
+      assert.match(calls, /uv venv --python .* \/usr\/local\/python\/current/);
+      assert.ok(calls.includes(`pip==${feature.options.pipVersion.default}`));
+      assert.match(calls, /chown -R vscode:vscode \/usr\/local\/python\/current/);
+      assert.doesNotMatch(calls, /--system|apt-get|dnf/);
     }
   });
 }

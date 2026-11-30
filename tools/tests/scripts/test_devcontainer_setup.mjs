@@ -214,6 +214,7 @@ for (const [name, sources, expected, notice] of [
       env: {
         ...process.env,
         PATH: bin,
+        APEX_MCP_CACHE_DIR: path.join(root, "cache"),
         NPM_CONFIG_REGISTRY: sources[0],
         PIP_INDEX_URL: sources[1],
         UV_INDEX_URL: sources[2],
@@ -254,6 +255,7 @@ for (const scenario of ["current", "outdated", "offline", "timeout", "missing-np
       env: {
         ...process.env,
         PATH: bin,
+        APEX_MCP_CACHE_DIR: path.join(root, "cache"),
         CALL_LOG: calls,
         NPM_CONFIG_REGISTRY: "",
         PIP_INDEX_URL: "",
@@ -279,6 +281,51 @@ for (const scenario of ["current", "outdated", "offline", "timeout", "missing-np
     assert.equal(fs.readFileSync(config, "utf8"), original);
   });
 }
+
+test("startup caches only current MCP release checks keyed by pinned version and registry", (context) => {
+  const root = fixture(context);
+  const bin = path.join(root, "bin");
+  const cacheDir = path.join(root, "cache");
+  fs.mkdirSync(bin);
+  const calls = path.join(root, "calls");
+  fs.writeFileSync(calls, "");
+  fs.writeFileSync(
+    path.join(bin, "npm"),
+    '#!/bin/bash\nprintf "%s\\n" "$*" >> "$CALL_LOG"\nprintf "%s\\n" "$RELEASE_RESULT"\nexit "$RELEASE_EXIT"\n',
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(path.join(bin, "azd"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  const mcpPath = path.join(root, ".mcp.json");
+  fs.writeFileSync(mcpPath, '{"mcpServers":{"azure-mcp":{"args":["-y","@azure/mcp@3.0.0","server","start"]}}}\n');
+  const runStart = ({ registry = "https://registry.npmjs.org/", exit = "0", result = '{"status":"CURRENT"}' } = {}) =>
+    spawnSync("/bin/bash", [startup], {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: bin,
+        APEX_MCP_CACHE_DIR: cacheDir,
+        CALL_LOG: calls,
+        NPM_CONFIG_REGISTRY: registry,
+        PIP_INDEX_URL: "",
+        UV_INDEX_URL: "",
+        RELEASE_RESULT: result,
+        RELEASE_EXIT: exit,
+      },
+    });
+  // Outdated/failed checks must not populate the cache.
+  assert.equal(runStart({ exit: "1", result: "outdated" }).status, 0);
+  assert.equal(runStart({ exit: "0" }).status, 0);
+  // Repeat check with same version + registry hits the cache (no extra npm call).
+  const cached = runStart({ exit: "0" });
+  assert.equal(cached.status, 0);
+  assert.match(cached.stdout, /Azure MCP release\s+current \(cached\)/);
+  // Changing registry or pinned version busts the cache.
+  assert.equal(runStart({ registry: "https://packagefeedproxy.microsoft.io/npm/", exit: "0" }).status, 0);
+  fs.writeFileSync(mcpPath, '{"mcpServers":{"azure-mcp":{"args":["-y","@azure/mcp@3.1.0","server","start"]}}}\n');
+  assert.equal(runStart({ registry: "https://packagefeedproxy.microsoft.io/npm/", exit: "0" }).status, 0);
+  assert.equal(fs.readFileSync(calls, "utf8").trim().split("\n").length, 4);
+});
 
 test("MCP updates preserve comments, custom values, unrelated servers and repeat-run bytes", (context) => {
   const file = path.join(fixture(context), ".mcp.json");
@@ -424,6 +471,7 @@ for (const failure of [
   "python3",
   "apex-recall",
   "pwsh",
+  "azqr",
   "gitleaks",
   "terraform",
   "az",
@@ -445,6 +493,7 @@ for (const failure of [
       "python3",
       "apex-recall",
       "pwsh",
+      "azqr",
       "gitleaks",
       "terraform",
       "az",
@@ -458,7 +507,7 @@ for (const failure of [
     ]) {
       fs.writeFileSync(
         path.join(root, "bin", command),
-        `#!/bin/sh\nprintf '%s\\n' '${command}' >> "$CALL_LOG"\nif [ '${command}' = sudo ]; then printf '%s\\n' "$*" >> "$SUDO_CALL_LOG"; fi\nif [ '${command}' = npm ] && [ "$1" = --version ]; then echo 12.2.0; exit 0; fi\nif [ '${command}' = "$FAIL_COMMAND" ]; then exit 17; fi\nif [ '${command}' = npm ] && [ "$1 $2" = 'run setup:powershell' ]; then exec pwsh; fi\nexit 0\n`,
+        `#!/bin/sh\nprintf '%s\\n' '${command}' >> "$CALL_LOG"\nif [ '${command}' = sudo ]; then printf '%s\\n' "$*" >> "$SUDO_CALL_LOG"; fi\nif [ '${command}' = npm ] && [ "$1" = --version ]; then echo 12.2.2; exit 0; fi\nif [ '${command}' = "$FAIL_COMMAND" ]; then exit 17; fi\nif [ '${command}' = npm ] && [ "$1 $2" = 'run setup:powershell' ]; then exec pwsh; fi\nexit 0\n`,
         { mode: 0o755 },
       );
     }
@@ -536,9 +585,10 @@ test("setup leaves an already writable Python environment unchanged", (context) 
   assert.equal(result.stderr, "");
 });
 
-test("setup retains pinned PowerShell analysis without installing unused Azure modules", () => {
+test("setup retains pinned PowerShell analysis and verifies preinstalled azqr and npm fail-closed", () => {
   assert.match(setup, /npm run setup:powershell/);
   assert.doesNotMatch(setup, /Az\.(Accounts|Resources|Storage|Network|KeyVault|Websites)|Install-Module/);
-  assert.match(setup, /azqr is unavailable/);
-  assert.doesNotMatch(setup, /compliance scans fall back to the azqr CLI/);
+  assert.match(setup, /azqr --version/);
+  assert.match(setup, /bicep\.use_binary_from_path=true/);
+  assert.doesNotMatch(setup, /install-azqr\.sh|az bicep install|npm install --global/);
 });

@@ -263,14 +263,14 @@ if (!matchesRuntimeVersion(process.versions.node, contract.version, contract.mod
 
 check_tool_versions() {
     node "${EVALUATOR_DIR}/compare-devcontainer-verdicts.mjs" --tool-version-contracts \
-        "$WORKSPACE_ROOT" "$CHECK_LOG_DIR" > "${WORK_DIR}/tool-versions.json"
+        "$WORKSPACE_ROOT" "$CHECK_LOG_DIR" "$VALIDATION_VARIANT" > "${WORK_DIR}/tool-versions.json"
     local status=$?
     cat "${WORK_DIR}/tool-versions.json"
     return "$status"
 }
 
-check_optional_azqr() {
-    if command -v azqr >/dev/null 2>&1; then
+check_azqr() {
+    if [[ "$VALIDATION_VARIANT" == "candidate" ]] || command -v azqr >/dev/null 2>&1; then
         run_check "azqr" "compatibility" azqr --version
     else
         local warning="optional azqr unavailable"
@@ -367,6 +367,7 @@ run_check "powershell" "compatibility" pwsh --version
 run_check "powershell-analyzer" "compatibility" pwsh -NoLogo -NoProfile -NonInteractive -Command \
     '$ErrorActionPreference = "Stop"; Import-Module PSScriptAnalyzer -ErrorAction Stop; Get-Command Invoke-ScriptAnalyzer -Module PSScriptAnalyzer -ErrorAction Stop | Out-Null'
 run_check "python-version" "compatibility" check_python_version
+run_check "pip-version" "compatibility" pip --version
 run_check "node-version" "compatibility" check_node_version
 run_check "npm-version" "compatibility" npm --version
 run_check "github-cli" "compatibility" gh --version
@@ -376,7 +377,7 @@ run_check "graphviz" "compatibility" dot -V
 run_check "gitleaks" "compatibility" gitleaks version
 run_check "terraform" "compatibility" terraform version
 run_check "azd" "compatibility" azd version
-check_optional_azqr
+check_azqr
 run_check "ruff" "compatibility" ruff --version
 run_check "apex-recall" "compatibility" apex-recall --version
 run_check "python-package-imports" "compatibility" python3 -c \

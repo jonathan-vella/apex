@@ -46,9 +46,9 @@ permissions:
 
 env:
   # Verified against the selected index and both platform manifests.
-  CANDIDATE_DIGEST: sha256:63ef5dda2fb5681ae3aa5c9597a8c4b24364da91ec459b419fa3c38160595fae
-  CANDIDATE_AMD64_DIGEST: sha256:9070b05147f01e5a4bac47723c95f2555e11b9d3324c1df1910ff3545b7ce319
-  CANDIDATE_ARM64_DIGEST: sha256:e541db83a8511c25fa1dd989161263874b7395ddd588f5caaa25453ea4e23263
+  CANDIDATE_DIGEST: sha256:73a393085f44f1024d13578f97a638aad1af9d98f498c6b01d10741ce205ed56
+  CANDIDATE_AMD64_DIGEST: sha256:f86893102944aa60830be1e4e98bdbedfc2e9587c3e2fa315f887b356cdf87f5
+  CANDIDATE_ARM64_DIGEST: sha256:74d5eecac9a667ea1aa14d87088f718ca87cc6a843ec04027ada9c9de7880395
   DEVCONTAINER_BASE_SCRIPT: |
     import fs from "node:fs";
     import path from "node:path";
@@ -141,7 +141,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
 
       - name: Install evaluator dependencies without shared caching
@@ -166,7 +166,7 @@ jobs:
           candidate_sha=$(git rev-parse HEAD)
           baseline_image=$(node --input-type=module -e "$DEVCONTAINER_BASE_SCRIPT" "$baseline_sha")
           candidate_image=$(node --input-type=module -e "$DEVCONTAINER_BASE_SCRIPT" "$candidate_sha")
-          [[ "$candidate_image" == "mcr.microsoft.com/azurelinux-beta/base/core:4.0@${CANDIDATE_DIGEST}" ]]
+          [[ "$candidate_image" == "mcr.microsoft.com/azurelinux/core:4@${CANDIDATE_DIGEST}" ]]
           if [[ -z "$INPUT_BASELINE_OS" || -z "$INPUT_BASELINE_DISTRO_ID" ]]; then
             baseline_tag="${baseline_image%%@*}"
             case "$baseline_tag" in
@@ -176,9 +176,10 @@ jobs:
                 inferred_os="${inferred_os#-}"
                 [[ "$inferred_os" =~ ^[0-9]{2}\.[0-9]{2}$ ]]
                 ;;
-              mcr.microsoft.com/azurelinux/base/core:*|mcr.microsoft.com/azurelinux-beta/base/core:*)
+              mcr.microsoft.com/azurelinux/core:*|mcr.microsoft.com/azurelinux/base/core:*|mcr.microsoft.com/azurelinux-beta/base/core:*)
                 inferred_distro=azurelinux
                 inferred_os="${baseline_tag##*:}"
+                [[ "$inferred_os" =~ ^[0-9]+$ ]] && inferred_os="${inferred_os}.0"
                 [[ "$inferred_os" =~ ^[0-9]+\.[0-9]+$ ]]
                 ;;
               *)
@@ -258,7 +259,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
 
       - name: Install evaluator dependencies without shared caching
@@ -335,7 +336,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
 
       - name: Install evaluator dependencies without shared caching
