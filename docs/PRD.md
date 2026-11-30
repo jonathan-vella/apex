@@ -42,9 +42,7 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
 
 1. **Modular Marketplace (`jonathan-vella/apex-plugins`):**
    - `apex-core`: Self-contained APEX workflow (14 main agents, 7 subagents, runtime skills including folded A-class
-     runtime rules, `apex-mcp`, `apex-azure-mcp`).
-   - `apex-diagrams`: Optional Python/Graphviz/CairoSVG pack (with an explicit conditional gate in `apex-core` if
-     split, or retained in `apex-core` if mandatory).
+     runtime rules and `apex-python-diagrams`, `apex-mcp`, `apex-azure-mcp`).
    - `apex-rfi-rfp`: Optional bid/pursuit pack.
 2. **Bundled `apex-mcp` Server (`server/dist/index.mjs`):**
    - Coarse-grained (~8 action-routed tools): `apex_session`, `apex_review`, `apex_requirements`, `apex_cost`,

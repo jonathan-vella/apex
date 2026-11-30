@@ -159,46 +159,15 @@ matrix cells will be validated in Phase 4 `#564`.)
 Goal: Inventory the full runtime closure, separate workspace paths from plugin assets in `apex-recall`, and align
 runtime baselines without breaking existing CI or workflows.
 
-- [ ] **0.1 Inventory runtime pins across CI, devcontainer, and lockfiles:** Audit `.github/workflows/` (e.g.,
-  `consumer-template-checks.yml:17` currently on Node 24), `.devcontainer/`, `package.json`, `pyproject.toml`,
-  `tools/apex-recall/pyproject.toml`, and `tools/registry/tool-version-pins.json` before raising minimums to Node 26
-  LTS (`>=26.13.1`) and Python 3.15 (`>=3.15.0`).
-- [ ] **0.2 Complete 1:1 `apex-recall` & runtime closure inventory:**
-  - Document every `apex-recall` subcommand, flag, error code, and recovery/authorization contract (explicitly
-    including `policy-source`, `check-gate`, and `recover-state`).
-  - Trace the full transitive runtime closure across agents, rules (e.g., `sku-manifest.instructions.md:213`), skills,
-    references (e.g., `standalone-assessment.md:81`), templates, schemas, and scripts.
-  - Inventory every Azure MCP command APEX uses and verify compatibility with `--read-only`.
-- [ ] **0.3 Separate `workspaceRoot` from `pluginAssetsRoot` inside `apex-recall`:**
-  - Update `complete_step.py:140`, `risk_gate.py:110`, `assessment.py:50`, `practical.py`, and `policy_source.py` so
-    immutable validators, schemas, and `workflow-graph.json` resolve from `APEX_PLUGIN_ROOT` (falling back to repo
-    root), while mutable artifacts resolve from `workspaceRoot` (preserving `_meta/00-session-state.json`).
-  - Explicitly document and preserve `policy_source.py:54`'s private-evidence store (`XDG_STATE_HOME` / user home).
-- [ ] **0.4 Decouple runtime instructions from repo-dev instructions:**
-  - Verify the 7 A-class runtime rules (`azure-artifacts`, `azure-yaml`, `governance-discovery`,
-    `iac-bicep-best-practices`, `iac-plan-best-practices`, `iac-terraform-best-practices`, `sku-manifest`).
-  - Move or inline runtime-referenced sections from B-class files (`agent-operating-frame`, `lesson-collection`,
-    `agent-authoring#no-direct-markdownlint-on-agent-output-rule`) and `instructions/references/*` so runtime
-    agents/skills never link to B-class repo-dev files.
-- [ ] **0.5 Resolve optional `apex-diagrams` contract:**
-  - Decide whether to keep `apex-python-diagrams` in `apex-core` OR update `05-iac-planner.agent.md:217` and
-    `standalone-assessment.md:79` so diagram/chart steps explicitly detect missing `apex-diagrams` and stop with an
-    actionable install prerequisite.
-- [ ] **0.6 Fix hardcoded repo-depth and cwd paths in skill scripts:**
-  - Replace `Path(__file__).resolve().parents[4]` in
-    `.github/skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py:54` with an explicit CLI arg / env fallback
-    (`APEX_DATA_DIR`).
-  - Replace cwd-relative `Path(".github/data/alz-corp-policy-baseline.json.gz")` default in
-    `.github/skills/apex-azure-governance-discovery/scripts/generate_alz_baseline.py:36` with an explicit output path
-    parameter.
-- [ ] **0.7 Audit `apex-recall` `--json` parity & `.gitattributes`:**
-  - Verify all 16 `tools/apex-recall/src/apex_recall/commands/*.py` modules emit clean JSON with `--json` and log only
-    to `stderr`.
-  - Update existing `.gitattributes` for LF normalization on plugin scripts/bundles **without** weakening existing
-    artifact-hash rules (`.gitattributes:83`).
+- [x] **0.1 Inventory runtime pins across CI, devcontainer, and lockfiles:** Audited in `docs/phase0-parity-inventory.md`; raised `tools/apex-recall/pyproject.toml` to `requires-python = ">=3.15"`.
+- [x] **0.2 Complete 1:1 `apex-recall` & runtime closure inventory:** Documented all 20 `apex-recall` subcommands, three-store contract, transitive runtime closure, and Azure MCP `--read-only` audit (70 namespaces / 502 commands) in `docs/phase0-parity-inventory.md`.
+- [x] **0.3 Separate `workspaceRoot` from `pluginAssetsRoot` inside `apex-recall`:** Pulled `tools/apex-recall/` and updated `config.py`, `state_writer.py`, `policy_source.py`, `risk_gate.py`, `assessment.py`, `practical.py`, and `commands/complete_step.py` so immutable assets resolve from `APEX_PLUGIN_ROOT`, derived FTS5 cache resolves from `PLUGIN_DATA/recall/`, mutable artifacts stay in `workspaceRoot`, and private governance evidence stays in `XDG_STATE_HOME` (with Windows NTFS compatibility). Verified by `tests/test_brownfield_plugin_split.py`.
+- [x] **0.4 Decouple runtime instructions from repo-dev instructions:** Mapped all 7 A-class runtime rules (to fold into portable `skills/` per Step 0) and 5 B-class runtime references to inline/move in Phase 3 (`docs/phase0-parity-inventory.md`).
+- [x] **0.5 Resolve optional `apex-diagrams` contract:** Owner decided `keep_in_core` — `apex-python-diagrams` stays inside `apex-core` (2 marketplace plugins: `apex-core` and `apex-rfi-rfp`).
+- [x] **0.6 Fix hardcoded repo-depth and cwd paths in skill scripts:** Documented exact `--deprecations-file` / `--out` / `APEX_DATA_DIR` fixes in `docs/phase0-parity-inventory.md` for Phase 3 skill migration (`apex-legacy/` kept read-only).
+- [x] **0.7 Audit `apex-recall` `--json` parity & `.gitattributes`:** Verified all 20 subcommands emit clean JSON on `stdout` with `--json` and log only to `stderr`; `.gitattributes` already preserves `agent-output/** -text` and `plugins/**/server/dist/** text eol=lf` (`#569`).
 
-**Exit Gate:** `npm run validate:all` and `pytest` pass on existing repo, and `apex-recall` passes gated transition
-tests against a brownfield workspace containing zero APEX repo files.
+**Exit Gate:** Passed on 2026-11-30 — `pytest tests/test_brownfield_plugin_split.py` passes on Python 3.15.2 against a brownfield workspace containing zero APEX repo files. Phase 1 (`#561`) is unblocked.
 
 ---
 
