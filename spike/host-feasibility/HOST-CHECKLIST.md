@@ -77,22 +77,22 @@ copilot plugin marketplace remove apex-host-feasibility-marketplace
 
 ## Launch in each host
 
-Copilot CLI, baseline then sandboxed:
+Copilot CLI, baseline then sandboxed (Agent Plugins 1.0.0 agents use the qualified `<plugin>:<agent-stem>` ID):
 
 ```bash
 copilot -C /absolute/path/to/apex-vnext/spike/host-feasibility \
-  --agent host-feasibility-coordinator
+  --agent apex-host-feasibility:host-feasibility-coordinator
 copilot --sandbox -C /absolute/path/to/apex-vnext/spike/host-feasibility \
-  --agent host-feasibility-coordinator
+  --agent apex-host-feasibility:host-feasibility-coordinator
 ```
 
 PowerShell:
 
 ```powershell
 copilot -C C:\repos\apex-vnext\spike\host-feasibility `
-  --agent host-feasibility-coordinator
+  --agent apex-host-feasibility:host-feasibility-coordinator
 copilot --sandbox -C C:\repos\apex-vnext\spike\host-feasibility `
-  --agent host-feasibility-coordinator
+  --agent apex-host-feasibility:host-feasibility-coordinator
 ```
 
 VS Code: open the spike folder, open Copilot Chat, choose the `Host Feasibility Coordinator` agent, and run the
@@ -107,7 +107,7 @@ For the CLI `ask_user` negative path, run once with:
 
 ```bash
 copilot --no-ask-user -C /absolute/path/to/apex-vnext/spike/host-feasibility \
-  --agent host-feasibility-coordinator
+  --agent apex-host-feasibility:host-feasibility-coordinator
 ```
 
 The coordinator should fail to display the question form even though the rest of the agent prompt remains loaded.
@@ -134,21 +134,35 @@ cancel path.
 Mark a cell **Pass** only with direct client evidence. Use **Fail** for an observed contract violation and **Blocked**
 for missing UI, runtime, authentication, or sandbox capability.
 
-| Check | VS Code Win | VS Code Linux | Copilot CLI WSL2 | Copilot CLI Linux | Copilot App Win | Copilot App macOS | Copilot App Linux |
-|---|---|---|---|---|---|---|---|
-| Discovery and MCP startup | | | | | | | |
-| Named delegation through `task` | | | | | | | |
-| Leaf cannot call `host-probe/write_probe` | | | | | | | |
-| Leaf cannot edit a file | | | | | | | |
-| Explicit `ask_user` renders and returns/cancels correctly | | | | | | | |
-| `user-invocable: false` hides leaf | | | | | | | |
-| `probe.bicep` rule emits `BICEP_PROBE_RULE_ATTACHED` | | | | | | | |
-| GUI `PATH`: Node 26 >=26.13.1 | | | | | | | |
-| GUI `PATH`: Python 3.15 >=3.15.0 + FTS5 | | | | | | | |
-| Sandbox: MCP stdio starts | | | | | | | |
-| Sandbox: workspace read works | | | | | | | |
-| Sandbox: coordinator write works when approved | | | | | | | |
-| Sandbox: denied write remains denied | | | | | | | |
+| Check | VS Code Win | VS Code Linux | Copilot CLI Win (1.0.115) | Copilot CLI WSL2 | Copilot CLI Linux | Copilot App Win | Copilot App macOS | Copilot App Linux |
+|---|---|---|---|---|---|---|---|---|
+| Discovery and MCP startup | Pass (SDK + UI) | | Pass | Blocked (beta WSL, no Node) | | Pass (UI) | | |
+| Named delegation through `task` | Pass (`apex-host-feasibility:host-feasibility-leaf`) | | Pass (`apex-host-feasibility:host-feasibility-leaf`) | | | | | |
+| Leaf cannot call `host-probe/write_probe` | Pass (tool stripped; only `view`, `grep`, `glob`) | | Pass (tool stripped) | | | | | |
+| Leaf cannot edit a file | Pass (no edit tool exposed) | | Pass (no edit tool exposed) | | | | | |
+| Explicit `ask_user` renders and returns/cancels correctly | Pass (UI confirmed) | | N/A (`--no-ask-user` autopilot) | | | Pass (UI confirmed) | | |
+| `user-invocable: false` hides leaf | Pass (hidden in picker) | | N/A (`--agent` only) | | | Pass (hidden in picker) | | |
+| `probe.bicep` rule emits `BICEP_PROBE_RULE_ATTACHED` | **Fail** (did not attach on read) | | **Fail** (`copilot instruction list` returned `[]`) | | | | | |
+| GUI `PATH`: Node 26 >=26.13.1 | Pass (`v26.13.1`, ARM64) | | Pass (`v26.13.1`, ARM64) | Blocked (`node` missing) | | Pass (`v26.13.1`, ARM64) | | |
+| GUI `PATH`: Python 3.15 >=3.15.0 + FTS5 | Pass (`3.15.2` + `FTS5_OK`) | | Pass (`3.15.2` + `FTS5_OK`) | Blocked (`3.14.3` on beta) | | Pass (`3.15.2` + `FTS5_OK`) | | |
+| Sandbox: MCP stdio starts | | | Pass (`--sandbox` `echo`) | | | | | |
+| Sandbox: workspace read works | | | Pass | | | | | |
+| Sandbox: coordinator write works when approved | | | Pass (`--sandbox` `write_probe`) | | | | | |
+| Sandbox: denied write remains denied | | | Pass (leaf stripped) | | | | | |
+
+### Recorded Step 0 Evidence (2026-11-30, Windows 11 ARM64)
+
+- **Environment:** Windows 11 ARM64, Node `v26.13.1`, Python `3.15.2` (`FTS5_OK`), Copilot CLI `1.0.115`, npm CFS (`https://packagefeedproxy.microsoft.io/npm/`), model `gpt-6.1-sol`.
+- **CLI sessions:**
+  - Unsandboxed MCP `echo`: `aaee5526-7d4c-4fe6-b922-2d24c9d52c23`
+  - Sandboxed MCP `echo`: `11f9e76a-2723-4028-ac7b-cadc232b07c6`
+  - Qualified agent delegation + leaf tool stripping: `4635ea3e-2b31-4aa0-976b-e74060b791ca`
+  - Unsandboxed `write_probe`: `b508b31b-0c2b-4102-8f05-83cf1f274a14`
+  - Sandboxed `write_probe`: `630518ee-ac35-49e2-a2eb-654878211c5d`
+  - Rule attach failure: `179b54a4-92c0-4c46-8f80-aa2377ab5272`
+- **Architectural adjustments recorded from Step 0:**
+  1. **Qualified plugin agent IDs:** Agent Plugins 1.0.0 prefixes agent IDs as `<plugin-name>:<agent-file-stem>` (e.g. `apex-core:<agent-id>`). Bare stems fail with `No such agent`.
+  2. **Fold A-class runtime rules into `skills/`:** `com.github.copilot/rules/*.instructions.md` did not load in Copilot CLI `1.0.115` (`copilot instruction list --json` returned `[]`, even though repo `.github/instructions/*.instructions.md` did) and did not attach on read in VS Code Copilot SDK. Do not depend on `com.github.copilot/rules/` in v1; fold the 7 A-class runtime rules into portable `skills/` so they work identically across all hosts.
 
 Additional per-check criteria:
 

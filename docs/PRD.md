@@ -36,12 +36,12 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
 | Node.js | **Node.js 26 LTS** (`>=26.13.1`) | Node 27 alpha, `node:sqlite` RC, Node 22 |
 | Python | **Python 3.15** (`>=3.15.0`, Windows UTF-8 default, stdlib `sqlite3` FTS5) | Downgrading to 3.11; experimental JIT |
 | Azure MCP | **`@azure/mcp@3.0.0`** (GA) | `@azure/mcp@4.0.0-beta.*` |
-| Agent frontmatter | `com.github.copilot/{agents,rules}` | Local-only `agents: [...]`, `handoffs:`, retired `infer:`, `argument-hint:` |
+| Agent frontmatter | `com.github.copilot/agents` (runtime rules folded into portable `skills/` per Step 0 `#559`) | Local-only `agents: [...]`, `handoffs:`, retired `infer:`, `argument-hint:`, `com.github.copilot/rules` |
 
 ## 4. Functional Requirements
 
 1. **Modular Marketplace (`jonathan-vella/apex-plugins`):**
-   - `apex-core`: Self-contained APEX workflow (14 main agents, 7 subagents, runtime skills, 7 narrow-glob A-class
+   - `apex-core`: Self-contained APEX workflow (14 main agents, 7 subagents, runtime skills including folded A-class
      runtime rules, `apex-mcp`, `apex-azure-mcp`).
    - `apex-diagrams`: Optional Python/Graphviz/CairoSVG pack (with an explicit conditional gate in `apex-core` if
      split, or retained in `apex-core` if mandatory).

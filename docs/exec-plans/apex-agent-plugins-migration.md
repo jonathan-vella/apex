@@ -131,19 +131,26 @@ refactoring APEX.
   stdio server, 1 coordinator agent, 1 hidden read-only leaf agent with `user-invocable: false` and `tools: [read,
   search]`, 1 `com.github.copilot/rules/probe.instructions.md` with `applyTo: "**/*.bicep"`). Implemented in
   `spike/host-feasibility/`; run the host matrix in `HOST-CHECKLIST.md`.
-- [ ] **S0.2 Run the spike across VS Code (Win/Linux), Copilot CLI (Linux/WSL2), and Copilot App (Win/macOS/Linux):**
-  - Confirm named specialist delegation (`task`) works without Local-only `agents: [...]`.
-  - **Negative permission test:** Confirm the read-only leaf agent is **actually denied** `write_probe` and file writes
-    (not silently granted `*`).
-  - Confirm `ask_user` works with explicit `tools: [..., ask_user]` (and record whether omitting `tools` is unsafe).
-  - Confirm `user-invocable: false` hides the leaf from the agent picker on all three hosts.
-  - Confirm `com.github.copilot/rules/*.instructions.md` auto-attaches on `.bicep` glob match.
-  - Confirm GUI `PATH` resolves `node` (v26 LTS) and `python` (3.15 + `sqlite3` FTS5) on native Windows.
-  - **Qualify local sandboxing:** Test whether sandboxed sessions allow `apex-mcp` stdio + workspace access; document
-    only narrow, verified exceptions rather than recommending blanket sandbox-off.
+- [x] **S0.2 Run the spike across VS Code (Win/Linux), Copilot CLI (Linux/WSL2), and Copilot App (Win/macOS/Linux):**
+  - [x] Confirm named specialist delegation (`task`) works without Local-only `agents: [...]` — **PASS** on Copilot CLI
+    (`1.0.115`) and VS Code Copilot SDK using qualified `<plugin>:<agent-stem>` IDs (`apex-host-feasibility:host-feasibility-leaf`).
+  - [x] **Negative permission test:** Confirm the read-only leaf agent is **actually denied** `write_probe` and file writes
+    (not silently granted `*`) — **PASS** on both Copilot CLI and VS Code Copilot SDK; host strips all non-listed tools
+    so only `view`, `grep`, `glob` are exposed.
+  - [x] Confirm `ask_user` works with explicit `tools: [..., ask_user]` — **PASS** on VS Code and Copilot App UI.
+  - [x] Confirm `user-invocable: false` hides the leaf from the agent picker — **PASS** on VS Code and Copilot App UI.
+  - [x] Confirm `com.github.copilot/rules/*.instructions.md` auto-attaches on `.bicep` glob match — **FAIL** on Copilot
+    CLI `1.0.115` (`copilot instruction list --json` returned `[]`) and did not attach on read in VS Code Copilot SDK.
+    **Approved adjustment:** fold the 7 A-class runtime rules into portable `skills/` instead of relying on
+    `com.github.copilot/rules/`.
+  - [x] Confirm GUI `PATH` resolves `node` (v26 LTS `>=26.13.1`) and `python` (3.15 + `sqlite3` FTS5) on native Windows
+    — **PASS** (`v26.13.1` + `3.15.2` + `FTS5_OK`).
+  - [x] **Qualify local sandboxing:** Tested Copilot CLI `--sandbox` on Windows — **PASS** for both MCP stdio `echo` and
+    approved `write_probe` without disabling sandboxing.
 
-**Exit Gate:** All required host capabilities are verified. Any unsupported required behavior blocks Phase 0 until an
-approved architectural adjustment is recorded.
+**Exit Gate:** Passed on 2026-11-30 with two approved architectural adjustments (qualified `<plugin>:<agent-stem>` IDs
+and folding the 7 A-class runtime rules into portable `skills/`). Phase 0 (`#560`) is unblocked. (Linux/macOS/WSL2-GA
+matrix cells will be validated in Phase 4 `#564`.)
 
 ---
 
@@ -299,10 +306,12 @@ Goal: Package APEX into clean, valid Agent Plugins 1.0.0 directories and `.githu
     names and `apex_catalog` tool calls.
   - Remove VS Code-only harness prose ("Run in the VS Code Copilot harness") and verify every agent stays under the
     **30,000-character** prompt limit.
-- [ ] **3.3 Migrate rules (`plugins/apex-core/com.github.copilot/rules/`):**
-  - Copy **only the 7 A-class runtime `*.instructions.md`** files (`azure-artifacts`, `azure-yaml`,
+- [ ] **3.3 Fold 7 A-class runtime rules into portable `skills/` (Step 0 adjustment):**
+  - Step 0 (`#559`) proved `com.github.copilot/rules/*.instructions.md` does not load in Copilot CLI `1.0.115` and did
+    not attach on read in VS Code Copilot SDK. Fold the 7 A-class runtime rules (`azure-artifacts`, `azure-yaml`,
     `governance-discovery`, `iac-bicep-best-practices`, `iac-plan-best-practices`, `iac-terraform-best-practices`,
-    `sku-manifest`).
+    `sku-manifest`) into their owning portable `skills/` directories so all hosts load them consistently.
+  - Ensure plugin agents reference delegated subagents by qualified `<plugin>:<agent-stem>` IDs (`apex-core:<agent-id>`).
 - [ ] **3.4 Migrate skills (`plugins/apex-core/skills/`, `apex-diagrams/skills/`, `apex-rfi-rfp/skills/`):**
   - Verify every immediate child directory of `skills/` has a valid `SKILL.md` with plain kebab-case `name` matching
     its directory name.
