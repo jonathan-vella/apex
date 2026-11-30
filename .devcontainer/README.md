@@ -2,28 +2,27 @@
 
 > **[Version](../VERSION.md)**
 
-This devcontainer defines the complete development toolchain for APEX on Azure Linux 4.
-Azure Linux 4 preview is intentionally accepted. CI builds the image natively on amd64 and arm64 and the required
-CLIs pass startup checks as `vscode`. Post-rebuild manual acceptance remains the user's check.
+This devcontainer defines the complete development toolchain for APEX on Azure Linux 4 GA.
+CI builds the image natively on amd64 and arm64 and the required CLIs pass startup checks as `vscode`.
+Post-rebuild manual acceptance remains the user's check.
 
-**Base image:** `mcr.microsoft.com/azurelinux-beta/base/core:4.0` (`amd64` and `arm64`), pinned to the
+**Base image:** `mcr.microsoft.com/azurelinux/core:4` (`amd64` and `arm64`), pinned to the
 manifest-index digest in [Dockerfile](Dockerfile).
-The verified index is `sha256:63ef5dda2fb5681ae3aa5c9597a8c4b24364da91ec459b419fa3c38160595fae`.
-The image reports `ID=azurelinux`, `ID_LIKE=fedora`, and `VERSION_ID=4.0`; its native package manager is DNF 5.
+The verified index is `sha256:73a393085f44f1024d13578f97a638aad1af9d98f498c6b01d10741ce205ed56`.
+The image reports `ID=azurelinux`, `ID_LIKE=fedora`, `VERSION_ID=4.0`, and `RELEASE_TYPE=stable`;
+its native package manager is DNF 5.
 
 ### Version Selection
 
-Retained tooling was resolved against publisher metadata on 2026-10-20 and pinned for reproducible builds.
-Node uses stable Current rather than LTS. Python uses 3.15.0 while the package compatibility floor and Ruff
-syntax target remain 3.14; the existing CI lane is retained and a current-Python lane is added.
+Retained tooling is pinned for reproducible multi-arch (`amd64` and `arm64`) builds.
+Node uses 26.13.1 (Active LTS) with npm 12.2.2. Python uses 3.15.2 while the package compatibility floor and Ruff
+syntax target remain 3.14; `UV_EXCLUDE_NEWER="7 days"` constrains unpinned Python transitives.
 Unsuccessful native builds or compatibility tests must not silently downgrade these selections.
-Native packages use the latest versions available from the configured Azure Linux repositories.
+Native packages use the latest versions available from the configured Azure Linux 4 GA repositories.
 Direct selections are pinned; repository-resolved native packages and transitive dependencies do not make
 the entire image bit-for-bit reproducible.
 
-The npm registry's `latest` tag is not sufficient evidence of stability: Azure MCP's tag currently selects
-a prerelease, while the highest stable version from the configured feed remains 3.0.0.
-Official npm registry access was TLS-blocked during this execution; feed freshness against upstream is unverified.
+The npm registry's `latest` tag is not sufficient evidence of stability: Azure MCP remains pinned at 3.0.0.
 
 ## What's Included
 
@@ -31,36 +30,31 @@ Official npm registry access was TLS-blocked during this execution; feed freshne
 
 | Feature                   | Version | Purpose                           |
 | ------------------------- | ------- | --------------------------------- |
-| Azure CLI (local Feature) | 2.91.0  | Isolated Python environment; no APT/dpkg dependency |
-| PowerShell                | 7.6.7   | Scripting and pinned analysis tooling |
-| Python (local Feature) | 3.15.0 / pip 26.2.1 | Isolated project environment; existing minimum remains supported |
-| Node.js                   | 26.12.0 | Stable Current for validation and MCP |
+| Azure CLI (local Feature) | 2.93.0 / pip 26.3 | Isolated Python environment; no APT/dpkg dependency |
+| Python (local Feature) | 3.15.2 / pip 26.3 | Isolated project environment; existing minimum remains supported |
+| Node.js                   | 26.13.1 / npm 12.2.2 | Active LTS for validation and MCP (`nodeGypDependencies: false`) |
 
-The upstream Azure CLI, GitHub CLI, and azd Features invoke Debian tooling, so they are not used on this base.
+The upstream Azure CLI, GitHub CLI, PowerShell, and azd Features are not used on this base.
 Azure CLI is installed by a local Feature after Python, in `/opt/azure-cli`, with a standalone `az` symlink.
-Its isolated environment also installs pip 26.2.1, using the existing Python toolchain pin, so Azure CLI
+Its isolated environment also installs pip 26.3, matching the Python toolchain pin, so Azure CLI
 extension installation has its own pip module. Acceptance installs a local dependency-free probe extension
 with package indexes disabled and isolated temporary Azure configuration; it downloads no extension package.
-GitHub CLI, Terraform, Bicep, and azd are verified standalone build-time binaries.
-The upstream azd Feature can report success after failing to install on this base; the standalone installer
-fails closed on download, checksum, extraction, or installation errors instead.
+GitHub CLI, Terraform, Bicep, azd, azqr, and PowerShell are verified standalone build-time binaries.
 The upstream Python Feature uses DNF 4 options, so the local Python Feature uses checksum-verified uv's
 managed interpreter and a separate writable environment at `/usr/local/python/current`.
 It does not modify the managed base or bypass its `EXTERNALLY-MANAGED` marker.
-Retained upstream Features passed native amd64 and arm64 builds in CI.
-The Feature lock pins wrapper artifacts,
-not every runtime dependency.
+The Feature lock pins wrapper artifacts, not every runtime dependency.
 
 ### Tools Installed by `post-create.sh`
 
 | Step | Setup                          | Method                                                        |
 | ---- | ------------------------------ | ------------------------------------------------------------- |
 | 1    | Mounted directories            | Ensure uv, gh config, and Terraform cache directories are writable |
-| 2    | npm and workspace dependencies | Ensure npm 12.2.0, then `npm ci` from `package-lock.json`       |
+| 2    | npm and workspace dependencies | Assert npm 12.2.2 fail-closed, then `npm ci` from `package-lock.json` |
 | 3    | Python and apex-recall         | One `uv pip install --python` into the writable project environment; import and CLI verification |
 | 4    | PowerShell analysis | `npm run setup:powershell` for the pinned analyzer; no unused Az module bundle |
-| 5    | Build tools and Terraform      | Check gitleaks, uv, and Terraform versions                     |
-| 6    | Azure CLI and Bicep            | Stable extension auto-install, disable CLI auto-upgrade, check Bicep with fallback install |
+| 5    | Build tools and Terraform      | Verify preinstalled pwsh, azqr, gitleaks, uv, and Terraform versions fail-closed |
+| 6    | Azure CLI and Bicep            | Stable extension auto-install, disable CLI auto-upgrade, enable `bicep.use_binary_from_path=true`, verify preinstalled Bicep |
 | 7    | MCP defaults and tool versions | Add missing defaults via JSONC edits; run tool-version validation |
 
 Required setup errors stop the script with a nonzero exit. PowerShell and PSScriptAnalyzer remain required;
@@ -121,24 +115,21 @@ Do not replace pins until both the seven-day minimum and CFS availability are ve
 
 | Standalone tool | Selected version |
 | --- | --- |
-| uv / uvx | 0.13.3 |
+| uv / uvx | 0.13.9 |
 | gitleaks | 8.30.1 |
-| Terraform | 1.16.6 |
-| GitHub CLI | 2.102.0 |
-| Bicep | 0.48.1 |
-| Azure Developer CLI (azd) | 1.36.0 |
+| azqr | 4.3.2 |
+| Terraform | 1.17.2 |
+| GitHub CLI | 2.104.0 |
+| Bicep | 0.49.2 |
+| Azure Developer CLI (azd) | 1.38.0 |
+| PowerShell | 7.6.10 |
 
 Artifacts for both architectures are SHA-256 verified using [the download manifest](download-checksums.json).
 Terraform's checksum-file signature was verified against the HashiCorp public key with primary fingerprint
 `C874011F0AB405110D02105534365D9472D7468F`. Other recorded release digests are not described as independent signatures.
 Terraform now has an explicit release pin rather than a floating APT package. Record publisher provenance and
 review both architecture hashes whenever updating it. Existing minimum-version gates are not installation pins.
-`update-tools.sh` restores Python requirements but does not upgrade standalone Bicep or other pinned binaries;
-update the relevant pins, regenerate locks, and rebuild.
-
-`post-create.sh` optionally installs azqr 4.2.2 to `~/.local/bin` from the same verified manifest.
-If installation fails, setup reports whether another executable is usable; otherwise Quick Review is unavailable.
-An unsuccessful CLI installation is not advertised as a CLI fallback.
+To upgrade pinned tools, update the relevant pins, regenerate locks, and rebuild the devcontainer.
 
 ### MCP Servers (auto-configured in `.mcp.json`)
 
@@ -279,8 +270,8 @@ bash tools/scripts/validate-devcontainer.sh \
   --expected-distro-id azurelinux \
   --expected-os 4.0 \
   --expected-arch arm64 \
-  --expected-python-version 3.15.0 \
-  --expected-node-version 26.12.0 \
+  --expected-python-version 3.15.2 \
+  --expected-node-version 26.13.1 \
   --output-dir "tmp/devcontainer-validation/manual-$(date -u +%Y%m%dT%H%M%SZ)-arm64"
 ```
 

@@ -15,8 +15,10 @@ for directory in "${HOME}/.cache/uv" "${HOME}/.config/gh" "${TF_PLUGIN_CACHE_DIR
 done
 
 printf "Installing workspace Node dependencies...\n"
-if [[ "$(npm --version)" != "12.2.0" ]]; then
-    npm install --global npm@12.2.0
+npm_version="$(npm --version)"
+if [[ "$npm_version" != "12.2.2" ]]; then
+    printf "Expected npm 12.2.2, found %s.\n" "$npm_version" >&2
+    exit 1
 fi
 npm ci --loglevel=error
 
@@ -24,7 +26,9 @@ printf "Installing Python requirements and editable recall package...\n"
 if [[ ! -w /usr/local/python/current ]]; then
     sudo -n chown -R "$(id -u):$(id -g)" /usr/local/python/current
 fi
+# No C compiler is installed in the container; prevent compiled packages from falling back to sdists when mirror upload timestamps skew past UV_EXCLUDE_NEWER.
 uv pip install --python /usr/local/python/current/bin/python3 --quiet \
+    --only-binary numpy,pillow,matplotlib,contourpy,kiwisolver,markupsafe \
     --requirement "${PWD}/requirements.txt" --editable "${PWD}/tools/apex-recall"
 python3 -c "import cairosvg, diagrams, matplotlib, PIL, pytest, ruff, apex_recall; assert cairosvg.svg2png(bytestring=b'<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>')[:8] == b'\x89PNG\r\n\x1a\n'"
 apex-recall --version
@@ -33,25 +37,17 @@ printf "Installing pinned PowerShell script analysis tooling...\n"
 npm run setup:powershell
 
 printf "Verifying build tools and CLI configuration...\n"
+pwsh --version
+azqr --version
 gitleaks version
 uv --version
 terraform version
-az config set extension.use_dynamic_install=yes_without_prompt extension.dynamic_install_allow_preview=false auto-upgrade.enable=no --only-show-errors
-if command -v bicep >/dev/null 2>&1; then
-    bicep --version
-elif ! az bicep version --only-show-errors; then
-    az bicep install --only-show-errors
-    az bicep version --only-show-errors
+az config set extension.use_dynamic_install=yes_without_prompt extension.dynamic_install_allow_preview=false auto-upgrade.enable=no bicep.use_binary_from_path=true --only-show-errors
+if ! command -v bicep >/dev/null 2>&1; then
+    printf "Expected preinstalled bicep binary on PATH.\n" >&2
+    exit 1
 fi
-
-printf "Installing pinned azqr for the Azure MCP extension_azqr tool...\n"
-if ! bash .devcontainer/install-azqr.sh; then
-    if command -v azqr >/dev/null 2>&1 && azqr --version; then
-        printf "Warning: pinned azqr installation failed; an existing CLI remains available.\n" >&2
-    else
-        printf "Warning: azqr is unavailable; Quick Review scans require installing it before use.\n" >&2
-    fi
-fi
+bicep --version
 
 printf "Adding only missing MCP defaults...\n"
 node .devcontainer/configure-mcp.mjs

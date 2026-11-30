@@ -55,7 +55,7 @@ jobs:
       - name: Setup Terraform for executable tool tests
         uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: "1.16.6"
+          terraform_version: "1.17.2"
           terraform_wrapper: false
 
       - name: Lint Markdown
@@ -139,7 +139,7 @@ jobs:
       - name: Setup current container Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.15.0"
+          python-version: "3.15.2"
           cache: "pip"
 
       - name: Install current Python dependencies

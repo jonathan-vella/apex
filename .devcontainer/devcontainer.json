@@ -10,20 +10,20 @@
   },
 
   "features": {
-    // Latest stable selections resolved on 2026-10-20; native AMD64 build and manual acceptance remain pending.
+    // Latest quarantine-compliant stable selections for Azure Linux 4 GA (amd64 & arm64).
     "./features/azure-cli": {
-      "version": "2.91.0"
-    },
-    "ghcr.io/devcontainers/features/powershell:2": {
-      "version": "7.6.7"
+      "version": "2.93.0",
+      "pipVersion": "26.3"
     },
     "./features/python": {
-      "version": "3.15.0",
-      "pipVersion": "26.2.1"
+      "version": "3.15.2",
+      "pipVersion": "26.3"
     },
     "ghcr.io/devcontainers/features/node:2": {
-      "version": "26.12.0",
-      "pnpmVersion": "none"
+      "version": "26.13.1",
+      "pnpmVersion": "none",
+      "npmVersion": "12.2.2",
+      "nodeGypDependencies": false
     }
   },
   "overrideFeatureInstallOrder": ["./features/python", "./features/azure-cli"],
@@ -40,6 +40,8 @@
     // Public registries by default; Microsoft maintainers opt in to the CFS proxy (README: Package Sources).
     "NPM_CONFIG_REGISTRY": "https://${localEnv:APEX_NPM_REGISTRY_HOST_PATH:registry.npmjs.org/}",
     "UV_CACHE_DIR": "/home/vscode/.cache/uv",
+    "UV_LINK_MODE": "copy",
+    "UV_EXCLUDE_NEWER": "7 days",
     "PIP_INDEX_URL": "https://${localEnv:APEX_PIP_INDEX_HOST_PATH:pypi.org/simple/}",
     "UV_INDEX_URL": "https://${localEnv:APEX_PIP_INDEX_HOST_PATH:pypi.org/simple/}",
     "APEX_POWERSHELL_REPOSITORY_URL": "${localEnv:APEX_POWERSHELL_REPOSITORY_URL}",
@@ -78,41 +80,9 @@
         "HashiCorp.terraform"
       ],
       "settings": {
-        "chat.useAgentsMdFile": true,
-        "chat.useNestedAgentsMdFiles": true,
-        "chat.useClaudeMdFile": false,
         "chat.customAgentInSubagent.enabled": true,
         "chat.useAgentSkills": true,
-        "chat.mcp.workspaceRootConfig.enabled": true,
         "github.copilot.chat.agentDebugLog.fileLogging.enabled": true,
-        "editor.formatOnSave": true,
-        "editor.defaultFormatter": "esbenp.prettier-vscode",
-        "editor.rulers": [120],
-        "editor.wordWrap": "wordWrapColumn",
-        "editor.wordWrapColumn": 120,
-        "terminal.integrated.defaultProfile.linux": "bash",
-        "files.eol": "\n",
-        "editor.tabSize": 2,
-        "[markdown]": {
-          "editor.defaultFormatter": "esbenp.prettier-vscode",
-          "editor.rulers": [120],
-          "editor.wordWrap": "wordWrapColumn",
-          "editor.wordWrapColumn": 120
-        },
-        "[bicep]": {
-          "editor.tabSize": 2
-        },
-        "[terraform]": {
-          "editor.tabSize": 2,
-          "editor.formatOnSave": true,
-          "editor.defaultFormatter": "hashicorp.terraform"
-        },
-        "[powershell]": {
-          "editor.tabSize": 4
-        },
-        "[python]": {
-          "editor.tabSize": 4
-        },
         "python.defaultInterpreterPath": "/usr/local/python/current/bin/python3",
         "python.analysis.typeCheckingMode": "basic"
       }

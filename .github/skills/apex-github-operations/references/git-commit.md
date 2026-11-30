@@ -128,19 +128,30 @@ For commit-only requests, finish here; report that no push or PR action was perf
 
 ## Identity And Credential Failures
 
-Git author identity and push credentials are separate. Only diagnose the failing layer:
+Git author identity and remote credentials are separate. Only diagnose the failing layer:
 
 - Identify whether the failure occurs on the host, WSL or container; their config differs.
 - Use `git config --show-origin --get-regexp '^user\.(name|email)$'` when author identity fails.
+  If unset in a container, ask the user to confirm name/email and pass command-scoped
+  `-c user.name="..." -c user.email="..."` rather than editing persistent Git config implicitly.
+- For a missing helper binary (e.g. `/usr/bin/gh: No such file or directory` when a host
+  `~/.gitconfig` hardcodes `/usr/bin/gh` but the container installs `gh` under `/usr/local/bin/gh`),
+  verify with `git config --show-origin --get-regexp '^credential\.'` and `command -v gh`.
 - For an account mismatch, compare `gh api user --jq .login` with the account named
   in Git's denial. A successful CLI lookup does not prove Git write access.
 - Never request tokens, print token values, run `gh auth` without an explicit authentication
   troubleshooting request, or change persistent Git credential configuration.
-- Only with explicit authorization for a command-scoped credential-route change, use:
+- Only with explicit authorization for a command-scoped credential-route override (for
+  `fetch`, `pull` or `push`), clear the broken helper and invoke `gh` from `PATH`:
 
   ```bash
+  git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch origin "<branch>"
   git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin "<approved-feature-branch>"
   ```
+
+  Keep the helper single-quoted so the shell does not expand `!`.
+  To fix the root cause permanently on the host, the user can update `~/.gitconfig` to use
+  `!gh auth git-credential` (via `PATH`) instead of a hardcoded `/usr/bin/gh` path.
 
 After an approved repair, verify the original failing operation.
 Read access is not proof of write permission. Never switch accounts or helpers implicitly.

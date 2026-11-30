@@ -51,7 +51,7 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: "1.16.5"
+          terraform_version: "1.17.2"
 
       - name: Terraform format check
         run: npm run lint:terraform-fmt

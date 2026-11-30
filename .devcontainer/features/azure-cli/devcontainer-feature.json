@@ -7,12 +7,12 @@
   "options": {
     "version": {
       "type": "string",
-      "default": "2.91.0",
+      "default": "2.93.0",
       "description": "Exact stable Azure CLI release."
     },
     "pipVersion": {
       "type": "string",
-      "default": "26.2.1",
+      "default": "26.3",
       "description": "Exact stable pip release for Azure CLI extension installation."
     }
   }

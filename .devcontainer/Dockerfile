@@ -1,14 +1,15 @@
-FROM mcr.microsoft.com/azurelinux-beta/base/core:4.0@sha256:63ef5dda2fb5681ae3aa5c9597a8c4b24364da91ec459b419fa3c38160595fae
+FROM mcr.microsoft.com/azurelinux/core:4@sha256:73a393085f44f1024d13578f97a638aad1af9d98f498c6b01d10741ce205ed56
 
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-RUN dnf upgrade -y --refresh \
-    && dnf install -y \
+RUN dnf upgrade -y --refresh --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
+    && dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
         bash ca-certificates curl jq tar gzip xz unzip cairo graphviz bats \
         git openssh-clients procps-ng sudo shadow-utils util-linux findutils coreutils-single diffutils \
-        icu krb5-libs libatomic openssl-libs zlib-ng-compat \
+        icu krb5-libs libatomic libstdc++ openssl-libs tzdata zlib-ng-compat \
     && dnf clean all \
+    && rm -rf /var/cache/libdnf5/* \
     && groupadd --gid 1000 vscode \
     && useradd --uid 1000 --gid vscode --create-home --shell /bin/bash vscode \
     && printf 'vscode ALL=(root) NOPASSWD:ALL\n' > /etc/sudoers.d/vscode \
@@ -29,4 +30,5 @@ ARG APEX_NPM_REGISTRY_HOST_PATH=registry.npmjs.org/
 ARG APEX_PIP_INDEX_HOST_PATH=pypi.org/simple/
 ENV NPM_CONFIG_REGISTRY="https://${APEX_NPM_REGISTRY_HOST_PATH}" \
     PIP_INDEX_URL="https://${APEX_PIP_INDEX_HOST_PATH}" \
-    UV_INDEX_URL="https://${APEX_PIP_INDEX_HOST_PATH}"
+    UV_INDEX_URL="https://${APEX_PIP_INDEX_HOST_PATH}" \
+    UV_EXCLUDE_NEWER="7 days"

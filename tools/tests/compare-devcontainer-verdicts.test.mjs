@@ -165,19 +165,23 @@ describe("compareDevcontainerVerdicts", () => {
     }
   });
 
-  it("keeps optional azqr warnings visible, and blocks a candidate-only availability regression", () => {
+  it("keeps optional azqr warnings valid on baseline legs, and blocks azqr warnings on candidate legs", () => {
     const input = passingVerdicts();
-    for (const leg of input) {
+    for (const leg of input.filter((item) => item.variant === "baseline")) {
       leg.checks.find((check) => check.name === "azqr").status = "WARN";
       leg.checks.find((check) => check.name === "azqr").message = "optional azqr unavailable";
       leg.warnings.push("optional azqr unavailable");
     }
     assert.equal(compareVerdicts(input).status, "PASS");
     input[0].warnings.pop();
-    input[0].checks.find((check) => check.name === "azqr").status = "PASS";
-    assert.equal(compareVerdicts(input).status, "BLOCKED");
-    input[1].warnings.pop();
     assert.match(compareVerdicts(input).blockers.join("\n"), /warning is missing from warnings/);
+    input[0].warnings.push("optional azqr unavailable");
+    input[1].checks.find((check) => check.name === "azqr").status = "WARN";
+    input[1].checks.find((check) => check.name === "azqr").message = "optional azqr unavailable";
+    input[1].warnings.push("optional azqr unavailable");
+    const candidateWarn = compareVerdicts(input);
+    assert.equal(candidateWarn.status, "BLOCKED");
+    assert.match(candidateWarn.blockers.join("\n"), /invalid status for check 'azqr'/);
   });
 
   it("reports malformed and structurally invalid verdict files", (context) => {
@@ -258,18 +262,23 @@ describe("runtime selections belong to the tested tree", () => {
     assert.equal((await readRuntimeContract(root, { variant: "candidate" })).python.version, "3.14");
   });
 
-  it("accepts explicit selected interpreters, and rejects unresolvable candidate selections", async (context) => {
+  it("accepts explicit selected interpreters, normalizes exact missing patches to 0, and rejects unresolvable candidate selections", async (context) => {
     const root = fixture(context);
     tree(root);
     await assert.rejects(readRuntimeContract(root, { variant: "candidate" }), /selected numeric Node version/);
     const selected = await readRuntimeContract(root, {
       variant: "candidate",
-      expectedPython: "3.15",
-      expectedNode: "26",
+      expectedPython: "3.15.2",
+      expectedNode: "26.13.1",
     });
     assert.equal(matchesRuntimeVersion("3.15.2", selected.python.version), true);
     assert.equal(matchesRuntimeVersion("3.14.9", selected.python.version), false);
-    assert.equal(matchesRuntimeVersion("26.2.0", selected.node.version), true);
+    assert.equal(matchesRuntimeVersion("26.13.1", selected.node.version), true);
+    assert.equal(matchesRuntimeVersion("26.3.0", "26.3"), true);
+    assert.equal(matchesRuntimeVersion("26.3", "26.3.0"), true);
+    assert.equal(matchesRuntimeVersion("26.3.1", "26.3"), false);
+    assert.equal(matchesRuntimeVersion("3.15.2", "3.15"), false);
+    assert.equal(matchesRuntimeVersion("3.15.2", "3.15", "minimum"), true);
   });
 
   it("fails malformed selected configuration and invalid explicit versions closed", async (context) => {
@@ -287,39 +296,41 @@ describe("runtime selections belong to the tested tree", () => {
     const root = fixture(context);
     tree(root);
     const downloads = {
-      uv: { version: "0.13.3" },
+      uv: { version: "0.13.9" },
       gitleaks: { version: "8.30.1" },
-      terraform: { version: "1.16.6" },
-      gh: { version: "2.102.0" },
-      bicep: { version: "0.48.1" },
-      azqr: { version: "4.2.2" },
+      terraform: { version: "1.17.2" },
+      gh: { version: "2.104.0" },
+      bicep: { version: "0.49.2" },
+      azqr: { version: "4.3.2" },
+      powershell: { version: "7.6.10" },
     };
     write(root, ".devcontainer/download-checksums.json", JSON.stringify(downloads));
     const config = parseJsonc(fs.readFileSync(path.join(root, ".devcontainer/devcontainer.json"), "utf8"));
     Object.assign(config.features, {
-      "./features/azure-cli": { version: "2.91.0" },
-      "ghcr.io/devcontainers/features/powershell:2": { version: "7.6.7" },
-      "ghcr.io/azure/azure-dev/azd:latest": { version: "1.36.0" },
+      "./features/python": { version: "3.15.2", pipVersion: "26.3" },
+      "./features/azure-cli": { version: "2.93.0", pipVersion: "26.3" },
+      "ghcr.io/azure/azure-dev/azd:latest": { version: "1.38.0" },
     });
     write(root, ".devcontainer/devcontainer.json", JSON.stringify(config));
-    write(root, "package.json", '{"packageManager":"npm@12.2.0"}');
+    write(root, "package.json", '{"packageManager":"npm@12.2.2"}');
     const logs = {
-      uv: "uv 0.13.3",
+      uv: "uv 0.13.9",
       gitleaks: "8.30.1",
-      terraform: "Terraform v1.16.6\non linux_arm64",
-      "github-cli": "gh version 2.102.0 (2026-10-01)",
-      "bicep-cli": "Bicep CLI version 0.48.1 (commit)",
-      "azure-cli": '{"azure-cli":"2.91.0","azure-cli-core":"2.91.0"}',
-      powershell: "PowerShell 7.6.7",
-      azd: "azd version 1.36.0",
-      azqr: "azqr version v.4.2.2",
-      "npm-version": "12.2.0",
+      terraform: "Terraform v1.17.2\non linux_arm64",
+      "github-cli": "gh version 2.104.0 (2026-11-01)",
+      "bicep-cli": "Bicep CLI version 0.49.2 (commit)",
+      "azure-cli": '{"azure-cli":"2.93.0","azure-cli-core":"2.93.0"}',
+      powershell: "PowerShell 7.6.10",
+      azd: "azd version 1.38.0",
+      azqr: "azqr version v.4.3.2",
+      "npm-version": "12.2.2",
+      "pip-version": "pip 26.3 from /usr/local/python/current/lib/python3.15/site-packages/pip (python 3.15)",
     };
     for (const [tool, version] of Object.entries(logs)) write(root, `checks/${tool}.log`, version);
-    const verify = () => verifyToolVersionLogs(root, path.join(root, "checks"));
+    const verify = (variant = "candidate") => verifyToolVersionLogs(root, path.join(root, "checks"), { variant });
     assert.equal(verify().status, "PASS");
     assert.deepEqual(verify().unpinned, []);
-    downloads.azd = { version: "1.36.0" };
+    downloads.azd = { version: "1.38.0" };
     write(root, ".devcontainer/download-checksums.json", JSON.stringify(downloads));
     config.features["ghcr.io/azure/azure-dev/azd:latest"].version = "1.0.0";
     write(root, ".devcontainer/devcontainer.json", JSON.stringify(config));
@@ -335,17 +346,23 @@ describe("runtime selections belong to the tested tree", () => {
       write(root, `checks/${tool}.log`, version);
     }
     write(root, "checks/azqr.log", "optional azqr unavailable\n");
-    assert.equal(verify().status, "PASS");
-    assert.equal(verify().checks.find((check) => check.tool === "azqr").status, "WARN");
+    assert.equal(verify("candidate").status, "FAIL");
+    assert.equal(verify("candidate").checks.find((check) => check.tool === "azqr").status, "FAIL");
+    assert.equal(verify("baseline").status, "PASS");
+    assert.equal(verify("baseline").checks.find((check) => check.tool === "azqr").status, "WARN");
   });
 
-  it("reports historical missing or floating selections as unpinned without inventing latest-version evidence", (context) => {
+  it("fails candidate unpinned selections while reporting baseline unpinned selections without inventing evidence", (context) => {
     const root = fixture(context);
     tree(root);
-    const result = verifyToolVersionLogs(root, path.join(root, "checks"));
-    assert.deepEqual(result.checks, []);
-    assert.ok(result.unpinned.includes("terraform"));
-    assert.ok(result.unpinned.includes("npm"));
+    const candidate = verifyToolVersionLogs(root, path.join(root, "checks"), { variant: "candidate" });
+    assert.equal(candidate.status, "FAIL");
+    assert.deepEqual(candidate.checks, []);
+    assert.ok(candidate.unpinned.includes("terraform"));
+    assert.ok(candidate.unpinned.includes("npm"));
+    const baseline = verifyToolVersionLogs(root, path.join(root, "checks"), { variant: "baseline" });
+    assert.equal(baseline.status, "PASS");
+    assert.ok(baseline.unpinned.includes("terraform"));
   });
 });
 
@@ -448,6 +465,7 @@ else console.log("mock tool success");
         "bicep",
         "pwsh",
         "python3",
+        "pip",
         "gh",
         "dot",
         "gitleaks",
@@ -471,7 +489,7 @@ else console.log("mock tool success");
         [
           relativePath ? "evaluator/validate-devcontainer.sh" : path.join(root, "evaluator/validate-devcontainer.sh"),
           "--variant",
-          "candidate",
+          "baseline",
           "--expected-distro-id",
           osValue("ID"),
           "--expected-os",
@@ -581,18 +599,26 @@ else console.log("mock tool success");
     assert.equal(result.stdout, "riscv64");
   });
 
-  it("keeps missing optional azqr as WARN and command failures as FAIL", (context) => {
-    const root = fixture(context);
-    tree(root);
-    const result = runConsumer(
-      root,
-      "command() { return 1; }\ncheck_optional_azqr\nrun_check powershell-analyzer compatibility false",
+  it("keeps missing azqr as WARN on baseline, FAIL on candidate, and command failures as FAIL", (context) => {
+    const baselineRoot = fixture(context);
+    tree(baselineRoot);
+    const baseline = runConsumer(
+      baselineRoot,
+      "command() { return 1; }\ncheck_azqr\nrun_check powershell-analyzer compatibility false",
+      { args: ["--variant", "baseline"] },
     );
-    assert.equal(result.status, 0, result.stderr);
-    const checks = fs.readFileSync(path.join(root, "output/checks.tsv"), "utf8");
-    assert.match(checks, /azqr\tWARN\tcompatibility\toptional azqr unavailable/);
-    assert.match(checks, /powershell-analyzer\tFAIL/);
-    assert.match(fs.readFileSync(path.join(root, "output/warnings.txt"), "utf8"), /optional azqr unavailable/);
+    assert.equal(baseline.status, 0, baseline.stderr);
+    const baselineChecks = fs.readFileSync(path.join(baselineRoot, "output/checks.tsv"), "utf8");
+    assert.match(baselineChecks, /azqr\tWARN\tcompatibility\toptional azqr unavailable/);
+    assert.match(baselineChecks, /powershell-analyzer\tFAIL/);
+    assert.match(fs.readFileSync(path.join(baselineRoot, "output/warnings.txt"), "utf8"), /optional azqr unavailable/);
+
+    const candidateRoot = fixture(context);
+    tree(candidateRoot);
+    const candidate = runConsumer(candidateRoot, "azqr() { return 127; }\ncheck_azqr");
+    assert.equal(candidate.status, 0, candidate.stderr);
+    const candidateChecks = fs.readFileSync(path.join(candidateRoot, "output/checks.tsv"), "utf8");
+    assert.match(candidateChecks, /azqr\tFAIL\tcompatibility/);
   });
 
   it("uses an explicit workspace when the evaluator is delivered elsewhere, and installs that tree's dependencies", (context) => {
@@ -631,7 +657,7 @@ describe("isolated workflow tree consumers", { skip: !fs.existsSync(workflowUrl)
   const prepare = workflow.jobs.validate.steps.find(
     (step) => step.name === "Prepare credential-free evaluator mount",
   ).run;
-  const candidateImage = `mcr.microsoft.com/azurelinux-beta/base/core:4.0@${workflow.env.CANDIDATE_DIGEST}`;
+  const candidateImage = `mcr.microsoft.com/azurelinux/core:4@${workflow.env.CANDIDATE_DIGEST}`;
   const buildConfig = '{"build":{"dockerfile":"layers/Base.Dockerfile","context":"."},"features":{"example":{}}}';
 
   function setup(

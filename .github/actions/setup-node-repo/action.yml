@@ -34,9 +34,9 @@ description: Node.js setup + npm ci (shared workflow prelude — caller must che
 
 inputs:
   node-version:
-    description: Node.js major version (default 24)
+    description: Node.js major version (default 26)
     required: false
-    default: "24"
+    default: "26"
   install-deps:
     description: Set to "false" to skip `npm ci` (e.g. matrix workflows that install per-job)
     required: false

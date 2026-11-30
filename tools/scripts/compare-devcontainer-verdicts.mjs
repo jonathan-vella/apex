@@ -38,6 +38,7 @@ export const REQUIRED_CHECKS = [
   "powershell",
   "powershell-analyzer",
   "python-version",
+  "pip-version",
   "node-version",
   "npm-version",
   "github-cli",
@@ -73,7 +74,13 @@ export function matchesRuntimeVersion(observed, expected, mode = "exact") {
   if (!numericVersion(observed) || !numericVersion(expected)) return false;
   const actual = observed.split(".").map(Number);
   const target = expected.split(".").map(Number);
-  if (mode === "exact") return target.every((part, index) => part === (actual[index] ?? 0));
+  if (mode === "exact") {
+    const length = Math.max(actual.length, target.length, 3);
+    for (let index = 0; index < length; index += 1) {
+      if ((actual[index] ?? 0) !== (target[index] ?? 0)) return false;
+    }
+    return true;
+  }
   if (mode !== "minimum") return false;
   for (let index = 0; index < target.length; index += 1) {
     if ((actual[index] ?? 0) !== target[index]) return (actual[index] ?? 0) > target[index];
@@ -120,16 +127,17 @@ const TOOL_LOGS = {
   azd: "azd",
   azqr: "azqr",
   npm: "npm-version",
+  pip: "pip-version",
 };
 
-export function verifyToolVersionLogs(workspaceRoot, logDirectory) {
+export function verifyToolVersionLogs(workspaceRoot, logDirectory, { variant = "candidate" } = {}) {
   const root = path.resolve(workspaceRoot);
   const config = parseJsonc(fs.readFileSync(path.join(root, ".devcontainer/devcontainer.json"), "utf8"));
   const manifestPath = path.join(root, ".devcontainer/download-checksums.json");
   const downloads = fs.existsSync(manifestPath) ? parseJsonc(fs.readFileSync(manifestPath, "utf8")) : {};
   const packageManifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const expected = {};
-  for (const tool of ["uv", "gitleaks", "terraform", "gh", "bicep", "azd", "azqr"]) {
+  for (const tool of ["uv", "gitleaks", "terraform", "gh", "bicep", "azd", "azqr", "powershell"]) {
     if (numericVersion(downloads[tool]?.version)) {
       expected[tool] = { version: downloads[tool].version, source: ".devcontainer/download-checksums.json" };
     }
@@ -143,6 +151,13 @@ export function verifyToolVersionLogs(workspaceRoot, logDirectory) {
         source: `.devcontainer/devcontainer.json features[${feature[0]}]`,
       };
     }
+  }
+  const pythonFeature = selectedFeature(config, "python");
+  if (numericVersion(pythonFeature?.[1]?.pipVersion)) {
+    expected.pip = {
+      version: pythonFeature[1].pipVersion,
+      source: `.devcontainer/devcontainer.json features[${pythonFeature[0]}].pipVersion`,
+    };
   }
   const npmVersion = packageManifest.packageManager?.startsWith("npm@") ? packageManifest.packageManager.slice(4) : "";
   if (numericVersion(npmVersion)) expected.npm = { version: npmVersion, source: "package.json packageManager" };
@@ -161,17 +176,20 @@ export function verifyToolVersionLogs(workspaceRoot, logDirectory) {
       observed = /(\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?)/.exec(log)?.[1] ?? "";
     }
     const status =
-      tool === "azqr" && log.trim() === "optional azqr unavailable"
+      tool === "azqr" && variant === "baseline" && log.trim() === "optional azqr unavailable"
         ? "WARN"
         : matchesRuntimeVersion(observed, contract.version)
           ? "PASS"
           : "FAIL";
     checks.push({ tool, expected: contract.version, observed, source: contract.source, status });
   }
+  const unpinned = Object.keys(TOOL_LOGS).filter((tool) => !expected[tool]);
+  const hasFailures = checks.some((check) => check.status === "FAIL");
+  const hasCandidateUnpinned = variant === "candidate" && unpinned.length > 0;
   return {
-    status: checks.every((check) => check.status !== "FAIL") ? "PASS" : "FAIL",
+    status: !hasFailures && !hasCandidateUnpinned ? "PASS" : "FAIL",
     checks,
-    unpinned: Object.keys(TOOL_LOGS).filter((tool) => !expected[tool]),
+    unpinned,
   };
 }
 
@@ -241,7 +259,11 @@ function validateVerdict(verdict, filePath) {
       }
       if (names.has(check.name)) errors.push(`${filePath}: duplicate check '${check.name}'`);
       names.add(check.name);
-      if (!["PASS", "FAIL", ...(check.name === "azqr" ? ["WARN"] : [])].includes(check.status)) {
+      if (
+        !["PASS", "FAIL", ...(check.name === "azqr" && verdict.variant === "baseline" ? ["WARN"] : [])].includes(
+          check.status,
+        )
+      ) {
         errors.push(`${filePath}: invalid status for check '${check.name}'`);
       } else if (check.status === "FAIL") {
         errors.push(`${filePath}: failed check '${check.name}'`);
@@ -466,7 +488,9 @@ async function main() {
   }
   if (process.argv[2] === "--tool-version-contracts") {
     try {
-      const result = verifyToolVersionLogs(process.argv[3], process.argv[4]);
+      const result = verifyToolVersionLogs(process.argv[3], process.argv[4], {
+        variant: process.argv[5] || "candidate",
+      });
       console.log(JSON.stringify(result, null, 2));
       return result.status === "PASS" ? 0 : 1;
     } catch (error) {

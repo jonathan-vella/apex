@@ -121,7 +121,9 @@ async function main() {
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
     const listed = (await send("tools/list", {})).result?.tools ?? [];
     if (!listed.some((tool) => tool.name === "extension_azqr")) {
-      throw new Error("extension_azqr is not listed; put azqr 3.0.0 or later on PATH (.devcontainer/install-azqr.sh)");
+      throw new Error(
+        "extension_azqr is not listed; put azqr 3.0.0 or later on PATH (.devcontainer/install-build-tools.sh)",
+      );
     }
     const learned = {};
     for (const tool of listed.filter((t) => Object.hasOwn(t.inputSchema?.properties ?? {}, "command"))) {

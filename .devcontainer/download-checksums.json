@@ -1,16 +1,16 @@
 {
   "uv": {
-    "version": "0.13.3",
+    "version": "0.13.9",
     "artifacts": {
       "amd64": {
-        "url": "https://github.com/astral-sh/uv/releases/download/0.13.3/uv-x86_64-unknown-linux-gnu.tar.gz",
-        "sha256": "e4f169ec380f1793b898a6f1fcbacd22db25cf7ca0349a6e96ffb85b69998d04",
-        "checksumUrl": "https://github.com/astral-sh/uv/releases/download/0.13.3/sha256.sum"
+        "url": "https://github.com/astral-sh/uv/releases/download/0.13.9/uv-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "a7fbaff2b9a271d85c1bdb540941090fd1ce011797b4abeb48e4dcd39c2471d5",
+        "checksumUrl": "https://github.com/astral-sh/uv/releases/download/0.13.9/sha256.sum"
       },
       "arm64": {
-        "url": "https://github.com/astral-sh/uv/releases/download/0.13.3/uv-aarch64-unknown-linux-gnu.tar.gz",
-        "sha256": "611ff684f193a84d2fdad29c5f12505d02ece94984c7c982cdde950eba5c95b9",
-        "checksumUrl": "https://github.com/astral-sh/uv/releases/download/0.13.3/sha256.sum"
+        "url": "https://github.com/astral-sh/uv/releases/download/0.13.9/uv-aarch64-unknown-linux-gnu.tar.gz",
+        "sha256": "0797542018e541a9288855df555c8077eed06f7a47d206362030480e8ecc9f3d",
+        "checksumUrl": "https://github.com/astral-sh/uv/releases/download/0.13.9/sha256.sum"
       }
     }
   },
@@ -30,77 +30,92 @@
     }
   },
   "azqr": {
-    "version": "4.2.2",
+    "version": "4.3.2",
     "artifacts": {
       "amd64": {
-        "url": "https://github.com/Azure/azqr/releases/download/v.4.2.2/azqr-linux-amd64.zip",
-        "sha256": "63bdef3ee2b9adf1f1c7125a86330861b8d5e66e191fa44fdbb0879355f51184",
-        "checksumUrl": "https://github.com/Azure/azqr/releases/download/v.4.2.2/azqr-linux-amd64.zip.sha256"
+        "url": "https://github.com/Azure/azqr/releases/download/v.4.3.2/azqr-linux-amd64.zip",
+        "sha256": "4afd4180815d04c6009ae13f5a2e28f99bb12ed0d58da8776f599d744e2d503d",
+        "checksumUrl": "https://github.com/Azure/azqr/releases/download/v.4.3.2/azqr-linux-amd64.zip.sha256"
       },
       "arm64": {
-        "url": "https://github.com/Azure/azqr/releases/download/v.4.2.2/azqr-linux-arm64.zip",
-        "sha256": "3ddec6abc1bf50089acffac2bcc0be768f94365743f5229337d333c0e414eef5",
-        "checksumUrl": "https://github.com/Azure/azqr/releases/download/v.4.2.2/azqr-linux-arm64.zip.sha256"
+        "url": "https://github.com/Azure/azqr/releases/download/v.4.3.2/azqr-linux-arm64.zip",
+        "sha256": "07a1def77c57142e92342b9632e5368d43026bc95c231090428d6692dd16e1d2",
+        "checksumUrl": "https://github.com/Azure/azqr/releases/download/v.4.3.2/azqr-linux-arm64.zip.sha256"
       }
     }
   },
   "terraform": {
-    "version": "1.16.6",
+    "version": "1.17.2",
     "artifacts": {
       "amd64": {
-        "url": "https://releases.hashicorp.com/terraform/1.16.6/terraform_1.16.6_linux_amd64.zip",
-        "sha256": "38034b38d03096399a7a1264a14561a8029b2b496fd1f169452656e53968f1b7",
-        "checksumUrl": "https://releases.hashicorp.com/terraform/1.16.6/terraform_1.16.6_SHA256SUMS"
+        "url": "https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_amd64.zip",
+        "sha256": "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b",
+        "checksumUrl": "https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_SHA256SUMS"
       },
       "arm64": {
-        "url": "https://releases.hashicorp.com/terraform/1.16.6/terraform_1.16.6_linux_arm64.zip",
-        "sha256": "a750b5a11038f165846b2658c40c88cd7070aa67a61bab431a14ba27928ea9ea",
-        "checksumUrl": "https://releases.hashicorp.com/terraform/1.16.6/terraform_1.16.6_SHA256SUMS"
+        "url": "https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_arm64.zip",
+        "sha256": "858e08c181a76b6b223e8c767a8e983922eebe2d062db949a2de66ce040c368c",
+        "checksumUrl": "https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_SHA256SUMS"
       }
     }
   },
   "gh": {
-    "version": "2.102.0",
+    "version": "2.104.0",
     "artifacts": {
       "amd64": {
-        "url": "https://github.com/cli/cli/releases/download/v2.102.0/gh_2.102.0_linux_amd64.tar.gz",
-        "sha256": "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386",
-        "checksumUrl": "https://github.com/cli/cli/releases/download/v2.102.0/gh_2.102.0_checksums.txt"
+        "url": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_linux_amd64.tar.gz",
+        "sha256": "98cb101ad87dbbd3f6b2f2bfcbd43197ccd07643140121d8a9cfaa91eadbc24e",
+        "checksumUrl": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_checksums.txt"
       },
       "arm64": {
-        "url": "https://github.com/cli/cli/releases/download/v2.102.0/gh_2.102.0_linux_arm64.tar.gz",
-        "sha256": "7862c86c72f43df3a2d93ddde6f473285b4e2af61b494849846827e513ef6484",
-        "checksumUrl": "https://github.com/cli/cli/releases/download/v2.102.0/gh_2.102.0_checksums.txt"
+        "url": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_linux_arm64.tar.gz",
+        "sha256": "cb34cefc6f4e77b90731374a2b737516bb8f3033c6ca46aa949e5344f68069e3",
+        "checksumUrl": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_checksums.txt"
       }
     }
   },
   "azd": {
-    "version": "1.36.0",
+    "version": "1.38.0",
     "artifacts": {
       "amd64": {
-        "url": "https://github.com/Azure/azure-dev/releases/download/azure-dev-cli_1.36.0/azd-linux-amd64.tar.gz",
-        "sha256": "db787bd1a0e12584d3be1e3c73e439f53ec8b850b9c714defb0ae9f0e698e650",
-        "checksumUrl": "https://api.github.com/repos/Azure/azure-dev/releases/tags/azure-dev-cli_1.36.0"
+        "url": "https://github.com/Azure/azure-dev/releases/download/azure-dev-cli_1.38.0/azd-linux-amd64.tar.gz",
+        "sha256": "a975ff5f74bead27dad97ea4d7396d4802a0cb573a908b643af1f47a8f13d98c",
+        "checksumUrl": "https://api.github.com/repos/Azure/azure-dev/releases/tags/azure-dev-cli_1.38.0"
       },
       "arm64": {
-        "url": "https://github.com/Azure/azure-dev/releases/download/azure-dev-cli_1.36.0/azd-linux-arm64.tar.gz",
-        "sha256": "853d3c5bf1072255619890de117e578f5345fe350b698a85cffed5bc94f729ac",
-        "checksumUrl": "https://api.github.com/repos/Azure/azure-dev/releases/tags/azure-dev-cli_1.36.0"
+        "url": "https://github.com/Azure/azure-dev/releases/download/azure-dev-cli_1.38.0/azd-linux-arm64.tar.gz",
+        "sha256": "cfde01b09a066a97b683e5af263d9278195351281e513daba50faeedcfc26653",
+        "checksumUrl": "https://api.github.com/repos/Azure/azure-dev/releases/tags/azure-dev-cli_1.38.0"
       }
     }
   },
   "bicep": {
-    "version": "0.48.1",
+    "version": "0.49.2",
     "artifacts": {
       "amd64": {
-        "url": "https://github.com/Azure/bicep/releases/download/v0.48.1/bicep-linux-x64",
-        "sha256": "b09ec25a9d376c1f8e33ede6ed22b587f915ad68488d5db77a6f9541748c7f6e",
-        "checksumUrl": "https://api.github.com/repos/Azure/bicep/releases/tags/v0.48.1"
+        "url": "https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-linux-x64",
+        "sha256": "0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5",
+        "checksumUrl": "https://api.github.com/repos/Azure/bicep/releases/tags/v0.49.2"
       },
       "arm64": {
-        "url": "https://github.com/Azure/bicep/releases/download/v0.48.1/bicep-linux-arm64",
-        "sha256": "9cbf6a211137e894a863fbc842e355c2197fc2124a7bda902afe1bceffa35245",
-        "checksumUrl": "https://api.github.com/repos/Azure/bicep/releases/tags/v0.48.1"
+        "url": "https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-linux-arm64",
+        "sha256": "48d8f152bd78c8848a41a07ac2d12b573306d9329fc961a85354a98a95cc275e",
+        "checksumUrl": "https://api.github.com/repos/Azure/bicep/releases/tags/v0.49.2"
+      }
+    }
+  },
+  "powershell": {
+    "version": "7.6.10",
+    "artifacts": {
+      "amd64": {
+        "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.10/powershell-7.6.10-linux-x64.tar.gz",
+        "sha256": "e261cabc91c78a9afe8d1e5f24731ab0d38204735ab2ec94b0af55102652e10d",
+        "checksumUrl": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.10/hashes.sha256"
+      },
+      "arm64": {
+        "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.10/powershell-7.6.10-linux-arm64.tar.gz",
+        "sha256": "439432cdecf4418413b9a8f547e3ab4d9b40e8e4258913ec3d15fc92c67a9235",
+        "checksumUrl": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.10/hashes.sha256"
       }
     }
   }

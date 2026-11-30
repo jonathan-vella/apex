@@ -9,9 +9,8 @@
  * and AVM-TF v0.3+ semantics. node ≥ 22 matches package.json engines
  * (Node 20 is end-of-life).
  *
- * Pins are sourced from tools/registry/tool-version-pins.json (created
- * if missing with sane defaults). CI invokes this validator before any
- * other Step 5/6 check.
+ * Pins are sourced from tools/registry/tool-version-pins.json. CI invokes
+ * this validator before any other Step 5/6 check.
  *
  * Usage:
  *   node tools/scripts/validate-tool-versions.mjs
@@ -26,25 +25,6 @@ import { Reporter } from "./_lib/reporter.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PINS_PATH = path.join(ROOT, "tools/registry/tool-version-pins.json");
-
-const DEFAULT_PINS = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  description:
-    "Minimum tool versions required by the APEX Step 5 validate gate and Step 6 deploy. Bump pins via PR with rationale.",
-  pins: {
-    bicep: { min: "0.21.0", check_cmd: "bicep --version", parser: "bicep" },
-    // AVM-TF Key Vault and AKS modules declare required_version >= 1.11.
-    terraform: { min: "1.11.0", check_cmd: "terraform version -json", parser: "terraform-json" },
-    az: { min: "2.55.0", check_cmd: "az version --output json", parser: "az-json" },
-    node: { min: "22.0.0", check_cmd: "node --version", parser: "node" },
-  },
-};
-
-function ensureDefaultPins() {
-  if (fs.existsSync(PINS_PATH)) return;
-  fs.mkdirSync(path.dirname(PINS_PATH), { recursive: true });
-  fs.writeFileSync(PINS_PATH, `${JSON.stringify(DEFAULT_PINS, null, 2)}\n`);
-}
 
 function parseSemver(s) {
   const m = s.match(/(\d+)\.(\d+)\.(\d+)/);
@@ -99,7 +79,11 @@ function runVersion(cmd, parser) {
 function main() {
   const r = new Reporter("Tool Version Pin Validator");
   r.header();
-  ensureDefaultPins();
+  if (!fs.existsSync(PINS_PATH)) {
+    r.error("pins", `missing tool version pins file: ${PINS_PATH}`);
+    r.summary();
+    r.exitOnError("Tool versions satisfy pins");
+  }
   const json = process.argv.includes("--json");
   const pins = JSON.parse(fs.readFileSync(PINS_PATH, "utf-8")).pins ?? {};
   const findings = [];
