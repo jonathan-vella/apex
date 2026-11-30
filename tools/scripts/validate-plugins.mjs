@@ -177,6 +177,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/server/dist/launch-azure-mcp.mjs",
     "plugins/apex/server/data/avm-module-index.json",
     "plugins/apex/server/data/azure-deprecations.json",
+    "plugins/apex/server/data/alz-corp-policy-baseline.json.gz",
     "plugins/apex/server/data/workflow-graph.json",
     "plugins/apex/server/python/apex_recall/__main__.py",
     "plugins/apex/server/python/discover.py",

@@ -227,8 +227,11 @@ function transformAgentMarkdown(raw, stem) {
     const subagentNote = SUBAGENT_STEMS.some((s) => body.includes(s))
       ? " When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`."
       : "";
+    const reviewNote = body.includes("rubber-duck")
+      ? ' When dispatching `rubber-duck`, require raw JSON with `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`.'
+      : "";
     body =
-      `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${subagentNote}\n` +
+      `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${subagentNote}${reviewNote}\n` +
       body;
   }
 
@@ -434,6 +437,10 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   for (const dataFile of ["avm-bicep-modules.csv", "avm-module-index.json", "avm-terraform-modules.csv", "azure-deprecations.json"]) {
     copyFileNormalized(path.join(LEGACY_ROOT, ".github/data", dataFile), path.join(pluginOut, "server/data", dataFile));
   }
+  copyFileNormalized(
+    path.join(REPO_ROOT, "plugins/apex/server/data/alz-corp-policy-baseline.json.gz"),
+    path.join(pluginOut, "server/data/alz-corp-policy-baseline.json.gz"),
+  );
   copyFileNormalized(
     path.join(LEGACY_ROOT, ".github/skills/apex-workflow-engine/templates/workflow-graph.json"),
     path.join(pluginOut, "server/data/workflow-graph.json"),

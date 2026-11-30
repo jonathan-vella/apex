@@ -155,6 +155,28 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   });
   assert.notEqual(initPolicyProj.isError, true, JSON.stringify(initPolicyProj));
 
+  // Verify bundled official ALZ Corp policy baseline resolves and hash-binds cleanly
+  const assumedCorp = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: {
+      workspace: wsA,
+      action: "policy_source",
+      args: [
+        "policy-demo",
+        "--assumed-corp",
+        "--owner",
+        "architect",
+        "--request-id",
+        "req-phase4-corp-1",
+        "--environment",
+        "dev",
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(assumedCorp.isError, true, JSON.stringify(assumedCorp));
+  assert.equal(assumedCorp.structuredContent.result.policy_source, "assumed-corp");
+
   const tenantPolicy = await server.request("tools/call", {
     name: "apex_session",
     arguments: {
