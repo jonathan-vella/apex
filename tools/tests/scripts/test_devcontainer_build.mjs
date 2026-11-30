@@ -201,6 +201,11 @@ test("build uses Azure Linux 4 with explicit user prerequisites and preserves ho
   assert.match(dockerfile, /visudo --check/);
   assert.match(dockerfile, /COPY install-build-tools\.sh download-checksums\.json \/tmp\/apex-build-tools\//);
   assert.match(dockerfile, /bash \/tmp\/apex-build-tools\/install-build-tools\.sh/);
+  assert.match(dockerfile, /ln -sf \/usr\/local\/bin\/gh \/usr\/bin\/gh/);
+  assert.equal(config.containerEnv.LANG, "C.UTF-8");
+  assert.equal(config.containerEnv.LC_ALL, "C.UTF-8");
+  assert.equal(config.remoteEnv.LANG, "C.UTF-8");
+  assert.equal(config.remoteEnv.LC_ALL, "C.UTF-8");
   assert.match(dockerfile, /install -d -m 0755 -o vscode -g vscode/);
   assert.match(
     readFileSync(new URL("post-create.sh", containerDir), "utf8"),
