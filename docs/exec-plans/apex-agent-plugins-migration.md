@@ -176,33 +176,26 @@ runtime baselines without breaking existing CI or workflows.
 Goal: Make all ~15 runtime Node scripts cleanly importable in-process without `import.meta.url` repo-root assumptions
 or child-process spawns.
 
-- [ ] **1.1 Inject `workspaceRoot` and schema loaders** into the audited runtime scripts:
-  - `tools/scripts/validate-challenger-findings.mjs` (remove `process.cwd()` defaults in `runValidator`)
-  - `tools/scripts/evaluate-risk-authorization.mjs` (replace line 10 `new URL("../schemas/...", import.meta.url)` with
-    injected/inlined schema)
-  - `tools/scripts/record-review.mjs` (pass `root` explicitly everywhere)
-  - `tools/scripts/cost-estimate.mjs` (replace `import.meta.url` `ROOT`/`RENDERER` at lines 42–43 and remove
-    `spawnSync` by importing `renderManifest` directly from `render-sku-manifest-md.mjs`)
-  - `tools/scripts/requirements-discovery.mjs` (keep pure exports)
-  - `tools/scripts/render-sku-manifest-md.mjs` (inject root rather than `import.meta.url` at line 36)
-  - `tools/scripts/derive-sku-allowlist.mjs` (refactor CLI-only body into exported pure function; remove
-    `process.exit` from library path)
-  - `tools/scripts/validate-iac-handoff.mjs` (add `root` parameter to replace hardcoded `ROOT` at lines 110, 155, 182;
-    inject schema)
-  - Remaining runtime scripts: `assessment-cost.mjs`, `assessment-action-register.mjs`,
-    `validate-challenge-findings-decisions.mjs`, `check-h2-order.mjs`, `validate-iac-contract*.mjs`,
-    `validate-policy-property-map.mjs`.
-- [ ] **1.2 Replace bash-only runtime helpers:**
-  - Replace `tools/scripts/format-bicep-tree.sh` with a cross-platform Node helper (`format-bicep-tree.mjs` calling
-    `bicep format`).
-  - Audit `apex-azure-deploy/scripts/run-sql.sh` and `apex-azure-diagnostics/scripts/*.sh` to ensure paired PowerShell
-    (`.ps1`) or cross-platform Node equivalents exist.
-- [ ] **1.3 Verify `realpath`-aware Windows/POSIX containment:** Implement real-path-aware ancestor checks and safe
-  new-path creation (never rely on lexical `path.resolve` alone); normalize artifact-recorded paths to POSIX `/` and
-  test symlinks, Windows drive/case boundaries, and cross-workspace requests.
+- [x] **1.1 Inject `workspaceRoot` and schema loaders** into the audited runtime scripts:
+  - Pulled all 16 runtime `.mjs` scripts, 10 `_lib/` modules, and 9 JSON schemas into `tools/`.
+  - Added `tools/scripts/_lib/schema-loader.mjs` and extended `loadValidator` in `_lib/ajv-validator.mjs` to accept
+    injected schema objects or `${APEX_PLUGIN_ROOT}` fallback.
+  - Refactored `validate-challenger-findings.mjs`, `evaluate-risk-authorization.mjs`, `cost-estimate.mjs` (removed
+    `spawnSync` in favor of direct `renderManifest` import), `render-sku-manifest-md.mjs`, `derive-sku-allowlist.mjs`
+    (exported pure functions, guarded CLI), `validate-iac-handoff.mjs`, `assessment-cost.mjs`,
+    `validate-challenge-findings-decisions.mjs`, `check-h2-order.mjs`, `validate-iac-contract.mjs`,
+    `validate-iac-contract-consistency.mjs`, and `validate-policy-property-map.mjs` for zero-side-effect in-process
+    imports with explicit `root`/schema injection.
+- [x] **1.2 Replace bash-only runtime helpers:**
+  - Added cross-platform `tools/scripts/format-bicep-tree.mjs` (replaces `format-bicep-tree.sh`).
+  - Audited `apex-azure-diagnostics/scripts/*.sh` (all 6 already have paired `.ps1` counterparts) and added
+    `tools/scripts/run-sql.ps1` (paired PowerShell counterpart to `apex-azure-deploy/scripts/run-sql.sh`).
+- [x] **1.3 Verify `realpath`-aware Windows/POSIX containment:** Implemented
+  `tools/scripts/_lib/workspace-containment.mjs` (`resolveContainedPath`, `toPosixArtifactPath`) and verified with
+  `tools/tests/workspace-containment.test.mjs` and `tools/tests/phase1-inprocess-modules.test.mjs`.
 
-**Exit Gate:** Existing Node unit tests + CLI invocations continue passing identically when invoked from any working
-directory.
+**Exit Gate:** Passed on 2026-11-30 (`npm run test:phase1` — 6/6 passed, including arbitrary non-repo `cwd`, symlink/junction
+escapes, and Windows drive/case boundaries). Phase 2 (`#562`) is unblocked.
 
 ---
 

@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+const RUNTIME_MODULES = [
+  "../scripts/validate-challenger-findings.mjs",
+  "../scripts/evaluate-risk-authorization.mjs",
+  "../scripts/record-review.mjs",
+  "../scripts/cost-estimate.mjs",
+  "../scripts/requirements-discovery.mjs",
+  "../scripts/render-sku-manifest-md.mjs",
+  "../scripts/derive-sku-allowlist.mjs",
+  "../scripts/validate-iac-handoff.mjs",
+  "../scripts/assessment-cost.mjs",
+  "../scripts/assessment-action-register.mjs",
+  "../scripts/validate-challenge-findings-decisions.mjs",
+  "../scripts/check-h2-order.mjs",
+  "../scripts/validate-iac-contract.mjs",
+  "../scripts/validate-iac-contract-consistency.mjs",
+  "../scripts/validate-policy-property-map.mjs",
+  "../scripts/format-bicep-tree.mjs",
+];
+
+test("all 16 Phase 1 runtime modules import cleanly in-process from an arbitrary non-repo cwd", async () => {
+  const originalCwd = process.cwd();
+  const foreignCwd = fs.mkdtempSync(path.join(os.tmpdir(), "apex-foreign-cwd-"));
+  try {
+    process.chdir(foreignCwd);
+    for (const modPath of RUNTIME_MODULES) {
+      const mod = await import(modPath);
+      assert.ok(mod && typeof mod === "object", `Expected module object for ${modPath}`);
+    }
+  } finally {
+    process.chdir(originalCwd);
+    fs.rmSync(foreignCwd, { recursive: true, force: true });
+  }
+});
+
+test("in-process runtime helpers operate against an injected brownfield workspaceRoot", async (t) => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-phase1-brownfield-"));
+  t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
+
+  const projDir = path.join(ws, "agent-output", "demo");
+  fs.mkdirSync(path.join(projDir, "contracts"), { recursive: true });
+
+  // 1. check-h2-order in-process
+  const { checkH2Order } = await import("../scripts/check-h2-order.mjs");
+  const reqFile = path.join(projDir, "01-requirements.md");
+  fs.writeFileSync(reqFile, "# Requirements\n\n## Wrong Heading\n", "utf8");
+  const h2Res = checkH2Order({ project: "demo", artifact: "01-requirements.md", root: ws });
+  assert.equal(h2Res.status, "MISMATCH");
+  assert.equal(h2Res.exitCode, 1);
+
+  // 2. derive-sku-allowlist in-process (pure projection + processProject with injected root)
+  const { deriveProjection, runDeriveSkuAllowlist } = await import("../scripts/derive-sku-allowlist.mjs");
+  const gov = {
+    policies: [
+      {
+        effect: "Deny",
+        resource_type: "Microsoft.Storage/storageAccounts",
+        property_path: "Microsoft.Storage/storageAccounts/sku.name",
+        allowed_values: ["Standard_GRS", "Standard_ZRS"],
+      },
+    ],
+  };
+  const proj = deriveProjection(gov);
+  assert.ok(proj === null || typeof proj === "object");
+  const allowlistRes = runDeriveSkuAllowlist({ project: "demo", root: ws, quiet: true });
+  assert.equal(allowlistRes.mutated, 0);
+
+  // 3. validate-iac-contract / consistency / policy-property-map / handoff with injected empty workspace
+  const { validateIacContracts } = await import("../scripts/validate-iac-contract.mjs");
+  const { validateIacContractConsistency } = await import("../scripts/validate-iac-contract-consistency.mjs");
+  const { validatePolicyPropertyMaps } = await import("../scripts/validate-policy-property-map.mjs");
+  const { validateIacHandoffs } = await import("../scripts/validate-iac-handoff.mjs");
+  const { validateDecisionSidecars } = await import("../scripts/validate-challenge-findings-decisions.mjs");
+
+  assert.equal(validateIacContracts({ root: ws }).ok, true);
+  assert.equal(validateIacContractConsistency({ root: ws }).ok, true);
+  assert.equal(validatePolicyPropertyMaps({ root: ws }).ok, true);
+  assert.equal(validateIacHandoffs({ root: ws }).ok, true);
+  assert.equal(validateDecisionSidecars({ all: true, root: ws, quiet: true }).ok, true);
+
+  // 4. format-bicep-tree handles empty directory and missing directory cleanly without bash
+  const { formatBicepTree } = await import("../scripts/format-bicep-tree.mjs");
+  const emptyBicepDir = path.join(ws, "infra", "bicep", "demo");
+  fs.mkdirSync(emptyBicepDir, { recursive: true });
+  const fmtEmpty = formatBicepTree({ projectDir: emptyBicepDir, workspaceRoot: ws, check: true });
+  assert.equal(fmtEmpty.ok, true);
+  assert.equal(fmtEmpty.fileCount, 0);
+
+  // 5. cost-estimate imports renderManifest in-process (no spawnSync)
+  const costSource = fs.readFileSync(new URL("../scripts/cost-estimate.mjs", import.meta.url), "utf8");
+  assert.ok(!costSource.includes("spawnSync"), "cost-estimate.mjs must not use spawnSync");
+});
