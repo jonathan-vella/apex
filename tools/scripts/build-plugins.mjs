@@ -53,6 +53,8 @@ const RETIRED_AGENTS = new Set([
   "challenger-review-subagent.agent.md",
   "10-challenger.agent.md",
   "11-context-optimizer.agent.md",
+  "06b-bicep-codegen.agent.md",
+  "06t-terraform-codegen.agent.md",
   "07b-bicep-deploy.agent.md",
   "07t-terraform-deploy.agent.md",
   "bicep-validate-subagent.agent.md",
@@ -69,8 +71,7 @@ const AGENT_MCP_TOOLS = {
   "04-design": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
   "04g-governance": ["apex-mcp/apex_session", "apex-mcp/apex_governance", "apex-mcp/apex_review", "apex-mcp/apex_cost", "apex-mcp/apex_iac"],
   "05-iac-planner": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_cost", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
-  "06b-bicep-codegen": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
-  "06t-terraform-codegen": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
+  "06-codegen": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
   "07-deploy": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_health"],
   "08-as-built": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
   "09-diagnose": ["apex-mcp/apex_session", "apex-mcp/apex_health"],
@@ -204,6 +205,8 @@ function transformAgentMarkdown(raw, stem) {
     .replace(/challenger-review-subagent/g, "rubber-duck")
     .replace(/bicep-validate-subagent|terraform-validate-subagent/g, "iac-validate-subagent")
     .replace(/bicep-whatif-subagent|terraform-plan-subagent/g, "iac-preview-subagent")
+    .replace(/06b-bicep-codegen|06t-terraform-codegen/g, "06-codegen")
+    .replace(/06b-Bicep CodeGen|06t-Terraform CodeGen/g, "06-CodeGen")
     .replace(/07b-bicep-deploy|07t-terraform-deploy/g, "07-deploy")
     .replace(/07b-Bicep Deploy|07t-Terraform Deploy/g, "07-Deploy")
     .replace(/10-challenger|10-Challenger/g, "rubber-duck")

@@ -33,7 +33,7 @@ Move the approved IaC tree to the authorized target state only after current han
 
 ## Constraints
 
-- **Source is read-only:** Plan, governance, contracts, and generated Bicep/Terraform templates are locked. Missing files, handoff hash mismatch, or code defects return to `06b-bicep-codegen` or `06t-terraform-codegen` — never hand-patch templates here.
+- **Source is read-only:** Plan, governance, contracts, and generated Bicep/Terraform templates are locked. Missing files, handoff hash mismatch, or code defects return to `06-codegen` — never hand-patch templates here.
 - **No implicit writes:** RG creation, backend bootstrap, state migration, force-unlock, cleanup/destroy, and credential/tenant switching are separate consequential operations requiring explicit authorization.
 - **Terraform guardrails:** No `terraform -target`, no local-state fallback, no silent `-upgrade`. Protect saved `tfplan` and state files as sensitive.
 - **Bicep guardrails:** Default to `azd provision` (retain `deploy.ps1` only for legacy projects without `azure.yaml`).
