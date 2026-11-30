@@ -285,9 +285,11 @@ Live Azure write deployments remain separately gated behind human preview approv
 
 ### Phase 5: Distribution, Versioning & Operational Runbook
 
-- [ ] **5.1 Release publishing:** Dry-run verified (`npm run publish:dry` stages 1,474 files cleanly against
-  `jonathan-vella/apex-plugins` while preserving `.archive`, `.gitattributes`, `LICENSE`, `README.md`). Ready for live
-  `node tools/scripts/publish-plugin.mjs --push --tag v0.1.0`.
+- [x] **5.1 Release publishing:** Published slim `plugins/` payloads (`apex-core` 37 skills / 21 agents + `apex-rfi-rfp`
+  1 skill, SHA-256 `9535943b54ea...`) to `jonathan-vella/apex-plugins` with immutable tag `v0.1.0` via
+  `node tools/scripts/publish-plugin.mjs --push --tag v0.1.0`, and verified clean remote install via
+  `copilot plugin marketplace add jonathan-vella/apex-plugins` + `copilot plugin install apex-core@apex-plugins` +
+  `apex-rfi-rfp@apex-plugins`.
 - [x] **5.2 Reproducible enterprise pinning:** Documented immutable Git tag / SHA-pinned `.github/copilot/settings.json`
   recipe in `docs/OPERATIONAL-RUNBOOK.md`.
 - [x] **5.3 Documentation & Windows/WSL2 operational runbook:** Published `docs/OPERATIONAL-RUNBOOK.md` and updated
