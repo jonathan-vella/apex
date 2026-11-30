@@ -542,7 +542,9 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
       requireEvidence(
         active &&
           data.turnId === active.start.data.turnId &&
-          data.parentToolCallId === call &&
+          (event.type === "assistant.message"
+            ? data.parentToolCallId === undefined || data.parentToolCallId === call
+            : data.parentToolCallId === call) &&
           (event.type === "assistant.message"
             ? data.interactionId === user.data?.interactionId
             : data.interactionId === undefined || data.interactionId === user.data?.interactionId),
