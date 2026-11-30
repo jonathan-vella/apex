@@ -128,13 +128,28 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 4. Validate all 20 agents in apex/com.github.copilot/agents/ (challenger-review-subagent retired -> built-in rubber-duck)
+  // 4. Validate all 15 consolidated agents in apex/com.github.copilot/agents/ (11 main + 4 subagents)
   const agentsDir = path.join(coreDir, "com.github.copilot/agents");
   check(fs.existsSync(agentsDir), "Missing apex/com.github.copilot/agents/");
   if (fs.existsSync(agentsDir)) {
     const agentFiles = fs.readdirSync(agentsDir).filter((f) => f.endsWith(".agent.md")).sort();
-    check(agentFiles.length === 20, `Expected 20 agents (14 main + 6 subagents), found ${agentFiles.length}`);
-    check(!agentFiles.includes("challenger-review-subagent.agent.md"), "challenger-review-subagent.agent.md must be retired (use built-in rubber-duck)");
+    check(agentFiles.length === 15, `Expected 15 consolidated agents (11 main + 4 subagents), found ${agentFiles.length}`);
+    for (const retired of [
+      "challenger-review-subagent.agent.md",
+      "10-challenger.agent.md",
+      "11-context-optimizer.agent.md",
+      "07b-bicep-deploy.agent.md",
+      "07t-terraform-deploy.agent.md",
+      "bicep-validate-subagent.agent.md",
+      "terraform-validate-subagent.agent.md",
+      "bicep-whatif-subagent.agent.md",
+      "terraform-plan-subagent.agent.md",
+    ]) {
+      check(!agentFiles.includes(retired), `Retired agent ${retired} must not be shipped`);
+    }
+    for (const consolidated of ["07-deploy.agent.md", "iac-validate-subagent.agent.md", "iac-preview-subagent.agent.md"]) {
+      check(agentFiles.includes(consolidated), `Missing consolidated agent ${consolidated}`);
+    }
     for (const f of agentFiles) {
       const full = path.join(agentsDir, f);
       const raw = fs.readFileSync(full, "utf8");
@@ -148,6 +163,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(!/(?<!apex-)azure-mcp\//.test(raw), `Agent ${f} still contains unprefixed azure-mcp/ reference`);
         check(!/\(\.\.\/instructions\//.test(fmMatch[2]), `Agent ${f} still contains broken ../instructions/ relative link`);
         check(!raw.includes("challenger-review-subagent"), `Agent ${f} still references retired challenger-review-subagent`);
+        check(!/(?:bicep|terraform)-(?:validate|whatif|plan)-subagent/.test(raw), `Agent ${f} still references retired track-specific validate/preview subagent`);
       }
     }
   }

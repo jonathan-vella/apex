@@ -1,7 +1,7 @@
 # APEX vNext — Agent Plugins 1.0.0 Distribution
 
-Single self-contained **Agent Plugins 1.0.0** distribution of APEX (`apex@apex-plugins`, including all 21 agents,
-38 skills including diagrams and RFI/RFP, bundled **`apex-mcp`** (MCP `2026-07-28`) server, and collision-free
+Single self-contained **Agent Plugins 1.0.0** distribution of APEX (`apex@apex-plugins`, including 15 consolidated
+agents, 38 skills including diagrams and RFI/RFP, bundled **`apex-mcp`** (MCP `2026-07-28`) server, and collision-free
 read-only **`apex-azure-mcp`** (`@azure/mcp@3.0.0`) server) across **VS Code**, **GitHub Copilot CLI**, and
 **GitHub Copilot App** (Windows native + WSL2, Linux, macOS).
 
