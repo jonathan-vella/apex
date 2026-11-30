@@ -80,6 +80,8 @@ declare module "*/validate-challenge-findings-decisions.mjs" {
 }
 
 declare module "*/validate-challenger-findings.mjs" {
+  export const STRUCTURED_REVIEWER: string;
+  export function cacheInputs(artifactPath: string, root?: string, reviewer?: string): Record<string, unknown>;
   export function validateReview(doc: unknown, options?: { root?: string; verifyCurrent?: boolean }): string[];
 }
 

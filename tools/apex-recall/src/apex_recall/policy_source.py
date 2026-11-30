@@ -15,8 +15,8 @@ from .practical import digest, material_inputs, record_input
 from .state_writer import (
     IndexCommitError,
     file_revision,
-    plugin_assets_root_for,
     read_state,
+    resolve_plugin_asset,
     session_state_path,
     workspace_root_for,
     write_state,
@@ -31,7 +31,7 @@ def assumed_baseline(data: dict) -> Path:
     record = material_inputs(data).get("policy_source")
     if not record or not isinstance(record["value"], dict) or record["value"].get("kind") != "assumed-corp":
         raise ValueError("Explicit acceptance of Corp policy assumptions is required")
-    path = plugin_assets_root_for() / BASELINE
+    path = resolve_plugin_asset(BASELINE)
     if path.is_symlink() or not path.is_file() or file_revision(path) != record["value"].get("sha256"):
         raise ValueError("Accepted Corp baseline is missing or changed; obtain a current source decision")
     baseline = json.loads(gzip.decompress(path.read_bytes()))
@@ -177,7 +177,7 @@ def run(args) -> int:
         raise ValueError("Actual owner, request provenance and environments are required")
     data.setdefault("decisions", {})["policy_evidence_contract"] = CONTRACT
     if args.assumed_corp:
-        baseline = plugin_assets_root_for() / BASELINE
+        baseline = resolve_plugin_asset(BASELINE)
         record_input(
             data,
             {

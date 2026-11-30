@@ -16,6 +16,7 @@ from .state_writer import (
     file_revision,
     plugin_assets_root_for,
     project_dir,
+    resolve_plugin_asset,
     workspace_root_for,
 )
 
@@ -48,7 +49,7 @@ def enabled(data: dict) -> bool:
 
 
 def profile(root: Path | None = None) -> dict:
-    path = plugin_assets_root_for(root) / ".github/skills/apex-workflow-engine/templates/workflow-graph.json"
+    path = resolve_plugin_asset(".github/skills/apex-workflow-engine/templates/workflow-graph.json", root)
     graph = json.loads(path.read_text(encoding="utf-8"))
     version = graph.get("metadata", {}).get("version")
     if version not in GRAPH_VERSIONS:
@@ -407,8 +408,7 @@ def cost_plan(run: dict) -> dict:
 
 def validate_billing_scopes(scopes: list[str]) -> None:
     root = workspace_root_for()
-    assets_root = plugin_assets_root_for(root)
-    helper = (assets_root / "tools/scripts/assessment-cost.mjs").resolve().as_uri()
+    helper = resolve_plugin_asset("tools/scripts/assessment-cost.mjs", root).resolve().as_uri()
     checked = subprocess.run(
         [
             "node",
@@ -518,9 +518,8 @@ def _watch(data: dict, path: Path) -> str:
 
 
 def _node_check(root: Path, script: str, *arguments: str) -> str:
-    assets_root = plugin_assets_root_for(root)
     checked = subprocess.run(
-        ["node", str((assets_root / "tools/scripts" / script).resolve()), *arguments],
+        ["node", str(resolve_plugin_asset(f"tools/scripts/{script}", root).resolve()), *arguments],
         cwd=root,
         capture_output=True,
         text=True,
@@ -538,7 +537,7 @@ def validate_register_export(directory: Path, data: dict, path: Path) -> dict:
         "tools/scripts/assessment-action-register.mjs",
         "tools/schemas/assessment-action-register.schema.json",
     ):
-        _watch(data, assets_root / dependency)
+        _watch(data, resolve_plugin_asset(dependency, root))
     checked = json.loads(
         _node_check(
             root,
@@ -697,9 +696,8 @@ def validate_cost_report(directory: Path, data: dict, path: Path, run: dict) -> 
     document = json.loads(path.read_text(encoding="utf-8"))
     validate_cost_scope(document, run)
     if hasattr(data, "input_revisions"):
-        assets_root = plugin_assets_root_for()
         for dependency in ("tools/scripts/assessment-cost.mjs", "tools/schemas/assessment-cost.schema.json"):
-            _watch(data, assets_root / dependency)
+            _watch(data, resolve_plugin_asset(dependency))
     _node_check(
         workspace_root_for(),
         "assessment-cost.mjs",
@@ -873,7 +871,6 @@ def check_reviews(project: str, data: dict, graph: dict) -> list[dict]:
                 raise ValueError("Assessment review must freeze every supporting bundle input")
         _node_check(root, "validate-challenger-findings.mjs", "--path", str(sidecar), "--verify-cache")
         if hasattr(data, "input_revisions"):
-            assets_root = plugin_assets_root_for(root)
             for item in review.get("supporting_inputs", []):
                 path = root / item["path"]
                 _watch(data, path)
@@ -883,7 +880,7 @@ def check_reviews(project: str, data: dict, graph: dict) -> list[dict]:
                 ".github/skills/apex-azure-defaults/references/adversarial-review-protocol.md",
                 "tools/scripts/validate-challenger-findings.mjs",
             ):
-                path = assets_root / relative
+                path = resolve_plugin_asset(relative, root)
                 _watch(data, path)
         result.append(
             {
@@ -901,7 +898,7 @@ def readiness(project: str, data: dict) -> dict:
         validate_state(data)
         graph = profile()
         if hasattr(data, "input_revisions"):
-            graph_path = plugin_assets_root_for() / ".github/skills/apex-workflow-engine/templates/workflow-graph.json"
+            graph_path = resolve_plugin_asset(".github/skills/apex-workflow-engine/templates/workflow-graph.json")
             _watch(data, graph_path)
         for phase in route(data["assessment_run"], graph):
             check_outputs(project, data, phase, graph)
@@ -1104,11 +1101,10 @@ def mutate(
 ) -> dict:
     from .practical import digest
 
-    assets_root = plugin_assets_root_for()
-    graph_path = assets_root / ".github/skills/apex-workflow-engine/templates/workflow-graph.json"
+    graph_path = resolve_plugin_asset(".github/skills/apex-workflow-engine/templates/workflow-graph.json")
     if hasattr(data, "input_revisions"):
         _watch(data, graph_path)
-        helper = assets_root / "tools/scripts/assessment-cost.mjs"
+        helper = resolve_plugin_asset("tools/scripts/assessment-cost.mjs")
         _watch(data, helper)
     graph = profile()
     if action in ("start", "adopt"):

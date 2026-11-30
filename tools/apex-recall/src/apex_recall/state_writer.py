@@ -30,6 +30,35 @@ from .project_paths import workspace_root_for as workspace_root_for
 def plugin_assets_root_for(workspace_root: Path | None = None) -> Path:
     return find_plugin_assets_root(workspace_root_for(workspace_root))
 
+
+def resolve_plugin_asset(relative: str, workspace_root: Path | None = None) -> Path:
+    """Resolve an immutable APEX asset across installed plugin layout and repo layout."""
+    assets_root = plugin_assets_root_for(workspace_root)
+    rel = relative.replace("\\", "/").lstrip("/")
+    candidates: list[Path] = []
+
+    if rel.startswith(".github/skills/"):
+        sub = rel[len(".github/") :]
+        candidates.append(assets_root / sub)
+        if rel.endswith("/discover.py"):
+            candidates.append(assets_root / "server/python/discover.py")
+        if rel.endswith("/workflow-graph.json"):
+            candidates.append(assets_root / "server/data/workflow-graph.json")
+    elif rel.startswith(".github/data/"):
+        candidates.append(assets_root / "server/data" / rel[len(".github/data/") :])
+    elif rel.startswith("tools/scripts/"):
+        candidates.append(assets_root / "server/scripts" / rel[len("tools/scripts/") :])
+    elif rel.startswith("tools/schemas/"):
+        candidates.append(assets_root / "server/schemas" / rel[len("tools/schemas/") :])
+    elif rel.startswith("tools/registry/"):
+        candidates.append(assets_root / "server/data" / rel[len("tools/registry/") :])
+
+    candidates.append(assets_root / rel)
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
 # Canonical step keys matching the v3.0 template
 VALID_STEP_KEYS = {"1", "2", "3", "3_5", "4", "5", "6", "7"}
 

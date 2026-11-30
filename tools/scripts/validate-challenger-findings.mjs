@@ -135,9 +135,32 @@ export function findingId(finding) {
     .slice(0, 8);
 }
 
+function resolvePluginAsset(relative, root) {
+  const pluginRoot = (process.env.APEX_PLUGIN_ROOT || process.env.PLUGIN_ROOT || "").trim();
+  const candidates = [];
+  if (pluginRoot) {
+    const pRoot = path.resolve(pluginRoot);
+    if (relative.startsWith(".github/skills/")) {
+      candidates.push(path.resolve(pRoot, relative.slice(".github/".length)));
+    } else if (relative.startsWith(".github/agents/_subagents/")) {
+      candidates.push(path.resolve(pRoot, "com.github.copilot/agents", path.basename(relative)));
+    } else if (relative.startsWith("tools/scripts/")) {
+      candidates.push(path.resolve(pRoot, "server/scripts", relative.slice("tools/scripts/".length)));
+    } else if (relative.startsWith("tools/schemas/")) {
+      candidates.push(path.resolve(pRoot, "server/schemas", relative.slice("tools/schemas/".length)));
+    }
+    candidates.push(path.resolve(pRoot, relative));
+  }
+  candidates.push(path.resolve(root, relative));
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return candidates[0];
+}
+
 export function cacheInputs(artifactPath, root = process.cwd(), reviewer) {
   const mode = reviewerMode(reviewer);
-  const read = (relative) => fs.readFileSync(path.resolve(root, relative));
+  const read = (relative) => fs.readFileSync(resolvePluginAsset(relative, root));
   const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
   let artifact = isPrivatePolicyReference(artifactPath)
     ? resolvePrivatePolicyReference(root, artifactPath)

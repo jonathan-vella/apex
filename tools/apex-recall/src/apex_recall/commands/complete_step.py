@@ -35,9 +35,9 @@ from ..state_writer import (
     check_state_revision,
     file_revision,
     migrate_to_v3,
-    plugin_assets_root_for,
     project_dir,
     read_state,
+    resolve_plugin_asset,
     resolve_review_path,
     session_state_path,
     validate_step_key,
@@ -138,8 +138,7 @@ def _challenger_findings_invalid(
 ) -> str | None:
     """Validate present reviews before mutation; missing-review bypass cannot waive these checks."""
     root = workspace_root_for()
-    assets_root = plugin_assets_root_for(root)
-    validator = assets_root / "tools/scripts/validate-challenger-findings.mjs"
+    validator = resolve_plugin_asset("tools/scripts/validate-challenger-findings.mjs", root)
     paths = _review_paths(project, step, governance_review) if review_paths is None else review_paths
     for artifact, sidecar in paths:
         if not sidecar.is_file():
@@ -379,9 +378,8 @@ def watch_review_inputs(data, project: str, step: str, selected: Path | None) ->
             pdir / "03-des-cost-estimate.md",
             resolve_review_path(pdir, "challenge-findings-cost-estimate.json"),
         ]
-    assets_root = plugin_assets_root_for(root)
     paths += [
-        assets_root / name
+        resolve_plugin_asset(name, root)
         for name in [
             ".github/skills/apex-azure-defaults/references/adversarial-checklists.md",
             ".github/skills/apex-azure-defaults/references/adversarial-review-protocol.md",

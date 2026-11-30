@@ -13,7 +13,7 @@ import { preflightReviewRequest } from "../../../scripts/record-review.mjs";
 import { renderSkuManifestFile } from "../../../scripts/render-sku-manifest-md.mjs";
 import { buildDiscoveryForm } from "../../../scripts/requirements-discovery.mjs";
 import { validateDecisionSidecars } from "../../../scripts/validate-challenge-findings-decisions.mjs";
-import { validateReview } from "../../../scripts/validate-challenger-findings.mjs";
+import { cacheInputs, STRUCTURED_REVIEWER, validateReview } from "../../../scripts/validate-challenger-findings.mjs";
 import { validateIacContractConsistency } from "../../../scripts/validate-iac-contract-consistency.mjs";
 import { validateIacContracts } from "../../../scripts/validate-iac-contract.mjs";
 import { validateIacHandoffs } from "../../../scripts/validate-iac-handoff.mjs";
@@ -133,9 +133,12 @@ function readCachedJson(filePath: string): unknown {
 }
 
 export function createApexMcpServer(): McpServer {
+  if (!process.env.APEX_PLUGIN_ROOT) {
+    process.env.APEX_PLUGIN_ROOT = getPluginRoot();
+  }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.5",
+    version: "0.1.6",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -172,23 +175,36 @@ export function createApexMcpServer(): McpServer {
     },
   );
 
-  // 2. apex_review — in-process review preflight, validation, decisions validation
+  // 2. apex_review — in-process review metadata, preflight, validation, decisions validation
   server.registerTool(
     "apex_review",
     {
       description:
-        "Preflight review requests, validate challenger findings sidecars and decision sidecars in-process against an explicit workspace.",
+        "Compute review cache_inputs metadata, preflight review requests, and validate challenger findings sidecars and decision sidecars in-process against an explicit workspace.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
-        action: z.enum(["preflight", "validate", "validate_decisions"]),
+        action: z.enum(["metadata", "preflight", "validate", "validate_decisions"]),
         targetPath: z.string().optional().describe("Workspace-relative or contained absolute file path."),
+        supportingInputs: z.array(z.string()).optional().describe("Optional supporting input paths to hash for action='metadata'."),
+        reviewer: z.string().optional().describe("Reviewer identity for action='metadata' (defaults to 'rubber-duck')."),
         payload: z.record(z.string(), z.unknown()).optional().describe("Inline JSON payload for preflight or validate."),
         verifyCurrent: z.boolean().optional().describe("Enable strict cache/freshness verification."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    async ({ workspace, action, targetPath, payload, verifyCurrent = false }) => {
+    async ({ workspace, action, targetPath, supportingInputs = [], reviewer, payload, verifyCurrent = false }) => {
       const realRoot = assertWorkspaceRoot(workspace);
+      if (action === "metadata") {
+        if (!targetPath) return jsonResult({ ok: false, error: "targetPath is required for metadata" }, true);
+        const contained = assertWorkspacePath(realRoot, targetPath);
+        const rev = reviewer || STRUCTURED_REVIEWER;
+        const cache_inputs = cacheInputs(contained.relativePosix, realRoot, rev);
+        const supporting_inputs = supportingInputs.map((p) => {
+          const sup = assertWorkspacePath(realRoot, p);
+          return { path: sup.relativePosix, sha256: cacheInputs(sup.relativePosix, realRoot, rev).artifact_sha };
+        });
+        return jsonResult({ ok: true, cache_inputs, ...(supporting_inputs.length > 0 ? { supporting_inputs } : {}) });
+      }
       if (action === "preflight") {
         const input = payload ?? (targetPath ? JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8")) : null);
         if (!input) return jsonResult({ ok: false, error: "payload or targetPath is required for preflight" }, true);

@@ -1,6 +1,6 @@
 {
   "name": "apex-vnext",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "APEX Agent Plugins 1.0.0 runtime, validators, and build tooling.",
   "private": true,
   "type": "module",

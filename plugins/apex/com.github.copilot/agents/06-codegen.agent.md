@@ -3,7 +3,7 @@ name: 06-CodeGen
 description: "Unified Azure IaC CodeGen specialist for both Bicep (AVM) and Terraform (AVM-TF). Generates near-production-ready IaC from approved Step 4 contracts, runs validation and provider gates, and emits 05-iac-handoff.json. Step 5 of the APEX workflow."
 user-invocable: true
 disable-model-invocation: false
-tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"]
+tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
 ---
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex_session`, `apex_iac`, `apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to `apex:iac-validate-subagent` (and optional `rubber-duck` for code review) via `task`.

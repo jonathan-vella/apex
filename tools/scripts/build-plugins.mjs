@@ -236,9 +236,6 @@ function transformAgentMarkdown(raw, stem) {
 }
 
 function rewriteToolsLine(toolsLine, stem) {
-  if (stem === "challenger-review-subagent") {
-    return "tools: [read, search]";
-  }
   const m = /tools\s*:\s*\[([^\]]*)\]/.exec(toolsLine);
   if (!m) return toolsLine;
   const items = m[1]
@@ -248,11 +245,8 @@ function rewriteToolsLine(toolsLine, stem) {
     .map((s) => s.replace(/^["']azure-mcp\/\*["']$/, '"apex-azure-mcp/*"'));
 
   const extra = AGENT_MCP_TOOLS[stem] ?? [];
-  for (const tool of extra) {
-    const quoted = `"${tool}"`;
-    if (!items.includes(quoted) && !items.includes(tool)) {
-      items.push(quoted);
-    }
+  if (extra.length > 0 && !items.includes('"apex-mcp/*"')) {
+    items.push('"apex-mcp/*"');
   }
   return `tools: [${items.join(", ")}]`;
 }
@@ -411,9 +405,31 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     copyFileNormalized(src, dest);
   }
 
-  // 2e. Bundle server/dist/, server/data/, server/schemas/, server/python/
+  // 2e. Bundle server/dist/, server/scripts/, server/data/, server/schemas/, server/python/
   copyFileNormalized(path.join(MCP_ROOT, "dist/index.mjs"), path.join(pluginOut, "server/dist/index.mjs"));
   copyFileNormalized(path.join(MCP_ROOT, "dist/launch-azure-mcp.mjs"), path.join(pluginOut, "server/dist/launch-azure-mcp.mjs"));
+
+  // Bundle standalone CLI scripts invoked by apex-recall subprocesses so they run with zero node_modules in brownfield repos
+  const mcpRequireForScripts = createRequire(path.join(MCP_ROOT, "package.json"));
+  const esbuildForScripts = mcpRequireForScripts("esbuild");
+  const recallHelperScripts = [
+    "validate-challenger-findings.mjs",
+    "record-review.mjs",
+    "evaluate-risk-authorization.mjs",
+    "assessment-cost.mjs",
+    "assessment-action-register.mjs",
+  ];
+  fs.mkdirSync(path.join(pluginOut, "server/scripts"), { recursive: true });
+  for (const scriptName of recallHelperScripts) {
+    esbuildForScripts.buildSync({
+      entryPoints: [path.join(REPO_ROOT, "tools/scripts", scriptName)],
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      target: "node26",
+      outfile: path.join(pluginOut, "server/scripts", scriptName),
+    });
+  }
 
   for (const dataFile of ["avm-bicep-modules.csv", "avm-module-index.json", "avm-terraform-modules.csv", "azure-deprecations.json"]) {
     copyFileNormalized(path.join(LEGACY_ROOT, ".github/data", dataFile), path.join(pluginOut, "server/data", dataFile));

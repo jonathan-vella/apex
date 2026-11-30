@@ -11,9 +11,9 @@ from .state_writer import (
     StateDocument,
     check_state_revision,
     file_revision,
-    plugin_assets_root_for,
     project_dir,
     read_state,
+    resolve_plugin_asset,
     resolve_review_path,
     session_state_path,
     workspace_root_for,
@@ -108,9 +108,8 @@ def evaluate_gate(
             ref = stored.get(field)
             if ref and file_revision(root / ref["path"]) != ref["sha256"]:
                 raise ValueError(f"Stored risk {field} bytes changed; explicit owner resolution required")
-    assets_root = plugin_assets_root_for(root)
-    evaluator = assets_root / "tools/scripts/evaluate-risk-authorization.mjs"
-    schema = assets_root / "tools/schemas/risk-authorization.schema.json"
+    evaluator = resolve_plugin_asset("tools/scripts/evaluate-risk-authorization.mjs", root)
+    schema = resolve_plugin_asset("tools/schemas/risk-authorization.schema.json", root)
     if not evaluator.is_file() or not schema.is_file():
         raise ValueError("Required authorization evaluator/schema unavailable")
     data.input_revisions.update({path: file_revision(path) for path in (evaluator, schema)})

@@ -3,7 +3,7 @@ name: 07-Deploy
 description: "Executes approved Azure deployments for both Bicep (azd provision) and Terraform (saved plan apply). Verifies handoff, preview, live L3 policy precheck, and explicit human approval before any cloud write. Step 6 of the APEX workflow."
 user-invocable: true
 disable-model-invocation: true
-tools: [execute, read, agent, edit, search, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_health"]
+tools: [execute, read, agent, edit, search, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
 ---
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex_session`, `apex_iac`, `apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, and `apex:policy-precheck-subagent` via `task`.

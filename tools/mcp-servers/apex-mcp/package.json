@@ -1,6 +1,6 @@
 {
   "name": "@apex-vnext/apex-mcp",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Bundled APEX MCP 2026-07-28 server and collision-free Azure MCP 3.0.0 launcher.",
   "private": true,
   "type": "module",

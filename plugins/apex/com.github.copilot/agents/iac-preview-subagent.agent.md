@@ -3,7 +3,7 @@ name: iac-preview-subagent
 description: "Unified IaC deployment preview subagent for Bicep (az deployment what-if) and Terraform (terraform plan). Classifies create/update/destroy/replace changes, highlights destructive ops and policy errors, and returns a structured summary."
 user-invocable: false
 disable-model-invocation: false
-tools: [execute, read, search, "apex-mcp/apex_iac"]
+tools: [execute, read, search, "apex-mcp/*"]
 ---
 
 # iac-preview-subagent

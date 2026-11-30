@@ -14,10 +14,10 @@ from .state_writer import (
     _iso_now,
     check_state_revision,
     file_revision,
-    plugin_assets_root_for,
     project_dir,
     resolve_contract_path,
     resolve_meta_path,
+    resolve_plugin_asset,
     resolve_project_file,
     resolve_review_path,
     session_state_path,
@@ -554,11 +554,10 @@ def prepare_cycle(project: str, data: dict, args: object) -> dict | None:
                 raise ValueError("Review request must freeze the consumed decision projection")
             snapshot = digest(projection(data, step))
         root = workspace_root_for()
-        assets_root = plugin_assets_root_for(root)
         result = subprocess.run(
             [
                 "node",
-                str((assets_root / "tools/scripts/record-review.mjs").resolve()),
+                str(resolve_plugin_asset("tools/scripts/record-review.mjs", root).resolve()),
                 "--preflight",
                 "--request",
                 str(request_path.resolve()),
@@ -705,11 +704,10 @@ def select_cycle_result(project: str, data: dict, args: object, prepared: dict |
         or document.get("pass_number") != request["pass_number"]
     ):
         raise ValueError("Review result identity/lens differs from its recorded attempt")
-    assets_root = plugin_assets_root_for(root)
     validation = subprocess.run(
         [
             "node",
-            str((assets_root / "tools/scripts/validate-challenger-findings.mjs").resolve()),
+            str(resolve_plugin_asset("tools/scripts/validate-challenger-findings.mjs", root).resolve()),
             "--path",
             str(target),
             "--verify-cache",
@@ -832,7 +830,7 @@ def _feasibility_validation(project: str, data: dict, snapshot: Path) -> dict[st
         if len({item.resolve() for item in snapshots.values()}) != len(snapshots):
             raise ValueError("Each subscription requires a distinct policy snapshot")
 
-    script = root / ".github/skills/apex-azure-governance-discovery/scripts/discover.py"
+    script = resolve_plugin_asset(".github/skills/apex-azure-governance-discovery/scripts/discover.py", root)
     revisions = {}
     failures = []
     for subscription, candidate in snapshots.items():

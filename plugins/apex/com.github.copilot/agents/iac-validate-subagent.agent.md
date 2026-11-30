@@ -3,7 +3,7 @@ name: iac-validate-subagent
 description: "Unified IaC validation subagent for Bicep and Terraform. Runs lint/build or fmt/validate first, then reviews AVM standards, naming, security baseline, RBAC, and governance. Returns PASS/FAIL + APPROVED/NEEDS_REVISION/FAILED verdict."
 user-invocable: false
 disable-model-invocation: false
-tools: [execute, read, search, "apex-mcp/apex_iac", "apex-mcp/apex_catalog"]
+tools: [execute, read, search, "apex-mcp/*"]
 ---
 
 # iac-validate-subagent

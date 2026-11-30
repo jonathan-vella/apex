@@ -231,7 +231,7 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(fs.existsSync(path.join(wsA, "tmp")), false);
   assert.equal(fs.existsSync(path.join(wsB, "tmp")), false);
 
-  // 7. Offline catalog + IaC + requirements validation on built payload
+  // 7. Offline catalog + IaC + brownfield apex_review metadata & preflight on built payload
   const graph = await server.request("tools/call", {
     name: "apex_catalog",
     arguments: { action: "workflow_graph" },
@@ -245,6 +245,45 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     _meta: MODERN_META,
   });
   assert.equal(iac.structuredContent.ok, true);
+
+  // Regression: brownfield apex_review(metadata) + apex_review(preflight) must resolve one-shot-review.md & checklists from PLUGIN_ROOT
+  const metaRes = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: {
+      workspace: wsA,
+      action: "metadata",
+      targetPath: "agent-output/finops-app/01-requirements.md",
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(metaRes.isError, true, JSON.stringify(metaRes));
+  assert.equal(metaRes.structuredContent.ok, true);
+  assert.equal(metaRes.structuredContent.cache_inputs.reviewer, "rubber-duck");
+
+  const preflightRes = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: {
+      workspace: wsA,
+      action: "preflight",
+      payload: {
+        request_id: "req-phase4-review-1",
+        step: "1",
+        review_depth: "default",
+        artifact_path: "agent-output/finops-app/01-requirements.md",
+        project_name: "finops-app",
+        artifact_type: "requirements",
+        review_focus: "comprehensive",
+        pass_number: 1,
+        output_path: "agent-output/finops-app/challenge-findings-requirements.json",
+        overwrite: false,
+        prior_findings: null,
+        cache_inputs: metaRes.structuredContent.cache_inputs,
+      },
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(preflightRes.isError, true, JSON.stringify(preflightRes));
+  assert.equal(preflightRes.structuredContent.ok, true);
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {
