@@ -24,8 +24,7 @@ const LEGACY_ROOT = path.join(REPO_ROOT, "apex-legacy");
 const MCP_ROOT = path.join(REPO_ROOT, "tools/mcp-servers/apex-mcp");
 const DEFAULT_OUT = path.join(REPO_ROOT, "dist/plugins");
 
-const EXCLUDED_CORE_SKILLS = new Set([
-  "apex-rfi-rfp",
+const EXCLUDED_SKILLS = new Set([
   "apex-agent-authoring",
   "apex-vendor-prompting",
 ]);
@@ -214,7 +213,7 @@ function transformAgentMarkdown(raw, stem) {
   const mcpTools = AGENT_MCP_TOOLS[stem] ?? [];
   if (mcpTools.length > 0 && !body.includes("## Plugin Runtime")) {
     const subagentNote = SUBAGENT_STEMS.some((s) => body.includes(s))
-      ? " When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex-core:<subagent-id>`."
+      ? " When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`."
       : "";
     body =
       `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${subagentNote}\n` +
@@ -246,14 +245,14 @@ function rewriteToolsLine(toolsLine, stem) {
   return `tools: [${items.join(", ")}]`;
 }
 
-function patchSkillScripts(coreOut, rfiOut) {
+function patchSkillScripts(pluginOut) {
   // Phase 0 item 0.6: fix hardcoded parents[4] in audit_pursuit_skus_and_rates.py
-  const rfiScript = path.join(rfiOut, "skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py");
+  const rfiScript = path.join(pluginOut, "skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py");
   if (fs.existsSync(rfiScript)) {
     let text = fs.readFileSync(rfiScript, "utf8");
     text = text.replace(
       'DEFAULT_DEPRECATIONS_FILE = Path(__file__).resolve().parents[4] / ".github" / "data" / "azure-deprecations.json"',
-      'DEFAULT_DEPRECATIONS_FILE = Path(os.environ.get("APEX_DATA_DIR", str(Path(__file__).resolve().parents[2] / "server" / "data"))) / "azure-deprecations.json"',
+      'DEFAULT_DEPRECATIONS_FILE = Path(os.environ.get("APEX_DATA_DIR", str(Path(__file__).resolve().parents[3] / "server" / "data"))) / "azure-deprecations.json"',
     );
     if (!text.includes("\nimport os\n")) {
       text = text.replace("import json\n", "import json\nimport os\n");
@@ -262,7 +261,7 @@ function patchSkillScripts(coreOut, rfiOut) {
   }
 
   // Phase 0 item 0.6: fix cwd-relative DEFAULT_OUT in generate_alz_baseline.py
-  const govScript = path.join(coreOut, "skills/apex-azure-governance-discovery/scripts/generate_alz_baseline.py");
+  const govScript = path.join(pluginOut, "skills/apex-azure-governance-discovery/scripts/generate_alz_baseline.py");
   if (fs.existsSync(govScript)) {
     let text = fs.readFileSync(govScript, "utf8");
     text = text.replace(
@@ -277,7 +276,7 @@ function patchSkillScripts(coreOut, rfiOut) {
 
   // Phase 1 item 1.2: pair run-sql.ps1 alongside run-sql.sh in apex-azure-deploy
   const runSqlPs1 = path.join(REPO_ROOT, "tools/scripts/run-sql.ps1");
-  const deployScriptsDir = path.join(coreOut, "skills/apex-azure-deploy/scripts");
+  const deployScriptsDir = path.join(pluginOut, "skills/apex-azure-deploy/scripts");
   if (fs.existsSync(runSqlPs1) && fs.existsSync(deployScriptsDir)) {
     copyFileNormalized(runSqlPs1, path.join(deployScriptsDir, "run-sql.ps1"));
   }
@@ -327,13 +326,13 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     path.join(outRoot, ".github/plugin/marketplace.json"),
   );
 
-  // 2. Assemble plugins/apex-core/
-  const coreOut = path.join(outRoot, "plugins/apex-core");
-  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex-core/plugin.json"), path.join(coreOut, "plugin.json"));
-  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex-core/mcp.json"), path.join(coreOut, "mcp.json"));
+  // 2. Assemble single consolidated plugin: plugins/apex/
+  const pluginOut = path.join(outRoot, "plugins/apex");
+  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex/plugin.json"), path.join(pluginOut, "plugin.json"));
+  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex/mcp.json"), path.join(pluginOut, "mcp.json"));
 
   // 2a. Migrate 14 main + 7 subagents into com.github.copilot/agents/
-  const agentsOut = path.join(coreOut, "com.github.copilot/agents");
+  const agentsOut = path.join(pluginOut, "com.github.copilot/agents");
   const legacyAgentsRoot = path.join(LEGACY_ROOT, ".github/agents");
   const agentFiles = [
     ...fs
@@ -354,54 +353,49 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     writeNormalized(path.join(agentsOut, fileName), transformed);
   }
 
-  // 2b. Migrate runtime skills into apex-core/skills/ (includes apex-python-diagrams)
+  // 2b. Migrate all 38 runtime skills into apex/skills/ (includes apex-python-diagrams & apex-rfi-rfp)
   const legacySkillsRoot = path.join(LEGACY_ROOT, ".github/skills");
-  const coreSkillsOut = path.join(coreOut, "skills");
+  const skillsOut = path.join(pluginOut, "skills");
   for (const entry of fs.readdirSync(legacySkillsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isDirectory() || EXCLUDED_CORE_SKILLS.has(entry.name)) continue;
-    copyDirNormalized(path.join(legacySkillsRoot, entry.name), path.join(coreSkillsOut, entry.name));
+    if (!entry.isDirectory() || EXCLUDED_SKILLS.has(entry.name)) continue;
+    copyDirNormalized(path.join(legacySkillsRoot, entry.name), path.join(skillsOut, entry.name));
   }
 
   // 2c. Fold 7 A-class runtime rules into owning skills/ (Step 0 adjustment)
   const legacyInstructionsRoot = path.join(LEGACY_ROOT, ".github/instructions");
   for (const rule of FOLDED_A_CLASS_RULES) {
     const src = path.join(legacyInstructionsRoot, rule.src);
-    const dest = path.join(coreSkillsOut, rule.skill, "references/rules", rule.src);
+    const dest = path.join(skillsOut, rule.skill, "references/rules", rule.src);
     copyFileNormalized(src, dest);
   }
 
   // 2d. Decouple B-class runtime references into owning skills/
   for (const ref of DECOUPLED_B_CLASS_REFS) {
     const src = path.join(legacyInstructionsRoot, ref.src);
-    const dest = path.join(coreSkillsOut, ref.skill, "references", path.basename(ref.src));
+    const dest = path.join(skillsOut, ref.skill, "references", path.basename(ref.src));
     copyFileNormalized(src, dest);
   }
 
   // 2e. Bundle server/dist/, server/data/, server/schemas/, server/python/
-  copyFileNormalized(path.join(MCP_ROOT, "dist/index.mjs"), path.join(coreOut, "server/dist/index.mjs"));
-  copyFileNormalized(path.join(MCP_ROOT, "dist/launch-azure-mcp.mjs"), path.join(coreOut, "server/dist/launch-azure-mcp.mjs"));
+  copyFileNormalized(path.join(MCP_ROOT, "dist/index.mjs"), path.join(pluginOut, "server/dist/index.mjs"));
+  copyFileNormalized(path.join(MCP_ROOT, "dist/launch-azure-mcp.mjs"), path.join(pluginOut, "server/dist/launch-azure-mcp.mjs"));
 
   for (const dataFile of ["avm-bicep-modules.csv", "avm-module-index.json", "avm-terraform-modules.csv", "azure-deprecations.json"]) {
-    copyFileNormalized(path.join(LEGACY_ROOT, ".github/data", dataFile), path.join(coreOut, "server/data", dataFile));
+    copyFileNormalized(path.join(LEGACY_ROOT, ".github/data", dataFile), path.join(pluginOut, "server/data", dataFile));
   }
   copyFileNormalized(
     path.join(LEGACY_ROOT, ".github/skills/apex-workflow-engine/templates/workflow-graph.json"),
-    path.join(coreOut, "server/data/workflow-graph.json"),
+    path.join(pluginOut, "server/data/workflow-graph.json"),
   );
-  copyDirNormalized(path.join(REPO_ROOT, "tools/schemas"), path.join(coreOut, "server/schemas"));
-  copyDirNormalized(path.join(REPO_ROOT, "tools/apex-recall/src/apex_recall"), path.join(coreOut, "server/python/apex_recall"));
+  copyDirNormalized(path.join(REPO_ROOT, "tools/schemas"), path.join(pluginOut, "server/schemas"));
+  copyDirNormalized(path.join(REPO_ROOT, "tools/apex-recall/src/apex_recall"), path.join(pluginOut, "server/python/apex_recall"));
   copyFileNormalized(
     path.join(LEGACY_ROOT, ".github/skills/apex-azure-governance-discovery/scripts/discover.py"),
-    path.join(coreOut, "server/python/discover.py"),
+    path.join(pluginOut, "server/python/discover.py"),
   );
 
-  // 3. Assemble plugins/apex-rfi-rfp/
-  const rfiOut = path.join(outRoot, "plugins/apex-rfi-rfp");
-  copyFileNormalized(path.join(REPO_ROOT, "plugins/apex-rfi-rfp/plugin.json"), path.join(rfiOut, "plugin.json"));
-  copyDirNormalized(path.join(legacySkillsRoot, "apex-rfi-rfp"), path.join(rfiOut, "skills/apex-rfi-rfp"));
-
-  // 4. Patch skill script path assumptions (Phase 0.6 & Phase 1.2)
-  patchSkillScripts(coreOut, rfiOut);
+  // 3. Patch skill script path assumptions (Phase 0.6 & Phase 1.2)
+  patchSkillScripts(pluginOut);
 
   // 5. Write deterministic SHA-256 sidecar
   const tree = hashTree(outRoot);

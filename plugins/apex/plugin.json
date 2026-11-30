@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "apex-rfi-rfp",
-  "version": "0.1.0",
-  "description": "Optional APEX bid/pursuit pack for Azure RFI, RFP, and BAFO responses with pricing and SKU audit scripts.",
+  "name": "apex",
+  "version": "0.1.1",
+  "description": "APEX — Agentic Platform Engineering eXperience for Azure: full multi-agent architecture, governance, IaC, cost, diagrams, RFI/RFP, and deployment workflow with bundled apex-mcp and collision-free read-only apex-azure-mcp.",
   "author": {
     "name": "Jonathan Vella",
     "url": "https://github.com/jonathan-vella"
@@ -12,10 +12,14 @@
   "license": "MIT",
   "keywords": [
     "azure",
+    "architecture",
+    "well-architected",
+    "bicep",
+    "terraform",
+    "governance",
+    "finops",
     "rfi",
     "rfp",
-    "bafo",
-    "presales",
     "apex"
   ],
   "extensions": {

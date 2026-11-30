@@ -63,14 +63,12 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR } = {}) {
 
   try {
     runCmd("copilot", ["plugin", "marketplace", "add", mktRoot], cliEnv);
-    runCmd("copilot", ["plugin", "install", "apex-core@apex-plugins"], cliEnv);
-    runCmd("copilot", ["plugin", "install", "apex-rfi-rfp@apex-plugins"], cliEnv);
+    runCmd("copilot", ["plugin", "install", "apex@apex-plugins"], cliEnv);
     const listOut = runCmd("copilot", ["plugin", "list"], cliEnv);
-    assert.ok(listOut.includes("apex-core@apex-plugins"), `apex-core missing from plugin list:\n${listOut}`);
-    assert.ok(listOut.includes("apex-rfi-rfp@apex-plugins"), `apex-rfi-rfp missing from plugin list:\n${listOut}`);
+    assert.ok(listOut.includes("apex@apex-plugins"), `apex missing from plugin list:\n${listOut}`);
 
-    // Launch apex-mcp exactly as declared in plugins/apex-core/mcp.json
-    const coreRoot = path.join(mktRoot, "plugins", "apex-core");
+    // Launch apex-mcp exactly as declared in plugins/apex/mcp.json
+    const coreRoot = path.join(mktRoot, "plugins", "apex");
     const mcpJson = JSON.parse(fs.readFileSync(path.join(coreRoot, "mcp.json"), "utf8"));
     const cfg = mcpJson.mcpServers["apex-mcp"];
     const expand = (v) => v.replaceAll("${PLUGIN_ROOT}", coreRoot).replaceAll("${PLUGIN_DATA}", pluginData);
@@ -139,7 +137,7 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR } = {}) {
 
       return {
         ok: true,
-        installed: ["apex-core@apex-plugins", "apex-rfi-rfp@apex-plugins"],
+        installed: ["apex@apex-plugins"],
         protocolVersion: PROTOCOL_VERSION,
         tools: tools.tools.map((t) => t.name).sort(),
       };

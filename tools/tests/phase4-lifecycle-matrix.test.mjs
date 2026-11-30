@@ -8,7 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const BUILT_CORE = path.join(REPO_ROOT, "dist", "plugins", "plugins", "apex-core");
+const BUILT_CORE = path.join(REPO_ROOT, "dist", "plugins", "plugins", "apex");
 const PROTOCOL_VERSION = "2026-07-28";
 
 const MODERN_META = {

@@ -65,16 +65,17 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     const mkt = readJson(mktPath);
     check(mkt.name === "apex-plugins", `Expected marketplace name "apex-plugins", got ${JSON.stringify(mkt.name)}`);
     check(mkt.metadata?.version === expectedVersion, `marketplace.json version ${mkt.metadata?.version} != ${expectedVersion}`);
-    check(Array.isArray(mkt.plugins) && mkt.plugins.length === 2, "marketplace.json must expose exactly 2 plugins (apex-core, apex-rfi-rfp)");
+    check(Array.isArray(mkt.plugins) && mkt.plugins.length === 1, "marketplace.json must expose exactly 1 consolidated plugin (apex)");
     for (const entry of mkt.plugins ?? []) {
+      check(entry.name === "apex", `Expected marketplace plugin name "apex", got ${JSON.stringify(entry.name)}`);
       check(entry.version === expectedVersion, `marketplace plugin ${entry.name} version ${entry.version} != ${expectedVersion}`);
       const pDir = path.join(root, entry.source);
       check(fs.existsSync(path.join(pDir, "plugin.json")), `Missing plugin.json for ${entry.name} at ${entry.source}`);
     }
   }
 
-  // 2. Validate each plugin.json against closed Agent Plugins 1.0.0 schema
-  for (const pluginName of ["apex-core", "apex-rfi-rfp"]) {
+  // 2. Validate plugins/apex/plugin.json against closed Agent Plugins 1.0.0 schema
+  for (const pluginName of ["apex"]) {
     const pDir = path.join(root, "plugins", pluginName);
     const pJsonPath = path.join(pDir, "plugin.json");
     if (!fs.existsSync(pJsonPath)) {
@@ -108,16 +109,16 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 3. Validate apex-core/mcp.json
-  const coreDir = path.join(root, "plugins/apex-core");
+  // 3. Validate apex/mcp.json
+  const coreDir = path.join(root, "plugins/apex");
   const mcpPath = path.join(coreDir, "mcp.json");
-  check(fs.existsSync(mcpPath), "Missing apex-core/mcp.json");
+  check(fs.existsSync(mcpPath), "Missing apex/mcp.json");
   if (fs.existsSync(mcpPath)) {
     const mcp = readJson(mcpPath);
-    check(mcp.$schema === MCP_SCHEMA_URL, `apex-core/mcp.json $schema must be ${MCP_SCHEMA_URL}`);
+    check(mcp.$schema === MCP_SCHEMA_URL, `apex/mcp.json $schema must be ${MCP_SCHEMA_URL}`);
     check(
       JSON.stringify(Object.keys(mcp.mcpServers ?? {}).sort()) === JSON.stringify(["apex-azure-mcp", "apex-mcp"]),
-      "apex-core/mcp.json must declare exactly apex-mcp and apex-azure-mcp",
+      "apex/mcp.json must declare exactly apex-mcp and apex-azure-mcp",
     );
     for (const [name, cfg] of Object.entries(mcp.mcpServers ?? {})) {
       check(cfg.type === "stdio", `mcp.json server ${name} must use stdio transport`);
@@ -156,22 +157,23 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
 
   // 5. Verify folded A-class rules + required bundled server closure
   const requiredFiles = [
-    "plugins/apex-core/server/dist/index.mjs",
-    "plugins/apex-core/server/dist/launch-azure-mcp.mjs",
-    "plugins/apex-core/server/data/avm-module-index.json",
-    "plugins/apex-core/server/data/azure-deprecations.json",
-    "plugins/apex-core/server/data/workflow-graph.json",
-    "plugins/apex-core/server/python/apex_recall/__main__.py",
-    "plugins/apex-core/server/python/discover.py",
-    "plugins/apex-core/skills/apex-python-diagrams/SKILL.md",
-    "plugins/apex-core/skills/apex-azure-deploy/scripts/run-sql.ps1",
-    "plugins/apex-core/skills/apex-azure-artifacts/references/rules/azure-artifacts.instructions.md",
-    "plugins/apex-core/skills/apex-azure-artifacts/references/rules/sku-manifest.instructions.md",
-    "plugins/apex-core/skills/apex-azure-governance-discovery/references/rules/governance-discovery.instructions.md",
-    "plugins/apex-core/skills/apex-iac-common/references/rules/iac-plan-best-practices.instructions.md",
-    "plugins/apex-core/skills/apex-iac-common/references/rules/azure-yaml.instructions.md",
-    "plugins/apex-core/skills/apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md",
-    "plugins/apex-core/skills/apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md",
+    "plugins/apex/server/dist/index.mjs",
+    "plugins/apex/server/dist/launch-azure-mcp.mjs",
+    "plugins/apex/server/data/avm-module-index.json",
+    "plugins/apex/server/data/azure-deprecations.json",
+    "plugins/apex/server/data/workflow-graph.json",
+    "plugins/apex/server/python/apex_recall/__main__.py",
+    "plugins/apex/server/python/discover.py",
+    "plugins/apex/skills/apex-python-diagrams/SKILL.md",
+    "plugins/apex/skills/apex-rfi-rfp/SKILL.md",
+    "plugins/apex/skills/apex-azure-deploy/scripts/run-sql.ps1",
+    "plugins/apex/skills/apex-azure-artifacts/references/rules/azure-artifacts.instructions.md",
+    "plugins/apex/skills/apex-azure-artifacts/references/rules/sku-manifest.instructions.md",
+    "plugins/apex/skills/apex-azure-governance-discovery/references/rules/governance-discovery.instructions.md",
+    "plugins/apex/skills/apex-iac-common/references/rules/iac-plan-best-practices.instructions.md",
+    "plugins/apex/skills/apex-iac-common/references/rules/azure-yaml.instructions.md",
+    "plugins/apex/skills/apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md",
+    "plugins/apex/skills/apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md",
   ];
   for (const rel of requiredFiles) {
     const full = path.join(root, rel);

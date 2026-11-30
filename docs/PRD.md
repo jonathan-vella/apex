@@ -40,10 +40,9 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
 
 ## 4. Functional Requirements
 
-1. **Modular Marketplace (`jonathan-vella/apex-plugins`):**
-   - `apex-core`: Self-contained APEX workflow (14 main agents, 7 subagents, runtime skills including folded A-class
-     runtime rules and `apex-python-diagrams`, `apex-mcp`, `apex-azure-mcp`).
-   - `apex-rfi-rfp`: Optional bid/pursuit pack.
+1. **Single Consolidated Marketplace Plugin (`jonathan-vella/apex-plugins`):**
+   - `apex`: Self-contained APEX workflow (14 main agents, 7 subagents, all 38 runtime skills including folded A-class
+     runtime rules, `apex-python-diagrams`, and `apex-rfi-rfp`, plus `apex-mcp` and `apex-azure-mcp`).
 2. **Bundled `apex-mcp` Server (`server/dist/index.mjs`):**
    - Coarse-grained (~8 action-routed tools): `apex_session`, `apex_review`, `apex_requirements`, `apex_cost`,
      `apex_iac`, `apex_catalog`, `apex_governance`, `apex_health`.

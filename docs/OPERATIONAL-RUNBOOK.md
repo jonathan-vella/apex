@@ -1,6 +1,6 @@
 # APEX Agent Plugins 1.0.0 — Operational Runbook
 
-Install, update, and operate APEX (`apex-core` and optional `apex-rfi-rfp`) across **VS Code**,
+Install, update, and operate APEX (`apex@apex-plugins`) across **VS Code**,
 **GitHub Copilot CLI**, and **GitHub Copilot App** on Windows (native + WSL2), Linux, and macOS.
 
 ## 1. Host Prerequisites (GA Baseline)
@@ -29,9 +29,7 @@ Install **once** via Copilot CLI so VS Code and Copilot App auto-discover from `
 
 ```bash
 copilot plugin marketplace add jonathan-vella/apex-plugins
-copilot plugin install apex-core@apex-plugins
-# Optional bid/pursuit pack:
-copilot plugin install apex-rfi-rfp@apex-plugins
+copilot plugin install apex@apex-plugins
 copilot plugin list
 ```
 
@@ -45,9 +43,9 @@ On Windows, VS Code's Local Agent Host can hold open file handles inside `~/.cop
 1. Close **all** VS Code and Copilot App windows.
 2. Run the update or uninstall in PowerShell:
    ```powershell
-   copilot plugin update apex-core@apex-plugins
+   copilot plugin update apex@apex-plugins
    # Or uninstall:
-   copilot plugin uninstall apex-core@apex-plugins
+   copilot plugin uninstall apex@apex-plugins
    ```
 3. Reopen VS Code and run **Developer: Restart Local Agent Host** from the Command Palette if the updated agents or
    MCP tools do not appear immediately.
@@ -83,11 +81,11 @@ commit SHA of `jonathan-vella/apex-plugins`:
     "apex-plugins": {
       "source": "github",
       "repo": "jonathan-vella/apex-plugins",
-      "ref": "v0.1.0"
+      "ref": "v0.1.1"
     }
   },
   "enabledPlugins": {
-    "apex-core@apex-plugins": true
+    "apex@apex-plugins": true
   }
 }
 ```
@@ -102,5 +100,5 @@ npm run test:all
 node tools/scripts/publish-plugin.mjs
 
 # 3. Publish & tag an immutable release
-node tools/scripts/publish-plugin.mjs --push --tag v0.1.0
+node tools/scripts/publish-plugin.mjs --push --tag v0.1.1
 ```

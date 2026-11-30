@@ -1,17 +1,15 @@
 # APEX vNext — Agent Plugins 1.0.0 Distribution
 
-Modular **Agent Plugins 1.0.0** distribution of APEX (`apex-core` including diagrams, and optional `apex-rfi-rfp`)
-with a bundled **`apex-mcp`** (MCP `2026-07-28`) server and collision-free read-only **`apex-azure-mcp`**
-(`@azure/mcp@3.0.0`) server across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App**
-(Windows native + WSL2, Linux, macOS).
+Single self-contained **Agent Plugins 1.0.0** distribution of APEX (`apex@apex-plugins`, including all 21 agents,
+38 skills including diagrams and RFI/RFP, bundled **`apex-mcp`** (MCP `2026-07-28`) server, and collision-free
+read-only **`apex-azure-mcp`** (`@azure/mcp@3.0.0`) server) across **VS Code**, **GitHub Copilot CLI**, and
+**GitHub Copilot App** (Windows native + WSL2, Linux, macOS).
 
 ## Quick Install
 
 ```bash
 copilot plugin marketplace add jonathan-vella/apex-plugins
-copilot plugin install apex-core@apex-plugins
-# Optional bid/pursuit pack:
-copilot plugin install apex-rfi-rfp@apex-plugins
+copilot plugin install apex@apex-plugins
 ```
 
 See [docs/OPERATIONAL-RUNBOOK.md](./docs/OPERATIONAL-RUNBOOK.md) for host prerequisites, Windows update/restart steps,
@@ -27,7 +25,7 @@ npm run test:all
 
 ## Repository Layout
 
-- `plugins/` — Agent Plugins 1.0.0 manifests (`apex-core`, `apex-rfi-rfp`).
+- `plugins/apex/` — Consolidated Agent Plugins 1.0.0 manifests (`plugin.json`, `mcp.json`).
 - `.github/plugin/marketplace.json` — Marketplace catalog (`apex-plugins`).
 - `tools/mcp-servers/apex-mcp/` — TypeScript `apex-mcp` server + `launch-azure-mcp.mjs` launcher.
 - `tools/apex-recall/` — Bundled Python 3.15 session recall engine (three-store isolated).
