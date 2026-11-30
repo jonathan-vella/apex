@@ -282,11 +282,13 @@ for (const scenario of ["current", "outdated", "offline", "timeout", "missing-np
   });
 }
 
-test("startup caches only current MCP release checks keyed by pinned version and registry", (context) => {
+test("startup caches only current MCP release checks with hashed config+registry key and owner-only perms", (context) => {
   const root = fixture(context);
   const bin = path.join(root, "bin");
   const cacheDir = path.join(root, "cache");
   fs.mkdirSync(bin);
+  // Pre-create permissive cache dir to verify post-start tightens existing paths to 0700.
+  fs.mkdirSync(cacheDir, { mode: 0o755 });
   const calls = path.join(root, "calls");
   fs.writeFileSync(calls, "");
   fs.writeFileSync(
@@ -315,15 +317,30 @@ test("startup caches only current MCP release checks keyed by pinned version and
     });
   // Outdated/failed checks must not populate the cache.
   assert.equal(runStart({ exit: "1", result: "outdated" }).status, 0);
-  assert.equal(runStart({ exit: "0" }).status, 0);
-  // Repeat check with same version + registry hits the cache (no extra npm call).
-  const cached = runStart({ exit: "0" });
+  assert.equal(runStart({ registry: "https://user:secret@registry.example.test/", exit: "0" }).status, 0);
+  // Cache directory and file must be owner-only and never store raw registry credentials.
+  const cacheFile = path.join(cacheDir, "mcp-release-current.cache");
+  assert.equal(fs.statSync(cacheDir).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(cacheFile).mode & 0o777, 0o600);
+  assert.doesNotMatch(fs.readFileSync(cacheFile, "utf8"), /user:secret|registry\.example\.test/);
+  // Repeat check with same config + registry hits the cache (no extra npm call).
+  const cached = runStart({ registry: "https://user:secret@registry.example.test/", exit: "0" });
   assert.equal(cached.status, 0);
   assert.match(cached.stdout, /Azure MCP release\s+current \(cached\)/);
-  // Changing registry or pinned version busts the cache.
+  // Changing registry busts the cache.
   assert.equal(runStart({ registry: "https://packagefeedproxy.microsoft.io/npm/", exit: "0" }).status, 0);
-  fs.writeFileSync(mcpPath, '{"mcpServers":{"azure-mcp":{"args":["-y","@azure/mcp@3.1.0","server","start"]}}}\n');
-  assert.equal(runStart({ registry: "https://packagefeedproxy.microsoft.io/npm/", exit: "0" }).status, 0);
+  // Changing to a prerelease suffix or altering config must bust the cache.
+  fs.writeFileSync(
+    mcpPath,
+    '{"mcpServers":{"azure-mcp":{"args":["-y","@azure/mcp@3.0.0-beta.1","server","start"]}}}\n',
+  );
+  const prerelease = runStart({
+    registry: "https://packagefeedproxy.microsoft.io/npm/",
+    exit: "1",
+    result: "prerelease",
+  });
+  assert.equal(prerelease.status, 0);
+  assert.doesNotMatch(prerelease.stdout, /current \(cached\)/);
   assert.equal(fs.readFileSync(calls, "utf8").trim().split("\n").length, 4);
 });
 
