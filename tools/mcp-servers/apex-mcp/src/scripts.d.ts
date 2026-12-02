@@ -25,9 +25,18 @@ declare module "*/cost-estimate.mjs" {
     rawRequest: unknown,
     options?: { cwd?: string },
   ): { ok: boolean; normalized?: unknown; unresolved_items?: string[]; [key: string]: unknown };
+  export function bindCostRequest(
+    rawRequest: unknown,
+    options?: { requestPath?: string; cwd?: string },
+  ): {
+    request_binding_path: string;
+    request_binding_sha256: string;
+    request_snapshot: unknown;
+    request_sha256: string;
+  };
   export function validateEstimate(
     estimate: unknown,
-    options?: { cwd?: string },
+    options?: { cwd?: string; requestPath?: string },
   ): { ok: boolean; errors: string[]; warnings: string[] };
   export function publishEstimate(options?: Record<string, unknown>): unknown;
   export function captureMcpResponse(options?: Record<string, unknown>): { status: string; [key: string]: unknown };

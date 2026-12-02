@@ -573,6 +573,37 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(captureRes.structuredContent.evidence.native_call_id, "call_real_native_123");
   assert.equal(captureRes.structuredContent.evidence.status, "COMPLETE");
 
+  // Regression: apex_cost(preflight) creates and returns request_binding_path/request_binding_sha256
+  const mcpPreflight = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace: wsA,
+      action: "preflight",
+      requestPath: "agent-output/finops-app/_meta/pricing/probe-request.json",
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(mcpPreflight.isError, true, JSON.stringify(mcpPreflight));
+  assert.ok(mcpPreflight.structuredContent.request_binding_path);
+  assert.ok(mcpPreflight.structuredContent.request_binding_sha256);
+
+  // Regression: apex_cost(validate_estimate) forwards requestPath instead of failing with missing requestPath
+  const mcpValEst = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace: wsA,
+      action: "validate_estimate",
+      targetPath: "agent-output/finops-app/_meta/pricing/probe-estimate.json",
+      requestPath: "agent-output/finops-app/_meta/pricing/probe-request.json",
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(
+    mcpValEst.structuredContent.errors.some((e) => e.includes("Independent original requestPath is required")),
+    false,
+    JSON.stringify(mcpValEst.structuredContent),
+  );
+
   // Regression: built pricing-guidance.md and cost-estimate-subagent.agent.md authorize single_non_hourly_missing_tier_metadata
   const builtGuidance = fs.readFileSync(
     path.join(BUILT_CORE, "skills", "apex-azure-defaults", "references", "pricing-guidance.md"),

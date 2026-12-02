@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { checkH2Order } from "../../../scripts/check-h2-order.mjs";
 import {
+  bindCostRequest,
   captureMcpResponse,
   captureMcpResponseFromEvents,
   publishEstimate,
@@ -144,7 +145,7 @@ export function createApexMcpServer(): McpServer {
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.15",
+    version: "0.1.16",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -316,7 +317,8 @@ export function createApexMcpServer(): McpServer {
         const contained = assertWorkspacePath(realRoot, reqTarget);
         const raw = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
         const result = validateCostRequest(raw, { cwd: realRoot });
-        return jsonResult(result, !result.ok);
+        const binding = result.ok ? bindCostRequest(raw, { requestPath: contained.realPath, cwd: realRoot }) : null;
+        return jsonResult(binding ? { ...result, ...binding } : result, !result.ok);
       }
       if (action === "capture_response") {
         if (!queryPath || !outputPath || !callId) {
@@ -383,7 +385,10 @@ export function createApexMcpServer(): McpServer {
       if (!targetPath) return jsonResult({ ok: false, error: "targetPath is required for validate_estimate" }, true);
       const contained = assertWorkspacePath(realRoot, targetPath);
       const estimate = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
-      const result = validateEstimate(estimate, { cwd: realRoot });
+      const result = validateEstimate(estimate, {
+        cwd: realRoot,
+        ...(requestPath ? { requestPath: assertWorkspacePath(realRoot, requestPath).realPath } : {}),
+      });
       return jsonResult(result, !result.ok);
     },
   );
