@@ -32,6 +32,25 @@ export function rawPageBytes(page) {
   return bytes;
 }
 
+const SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+export function renameSyncAtomic(src, dst, maxAttempts = 8) {
+  let lastErr;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      fs.renameSync(src, dst);
+      return;
+    } catch (error) {
+      lastErr = error;
+      if (process.platform !== "win32" || !["EPERM", "EACCES", "EBUSY"].includes(error?.code)) {
+        throw error;
+      }
+      Atomics.wait(SLEEP_BUF, 0, 0, Math.min(200, 15 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 function syncDirectory(directory) {
   if (process.platform === "win32") return;
   const fd = fs.openSync(directory, "r");
@@ -240,7 +259,16 @@ export function withLedger(output, operation) {
       throw error;
     }
     fs.closeSync(fd);
-    fs.renameSync(staging, filename);
+    try {
+      renameSyncAtomic(staging, filename);
+    } catch (error) {
+      try {
+        fs.unlinkSync(staging);
+      } catch {
+        /* Best-effort cleanup. */
+      }
+      throw error;
+    }
     syncDirectory(directory);
     return result;
   } finally {
@@ -719,7 +747,7 @@ export function captureMcpResponse({
       if (upgradedNativeCallId) evidence.captured_at = saved.captured_at;
       const staging = `${evidencePath}.${randomUUID()}.pending`;
       writeExclusive(staging, `${JSON.stringify(evidence, null, 2)}\n`);
-      fs.renameSync(staging, evidencePath);
+      renameSyncAtomic(staging, evidencePath);
       syncDirectory(path.dirname(evidencePath));
     } else if (
       saved.response_sha256 !== evidence.response_sha256 ||

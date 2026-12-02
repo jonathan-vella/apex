@@ -391,8 +391,14 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   withLedger(pricingOut, (ledger) => {
     ledger.attempts.push({ call_id: "probe-1" });
   });
+  for (let i = 0; i < 6; i++) {
+    withLedger(pricingOut, (ledger) => {
+      ledger.attempts[0].seq = i;
+    });
+  }
   withLedger(pricingOut, (ledger) => {
     assert.equal(ledger.attempts.length, 1);
+    assert.equal(ledger.attempts[0].seq, 5);
   });
   const compact = buildCompactSummary(
     {

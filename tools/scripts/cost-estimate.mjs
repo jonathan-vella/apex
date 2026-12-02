@@ -27,6 +27,7 @@ import {
   METER_FIELDS,
   normalizeMeter,
   readSnapshot,
+  renameSyncAtomic,
   reserveQuery,
   safePath,
   sha256,
@@ -2298,7 +2299,7 @@ function recoverPublication(outputPath, draftPath, manifestPath, options) {
       if (sha256(bytes) !== item.original_sha256) throw new Error("Publication recovery backup hash mismatch");
       const rollback = `${item.target}.${randomUUID()}.rollback`;
       writeExclusive(rollback, bytes);
-      fs.renameSync(rollback, item.target);
+      renameSyncAtomic(rollback, item.target);
     } else fs.unlinkSync(item.target);
   }
   fs.unlinkSync(journalPath);
@@ -2467,7 +2468,7 @@ function publishLocked(options) {
     for (const item of staged) {
       if (item.original) {
         assertSnapshots([item.original]);
-        fs.renameSync(item.filename, item.target);
+        renameSyncAtomic(item.filename, item.target);
       } else {
         fs.linkSync(item.filename, item.target);
         fs.unlinkSync(item.filename);
@@ -2487,7 +2488,7 @@ function publishLocked(options) {
       if (item.original) {
         const rollback = `${item.target}.${randomUUID()}.rollback`;
         writeExclusive(rollback, item.original.bytes);
-        fs.renameSync(rollback, item.target);
+        renameSyncAtomic(rollback, item.target);
       } else fs.unlinkSync(item.target);
     }
     if (ownsJournal && !fs.existsSync(outputPath)) fs.unlinkSync(journalPath);

@@ -653,6 +653,7 @@ export async function fetchRetailEvidence(request, fetcher = fetch, options = {}
     evidence.failure = {
       code: "RETAIL_EVIDENCE_FAILED",
       stage,
+      ...(cause?.code ? { os_error_code: String(cause.code) } : {}),
       diagnostic: "Direct pricing request failed; inspect preserved evidence locally",
     };
     evidence.ledger_counts = withLedger(output, (ledger) => {
