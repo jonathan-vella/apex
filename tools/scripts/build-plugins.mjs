@@ -221,6 +221,12 @@ function transformAgentMarkdown(raw, stem) {
     .replace(/\.github\/instructions\//g, "folded skill rule ")
     .replace(/Run in the VS Code Copilot harness/gi, "Run in a compatible Copilot host (VS Code, Copilot CLI, or Copilot App)");
 
+  body = body
+    .replace(
+      "a status-200 multi-band response that\n  omits `tierMinimumUnits` (`missing_tier_metadata`)",
+      "a status-200 multi-band response that\n  omits `tierMinimumUnits` (`missing_tier_metadata`), an unpaged (<100-row) status-200 response whose exact single non-hourly meter omits `tierMinimumUnits` (`single_non_hourly_missing_tier_metadata`)",
+    );
+
   // Add concise plugin tool note for non-read-only agents using apex-mcp
   const mcpTools = AGENT_MCP_TOOLS[stem] ?? [];
   if (mcpTools.length > 0 && !body.includes("## Plugin Runtime")) {
@@ -288,6 +294,22 @@ function patchSkillScripts(pluginOut) {
   const deployScriptsDir = path.join(pluginOut, "skills/apex-azure-deploy/scripts");
   if (fs.existsSync(runSqlPs1) && fs.existsSync(deployScriptsDir)) {
     copyFileNormalized(runSqlPs1, path.join(deployScriptsDir, "run-sql.ps1"));
+  }
+
+  // Authorize single_non_hourly_missing_tier_metadata fallback (already enforced by fetch-retail-price-evidence.mjs)
+  // and document plugin-mode event capture in pricing-guidance.md
+  const pricingGuidance = path.join(pluginOut, "skills/apex-azure-defaults/references/pricing-guidance.md");
+  if (fs.existsSync(pricingGuidance)) {
+    let text = fs.readFileSync(pricingGuidance, "utf8");
+    text = text.replace(
+      "a status-200\n`pricing_get` response returned multiple rate rows for a tiered meter with `tierMinimumUnits` stripped\n(`kind: \"missing_tier_metadata\"`),",
+      "a status-200\n`pricing_get` response returned multiple rate rows for a tiered meter with `tierMinimumUnits` stripped\n(`kind: \"missing_tier_metadata\"`), an unpaged (<100-row) status-200 `pricing_get` response returned a single exact\nnon-hourly meter omitting `tierMinimumUnits` (`kind: \"single_non_hourly_missing_tier_metadata\"`, requiring explicit\n`productName`, `skuName`, and `meterName` in the narrow fallback query),",
+    );
+    text = text.replace(
+      "For `kind: \"missing_tier_metadata\"`, record the status-200 `pricing_get` attempt (using either `query` or raw `parameters`)\nwhose `results.prices` contains multiple rate rows for that meter without `tierMinimumUnits`; a single service/product-level\nMCP query may authorize narrowed direct-API `missing_tier_metadata` lookups for any multi-band meter present in that response.",
+      "For `kind: \"missing_tier_metadata\"`, record the status-200 `pricing_get` attempt (using either `query` or raw `parameters`)\nwhose `results.prices` contains multiple rate rows for that meter without `tierMinimumUnits`; a single service/product-level\nMCP query may authorize narrowed direct-API `missing_tier_metadata` lookups for any multi-band meter present in that response.\nFor `kind: \"single_non_hourly_missing_tier_metadata\"`, record the unpaged (<100 rows) status-200 `pricing_get` attempt\ncontaining 1 exact matching non-hourly meter row without `tierMinimumUnits` (e.g., Container Apps `1 Second`, `1 GiB Second`, `1M`);\na single service/product-level MCP capture may authorize narrowed direct-API lookups specifying exact `productName`, `skuName`, and `meterName`.\nIn installed plugin mode, capture inline MCP responses with `apex_cost(action=\"capture_response\")` (or `node \"$APEX_PLUGIN_ROOT/server/scripts/cost-estimate.mjs\" capture-response --events-dir ~/.copilot/session-state`) and run the fallback helper at `node \"$APEX_PLUGIN_ROOT/server/scripts/fetch-retail-price-evidence.mjs\"`.",
+    );
+    writeNormalized(pricingGuidance, text);
   }
 }
 

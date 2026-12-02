@@ -562,6 +562,18 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(captureRes.structuredContent.ok, true);
   assert.equal(captureRes.structuredContent.evidence.native_call_id, "call_real_native_123");
   assert.equal(captureRes.structuredContent.evidence.status, "COMPLETE");
+
+  // Regression: built pricing-guidance.md and cost-estimate-subagent.agent.md authorize single_non_hourly_missing_tier_metadata
+  const builtGuidance = fs.readFileSync(
+    path.join(BUILT_CORE, "skills", "apex-azure-defaults", "references", "pricing-guidance.md"),
+    "utf8",
+  );
+  assert.ok(builtGuidance.includes("single_non_hourly_missing_tier_metadata"));
+  const builtCostAgent = fs.readFileSync(
+    path.join(BUILT_CORE, "com.github.copilot", "agents", "cost-estimate-subagent.agent.md"),
+    "utf8",
+  );
+  assert.ok(builtCostAgent.includes("single_non_hourly_missing_tier_metadata"));
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {
