@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import {
   assertSnapshots,
   digestObject,
+  evidenceDirectoryPath,
   readSnapshot,
   reserveQuery,
   safePath,
@@ -346,7 +347,8 @@ export async function fetchRetailEvidence(request, fetcher = fetch, options = {}
   const output = options.outputPath ?? request.output_path;
   if (!output) throw new Error("Durable output_path is required before issuing a direct request");
   safePath(output);
-  const ledgerPath = path.join(path.dirname(path.resolve(output)), "pricing-evidence", "request-ledger.json");
+  const evidenceDir = evidenceDirectoryPath(output);
+  const ledgerPath = path.join(evidenceDir, "request-ledger.json");
   const failureSnapshots = verifyCapturedFailure(request.mcp_failure, undefined, cwd, ledgerPath);
   let failureReferenceTime = Date.now();
   if (existsSync(ledgerPath)) {
@@ -470,7 +472,7 @@ export async function fetchRetailEvidence(request, fetcher = fetch, options = {}
     pages: [],
     attempts: [],
     ledger_path: path
-      .relative(cwd, path.join(path.dirname(path.resolve(output)), "pricing-evidence", "request-ledger.json"))
+      .relative(cwd, path.join(evidenceDir, "request-ledger.json"))
       .replaceAll(path.sep, "/"),
     ...(requestBinding
       ? { request_binding_path: requestBinding, request_binding_sha256: nativeCaptures[0].request_binding_sha256 }
@@ -579,7 +581,7 @@ export async function fetchRetailEvidence(request, fetcher = fetch, options = {}
           };
           evidence.pages.push(pageRecord);
           // Failed and invalid pages remain exact evidence, but can never become EVIDENCE_READY.
-          const pagePath = path.join(path.dirname(path.resolve(output)), "pricing-evidence", `${callId}.page.json`);
+          const pagePath = path.join(evidenceDir, `${callId}.page.json`);
           if (!replay) writeExclusive(pagePath, `${JSON.stringify(pageRecord, null, 2)}\n`);
           attempt.evidence_path = path.relative(cwd, pagePath).replaceAll(path.sep, "/");
           if (!replay && retryPass < maxRetryPasses && (response.status === 429 || response.status === 503)) {

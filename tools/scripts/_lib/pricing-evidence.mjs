@@ -124,8 +124,14 @@ export function writeExclusive(target, bytes) {
   }
 }
 
+export function evidenceDirectoryPath(output) {
+  const parent = path.dirname(path.resolve(output));
+  const target = path.basename(parent) === "pricing-evidence" ? parent : path.join(parent, "pricing-evidence");
+  return safePath(target);
+}
+
 export function evidenceDirectory(output) {
-  const directory = safePath(path.join(path.dirname(path.resolve(output)), "pricing-evidence"));
+  const directory = evidenceDirectoryPath(output);
   fs.mkdirSync(directory, { recursive: true });
   return directory;
 }

@@ -373,9 +373,19 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(h2ByPath.structuredContent.status, "MISMATCH");
 
   // Regression: pricing-evidence writeExclusive + withLedger work on Windows without EPERM fsync
-  const { writeExclusive, withLedger } = await import("../scripts/_lib/pricing-evidence.mjs");
+  const { writeExclusive, withLedger, evidenceDirectoryPath } = await import("../scripts/_lib/pricing-evidence.mjs");
   const { buildCompactSummary } = await import("../scripts/cost-estimate.mjs");
   const pricingOut = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "probe-estimate.json");
+  const nestedEvidenceOut = path.join(
+    wsA,
+    "agent-output",
+    "finops-app",
+    "_meta",
+    "pricing",
+    "pricing-evidence",
+    "probe-retail-evidence.json",
+  );
+  assert.equal(evidenceDirectoryPath(nestedEvidenceOut), evidenceDirectoryPath(pricingOut));
   writeExclusive(pricingOut, Buffer.from('{"ok":true}\n', "utf8"));
   assert.equal(JSON.parse(fs.readFileSync(pricingOut, "utf8")).ok, true);
   withLedger(pricingOut, (ledger) => {

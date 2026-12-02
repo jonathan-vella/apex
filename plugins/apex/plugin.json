@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "apex",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "APEX — Agentic Platform Engineering eXperience for Azure: full multi-agent architecture, governance, IaC, cost, diagrams, RFI/RFP, and deployment workflow with bundled apex-mcp and collision-free read-only apex-azure-mcp.",
   "author": {
     "name": "Jonathan Vella",
