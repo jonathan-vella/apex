@@ -248,6 +248,18 @@ export function withLedger(output, operation) {
   }
 }
 
+function isFailedOffloadNoticeAttempt(attempt, cwd) {
+  if (!attempt?.evidence_path || attempt.state !== "error") return false;
+  try {
+    const saved = JSON.parse(readSnapshot(attempt.evidence_path, undefined, cwd).bytes);
+    if (saved.status !== "FAILED" || saved.failure !== "INVALID_OR_ERROR_RESPONSE" || !saved.raw_path) return false;
+    const savedRaw = readSnapshot(saved.raw_path, undefined, cwd).bytes.toString("utf8");
+    return Boolean(parseOffloadPath(savedRaw));
+  } catch {
+    return false;
+  }
+}
+
 export function reserveQuery({
   output,
   query,
@@ -295,13 +307,11 @@ export function reserveQuery({
     const prior = ledger.attempts.filter((attempt) => attempt.query_hash === query_hash && attempt.source === source);
     if (prior.length) {
       const previous = prior.at(-1);
-      if (
-        !retry_of ||
-        previous.call_id !== retry_of ||
-        prior.length !== 1 ||
-        previous.state !== "error" ||
-        ![408, 429, 500, 502, 503, 504].includes(previous.http_status)
-      )
+      const retryableError =
+        previous.state === "error" &&
+        ([408, 429, 500, 502, 503, 504].includes(previous.http_status) ||
+          isFailedOffloadNoticeAttempt(previous, cwd));
+      if (!retry_of || previous.call_id !== retry_of || prior.length !== 1 || !retryableError)
         throw new Error("Unchanged query already reserved; replay evidence or resolve its existing reservation");
     }
     if (ledger.attempts.length + ledger.external_requests_used >= maxBudget)

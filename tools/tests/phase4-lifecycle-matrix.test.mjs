@@ -741,6 +741,27 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     });
     assert.equal(failedCap.structuredContent.evidence.status, "FAILED");
 
+    // Also verify reserve-query --retry-of permits a single capture-loss replacement when prior capture was a failed offload notice
+    const retryOffload = spawnSync(
+      process.execPath,
+      [
+        path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"),
+        "reserve-query",
+        "--request",
+        reqPath,
+        "--query",
+        offloadQueryPath,
+        "--output",
+        outPath,
+        "--call-id",
+        `${offloadCallId}-replacement`,
+        "--retry-of",
+        offloadCallId,
+      ],
+      { cwd: wsA, env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE }, encoding: "utf8", shell: false, windowsHide: true },
+    );
+    assert.equal(retryOffload.status, 0, `offload replacement retry failed:\n${retryOffload.stderr}`);
+
     // Now recover via direct temp offload responsePath (outside workspace, inside os.tmpdir())
     const recoveredCap = await server.request("tools/call", {
       name: "apex_cost",
