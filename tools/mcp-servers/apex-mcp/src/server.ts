@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { checkH2Order } from "../../../scripts/check-h2-order.mjs";
-import { validateEstimate } from "../../../scripts/cost-estimate.mjs";
+import { publishEstimate, validateCostRequest, validateEstimate } from "../../../scripts/cost-estimate.mjs";
 import { deriveProjection, runDeriveSkuAllowlist } from "../../../scripts/derive-sku-allowlist.mjs";
 import { formatBicepTree } from "../../../scripts/format-bicep-tree.mjs";
 import { preflightReviewRequest } from "../../../scripts/record-review.mjs";
@@ -138,7 +138,7 @@ export function createApexMcpServer(): McpServer {
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.9",
+    version: "0.1.10",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -253,22 +253,63 @@ export function createApexMcpServer(): McpServer {
     },
   );
 
-  // 4. apex_cost — in-process cost validation, SKU manifest rendering, and SKU allowlist derivation
+  // 4. apex_cost — in-process cost preflight, publish, validation, SKU manifest rendering, and SKU allowlist derivation
   server.registerTool(
     "apex_cost",
     {
       description:
-        "Validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
+        "Preflight cost requests, publish/validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
-        action: z.enum(["validate_estimate", "render_sku_manifest", "derive_sku_allowlist"]),
+        action: z.enum(["preflight", "publish", "validate_estimate", "render_sku_manifest", "derive_sku_allowlist"]),
         project: z.string().optional(),
         targetPath: z.string().optional(),
+        requestPath: z.string().optional(),
+        draftPath: z.string().optional(),
+        outputPath: z.string().optional(),
+        manifestPath: z.string().optional(),
+        overwrite: z.boolean().optional(),
+        renderMarkdown: z.boolean().optional(),
         checkOnly: z.boolean().optional(),
       }),
     },
-    async ({ workspace, action, project, targetPath, checkOnly = false }) => {
+    async ({
+      workspace,
+      action,
+      project,
+      targetPath,
+      requestPath,
+      draftPath,
+      outputPath,
+      manifestPath,
+      overwrite = false,
+      renderMarkdown = false,
+      checkOnly = false,
+    }) => {
       const realRoot = assertWorkspaceRoot(workspace);
+      if (action === "preflight") {
+        const reqTarget = requestPath || targetPath;
+        if (!reqTarget) return jsonResult({ ok: false, error: "requestPath or targetPath is required for preflight" }, true);
+        const contained = assertWorkspacePath(realRoot, reqTarget);
+        const raw = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
+        const result = validateCostRequest(raw, { cwd: realRoot });
+        return jsonResult(result, !result.ok);
+      }
+      if (action === "publish") {
+        if (!draftPath || !outputPath || !requestPath) {
+          return jsonResult({ ok: false, error: "draftPath, outputPath, and requestPath are required for publish" }, true);
+        }
+        const res = publishEstimate({
+          draftPath: assertWorkspacePath(realRoot, draftPath).realPath,
+          outputPath: assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath,
+          requestPath: assertWorkspacePath(realRoot, requestPath).realPath,
+          ...(manifestPath ? { manifestPath: assertWorkspacePath(realRoot, manifestPath).realPath } : {}),
+          overwrite,
+          renderMarkdown,
+          cwd: realRoot,
+        });
+        return jsonResult({ ok: true, result: res });
+      }
       if (action === "render_sku_manifest") {
         const res = renderSkuManifestFile({
           project: project ?? null,
@@ -328,7 +369,9 @@ export function createApexMcpServer(): McpServer {
     async ({ workspace, action, project, artifact, patterns = [], projectDir, check = false, skipTreeHash = false, readiness = false, stage = "deploy" }) => {
       const realRoot = assertWorkspaceRoot(workspace);
       if (action === "check_h2_order") {
-        const res = checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });
+        const res = !project && artifact
+          ? checkH2Order({ filePath: assertWorkspacePath(realRoot, artifact).realPath, root: realRoot })
+          : checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });
         return jsonResult(res, res.exitCode !== 0);
       }
       if (action === "format_bicep") {

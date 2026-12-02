@@ -344,6 +344,33 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     },
   );
   assert.equal(recCli.status, 0, `record-review.mjs --preflight failed:\nstdout: ${recCli.stdout}\nstderr: ${recCli.stderr}`);
+
+  // Regression: bundled server/scripts/cost-estimate.mjs --help runs cleanly with zero node_modules
+  const costCli = spawnSync(
+    process.execPath,
+    [path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"), "--help"],
+    {
+      cwd: wsA,
+      env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE },
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+    },
+  );
+  assert.equal(costCli.status, 0, `cost-estimate.mjs --help failed:\n${costCli.stderr}`);
+  assert.ok(costCli.stdout.includes("preflight --request"));
+
+  // Regression: apex_iac(check_h2_order) accepts path-only artifact without project
+  const h2ByPath = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: {
+      workspace: wsA,
+      action: "check_h2_order",
+      artifact: "agent-output/finops-app/01-requirements.md",
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(h2ByPath.structuredContent.status, "MISMATCH");
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {

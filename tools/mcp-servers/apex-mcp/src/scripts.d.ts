@@ -21,10 +21,15 @@ declare module "*/check-h2-order.mjs" {
 }
 
 declare module "*/cost-estimate.mjs" {
+  export function validateCostRequest(
+    rawRequest: unknown,
+    options?: { cwd?: string },
+  ): { ok: boolean; normalized?: unknown; unresolved_items?: string[]; [key: string]: unknown };
   export function validateEstimate(
     estimate: unknown,
     options?: { cwd?: string },
   ): { ok: boolean; errors: string[]; warnings: string[] };
+  export function publishEstimate(options?: Record<string, unknown>): unknown;
 }
 
 declare module "*/derive-sku-allowlist.mjs" {

@@ -175,6 +175,9 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   const requiredFiles = [
     "plugins/apex/server/dist/index.mjs",
     "plugins/apex/server/dist/launch-azure-mcp.mjs",
+    "plugins/apex/server/scripts/cost-estimate.mjs",
+    "plugins/apex/server/scripts/record-review.mjs",
+    "plugins/apex/server/scripts/validate-challenger-findings.mjs",
     "plugins/apex/server/data/avm-module-index.json",
     "plugins/apex/server/data/azure-deprecations.json",
     "plugins/apex/server/data/alz-corp-policy-baseline.json.gz",

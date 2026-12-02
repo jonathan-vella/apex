@@ -412,18 +412,22 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   copyFileNormalized(path.join(MCP_ROOT, "dist/index.mjs"), path.join(pluginOut, "server/dist/index.mjs"));
   copyFileNormalized(path.join(MCP_ROOT, "dist/launch-azure-mcp.mjs"), path.join(pluginOut, "server/dist/launch-azure-mcp.mjs"));
 
-  // Bundle standalone CLI scripts invoked by apex-recall subprocesses so they run with zero node_modules in brownfield repos
+  // Bundle standalone CLI scripts invoked by apex-recall or agents so they run with zero node_modules in brownfield repos
   const mcpRequireForScripts = createRequire(path.join(MCP_ROOT, "package.json"));
   const esbuildForScripts = mcpRequireForScripts("esbuild");
-  const recallHelperScripts = [
+  const bundledCliScripts = [
     "validate-challenger-findings.mjs",
     "record-review.mjs",
     "evaluate-risk-authorization.mjs",
     "assessment-cost.mjs",
     "assessment-action-register.mjs",
+    "cost-estimate.mjs",
+    "fetch-retail-price-evidence.mjs",
+    "render-sku-manifest-md.mjs",
+    "derive-sku-allowlist.mjs",
   ];
   fs.mkdirSync(path.join(pluginOut, "server/scripts"), { recursive: true });
-  for (const scriptName of recallHelperScripts) {
+  for (const scriptName of bundledCliScripts) {
     esbuildForScripts.buildSync({
       entryPoints: [path.join(REPO_ROOT, "tools/scripts", scriptName)],
       bundle: true,
