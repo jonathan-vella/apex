@@ -32,9 +32,12 @@ export function rawPageBytes(page) {
 }
 
 function syncDirectory(directory) {
+  if (process.platform === "win32") return;
   const fd = fs.openSync(directory, "r");
   try {
     fs.fsyncSync(fd);
+  } catch (error) {
+    if (!["EINVAL", "EPERM", "EBADF"].includes(error?.code)) throw error;
   } finally {
     fs.closeSync(fd);
   }
@@ -172,6 +175,24 @@ export function acquirePricingLock(target) {
 }
 
 export function releasePricingLock(lock) {
+  if (process.platform === "win32") {
+    let shouldUnlink = false;
+    try {
+      const owner = JSON.parse(readSnapshot(lock.filename).bytes);
+      shouldUnlink =
+        owner.schema_version === "pricing-lock-v1" && owner.token === lock.token && owner.pid === process.pid;
+    } finally {
+      fs.closeSync(lock.fd);
+    }
+    if (shouldUnlink) {
+      try {
+        fs.unlinkSync(lock.filename);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+    return;
+  }
   try {
     const owner = JSON.parse(readSnapshot(lock.filename).bytes);
     if (owner.schema_version === "pricing-lock-v1" && owner.token === lock.token && owner.pid === process.pid)
@@ -194,13 +215,24 @@ export function withLedger(output, operation) {
       throw new Error("Invalid pricing request ledger");
     const result = operation(ledger, directory);
     const staging = `${filename}.${randomUUID()}.pending`;
-    fs.writeFileSync(staging, `${JSON.stringify(ledger, null, 2)}\n`, { flag: "wx", mode: 0o600 });
-    const snapshot = fs.openSync(staging, "r");
+    const fd = fs.openSync(staging, "wx", 0o600);
     try {
-      fs.fsyncSync(snapshot);
-    } finally {
-      fs.closeSync(snapshot);
+      fs.writeFileSync(fd, `${JSON.stringify(ledger, null, 2)}\n`);
+      fs.fsyncSync(fd);
+    } catch (error) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* Already closed. */
+      }
+      try {
+        fs.unlinkSync(staging);
+      } catch {
+        /* Best-effort cleanup. */
+      }
+      throw error;
     }
+    fs.closeSync(fd);
     fs.renameSync(staging, filename);
     syncDirectory(directory);
     return result;

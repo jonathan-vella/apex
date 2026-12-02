@@ -371,6 +371,18 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     _meta: MODERN_META,
   });
   assert.equal(h2ByPath.structuredContent.status, "MISMATCH");
+
+  // Regression: pricing-evidence writeExclusive + withLedger work on Windows without EPERM fsync
+  const { writeExclusive, withLedger } = await import("../scripts/_lib/pricing-evidence.mjs");
+  const pricingOut = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "probe-estimate.json");
+  writeExclusive(pricingOut, Buffer.from('{"ok":true}\n', "utf8"));
+  assert.equal(JSON.parse(fs.readFileSync(pricingOut, "utf8")).ok, true);
+  withLedger(pricingOut, (ledger) => {
+    ledger.attempts.push({ call_id: "probe-1" });
+  });
+  withLedger(pricingOut, (ledger) => {
+    assert.equal(ledger.attempts.length, 1);
+  });
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {
