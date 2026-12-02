@@ -641,6 +641,13 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   );
   assert.equal(netPreflight.ok, true, JSON.stringify(netPreflight.unresolved_items));
 
+  // Regression: validateEstimate honors explicit billing_region (e.g. uksouth Private Link catalog for swedencentral deployment)
+  const costEstimateSrc = fs.readFileSync(path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"), "utf8");
+  assert.ok(
+    costEstimateSrc.includes('first.armRegionName !== (input.billing_region ?? input.region)'),
+    "Built cost-estimate.mjs must allow explicit input.billing_region during publication validation",
+  );
+
   // Regression: built pricing-guidance.md and cost-estimate-subagent.agent.md authorize single_non_hourly_missing_tier_metadata
   const builtGuidance = fs.readFileSync(
     path.join(BUILT_CORE, "skills", "apex-azure-defaults", "references", "pricing-guidance.md"),
