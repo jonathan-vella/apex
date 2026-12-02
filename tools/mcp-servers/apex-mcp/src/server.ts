@@ -10,6 +10,7 @@ import {
   bindCostRequest,
   captureMcpResponse,
   captureMcpResponseFromEvents,
+  isContainedTempOffloadFile,
   publishEstimate,
   validateCostRequest,
   validateEstimate,
@@ -145,7 +146,7 @@ export function createApexMcpServer(): McpServer {
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.18",
+    version: "0.1.19",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -332,7 +333,8 @@ export function createApexMcpServer(): McpServer {
               query,
               call_id: callId,
               native_call_id: nativeCallId ?? callId,
-              response_path: assertWorkspacePath(realRoot, responsePath).realPath,
+              response_path:
+                isContainedTempOffloadFile(responsePath) ?? assertWorkspacePath(realRoot, responsePath).realPath,
               cwd: realRoot,
             })
           : captureMcpResponseFromEvents({

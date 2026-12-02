@@ -648,6 +648,122 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     "Built cost-estimate.mjs must allow explicit input.billing_region during publication validation",
   );
 
+  // Regression: apex_cost(capture_response) dereferences Copilot host temp offload files, allows temp responsePath, and recovers failed offload-notice captures
+  const offloadTmpFile = path.join(os.tmpdir(), `9999999999999-copilot-tool-output-phase4-${Date.now()}.txt`);
+  fs.writeFileSync(offloadTmpFile, pricingPayload, "utf8");
+  try {
+    const offloadCallId = "probe-call-offload-1";
+    const reserveOffload = spawnSync(
+      process.execPath,
+      [
+        path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"),
+        "reserve-query",
+        "--request",
+        reqPath,
+        "--query",
+        queryPath,
+        "--output",
+        outPath,
+        "--call-id",
+        offloadCallId,
+        "--retry-of",
+        "probe-call-1",
+      ],
+      { cwd: wsA, env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE }, encoding: "utf8", shell: false, windowsHide: true },
+    );
+    // Reserve with a distinct query to test offload capture cleanly
+    const offloadQueryPath = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "probe-offload-query.json");
+    fs.writeFileSync(
+      offloadQueryPath,
+      JSON.stringify({
+        serviceName: "Azure Container Apps",
+        armRegionName: "swedencentral",
+        skuName: "Standard",
+        currencyCode: "USD",
+        priceType: "Consumption",
+      }),
+      "utf8",
+    );
+    const resOff = spawnSync(
+      process.execPath,
+      [
+        path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"),
+        "reserve-query",
+        "--request",
+        reqPath,
+        "--query",
+        offloadQueryPath,
+        "--output",
+        outPath,
+        "--call-id",
+        offloadCallId,
+      ],
+      { cwd: wsA, env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE }, encoding: "utf8", shell: false, windowsHide: true },
+    );
+    assert.equal(resOff.status, 0, resOff.stderr);
+    const issOff = spawnSync(
+      process.execPath,
+      [
+        path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"),
+        "issue-query",
+        "--request",
+        reqPath,
+        "--query",
+        offloadQueryPath,
+        "--output",
+        outPath,
+        "--call-id",
+        offloadCallId,
+      ],
+      { cwd: wsA, env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE }, encoding: "utf8", shell: false, windowsHide: true },
+    );
+    assert.equal(issOff.status, 0, issOff.stderr);
+
+    // First simulate a prior FAILED capture of the offload notice string
+    const noticeFile = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "offload-notice.txt");
+    fs.writeFileSync(
+      noticeFile,
+      `Output too large to read at once (38.9 KB). Saved to: ${offloadTmpFile}\nPreview:\n{"status":200`,
+      "utf8",
+    );
+    const failedCap = await server.request("tools/call", {
+      name: "apex_cost",
+      arguments: {
+        workspace: wsA,
+        action: "capture_response",
+        queryPath: "agent-output/finops-app/_meta/pricing/probe-offload-query.json",
+        outputPath: "agent-output/finops-app/_meta/pricing/probe-out.json",
+        callId: offloadCallId,
+        nativeCallId: "call_offload_native_456",
+        responsePath: "agent-output/finops-app/_meta/pricing/offload-notice.txt",
+      },
+      _meta: MODERN_META,
+    });
+    assert.equal(failedCap.structuredContent.evidence.status, "FAILED");
+
+    // Now recover via direct temp offload responsePath (outside workspace, inside os.tmpdir())
+    const recoveredCap = await server.request("tools/call", {
+      name: "apex_cost",
+      arguments: {
+        workspace: wsA,
+        action: "capture_response",
+        queryPath: "agent-output/finops-app/_meta/pricing/probe-offload-query.json",
+        outputPath: "agent-output/finops-app/_meta/pricing/probe-out.json",
+        callId: offloadCallId,
+        nativeCallId: "call_offload_native_456",
+        responsePath: offloadTmpFile,
+      },
+      _meta: MODERN_META,
+    });
+    assert.notEqual(recoveredCap.isError, true, JSON.stringify(recoveredCap));
+    assert.equal(recoveredCap.structuredContent.ok, true);
+    assert.equal(recoveredCap.structuredContent.evidence.status, "COMPLETE");
+    assert.ok(recoveredCap.structuredContent.evidence.recovered_from_offload_notice_sha256);
+    void reserveOffload;
+  } finally {
+    if (fs.existsSync(offloadTmpFile)) fs.unlinkSync(offloadTmpFile);
+  }
+
   // Regression: built pricing-guidance.md and cost-estimate-subagent.agent.md authorize single_non_hourly_missing_tier_metadata
   const builtGuidance = fs.readFileSync(
     path.join(BUILT_CORE, "skills", "apex-azure-defaults", "references", "pricing-guidance.md"),

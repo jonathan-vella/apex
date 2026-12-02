@@ -441,6 +441,40 @@ export function normalizeMeter(row) {
   return base;
 }
 
+const OFFLOAD_NOTICE_RE = /^Output too large to read at once \([^)]+\)\. Saved to:\s*([^\r\n]+)/;
+
+export function isContainedTempOffloadFile(candidatePath) {
+  if (typeof candidatePath !== "string" || !candidatePath.trim()) return null;
+  try {
+    const resolved = path.resolve(candidatePath.trim());
+    if (!fs.existsSync(resolved)) return null;
+    const realTarget = fs.realpathSync(resolved);
+    const realTmp = fs.realpathSync(os.tmpdir());
+    const norm = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+    const tmpPrefix = norm(realTmp.endsWith(path.sep) ? realTmp : `${realTmp}${path.sep}`);
+    if (!norm(realTarget).startsWith(tmpPrefix)) return null;
+    if (!fs.statSync(realTarget).isFile()) return null;
+    if (!/copilot-tool-output/i.test(path.basename(realTarget))) return null;
+    return realTarget;
+  } catch {
+    return null;
+  }
+}
+
+function parseOffloadPath(text) {
+  if (typeof text !== "string") return null;
+  const match = OFFLOAD_NOTICE_RE.exec(text);
+  return match ? match[1].trim() : null;
+}
+
+function resolveOffloadedContent(content) {
+  const offloadPath = parseOffloadPath(content);
+  if (!offloadPath) return content;
+  const safeTmp = isContainedTempOffloadFile(offloadPath);
+  if (!safeTmp) return content;
+  return fs.readFileSync(safeTmp, "utf8");
+}
+
 function discoverEventFiles(eventsDir) {
   const resolved = path.resolve(eventsDir || path.join(os.homedir(), ".copilot", "session-state"));
   if (!fs.existsSync(resolved)) throw new Error(`Events directory does not exist: ${resolved}`);
@@ -519,8 +553,9 @@ export function extractPricingResponseFromEvents({ eventsDir, nativeCallId = nul
         });
       } else if (ev.type === "tool.execution_complete" && ev.data?.toolCallId) {
         const callId = ev.data.toolCallId;
-        const content = ev.data?.result?.content;
-        if (typeof content !== "string" || !content.length) continue;
+        const rawContent = ev.data?.result?.content;
+        if (typeof rawContent !== "string" || !rawContent.length) continue;
+        const content = resolveOffloadedContent(rawContent);
         if (nativeCallId) {
           if (callId === nativeCallId) {
             return { native_call_id: callId, content, event_file: file, timestamp: ev.timestamp ?? ev.occurredAt ?? null };
@@ -586,11 +621,29 @@ export function captureMcpResponse({
     readSnapshot(attempt.request_binding_path, undefined, cwd).sha256 !== attempt.request_binding_sha256
   )
     throw new Error("Immutable preflight request binding changed before capture");
+  let recoveredFromOffloadSha256 = null;
   if (attempt.evidence_path) {
     const saved = JSON.parse(readSnapshot(attempt.evidence_path, undefined, cwd).bytes);
-    if (saved.response_sha256 !== snapshot.sha256 || saved.native_call_id !== native_call_id)
+    if (saved.response_sha256 === snapshot.sha256 && saved.native_call_id === native_call_id) {
+      return saved;
+    }
+    const isRecoverableOffloadNotice =
+      saved.status === "FAILED" &&
+      saved.failure === "INVALID_OR_ERROR_RESPONSE" &&
+      saved.native_call_id === native_call_id &&
+      saved.raw_path &&
+      (() => {
+        try {
+          const savedRaw = readSnapshot(saved.raw_path, undefined, cwd).bytes.toString("utf8");
+          return Boolean(parseOffloadPath(savedRaw));
+        } catch {
+          return false;
+        }
+      })();
+    if (!isRecoverableOffloadNotice) {
       throw new Error("Native call identity cannot capture different bytes");
-    return saved;
+    }
+    recoveredFromOffloadSha256 = saved.response_sha256;
   }
   if (fs.existsSync(filename)) {
     if (readSnapshot(filename).sha256 !== snapshot.sha256) throw new Error("Existing evidence hash conflict");
@@ -636,17 +689,25 @@ export function captureMcpResponse({
       }
     }),
     failure,
+    ...(recoveredFromOffloadSha256 ? { recovered_from_offload_notice_sha256: recoveredFromOffloadSha256 } : {}),
   };
   if (fs.existsSync(evidencePath)) {
     const saved = JSON.parse(readSnapshot(evidencePath).bytes);
-    if (
+    if (recoveredFromOffloadSha256 && saved.response_sha256 === recoveredFromOffloadSha256) {
+      const staging = `${evidencePath}.${randomUUID()}.pending`;
+      writeExclusive(staging, `${JSON.stringify(evidence, null, 2)}\n`);
+      fs.renameSync(staging, evidencePath);
+      syncDirectory(path.dirname(evidencePath));
+    } else if (
       saved.response_sha256 !== evidence.response_sha256 ||
       saved.query_hash !== evidence.query_hash ||
       saved.call_id !== call_id ||
       saved.native_call_id !== native_call_id
-    )
+    ) {
       throw new Error("Existing capture must be preserved");
-    evidence.captured_at = saved.captured_at;
+    } else {
+      evidence.captured_at = saved.captured_at;
+    }
   } else writeExclusive(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
   let http_status;
   try {

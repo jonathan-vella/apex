@@ -22,6 +22,7 @@ import {
   captureMcpResponseFromEvents,
   decodePricingResponse,
   digestObject,
+  isContainedTempOffloadFile,
   METER_FIELDS,
   normalizeMeter,
   readSnapshot,
@@ -2822,7 +2823,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-export { captureMcpResponse, captureMcpResponseFromEvents };
+export { captureMcpResponse, captureMcpResponseFromEvents, isContainedTempOffloadFile };
 
 if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "cost-estimate.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(await main());

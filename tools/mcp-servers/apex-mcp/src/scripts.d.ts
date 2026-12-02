@@ -44,6 +44,7 @@ declare module "*/cost-estimate.mjs" {
     status: string;
     [key: string]: unknown;
   };
+  export function isContainedTempOffloadFile(candidatePath: string): string | null;
 }
 
 declare module "*/derive-sku-allowlist.mjs" {
