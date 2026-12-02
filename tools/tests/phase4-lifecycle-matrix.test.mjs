@@ -374,6 +374,7 @@ test("built release candidate executes full brownfield lifecycle & three-store i
 
   // Regression: pricing-evidence writeExclusive + withLedger work on Windows without EPERM fsync
   const { writeExclusive, withLedger } = await import("../scripts/_lib/pricing-evidence.mjs");
+  const { buildCompactSummary } = await import("../scripts/cost-estimate.mjs");
   const pricingOut = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "probe-estimate.json");
   writeExclusive(pricingOut, Buffer.from('{"ok":true}\n', "utf8"));
   assert.equal(JSON.parse(fs.readFileSync(pricingOut, "utf8")).ok, true);
@@ -383,6 +384,84 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   withLedger(pricingOut, (ledger) => {
     assert.equal(ledger.attempts.length, 1);
   });
+  const compact = buildCompactSummary(
+    {
+      purpose: "monthly-estimate",
+      status: "FAILED",
+      region: "swedencentral",
+      currency: "USD",
+      monthly_total: 0,
+      yearly_total: 0,
+      resources: [],
+      unresolved_items: ["test"],
+      savings_status: "none",
+      confidence: "none",
+      mcp_calls_used: 0,
+      budget_exceeded: false,
+    },
+    pricingOut,
+    wsA,
+  );
+  assert.ok(compact.includes("file_path: agent-output/finops-app/_meta/pricing/probe-estimate.json"));
+
+  // Regression: bundled server/scripts/cost-estimate.mjs reserve-query resolves request binding relative to brownfield cwd (not PLUGIN_ROOT)
+  const reqPath = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "probe-request.json");
+  const queryPath = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "probe-query.json");
+  const outPath = path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "probe-out.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      purpose: "monthly-estimate",
+      project_name: "finops-app",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: outPath,
+      resource_list: [
+        {
+          name: "ACA test",
+          service_name: "Azure Container Apps",
+          sku: "Consumption",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { scope: "aggregate", vcpu_seconds: 1000, gib_seconds: 2000, requests: 100 },
+        },
+      ],
+    }),
+    "utf8",
+  );
+  fs.writeFileSync(
+    queryPath,
+    JSON.stringify({
+      serviceName: "Azure Container Apps",
+      armRegionName: "swedencentral",
+      currencyCode: "USD",
+      priceType: "Consumption",
+    }),
+    "utf8",
+  );
+  const reserveCli = spawnSync(
+    process.execPath,
+    [
+      path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"),
+      "reserve-query",
+      "--request",
+      reqPath,
+      "--query",
+      queryPath,
+      "--output",
+      outPath,
+      "--call-id",
+      "probe-call-1",
+    ],
+    {
+      cwd: wsA,
+      env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE },
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+    },
+  );
+  assert.equal(reserveCli.status, 0, `cost-estimate.mjs reserve-query failed:\nstdout: ${reserveCli.stdout}\nstderr: ${reserveCli.stderr}`);
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {

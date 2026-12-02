@@ -2171,9 +2171,9 @@ function matchManifestServiceId(resource, serviceIds) {
   return null;
 }
 
-export function buildCompactSummary(estimate, outputPath) {
-  const relPath = outputPath.startsWith(`${ROOT}${path.sep}`)
-    ? path.relative(ROOT, outputPath).replaceAll("\\", "/")
+export function buildCompactSummary(estimate, outputPath, cwd = process.cwd()) {
+  const relPath = outputPath.startsWith(`${cwd}${path.sep}`)
+    ? path.relative(cwd, outputPath).replaceAll("\\", "/")
     : outputPath;
   if (estimate.purpose === "rate-quote")
     return [
@@ -2255,7 +2255,7 @@ function recoverPublication(outputPath, draftPath, manifestPath, options) {
     const validation = validateEstimate(estimate, { ...options, cwd, legacyAudit: false });
     if (!validation.ok) throw new Error(`Interrupted publication evidence is invalid: ${validation.errors.join("; ")}`);
     fs.unlinkSync(journalPath);
-    return { estimate, summary: buildCompactSummary(estimate, outputPath) };
+    return { estimate, summary: buildCompactSummary(estimate, outputPath, cwd) };
   }
   for (const item of journal.entries) {
     const current = fs.existsSync(item.target) ? readSnapshot(item.target) : null;
@@ -2310,7 +2310,7 @@ function publishLocked(options) {
     assertSnapshots(snapshots);
     writeExclusive(outputPath, `${JSON.stringify(estimate, null, 2)}\n`);
     if (readSnapshot(draftPath).sha256 === draftSnapshot.sha256) fs.unlinkSync(draftPath);
-    return { estimate, summary: buildCompactSummary(estimate, outputPath) };
+    return { estimate, summary: buildCompactSummary(estimate, outputPath, cwd) };
   }
   for (const res of estimate.resources ?? []) {
     if (Array.isArray(res.components) || res.unit_of_measure || res.tier_bands) {
@@ -2465,7 +2465,7 @@ function publishLocked(options) {
     for (const item of staged) if (fs.existsSync(item.filename)) fs.unlinkSync(item.filename);
   }
 
-  const summary = buildCompactSummary(estimate, outputPath);
+  const summary = buildCompactSummary(estimate, outputPath, cwd);
   return { estimate, summary };
 }
 

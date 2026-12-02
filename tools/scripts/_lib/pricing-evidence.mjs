@@ -249,7 +249,7 @@ export function reserveQuery({
   retry_of = null,
   remaining_requests = 20,
   request_binding_path,
-  cwd = PRICING_ROOT,
+  cwd = process.cwd(),
 }) {
   if (!call_id || typeof call_id !== "string" || !["mcp", "direct"].includes(source))
     throw new Error("Native call identity and supported source are required");
@@ -440,7 +440,7 @@ export function captureMcpResponse({
   call_id,
   native_call_id = call_id,
   response_path,
-  cwd = PRICING_ROOT,
+  cwd = process.cwd(),
 }) {
   if (typeof native_call_id !== "string" || !native_call_id.trim())
     throw new Error("Actual native call identity is required");
@@ -539,7 +539,7 @@ export function captureMcpResponse({
   return evidence;
 }
 
-export function verifyCapturedFailure(failure, readEvidenceFile, cwd = PRICING_ROOT, expectedLedgerPath) {
+export function verifyCapturedFailure(failure, readEvidenceFile, cwd = process.cwd(), expectedLedgerPath) {
   const snapshots = [];
   const derivedAttempts = [];
   let latestQueriedAt = -Infinity;
