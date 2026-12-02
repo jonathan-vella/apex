@@ -225,7 +225,20 @@ function transformAgentMarkdown(raw, stem) {
     .replace(
       "a status-200 multi-band response that\n  omits `tierMinimumUnits` (`missing_tier_metadata`)",
       "a status-200 multi-band response that\n  omits `tierMinimumUnits` (`missing_tier_metadata`), an unpaged (<100-row) status-200 response whose exact single non-hourly meter omits `tierMinimumUnits` (`single_non_hourly_missing_tier_metadata`)",
-    );
+    )
+    .replace(
+      "Use at most 20 MCP calls.",
+      'Use at most 20 MCP calls (`budget_tier: "standard"` default), or up to 60 total shared requests when the preflight-bound request explicitly declares `budget_tier: "portfolio"` with owner authorization.',
+    )
+    .replace(
+      "The same ceiling includes direct-API HTTP requests and pagination: MCP calls plus direct requests must not exceed 20.",
+      'The same ceiling includes direct-API HTTP requests and pagination: MCP calls plus direct requests must not exceed the request\'s declared ceiling (20 for `"standard"`, 60 for `"portfolio"`).',
+    )
+    .replace(
+      "Finishing all required evidence on request 20 is within budget; exhaustion blocks only when more requests are needed.",
+      "Finishing all required evidence on the ceiling request (20 for standard, 60 for portfolio) is within budget; exhaustion blocks only when more requests are needed.",
+    )
+    .replace("mcp_calls_used: {used}/20", "mcp_calls_used: {used}/{20|60}");
 
   // Add concise plugin tool note for non-read-only agents using apex-mcp
   const mcpTools = AGENT_MCP_TOOLS[stem] ?? [];
@@ -308,6 +321,10 @@ function patchSkillScripts(pluginOut) {
     text = text.replace(
       "For `kind: \"missing_tier_metadata\"`, record the status-200 `pricing_get` attempt (using either `query` or raw `parameters`)\nwhose `results.prices` contains multiple rate rows for that meter without `tierMinimumUnits`; a single service/product-level\nMCP query may authorize narrowed direct-API `missing_tier_metadata` lookups for any multi-band meter present in that response.",
       "For `kind: \"missing_tier_metadata\"`, record the status-200 `pricing_get` attempt (using either `query` or raw `parameters`)\nwhose `results.prices` contains multiple rate rows for that meter without `tierMinimumUnits`; a single service/product-level\nMCP query may authorize narrowed direct-API `missing_tier_metadata` lookups for any multi-band meter present in that response.\nFor `kind: \"single_non_hourly_missing_tier_metadata\"`, record the unpaged (<100 rows) status-200 `pricing_get` attempt\ncontaining 1 exact matching non-hourly meter row without `tierMinimumUnits` (e.g., Container Apps `1 Second`, `1 GiB Second`, `1M`);\na single service/product-level MCP capture may authorize narrowed direct-API lookups specifying exact `productName`, `skuName`, and `meterName`.\nIn installed plugin mode, capture inline MCP responses with `apex_cost(action=\"capture_response\")` (or `node \"$APEX_PLUGIN_ROOT/server/scripts/cost-estimate.mjs\" capture-response --events-dir ~/.copilot/session-state`) and run the fallback helper at `node \"$APEX_PLUGIN_ROOT/server/scripts/fetch-retail-price-evidence.mjs\"`.",
+    );
+    text = text.replace(
+      "including failed attempts and pagination, count toward the worker's shared ceiling of 20 MCP plus direct requests.",
+      'including failed attempts and pagination, count toward the worker\'s shared ceiling of 20 MCP plus direct requests (or 60 when the preflight-bound request explicitly declares `budget_tier: "portfolio"`).',
     );
     writeNormalized(pricingGuidance, text);
   }

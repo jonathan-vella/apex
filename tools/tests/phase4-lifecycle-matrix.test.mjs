@@ -848,11 +848,13 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     "utf8",
   );
   assert.ok(builtGuidance.includes("single_non_hourly_missing_tier_metadata"));
+  assert.ok(builtGuidance.includes('budget_tier: "portfolio"'));
   const builtCostAgent = fs.readFileSync(
     path.join(BUILT_CORE, "com.github.copilot", "agents", "cost-estimate-subagent.agent.md"),
     "utf8",
   );
   assert.ok(builtCostAgent.includes("single_non_hourly_missing_tier_metadata"));
+  assert.ok(builtCostAgent.includes('budget_tier: "portfolio"'));
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {
