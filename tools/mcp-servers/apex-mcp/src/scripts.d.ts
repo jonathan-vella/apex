@@ -44,6 +44,12 @@ declare module "*/cost-estimate.mjs" {
     status: string;
     [key: string]: unknown;
   };
+  export function extractPricingResponseFromEvents(options?: Record<string, unknown>): {
+    native_call_id: string;
+    content: string;
+    event_file: string;
+    timestamp: string | null;
+  };
   export function isContainedTempOffloadFile(candidatePath: string): string | null;
 }
 

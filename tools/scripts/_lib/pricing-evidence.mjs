@@ -632,28 +632,37 @@ export function captureMcpResponse({
   )
     throw new Error("Immutable preflight request binding changed before capture");
   let recoveredFromOffloadSha256 = null;
+  let upgradedNativeCallId = false;
   if (attempt.evidence_path) {
     const saved = JSON.parse(readSnapshot(attempt.evidence_path, undefined, cwd).bytes);
     if (saved.response_sha256 === snapshot.sha256 && saved.native_call_id === native_call_id) {
       return saved;
     }
-    const isRecoverableOffloadNotice =
-      saved.status === "FAILED" &&
-      saved.failure === "INVALID_OR_ERROR_RESPONSE" &&
-      saved.native_call_id === native_call_id &&
-      saved.raw_path &&
-      (() => {
-        try {
-          const savedRaw = readSnapshot(saved.raw_path, undefined, cwd).bytes.toString("utf8");
-          return Boolean(parseOffloadPath(savedRaw));
-        } catch {
-          return false;
-        }
-      })();
-    if (!isRecoverableOffloadNotice) {
-      throw new Error("Native call identity cannot capture different bytes");
+    if (
+      saved.response_sha256 === snapshot.sha256 &&
+      saved.native_call_id === call_id &&
+      native_call_id !== call_id
+    ) {
+      upgradedNativeCallId = true;
+    } else {
+      const isRecoverableOffloadNotice =
+        saved.status === "FAILED" &&
+        saved.failure === "INVALID_OR_ERROR_RESPONSE" &&
+        saved.native_call_id === native_call_id &&
+        saved.raw_path &&
+        (() => {
+          try {
+            const savedRaw = readSnapshot(saved.raw_path, undefined, cwd).bytes.toString("utf8");
+            return Boolean(parseOffloadPath(savedRaw));
+          } catch {
+            return false;
+          }
+        })();
+      if (!isRecoverableOffloadNotice) {
+        throw new Error("Native call identity cannot capture different bytes");
+      }
+      recoveredFromOffloadSha256 = saved.response_sha256;
     }
-    recoveredFromOffloadSha256 = saved.response_sha256;
   }
   if (fs.existsSync(filename)) {
     if (readSnapshot(filename).sha256 !== snapshot.sha256) throw new Error("Existing evidence hash conflict");
@@ -703,7 +712,11 @@ export function captureMcpResponse({
   };
   if (fs.existsSync(evidencePath)) {
     const saved = JSON.parse(readSnapshot(evidencePath).bytes);
-    if (recoveredFromOffloadSha256 && saved.response_sha256 === recoveredFromOffloadSha256) {
+    if (
+      (recoveredFromOffloadSha256 && saved.response_sha256 === recoveredFromOffloadSha256) ||
+      (upgradedNativeCallId && saved.response_sha256 === evidence.response_sha256 && saved.native_call_id === call_id)
+    ) {
+      if (upgradedNativeCallId) evidence.captured_at = saved.captured_at;
       const staging = `${evidencePath}.${randomUUID()}.pending`;
       writeExclusive(staging, `${JSON.stringify(evidence, null, 2)}\n`);
       fs.renameSync(staging, evidencePath);

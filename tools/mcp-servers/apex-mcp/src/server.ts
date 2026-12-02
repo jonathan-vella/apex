@@ -10,6 +10,7 @@ import {
   bindCostRequest,
   captureMcpResponse,
   captureMcpResponseFromEvents,
+  extractPricingResponseFromEvents,
   isContainedTempOffloadFile,
   publishEstimate,
   validateCostRequest,
@@ -146,7 +147,7 @@ export function createApexMcpServer(): McpServer {
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.20",
+    version: "0.1.21",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -327,12 +328,24 @@ export function createApexMcpServer(): McpServer {
         }
         const query = JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, queryPath).realPath, "utf8"));
         const outAbs = assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath;
+        let resolvedNativeCallId = nativeCallId ?? null;
+        if (responsePath && !resolvedNativeCallId) {
+          try {
+            const extracted = extractPricingResponseFromEvents({
+              eventsDir: eventsDir ?? path.join(os.homedir(), ".copilot", "session-state"),
+              query,
+            });
+            resolvedNativeCallId = extracted.native_call_id;
+          } catch {
+            /* Fall back to callId only if no session events match. */
+          }
+        }
         const evidence = responsePath
           ? captureMcpResponse({
               output: outAbs,
               query,
               call_id: callId,
-              native_call_id: nativeCallId ?? callId,
+              native_call_id: resolvedNativeCallId ?? callId,
               response_path:
                 isContainedTempOffloadFile(responsePath) ?? assertWorkspacePath(realRoot, responsePath).realPath,
               cwd: realRoot,

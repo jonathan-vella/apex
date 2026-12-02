@@ -780,6 +780,57 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     assert.equal(recoveredCap.structuredContent.ok, true);
     assert.equal(recoveredCap.structuredContent.evidence.status, "COMPLETE");
     assert.ok(recoveredCap.structuredContent.evidence.recovered_from_offload_notice_sha256);
+
+    // Regression: same-bytes capture with placeholder native_call_id === call_id can upgrade in place to real native_call_id
+    const upgradeCallId = `${offloadCallId}-replacement`;
+    const issUpgrade = spawnSync(
+      process.execPath,
+      [
+        path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"),
+        "issue-query",
+        "--request",
+        reqPath,
+        "--query",
+        offloadQueryPath,
+        "--output",
+        outPath,
+        "--call-id",
+        upgradeCallId,
+      ],
+      { cwd: wsA, env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE }, encoding: "utf8", shell: false, windowsHide: true },
+    );
+    assert.equal(issUpgrade.status, 0, issUpgrade.stderr);
+    const placeholderCap = await server.request("tools/call", {
+      name: "apex_cost",
+      arguments: {
+        workspace: wsA,
+        action: "capture_response",
+        queryPath: "agent-output/finops-app/_meta/pricing/probe-offload-query.json",
+        outputPath: "agent-output/finops-app/_meta/pricing/probe-out.json",
+        callId: upgradeCallId,
+        responsePath: offloadTmpFile,
+        eventsDir: path.join(wsA, "_empty-events-none"),
+      },
+      _meta: MODERN_META,
+    });
+    assert.equal(placeholderCap.structuredContent.ok, true);
+    assert.equal(placeholderCap.structuredContent.evidence.native_call_id, upgradeCallId);
+    const upgradedCap = await server.request("tools/call", {
+      name: "apex_cost",
+      arguments: {
+        workspace: wsA,
+        action: "capture_response",
+        queryPath: "agent-output/finops-app/_meta/pricing/probe-offload-query.json",
+        outputPath: "agent-output/finops-app/_meta/pricing/probe-out.json",
+        callId: upgradeCallId,
+        nativeCallId: "call_real_upgraded_789",
+        responsePath: offloadTmpFile,
+      },
+      _meta: MODERN_META,
+    });
+    assert.notEqual(upgradedCap.isError, true, JSON.stringify(upgradedCap));
+    assert.equal(upgradedCap.structuredContent.ok, true);
+    assert.equal(upgradedCap.structuredContent.evidence.native_call_id, "call_real_upgraded_789");
     void reserveOffload;
   } finally {
     if (fs.existsSync(offloadTmpFile)) fs.unlinkSync(offloadTmpFile);
