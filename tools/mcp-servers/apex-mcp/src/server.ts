@@ -6,7 +6,13 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { checkH2Order } from "../../../scripts/check-h2-order.mjs";
-import { publishEstimate, validateCostRequest, validateEstimate } from "../../../scripts/cost-estimate.mjs";
+import {
+  captureMcpResponse,
+  captureMcpResponseFromEvents,
+  publishEstimate,
+  validateCostRequest,
+  validateEstimate,
+} from "../../../scripts/cost-estimate.mjs";
 import { deriveProjection, runDeriveSkuAllowlist } from "../../../scripts/derive-sku-allowlist.mjs";
 import { formatBicepTree } from "../../../scripts/format-bicep-tree.mjs";
 import { preflightReviewRequest } from "../../../scripts/record-review.mjs";
@@ -138,7 +144,7 @@ export function createApexMcpServer(): McpServer {
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.12",
+    version: "0.1.13",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -258,13 +264,25 @@ export function createApexMcpServer(): McpServer {
     "apex_cost",
     {
       description:
-        "Preflight cost requests, publish/validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
+        "Preflight cost requests, capture native pricing responses (from a response file or Copilot session events.jsonl), publish/validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
-        action: z.enum(["preflight", "publish", "validate_estimate", "render_sku_manifest", "derive_sku_allowlist"]),
+        action: z.enum([
+          "preflight",
+          "capture_response",
+          "publish",
+          "validate_estimate",
+          "render_sku_manifest",
+          "derive_sku_allowlist",
+        ]),
         project: z.string().optional(),
         targetPath: z.string().optional(),
         requestPath: z.string().optional(),
+        queryPath: z.string().optional(),
+        callId: z.string().optional(),
+        nativeCallId: z.string().optional(),
+        responsePath: z.string().optional(),
+        eventsDir: z.string().optional(),
         draftPath: z.string().optional(),
         outputPath: z.string().optional(),
         manifestPath: z.string().optional(),
@@ -279,6 +297,11 @@ export function createApexMcpServer(): McpServer {
       project,
       targetPath,
       requestPath,
+      queryPath,
+      callId,
+      nativeCallId,
+      responsePath,
+      eventsDir,
       draftPath,
       outputPath,
       manifestPath,
@@ -294,6 +317,31 @@ export function createApexMcpServer(): McpServer {
         const raw = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
         const result = validateCostRequest(raw, { cwd: realRoot });
         return jsonResult(result, !result.ok);
+      }
+      if (action === "capture_response") {
+        if (!queryPath || !outputPath || !callId) {
+          return jsonResult({ ok: false, error: "queryPath, outputPath, and callId are required for capture_response" }, true);
+        }
+        const query = JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, queryPath).realPath, "utf8"));
+        const outAbs = assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath;
+        const evidence = responsePath
+          ? captureMcpResponse({
+              output: outAbs,
+              query,
+              call_id: callId,
+              native_call_id: nativeCallId ?? callId,
+              response_path: assertWorkspacePath(realRoot, responsePath).realPath,
+              cwd: realRoot,
+            })
+          : captureMcpResponseFromEvents({
+              output: outAbs,
+              query,
+              call_id: callId,
+              events_dir: eventsDir ?? path.join(os.homedir(), ".copilot", "session-state"),
+              native_call_id: nativeCallId ?? null,
+              cwd: realRoot,
+            });
+        return jsonResult({ ok: evidence.status !== "FAILED", evidence }, evidence.status === "FAILED");
       }
       if (action === "publish") {
         if (!draftPath || !outputPath || !requestPath) {

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -434,17 +435,136 @@ export function normalizeMeter(row) {
   return base;
 }
 
+function discoverEventFiles(eventsDir) {
+  const resolved = path.resolve(eventsDir || path.join(os.homedir(), ".copilot", "session-state"));
+  if (!fs.existsSync(resolved)) throw new Error(`Events directory does not exist: ${resolved}`);
+  const stat = fs.statSync(resolved);
+  if (stat.isFile()) return [{ file: resolved, mtimeMs: stat.mtimeMs }];
+  const found = [];
+  const direct = path.join(resolved, "events.jsonl");
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) {
+    found.push({ file: direct, mtimeMs: fs.statSync(direct).mtimeMs });
+  }
+  for (const entry of fs.readdirSync(resolved, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const candidate = path.join(resolved, entry.name, "events.jsonl");
+    if (fs.existsSync(candidate)) {
+      const s = fs.statSync(candidate);
+      if (s.isFile()) found.push({ file: candidate, mtimeMs: s.mtimeMs });
+    }
+  }
+  return found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
+function matchesPricingQuery(content, toolArgs, query) {
+  if (!query || typeof query !== "object") return true;
+  const params = toolArgs?.parameters ?? toolArgs ?? {};
+  const filterStr = typeof params.filter === "string" ? params.filter : "";
+  if (query.currencyCode && params.currency && String(params.currency).toUpperCase() !== String(query.currencyCode).toUpperCase())
+    return false;
+  if (query.priceType && params["price-type"] && String(params["price-type"]).toLowerCase() !== String(query.priceType).toLowerCase())
+    return false;
+  if (query.serviceName && filterStr && !filterStr.toLowerCase().includes(String(query.serviceName).toLowerCase()))
+    return false;
+  if (query.armRegionName && filterStr && !filterStr.toLowerCase().includes(String(query.armRegionName).toLowerCase()))
+    return false;
+  try {
+    const parsed = JSON.parse(content);
+    const rows = parsed?.results?.prices ?? parsed?.prices ?? parsed?.Items;
+    if (Array.isArray(rows) && rows.length > 0) {
+      const first = rows[0];
+      if (query.serviceName && first.serviceName && first.serviceName !== query.serviceName) return false;
+      if (query.armRegionName && (first.armRegionName ?? first.region) && (first.armRegionName ?? first.region) !== query.armRegionName)
+        return false;
+      if (query.currencyCode && first.currencyCode && first.currencyCode !== query.currencyCode) return false;
+    }
+  } catch {
+    /* Let captureMcpResponse validate/record raw bytes even if error envelope. */
+  }
+  return true;
+}
+
+export function extractPricingResponseFromEvents({ eventsDir, nativeCallId = null, query = null, issuedAt = null } = {}) {
+  const files = discoverEventFiles(eventsDir);
+  if (!files.length) throw new Error("No events.jsonl files found under events directory");
+  const minTs = issuedAt && Number.isFinite(Date.parse(issuedAt)) ? Date.parse(issuedAt) - 5000 : -Infinity;
+  let best = null;
+  for (const { file } of files) {
+    const raw = fs.readFileSync(file, "utf8");
+    const callMeta = new Map();
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line) continue;
+      if (!line.includes("tool.execution_complete") && !line.includes("pricing")) continue;
+      let ev;
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (ev.type === "hook.start" && ev.data?.input?.toolCallId) {
+        callMeta.set(ev.data.input.toolCallId, {
+          toolName: ev.data.input.toolName ?? "",
+          toolArgs: ev.data.input.toolArgs ?? null,
+        });
+      } else if (ev.type === "tool.execution_start" && ev.data?.toolCallId) {
+        callMeta.set(ev.data.toolCallId, {
+          toolName: ev.data.toolName ?? "",
+          toolArgs: ev.data.arguments ?? ev.data.toolArgs ?? null,
+        });
+      } else if (ev.type === "tool.execution_complete" && ev.data?.toolCallId) {
+        const callId = ev.data.toolCallId;
+        const content = ev.data?.result?.content;
+        if (typeof content !== "string" || !content.length) continue;
+        if (nativeCallId) {
+          if (callId === nativeCallId) {
+            return { native_call_id: callId, content, event_file: file, timestamp: ev.timestamp ?? ev.occurredAt ?? null };
+          }
+          continue;
+        }
+        const meta = callMeta.get(callId);
+        const isPricingTool = Boolean(meta?.toolName && /pricing/i.test(meta.toolName));
+        if (!isPricingTool) continue;
+        const evTs = Date.parse(ev.timestamp ?? ev.occurredAt ?? "");
+        if (Number.isFinite(evTs) && evTs < minTs) continue;
+        if (!matchesPricingQuery(content, meta?.toolArgs, query)) continue;
+        if (!best || (Number.isFinite(evTs) && evTs >= best.ts)) {
+          best = {
+            native_call_id: callId,
+            content,
+            event_file: file,
+            timestamp: ev.timestamp ?? ev.occurredAt ?? null,
+            ts: Number.isFinite(evTs) ? evTs : 0,
+          };
+        }
+      }
+    }
+    if (best) return best;
+  }
+  throw new Error(
+    nativeCallId
+      ? `No tool.execution_complete event found for native call ID '${nativeCallId}'`
+      : "No matching pricing tool.execution_complete event found in events directory",
+  );
+}
+
 export function captureMcpResponse({
   output,
   query,
   call_id,
   native_call_id = call_id,
   response_path,
+  response_bytes = null,
   cwd = process.cwd(),
 }) {
   if (typeof native_call_id !== "string" || !native_call_id.trim())
     throw new Error("Actual native call identity is required");
-  const snapshot = readSnapshot(response_path);
+  const snapshot =
+    response_bytes !== null
+      ? (() => {
+          const bytes = Buffer.isBuffer(response_bytes) ? response_bytes : Buffer.from(String(response_bytes), "utf8");
+          return { path: null, bytes, sha256: sha256(bytes) };
+        })()
+      : readSnapshot(response_path);
   const directory = evidenceDirectory(output);
   const filename = path.join(directory, `${snapshot.sha256}.raw`);
   const attempt = withLedger(output, (ledger) => {
@@ -537,6 +657,36 @@ export function captureMcpResponse({
     http_status,
   });
   return evidence;
+}
+
+export function captureMcpResponseFromEvents({
+  output,
+  query,
+  call_id,
+  events_dir = null,
+  native_call_id = null,
+  cwd = process.cwd(),
+}) {
+  const attempt = withLedger(output, (ledger) => {
+    const entry = ledger.attempts.find((item) => item.call_id === call_id);
+    if (!entry || entry.source !== "mcp" || entry.query_hash !== digestObject(query) || !entry.issued_at)
+      throw new Error("Matching issued native query reservation required");
+    return structuredClone(entry);
+  });
+  const extracted = extractPricingResponseFromEvents({
+    eventsDir: events_dir,
+    nativeCallId: native_call_id,
+    query,
+    issuedAt: attempt.issued_at,
+  });
+  return captureMcpResponse({
+    output,
+    query,
+    call_id,
+    native_call_id: extracted.native_call_id,
+    response_bytes: Buffer.from(extracted.content, "utf8"),
+    cwd,
+  });
 }
 
 export function verifyCapturedFailure(failure, readEvidenceFile, cwd = process.cwd(), expectedLedgerPath) {

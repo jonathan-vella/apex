@@ -30,6 +30,11 @@ declare module "*/cost-estimate.mjs" {
     options?: { cwd?: string },
   ): { ok: boolean; errors: string[]; warnings: string[] };
   export function publishEstimate(options?: Record<string, unknown>): unknown;
+  export function captureMcpResponse(options?: Record<string, unknown>): { status: string; [key: string]: unknown };
+  export function captureMcpResponseFromEvents(options?: Record<string, unknown>): {
+    status: string;
+    [key: string]: unknown;
+  };
 }
 
 declare module "*/derive-sku-allowlist.mjs" {

@@ -462,6 +462,106 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     },
   );
   assert.equal(reserveCli.status, 0, `cost-estimate.mjs reserve-query failed:\nstdout: ${reserveCli.stdout}\nstderr: ${reserveCli.stderr}`);
+
+  // Regression: issue-query + capture-response --events-dir extracts exact tool.execution_complete bytes & real toolCallId
+  const issueCli = spawnSync(
+    process.execPath,
+    [
+      path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"),
+      "issue-query",
+      "--request",
+      reqPath,
+      "--query",
+      queryPath,
+      "--output",
+      outPath,
+      "--call-id",
+      "probe-call-1",
+    ],
+    {
+      cwd: wsA,
+      env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE },
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+    },
+  );
+  assert.equal(issueCli.status, 0, `cost-estimate.mjs issue-query failed:\n${issueCli.stderr}`);
+
+  const fakeEventsDir = path.join(wsA, "_fake-events", "sess-1");
+  fs.mkdirSync(fakeEventsDir, { recursive: true });
+  const nowIso = new Date().toISOString();
+  const pricingPayload = JSON.stringify({
+    status: 200,
+    message: "Success",
+    results: {
+      prices: [
+        {
+          armSkuName: "",
+          skuName: "Standard",
+          productName: "Azure Container Apps",
+          serviceName: "Azure Container Apps",
+          region: "swedencentral",
+          retailPrice: 0.000024,
+          currencyCode: "USD",
+          unitOfMeasure: "1 Second",
+          priceType: "Consumption",
+          effectiveStartDate: "2022-06-01T00:00:00+00:00",
+          meterName: "Standard vCPU Active Usage",
+          meterId: "4ea1c35d-d999-57d0-88f2-e689d3475fcd",
+        },
+      ],
+    },
+  });
+  fs.writeFileSync(
+    path.join(fakeEventsDir, "events.jsonl"),
+    [
+      JSON.stringify({
+        type: "hook.start",
+        data: {
+          input: {
+            toolCallId: "call_real_native_123",
+            toolName: "apex-azure-mcp-pricing",
+            toolArgs: {
+              command: "pricing_get",
+              parameters: {
+                filter: "serviceName eq 'Azure Container Apps' and armRegionName eq 'swedencentral'",
+                "price-type": "Consumption",
+                currency: "USD",
+              },
+            },
+          },
+        },
+        timestamp: nowIso,
+      }),
+      JSON.stringify({
+        type: "tool.execution_complete",
+        data: {
+          toolCallId: "call_real_native_123",
+          success: true,
+          result: { content: pricingPayload },
+        },
+        timestamp: nowIso,
+      }),
+    ].join("\n") + "\n",
+    "utf8",
+  );
+  const captureRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace: wsA,
+      action: "capture_response",
+      queryPath: "agent-output/finops-app/_meta/pricing/probe-query.json",
+      outputPath: "agent-output/finops-app/_meta/pricing/probe-out.json",
+      callId: "probe-call-1",
+      eventsDir: path.join(wsA, "_fake-events"),
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(captureRes.isError, true, JSON.stringify(captureRes));
+  assert.equal(captureRes.structuredContent.ok, true);
+  assert.equal(captureRes.structuredContent.evidence.native_call_id, "call_real_native_123");
+  assert.equal(captureRes.structuredContent.evidence.status, "COMPLETE");
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {

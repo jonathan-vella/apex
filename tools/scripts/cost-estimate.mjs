@@ -19,6 +19,7 @@ import { renderManifest, selfValidate as selfValidateManifest } from "./render-s
 import {
   assertSnapshots,
   captureMcpResponse,
+  captureMcpResponseFromEvents,
   decodePricingResponse,
   digestObject,
   METER_FIELDS,
@@ -2623,6 +2624,7 @@ export async function main(argv = process.argv.slice(2)) {
         response: { type: "string" },
         "call-id": { type: "string" },
         "native-call-id": { type: "string" },
+        "events-dir": { type: "string" },
         "original-request": { type: "string" },
         "retry-of": { type: "string" },
         overwrite: { type: "boolean" },
@@ -2644,7 +2646,7 @@ export async function main(argv = process.argv.slice(2)) {
           "  node tools/scripts/cost-estimate.mjs validate --input HISTORICAL.json --legacy-audit\n" +
           "  node tools/scripts/cost-estimate.mjs validate-quote --input QUOTE.json --request ORIGINAL_REQUEST.json\n" +
           "  node tools/scripts/cost-estimate.mjs scenarios --input ESTIMATE.json --request SCENARIOS.json --original-request ORIGINAL_REQUEST.json\n" +
-          "  node tools/scripts/cost-estimate.mjs reserve-query|issue-query|capture-response --request REQUEST.json --query QUERY.json --output OUTPUT.json --call-id RESERVATION_ID [--response ACTUAL_RESPONSE_FILE --native-call-id ACTUAL_NATIVE_ID] [--retry-of PRIOR_ID]",
+          "  node tools/scripts/cost-estimate.mjs reserve-query|issue-query|capture-response --request REQUEST.json --query QUERY.json --output OUTPUT.json --call-id RESERVATION_ID [--response ACTUAL_RESPONSE_FILE --native-call-id ACTUAL_NATIVE_ID | --events-dir EVENTS_DIR [--native-call-id ACTUAL_NATIVE_ID]] [--retry-of PRIOR_ID]",
       );
       return 0;
     }
@@ -2697,8 +2699,17 @@ export async function main(argv = process.argv.slice(2)) {
       if (mode === "reserve-query") result = reservation;
       else if (mode === "issue-query")
         result = updateAttempt(output, call_id, { state: "issued", issued_at: new Date().toISOString() });
-      else {
-        if (!values.response) throw new Error("capture-response requires --response actual-response-file");
+      else if (values["events-dir"]) {
+        result = captureMcpResponseFromEvents({
+          output,
+          query,
+          call_id,
+          events_dir: values["events-dir"],
+          native_call_id: values["native-call-id"] ?? null,
+          cwd: process.cwd(),
+        });
+      } else {
+        if (!values.response) throw new Error("capture-response requires --response actual-response-file or --events-dir events-dir");
         if (!values["native-call-id"])
           throw new Error("capture-response requires --native-call-id from the actual native invocation");
         result = captureMcpResponse({
@@ -2782,6 +2793,8 @@ export async function main(argv = process.argv.slice(2)) {
     return 1;
   }
 }
+
+export { captureMcpResponse, captureMcpResponseFromEvents };
 
 if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "cost-estimate.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(await main());
