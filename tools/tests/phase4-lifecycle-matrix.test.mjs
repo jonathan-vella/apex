@@ -604,6 +604,43 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     JSON.stringify(mcpValEst.structuredContent),
   );
 
+  // Regression: serviceRecipe supports Virtual Network Public IP (hours) and Private Endpoint aggregate processed_gb
+  const { validateCostRequest } = await import("../scripts/cost-estimate.mjs");
+  const netPreflight = validateCostRequest(
+    {
+      purpose: "monthly-estimate",
+      project_name: "finops-app",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: path.join(wsA, "agent-output", "finops-app", "_meta", "pricing", "net-probe-out.json"),
+      resource_list: [
+        {
+          name: "managed-standard-static-egress-ip-dev",
+          service_name: "Virtual Network",
+          sku: "Standard",
+          region: "swedencentral",
+          quantity: 1,
+          usage: [{ dimension: "hours", amount: 730, unit: "hours", scope: "aggregate" }],
+        },
+        {
+          name: "data-private-endpoints-dev",
+          service_name: "Virtual Network",
+          product_name: "Virtual Network Private Link",
+          sku: "Standard",
+          region: "swedencentral",
+          billing_region: "uksouth",
+          quantity: 3,
+          usage: [
+            { dimension: "hours", amount: 2190, unit: "hours", scope: "aggregate" },
+            { dimension: "processed_gb", amount: 1301, unit: "GiB", scope: "aggregate" },
+          ],
+        },
+      ],
+    },
+    { cwd: wsA },
+  );
+  assert.equal(netPreflight.ok, true, JSON.stringify(netPreflight.unresolved_items));
+
   // Regression: built pricing-guidance.md and cost-estimate-subagent.agent.md authorize single_non_hourly_missing_tier_metadata
   const builtGuidance = fs.readFileSync(
     path.join(BUILT_CORE, "skills", "apex-azure-defaults", "references", "pricing-guidance.md"),

@@ -67,10 +67,28 @@ function serviceRecipe(line) {
     /^(private link|private endpoint|private endpoints|virtual network private link)$/.test(service) ||
     (service === "virtual network" &&
       /private (link|endpoint)/i.test(`${line.product_name ?? ""} ${line.meter_name ?? ""}`))
-  )
-    return ["hours", "ingress_gb", "egress_gb"];
+  ) {
+    const entries = Array.isArray(line.usage) ? line.usage : line.usage ? [line.usage] : [];
+    const hasProcessedGb = entries.some((entry) => entry?.dimension === "processed_gb" || Object.hasOwn(entry ?? {}, "processed_gb"));
+    const hasDirectional = entries.some(
+      (entry) =>
+        entry?.dimension === "ingress_gb" ||
+        entry?.dimension === "egress_gb" ||
+        Object.hasOwn(entry ?? {}, "ingress_gb") ||
+        Object.hasOwn(entry ?? {}, "egress_gb"),
+    );
+    return hasProcessedGb && !hasDirectional ? ["hours", "processed_gb"] : ["hours", "ingress_gb", "egress_gb"];
+  }
   if (service === "virtual network" && /peering/i.test(`${line.product_name ?? ""} ${line.meter_name ?? ""}`))
     return ["ingress_gb", "egress_gb"];
+  if (
+    /^(public ip|public ip address|public ip addresses|publicipaddresses)$/.test(service) ||
+    (service === "virtual network" &&
+      /(?:(?:public|static|egress)[-\s_]*ip\b|ip address)/i.test(
+        `${line.product_name ?? ""} ${line.sku ?? ""} ${line.meter_name ?? ""} ${line.name ?? ""}`,
+      ))
+  )
+    return ["hours"];
   if (/^(storage|storage account|storage accounts)$/.test(service)) {
     return /\bhot\b/i.test(line.sku ?? "")
       ? ["capacity_gb", "read_operations", "write_operations"]
@@ -203,6 +221,12 @@ const SERVICE_QUERY_GROUP_ALIASES = new Map([
   ["azure private endpoint", "Virtual Network"],
   ["virtual network private link", "Virtual Network"],
   ["virtual network", "Virtual Network"],
+  ["public ip", "Virtual Network"],
+  ["public ip address", "Virtual Network"],
+  ["public ip addresses", "Virtual Network"],
+  ["publicipaddresses", "Virtual Network"],
+  ["azure public ip", "Virtual Network"],
+  ["azure public ip addresses", "Virtual Network"],
   ["virtual machine", "Virtual Machines"],
   ["virtual machines", "Virtual Machines"],
   ["azure front door", "Azure Front Door Service"],
