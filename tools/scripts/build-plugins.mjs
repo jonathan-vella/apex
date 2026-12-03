@@ -330,6 +330,7 @@ function patchSkillScripts(pluginOut) {
   }
 
   // Patch discover.py (both server/python and skill copy) to resolve Windows az.cmd via shutil.which("az")
+  // and support Windows NTFS private stores in private_rule_output() while preserving strict POSIX mode/uid checks.
   for (const rel of ["server/python/discover.py", "skills/apex-azure-governance-discovery/scripts/discover.py"]) {
     const discoverFile = path.join(pluginOut, rel);
     if (fs.existsSync(discoverFile)) {
@@ -342,6 +343,66 @@ function patchSkillScripts(pluginOut) {
         .replace(
           '        ["az", "account", "show", "--query", "id", "-o", "tsv"],',
           '        [shutil.which("az") or "az", "account", "show", "--query", "id", "-o", "tsv"],',
+        )
+        .replace(
+          `def private_rule_output(path: Path) -> None:
+    """Require an existing owner-only directory outside Git before reading or writing raw rules."""
+    if os.name != "posix":
+        raise ValueError("Owner-only policy-rule retention requires a POSIX private store")
+    target = path.absolute()
+    repository = Path(__file__).resolve().parents[4]
+    if (
+        target != path.resolve()
+        or target.is_relative_to(repository)
+        or any((parent / ".git").exists() for parent in target.parents)
+    ):
+        raise ValueError("Full policy-rule evidence must stay outside repositories without symlinks")
+    parent = target.parent
+    metadata = parent.stat()
+    if not parent.is_dir() or metadata.st_mode & 0o077 or metadata.st_uid != os.getuid():
+        raise ValueError("Full policy-rule evidence requires an owner-only private directory")
+    for candidate in (target, target.with_suffix(".preview.md")):
+        if candidate.exists() or candidate.is_symlink():
+            metadata = candidate.lstat()
+            if (
+                candidate.is_symlink() or not candidate.is_file()
+                or metadata.st_mode & 0o077 or metadata.st_uid != os.getuid() or metadata.st_nlink != 1
+            ):
+                raise ValueError("Full policy-rule evidence requires owner-only regular files")`,
+          `def private_rule_output(path: Path) -> None:
+    """Require an existing owner-only directory outside Git before reading or writing raw rules."""
+    if os.name not in ("posix", "nt"):
+        raise ValueError("Owner-only policy-rule retention requires a POSIX or Windows private store")
+    target = path.absolute()
+    resolved = path.resolve()
+    same_path = (
+        str(target).lower() == str(resolved).lower()
+        if os.name == "nt"
+        else target == resolved
+    )
+    has_symlink = any(p.is_symlink() for p in (target, *target.parents))
+    cwd_root = Path.cwd().resolve()
+    in_cwd_repo = (cwd_root / ".git").exists() and resolved.is_relative_to(cwd_root)
+    if (
+        not same_path
+        or has_symlink
+        or in_cwd_repo
+        or any((parent / ".git").exists() for parent in resolved.parents)
+    ):
+        raise ValueError("Full policy-rule evidence must stay outside repositories without symlinks")
+    parent = resolved.parent
+    metadata = parent.stat()
+    if not parent.is_dir():
+        raise ValueError("Full policy-rule evidence requires an owner-only private directory")
+    if os.name == "posix" and (metadata.st_mode & 0o077 or metadata.st_uid != os.getuid()):
+        raise ValueError("Full policy-rule evidence requires an owner-only private directory")
+    for candidate in (resolved, resolved.with_suffix(".preview.md")):
+        if candidate.exists() or candidate.is_symlink():
+            metadata = candidate.lstat()
+            if candidate.is_symlink() or not candidate.is_file() or metadata.st_nlink != 1:
+                raise ValueError("Full policy-rule evidence requires owner-only regular files")
+            if os.name == "posix" and (metadata.st_mode & 0o077 or metadata.st_uid != os.getuid()):
+                raise ValueError("Full policy-rule evidence requires owner-only regular files")`,
         );
       writeNormalized(discoverFile, text);
     }

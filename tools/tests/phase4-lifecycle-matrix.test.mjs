@@ -901,6 +901,23 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   );
   assert.equal(discoverHelp.status, 0, `discover.py --help failed:\n${discoverHelp.stderr}`);
 
+  // Regression: private_rule_output accepts a private store outside Git on both POSIX and Windows
+  const privRuleOut = path.join(xdgState, "apex", "policy", "probe-priv-rule.json");
+  fs.mkdirSync(path.dirname(privRuleOut), { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") fs.chmodSync(path.dirname(privRuleOut), 0o700);
+  const privRuleProbe = spawnSync(
+    process.platform === "win32" ? "python" : "python3",
+    [
+      "-c",
+      `import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import discover; discover.private_rule_output(Path(sys.argv[2])); print("PRIV_OK")`,
+      path.join(BUILT_CORE, "server", "python"),
+      privRuleOut,
+    ],
+    { cwd: wsA, encoding: "utf8", shell: false, windowsHide: true },
+  );
+  assert.equal(privRuleProbe.status, 0, `discover.private_rule_output failed:\n${privRuleProbe.stderr}`);
+  assert.ok(privRuleProbe.stdout.includes("PRIV_OK"));
+
   // Regression: apex_iac(check_h2_order) accepts path-like artifact even when project is also provided
   const h2Both = await server.request("tools/call", {
     name: "apex_iac",
