@@ -918,6 +918,18 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(privRuleProbe.status, 0, `discover.private_rule_output failed:\n${privRuleProbe.stderr}`);
   assert.ok(privRuleProbe.stdout.includes("PRIV_OK"));
 
+  // Regression: governance-constraints and subnet-plan schemas are shipped in server/schemas/
+  for (const schemaName of [
+    "governance-constraints.schema.json",
+    "governance-baseline.schema.json",
+    "subnet-plan.schema.json",
+    "deployment-preview.schema.json",
+    "iac-contract.schema.json",
+    "iac-handoff.schema.json",
+  ]) {
+    assert.equal(fs.existsSync(path.join(BUILT_CORE, "server", "schemas", schemaName)), true, `Missing schema ${schemaName}`);
+  }
+
   // Regression: apex_iac(check_h2_order) accepts path-like artifact even when project is also provided
   const h2Both = await server.request("tools/call", {
     name: "apex_iac",
