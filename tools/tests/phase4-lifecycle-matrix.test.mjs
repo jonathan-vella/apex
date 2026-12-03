@@ -936,6 +936,17 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   const builtPractical = fs.readFileSync(path.join(BUILT_CORE, "server", "python", "apex_recall", "practical.py"), "utf8");
   assert.ok(builtPractical.includes("is_private_store"), "Bundled practical.py must not mutate private-store 04-governance-constraints.json");
 
+  // Regression: apex_iac(validate_policy_map) resolves globSync relative to workspaceRoot (not process.cwd())
+  const polMapRes = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: {
+      workspace: wsA,
+      action: "validate_policy_map",
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(polMapRes.structuredContent.ok, true);
+
   // Regression: apex_iac(check_h2_order) accepts path-like artifact even when project is also provided
   const h2Both = await server.request("tools/call", {
     name: "apex_iac",

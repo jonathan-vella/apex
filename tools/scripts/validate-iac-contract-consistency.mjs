@@ -75,7 +75,7 @@ export function validateIacContractConsistency({ root = ROOT, patterns = [] } = 
 
   let files = [];
   for (const pat of effectivePatterns) {
-    const matched = globSync(pat, { cwd: workspaceRoot, absolute: true });
+    const matched = globSync(pat, { cwd: workspaceRoot }).map((m) => path.resolve(workspaceRoot, m));
     if (patterns.length > 0 && matched.length === 0) {
       r.error(pat, "Explicit target matched no files; use an artifact path");
     }

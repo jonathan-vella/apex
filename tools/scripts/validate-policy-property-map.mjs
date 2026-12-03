@@ -32,10 +32,51 @@ import { globSync } from "node:fs";
 import { loadValidator } from "./_lib/ajv-validator.mjs";
 import { Reporter } from "./_lib/reporter.mjs";
 import { readJson, sha256File } from "./_lib/json.mjs";
-import { projectDirFromPath, resolveContractPath, resolveProjectFile } from "./_lib/project-paths.mjs";
+import {
+  isPrivatePolicyReference,
+  projectDirFromPath,
+  resolveContractPath,
+  resolvePrivatePolicyReference,
+  resolveProjectFile,
+} from "./_lib/project-paths.mjs";
 import { loadSchema } from "./_lib/schema-loader.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+function resolveJsonPointer(doc, pointer) {
+  if (!pointer || pointer === "/") return doc;
+  const parts = pointer
+    .replace(/^#/, "")
+    .split("/")
+    .slice(1)
+    .map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
+  let current = doc;
+  for (const part of parts) {
+    if (current == null || typeof current !== "object") return undefined;
+    current = Array.isArray(current) ? current[Number(part)] : current[part];
+  }
+  return current;
+}
+
+function resolvePrivatePolicyId(policyId, root, cache) {
+  if (!isPrivatePolicyReference(policyId)) return policyId;
+  const hashIdx = policyId.indexOf("#");
+  if (hashIdx === -1) return policyId;
+  const baseUri = policyId.slice(0, hashIdx);
+  const pointer = policyId.slice(hashIdx + 1);
+  try {
+    const file = resolvePrivatePolicyReference(root, baseUri);
+    let doc = cache.get(file);
+    if (!doc) {
+      doc = readJson(file);
+      cache.set(file, doc);
+    }
+    const resolved = resolveJsonPointer(doc, pointer);
+    return typeof resolved === "string" && resolved.trim() ? resolved : policyId;
+  } catch {
+    return policyId;
+  }
+}
 
 function checkUniquePolicyIds(data, fileRel, r) {
   const seen = new Set();
@@ -59,8 +100,9 @@ function checkUniquePolicyIds(data, fileRel, r) {
 
 function checkDenyCoverage(data, fileRel, r, root = ROOT) {
   const fileDir = path.dirname(path.join(root, fileRel));
+  const pdir = projectDirFromPath(fileDir);
   let sibling = path.join(fileDir, "04-governance-constraints.json");
-  if (!fs.existsSync(sibling)) sibling = resolveContractPath(fileDir, "04-governance-constraints.json");
+  if (!fs.existsSync(sibling)) sibling = resolveContractPath(pdir, "04-governance-constraints.json");
   if (!fs.existsSync(sibling)) {
     r.info(fileRel, "(no sibling 04-governance-constraints.json — skipping Deny coverage check)");
     return;
@@ -92,10 +134,11 @@ function checkDenyCoverage(data, fileRel, r, root = ROOT) {
     r.info(fileRel, "(no Deny-effect policies in 04-governance-constraints.json)");
     return;
   }
+  const privateCache = new Map([[sibling, constraints]]);
   const mapped = new Set(
     (data.policies ?? [])
       .filter((policy) => typeof policy.effect === "string" && policy.effect.toLowerCase() === "deny")
-      .map((policy) => policy.policy_id),
+      .map((policy) => resolvePrivatePolicyId(policy.policy_id, root, privateCache)),
   );
   for (const id of denyIds) {
     if (!mapped.has(id)) {
@@ -141,9 +184,20 @@ function checkConstraintsRefHash(data, fileRel, r, root = ROOT) {
   const ref = data.constraints_ref;
   if (!ref || !ref.sha256) return;
   const fileDir = path.dirname(path.join(root, fileRel));
-  let refPath = path.resolve(fileDir, ref.path);
-  if (!fs.existsSync(refPath)) refPath = resolveProjectFile(projectDirFromPath(fileDir), ref.path);
-  if (!fs.existsSync(refPath)) {
+  const pdir = projectDirFromPath(fileDir);
+  let refPath = null;
+  if (isPrivatePolicyReference(ref.path)) {
+    try {
+      refPath = resolvePrivatePolicyReference(root, ref.path);
+    } catch {
+      refPath = null;
+    }
+  } else {
+    refPath = path.resolve(fileDir, ref.path);
+    if (!fs.existsSync(refPath)) refPath = resolveProjectFile(pdir, ref.path);
+    if (!fs.existsSync(refPath)) refPath = resolveContractPath(pdir, path.basename(ref.path));
+  }
+  if (!refPath || !fs.existsSync(refPath)) {
     // Hard fail — the L0 governance constraints file is the basis for the
     // L1 policy-property-map; if missing the chain is broken.
     r.error(
@@ -173,7 +227,7 @@ export function validatePolicyPropertyMaps({ root = ROOT, patterns = [], schema 
 
   let files = [];
   for (const pat of effectivePatterns) {
-    const matched = globSync(pat, { cwd: workspaceRoot, absolute: true });
+    const matched = globSync(pat, { cwd: workspaceRoot }).map((m) => path.resolve(workspaceRoot, m));
     if (patterns.length > 0 && matched.length === 0) {
       r.error(pat, "Explicit target matched no files; use an artifact path");
     }
