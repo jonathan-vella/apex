@@ -278,9 +278,13 @@ def sync_views(project: str, data: dict, step: str) -> dict:
     outputs = [(target, json.dumps(view, indent=2, ensure_ascii=True) + "\n"), (markdown, rendered)]
     governance = resolve_contract_path(directory, "04-governance-constraints.json")
     if step == "3_5" and governance.exists():
-        envelope = json.loads(governance.read_text(encoding="utf-8"))
-        envelope["project_assessment"] = view
-        outputs.append((governance, json.dumps(envelope, indent=2, ensure_ascii=True) + "\n"))
+        # Preserve immutable private-store discovery envelopes (whose SHA-256 may be frozen by Step 2 reviews);
+        # embed project_assessment only in repo-local governance JSON files.
+        is_private_store = not governance.resolve().is_relative_to(directory.resolve())
+        if not is_private_store:
+            envelope = json.loads(governance.read_text(encoding="utf-8"))
+            envelope["project_assessment"] = view
+            outputs.append((governance, json.dumps(envelope, indent=2, ensure_ascii=True) + "\n"))
         decisions_path = resolve_review_path(directory, "challenge-findings-governance-constraints-decisions.json")
         if decisions_path.exists() and "projection_sha256" not in json.loads(
             decisions_path.read_text(encoding="utf-8")
@@ -358,9 +362,11 @@ def check_views(project: str, data: dict, step: str) -> None:
         raise ValueError("Assessment views are inconsistent; regenerate within authorized scope")
     governance = resolve_contract_path(directory, "04-governance-constraints.json")
     if step == "3_5" and governance.exists():
-        data.input_revisions[governance] = file_revision(governance)
-        if json.loads(governance.read_text(encoding="utf-8")).get("project_assessment") != view:
-            raise ValueError("Canonical Governance JSON assessment is inconsistent")
+        is_private_store = not governance.resolve().is_relative_to(directory.resolve())
+        if not is_private_store:
+            data.input_revisions[governance] = file_revision(governance)
+            if json.loads(governance.read_text(encoding="utf-8")).get("project_assessment") != view:
+                raise ValueError("Canonical Governance JSON assessment is inconsistent")
         decisions_path = resolve_review_path(directory, "challenge-findings-governance-constraints-decisions.json")
         data.input_revisions[decisions_path] = file_revision(decisions_path)
         if not decisions_path.is_file() or json.loads(decisions_path.read_text(encoding="utf-8")) != decision_sidecar(

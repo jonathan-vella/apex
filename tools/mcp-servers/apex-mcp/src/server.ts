@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+
+import { isPrivatePolicyReference, resolvePrivatePolicyReference } from "../../../scripts/_lib/project-paths.mjs";
 
 import { checkH2Order } from "../../../scripts/check-h2-order.mjs";
 import {
@@ -147,7 +150,7 @@ export function createApexMcpServer(): McpServer {
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.27",
+    version: "0.1.28",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -209,6 +212,11 @@ export function createApexMcpServer(): McpServer {
         const rev = reviewer || STRUCTURED_REVIEWER;
         const cache_inputs = cacheInputs(contained.relativePosix, realRoot, rev);
         const supporting_inputs = supportingInputs.map((p) => {
+          if (isPrivatePolicyReference(p)) {
+            const privFile = resolvePrivatePolicyReference(realRoot, p);
+            const sha256 = createHash("sha256").update(fs.readFileSync(privFile)).digest("hex");
+            return { path: p, sha256 };
+          }
           const sup = assertWorkspacePath(realRoot, p);
           return { path: sup.relativePosix, sha256: cacheInputs(sup.relativePosix, realRoot, rev).artifact_sha };
         });

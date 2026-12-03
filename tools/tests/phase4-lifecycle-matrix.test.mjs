@@ -930,6 +930,12 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     assert.equal(fs.existsSync(path.join(BUILT_CORE, "server", "schemas", schemaName)), true, `Missing schema ${schemaName}`);
   }
 
+  // Regression: built record-review & apex-mcp resolve discover.py from APEX_PLUGIN_ROOT (not workspace .github/skills)
+  const builtRecorder = fs.readFileSync(path.join(BUILT_CORE, "server", "scripts", "record-review.mjs"), "utf8");
+  assert.ok(builtRecorder.includes("resolveDiscoverScript"), "Bundled record-review.mjs must resolve discover.py via resolveDiscoverScript");
+  const builtPractical = fs.readFileSync(path.join(BUILT_CORE, "server", "python", "apex_recall", "practical.py"), "utf8");
+  assert.ok(builtPractical.includes("is_private_store"), "Bundled practical.py must not mutate private-store 04-governance-constraints.json");
+
   // Regression: apex_iac(check_h2_order) accepts path-like artifact even when project is also provided
   const h2Both = await server.request("tools/call", {
     name: "apex_iac",
