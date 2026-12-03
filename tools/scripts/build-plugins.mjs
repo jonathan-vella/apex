@@ -328,6 +328,24 @@ function patchSkillScripts(pluginOut) {
     );
     writeNormalized(pricingGuidance, text);
   }
+
+  // Patch discover.py (both server/python and skill copy) to resolve Windows az.cmd via shutil.which("az")
+  for (const rel of ["server/python/discover.py", "skills/apex-azure-governance-discovery/scripts/discover.py"]) {
+    const discoverFile = path.join(pluginOut, rel);
+    if (fs.existsSync(discoverFile)) {
+      let text = fs.readFileSync(discoverFile, "utf8");
+      if (!text.includes("\nimport shutil\n")) {
+        text = text.replace("import subprocess\n", "import shutil\nimport subprocess\n");
+      }
+      text = text
+        .replace('            "az",\n', '            shutil.which("az") or "az",\n')
+        .replace(
+          '        ["az", "account", "show", "--query", "id", "-o", "tsv"],',
+          '        [shutil.which("az") or "az", "account", "show", "--query", "id", "-o", "tsv"],',
+        );
+      writeNormalized(discoverFile, text);
+    }
+  }
 }
 
 export function hashTree(rootDir) {
@@ -490,10 +508,18 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   );
   copyDirNormalized(path.join(REPO_ROOT, "tools/schemas"), path.join(pluginOut, "server/schemas"));
   copyDirNormalized(path.join(REPO_ROOT, "tools/apex-recall/src/apex_recall"), path.join(pluginOut, "server/python/apex_recall"));
-  copyFileNormalized(
-    path.join(LEGACY_ROOT, ".github/skills/apex-azure-governance-discovery/scripts/discover.py"),
-    path.join(pluginOut, "server/python/discover.py"),
-  );
+  for (const pyScript of [
+    "discover.py",
+    "render_governance.py",
+    "render_cached_governance.py",
+    "governance_baseline.py",
+    "generate_alz_baseline.py",
+  ]) {
+    copyFileNormalized(
+      path.join(LEGACY_ROOT, ".github/skills/apex-azure-governance-discovery/scripts", pyScript),
+      path.join(pluginOut, "server/python", pyScript),
+    );
+  }
 
   // 3. Patch skill script path assumptions (Phase 0.6 & Phase 1.2)
   patchSkillScripts(pluginOut);

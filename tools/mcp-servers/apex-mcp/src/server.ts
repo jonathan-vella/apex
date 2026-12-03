@@ -147,7 +147,7 @@ export function createApexMcpServer(): McpServer {
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "0.1.24",
+    version: "0.1.25",
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -437,9 +437,11 @@ export function createApexMcpServer(): McpServer {
     async ({ workspace, action, project, artifact, patterns = [], projectDir, check = false, skipTreeHash = false, readiness = false, stage = "deploy" }) => {
       const realRoot = assertWorkspaceRoot(workspace);
       if (action === "check_h2_order") {
-        const res = !project && artifact
-          ? checkH2Order({ filePath: assertWorkspacePath(realRoot, artifact).realPath, root: realRoot })
-          : checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });
+        const isPathLike = Boolean(artifact && (artifact.includes("/") || artifact.includes("\\")));
+        const res =
+          artifact && (!project || isPathLike)
+            ? checkH2Order({ filePath: assertWorkspacePath(realRoot, artifact).realPath, root: realRoot })
+            : checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });
         return jsonResult(res, res.exitCode !== 0);
       }
       if (action === "format_bicep") {

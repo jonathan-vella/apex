@@ -6,6 +6,7 @@ import gzip
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import uuid
@@ -152,8 +153,9 @@ def run(args) -> int:
             raise ValueError("Scope inspection cannot capture a new source or authorization")
         scope, directory = private_scope(project, data)
         if args.verify_tenant:
+            az_bin = shutil.which("az") or "az"
             result = subprocess.run(
-                ["az", "account", "show", "--query", "tenantId", "--output", "tsv"],
+                [az_bin, "account", "show", "--query", "tenantId", "--output", "tsv"],
                 capture_output=True,
                 text=True,
                 check=False,

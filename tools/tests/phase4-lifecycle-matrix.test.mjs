@@ -889,6 +889,30 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   );
   assert.equal(fetchHelp.status, 0, fetchHelp.stderr);
   assert.ok(fetchHelp.stdout.includes("--retry-transient"));
+
+  // Regression: server/python/discover.py imports render_governance cleanly and resolves az via shutil.which
+  assert.equal(fs.existsSync(path.join(BUILT_CORE, "server", "python", "render_governance.py")), true);
+  const builtDiscover = fs.readFileSync(path.join(BUILT_CORE, "server", "python", "discover.py"), "utf8");
+  assert.ok(builtDiscover.includes('shutil.which("az")'));
+  const discoverHelp = spawnSync(
+    process.platform === "win32" ? "python" : "python3",
+    [path.join(BUILT_CORE, "server", "python", "discover.py"), "--help"],
+    { cwd: wsA, encoding: "utf8", shell: false, windowsHide: true },
+  );
+  assert.equal(discoverHelp.status, 0, `discover.py --help failed:\n${discoverHelp.stderr}`);
+
+  // Regression: apex_iac(check_h2_order) accepts path-like artifact even when project is also provided
+  const h2Both = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: {
+      workspace: wsA,
+      action: "check_h2_order",
+      project: "finops-app",
+      artifact: "agent-output/finops-app/01-requirements.md",
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(h2Both.structuredContent.status, "MISMATCH");
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {

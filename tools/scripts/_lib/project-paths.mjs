@@ -113,7 +113,7 @@ function privatePolicyContext(projectDir, filename) {
         const scopeFile = path.join(directory, "scope.json");
         const privateFile = (file) => {
           const metadata = fs.lstatSync(file);
-          if (!metadata.isFile() || (metadata.mode & 0o077) !== 0) {
+          if (!metadata.isFile() || (process.platform !== "win32" && (metadata.mode & 0o077) !== 0)) {
             throw new Error("Private policy evidence requires an owner-only regular file");
           }
         };
