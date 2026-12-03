@@ -324,7 +324,7 @@ function patchSkillScripts(pluginOut) {
     );
     text = text.replace(
       "including failed attempts and pagination, count toward the worker's shared ceiling of 20 MCP plus direct requests.",
-      'including failed attempts and pagination, count toward the worker\'s shared ceiling of 20 MCP plus direct requests (or 60 when the preflight-bound request explicitly declares `budget_tier: "portfolio"`).',
+      'including failed attempts and pagination, count toward the worker\'s shared ceiling of 20 MCP plus direct requests (or 60 when the preflight-bound request explicitly declares `budget_tier: "portfolio"`). For HTTP 429/503 responses on direct fallback, pass `--retry-transient` to `fetch-retail-price-evidence.mjs` for at most one retry per page (honoring `Retry-After` and counting toward the shared budget). When a tiered meter includes a billing-account-shared `$0` free band whose remaining entitlement is unknown (such as Log Analytics 5 GB/month free ingestion), preserve all native `tier_bands` and set `exclude_free_tier_grant: true` with `free_grant_exclusion_reason` on the component to compute conservative gross-paid cost from the first paid band.',
     );
     writeNormalized(pricingGuidance, text);
   }

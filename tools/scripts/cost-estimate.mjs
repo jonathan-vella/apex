@@ -721,7 +721,7 @@ export function validateCostRequest(rawRequest, options = {}) {
   };
 }
 
-function computeTieredCharge(totalUnits, tierBands) {
+function computeTieredCharge(totalUnits, tierBands, { excludeFreeGrant = false } = {}) {
   if (!Array.isArray(tierBands) || tierBands.length === 0) {
     throw new Error("tier_bands must be a non-empty array");
   }
@@ -734,16 +734,19 @@ function computeTieredCharge(totalUnits, tierBands) {
       throw new Error("tier_bands must have strictly increasing tierMinimumUnits");
     }
   }
+  const firstPaidBand = excludeFreeGrant ? sorted.find((band) => Number(band.retailPrice) > 0) : null;
+  const origin = firstPaidBand ? Number(firstPaidBand.tierMinimumUnits) : 0;
+  const effectiveEnd = origin + totalUnits;
   let cost = 0;
   for (let i = 0; i < sorted.length; i++) {
-    const start = Number(sorted[i].tierMinimumUnits);
+    const start = Math.max(Number(sorted[i].tierMinimumUnits), origin);
     const end = i + 1 < sorted.length ? Number(sorted[i + 1].tierMinimumUnits) : Infinity;
     const rate = Number(sorted[i].retailPrice);
     if (!Number.isFinite(rate) || rate < 0) {
       throw new Error("tier_bands retailPrice must be a nonnegative number");
     }
-    if (totalUnits > start) {
-      const unitsInBand = Math.min(totalUnits, end) - start;
+    if (effectiveEnd > start && end > start) {
+      const unitsInBand = Math.min(effectiveEnd, end) - start;
       cost += unitsInBand * rate;
     }
   }
@@ -792,7 +795,10 @@ function computeComponentCost(component, defaultQuantity = 1, options = {}) {
     )
       throw new Error("Explicit usage and native unit conversion required");
     const units = (usageAmount * multiplier) / conversion.units_per_native_unit;
-    if (component.tier_bands) return computeTieredCharge(units, component.tier_bands);
+    if (component.tier_bands)
+      return computeTieredCharge(units, component.tier_bands, {
+        excludeFreeGrant: component.exclude_free_tier_grant === true,
+      });
     const rate = component.retail_price;
     if (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0) throw new Error("Invalid native rate");
     return units * rate;
@@ -814,7 +820,9 @@ function computeComponentCost(component, defaultQuantity = 1, options = {}) {
         : isMillionUnit.test(unit)
           ? 1000000
           : 1;
-    return computeTieredCharge(rawUnits / unitScale, component.tier_bands);
+    return computeTieredCharge(rawUnits / unitScale, component.tier_bands, {
+      excludeFreeGrant: component.exclude_free_tier_grant === true,
+    });
   }
 
   const rate = Number(component.retail_price ?? component.retailPrice ?? component.hourly_rate);
@@ -1664,7 +1672,13 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
             .sort((a, b) => a.tierMinimumUnits - b.tierMinimumUnits);
           const declared = [...(component.tier_bands ?? [])].sort((a, b) => a.tierMinimumUnits - b.tierMinimumUnits);
           if (stableJson(actual) !== stableJson(declared)) throw new Error("Native tier/rate mismatch");
-          computeTieredCharge(0, actual);
+          if (
+            component.exclude_free_tier_grant === true &&
+            (typeof component.free_grant_exclusion_reason !== "string" || !component.free_grant_exclusion_reason.trim())
+          ) {
+            throw new Error("exclude_free_tier_grant requires a non-empty free_grant_exclusion_reason");
+          }
+          computeTieredCharge(0, actual, { excludeFreeGrant: component.exclude_free_tier_grant === true });
         } else if (component.retail_price !== first.retailPrice) throw new Error("Native rate mismatch");
         if (quote) {
           if (input.native_unit !== first.unitOfMeasure)
@@ -2825,7 +2839,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-export { captureMcpResponse, captureMcpResponseFromEvents, extractPricingResponseFromEvents, isContainedTempOffloadFile };
+export { captureMcpResponse, captureMcpResponseFromEvents, computeComponentCost, extractPricingResponseFromEvents, isContainedTempOffloadFile };
 
 if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "cost-estimate.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(await main());

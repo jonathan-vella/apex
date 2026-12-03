@@ -233,6 +233,8 @@
         "unit_interpretation": { "type": "string" },
         "retail_price": { "type": "number", "minimum": 0 },
         "retailPrice": { "type": "number", "minimum": 0 },
+        "exclude_free_tier_grant": { "type": "boolean" },
+        "free_grant_exclusion_reason": { "type": "string", "minLength": 1 },
         "tier_bands": { "type": "array", "items": { "type": "object" } },
         "name": {
           "type": "string",

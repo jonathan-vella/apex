@@ -849,12 +849,46 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   );
   assert.ok(builtGuidance.includes("single_non_hourly_missing_tier_metadata"));
   assert.ok(builtGuidance.includes('budget_tier: "portfolio"'));
+  assert.ok(builtGuidance.includes("exclude_free_tier_grant"));
+  assert.ok(builtGuidance.includes("--retry-transient"));
   const builtCostAgent = fs.readFileSync(
     path.join(BUILT_CORE, "com.github.copilot", "agents", "cost-estimate-subagent.agent.md"),
     "utf8",
   );
   assert.ok(builtCostAgent.includes("single_non_hourly_missing_tier_metadata"));
   assert.ok(builtCostAgent.includes('budget_tier: "portfolio"'));
+
+  // Regression: exclude_free_tier_grant prices shared-grant tiered meters (e.g. Log Analytics 0/5 GB) on conservative gross-paid basis
+  const { computeComponentCost } = await import("../scripts/cost-estimate.mjs");
+  const laBands = [
+    { tierMinimumUnits: 0, retailPrice: 0 },
+    { tierMinimumUnits: 5, retailPrice: 2.76 },
+  ];
+  const freeIncluded = computeComponentCost({
+    usage_amount: 3,
+    usage_scope: "aggregate",
+    unit_conversion: { native_unit: "1 GB", usage_unit: "GB", units_per_native_unit: 1, reason: "1:1" },
+    tier_bands: laBands,
+  });
+  assert.equal(freeIncluded, 0);
+  const grossPaid = computeComponentCost({
+    usage_amount: 3,
+    usage_scope: "aggregate",
+    unit_conversion: { native_unit: "1 GB", usage_unit: "GB", units_per_native_unit: 1, reason: "1:1" },
+    tier_bands: laBands,
+    exclude_free_tier_grant: true,
+    free_grant_exclusion_reason: "Billing-account 5 GB shared allowance remaining entitlement is unknown",
+  });
+  assert.equal(Math.round(grossPaid * 100) / 100, 8.28);
+
+  // Regression: bundled fetch-retail-price-evidence.mjs --help exposes --retry-transient
+  const fetchHelp = spawnSync(
+    process.execPath,
+    [path.join(BUILT_CORE, "server", "scripts", "fetch-retail-price-evidence.mjs"), "--help"],
+    { cwd: wsA, env: { ...process.env, APEX_PLUGIN_ROOT: BUILT_CORE, PLUGIN_ROOT: BUILT_CORE }, encoding: "utf8", shell: false, windowsHide: true },
+  );
+  assert.equal(fetchHelp.status, 0, fetchHelp.stderr);
+  assert.ok(fetchHelp.stdout.includes("--retry-transient"));
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {
