@@ -1,21 +1,38 @@
-# APEX vNext — Agent Plugins 1.0.0 Distribution
+# APEX vNext — Authoring & Build Repository
 
-Single self-contained **Agent Plugins 1.0.0** distribution of APEX (`apex@apex-plugins`, with a single visible **`APEX`**
-entry-point agent orchestrating 12 hidden specialist agents, 38 skills including diagrams and RFI/RFP, bundled
-**`apex-mcp`** (MCP `2026-07-28`) server, and collision-free read-only **`apex-azure-mcp`** (`@azure/mcp@3.0.0`)
-server) across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** (Windows native + WSL2, Linux, macOS).
+Authoring, build, validation, and release repository for the **APEX** [Agent Plugins 1.0.0](https://agent-plugins.org) distribution (`apex@apex-plugins`, published to [`jonathan-vella/apex-plugins`](https://github.com/jonathan-vella/apex-plugins)).
 
-## Quick Install
+APEX ships as a single self-contained plugin across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** (Windows native + WSL2, Linux, macOS):
+
+- **1 visible entry-point agent (`APEX`)** orchestrating **12 hidden specialist agents** (`user-invocable: false`) and built-in read-only **`rubber-duck`** reviews
+- **41 portable skills** (38 runtime skills including `apex-python-diagrams`, `apex-rfi-rfp`, and 7 folded A-class rules + `/apex-start`, `/apex-resume`, `/apex-health`)
+- **Bundled offline `apex-mcp`** (MCP `2026-07-28`, `@modelcontextprotocol/server@2.4.0`, 8 action-routed tools + bundled Python 3.15 `apex-recall`)
+- **Collision-free read-only `apex-azure-mcp`** (pinned `@azure/mcp@3.0.0`, 44 allowlisted namespaces)
+- **Advisory `preToolUse` guardrail** (`pretool-guard.mjs`) blocking unapproved cloud writes outside Step 6 (`07-deploy`)
+
+> **Installing or using APEX?** See the **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)** and **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)**.
+
+## Quick Install (End Users)
 
 ```bash
 copilot plugin marketplace add jonathan-vella/apex-plugins
 copilot plugin install apex@apex-plugins
 ```
 
-See [docs/OPERATIONAL-RUNBOOK.md](./docs/OPERATIONAL-RUNBOOK.md) for host prerequisites, Windows update/restart steps,
-verified sandbox guidance, and enterprise SHA-pinning.
+## Build & Verify Pipeline
 
-## Build & Verify Locally
+```mermaid
+flowchart LR
+    S["Source<br/>plugins/apex/ · tools/ · apex-legacy/ · docs/plugin/"] --> B["npm run build:plugins<br/>(esbuild + LF normalize + SHA-256)"]
+    B --> D["dist/plugins/<br/>(Marketplace Payload)"]
+    D --> V["npm run validate:plugins<br/>(Schema · Closure · Least-Privilege)"]
+    D --> T["test:mcp + test:phase4 + smoke:plugins<br/>(MCP 2026-07-28 · Isolated COPILOT_HOME)"]
+    T --> P["publish-plugin.mjs --push<br/>→ jonathan-vella/apex-plugins"]
+```
+
+### Local Development Setup
+
+Requires **Node.js 26 LTS (`>=26.13.1`)** and **Python 3.15 (`>=3.15.0` with `sqlite3` FTS5)**.
 
 ```bash
 npm ci
@@ -23,15 +40,42 @@ npm --prefix tools/mcp-servers/apex-mcp ci
 npm run test:all
 ```
 
+### Key npm Scripts
+
+| Script | Purpose |
+|---|---|
+| `npm run test:phase1` | In-process runtime script & `realpath` workspace-containment tests |
+| `npm run typecheck:mcp` | Strict TypeScript check on `tools/mcp-servers/apex-mcp` |
+| `npm run build:plugins` | Builds `dist/plugins/` (bundles `apex-mcp`, launchers, CLI scripts, docs) + `dist/plugins.sha256` |
+| `npm run validate:plugins` | Validates closed Agent Plugins 1.0.0 schemas, agent/skill invariants, hooks, and server closure |
+| `npm run test:mcp` | MCP `2026-07-28` contract, containment, FTS5 rebuild, and `launch-azure-mcp` tests |
+| `npm run test:phase4` | Full-lifecycle brownfield & per-worktree isolation verification on `dist/plugins/` |
+| `npm run smoke:plugins` | Isolated `COPILOT_HOME` marketplace install + live `apex-mcp` stdio smoke test |
+| `npm run publish:dry` | Dry-run stage against `jonathan-vella/apex-plugins` (no push) |
+| `npm run test:all` | Full release-gate pipeline (all of the above in order) |
+
 ## Repository Layout
 
-- `plugins/apex/` — Consolidated Agent Plugins 1.0.0 manifests (`plugin.json`, `mcp.json`).
-- `.github/plugin/marketplace.json` — Marketplace catalog (`apex-plugins`).
-- `tools/mcp-servers/apex-mcp/` — TypeScript `apex-mcp` server + `launch-azure-mcp.mjs` launcher.
-- `tools/apex-recall/` — Bundled Python 3.15 session recall engine (three-store isolated).
-- `tools/scripts/` — In-process runtime validators + `build-plugins.mjs`, `validate-plugins.mjs`,
-  `smoke-plugin-install.mjs`, `publish-plugin.mjs`.
-- `docs/OPERATIONAL-RUNBOOK.md` — Install, update, sandbox, and enterprise pinning guide.
-- `docs/PRD.md`, `docs/BACKLOG.md`, `docs/exec-plans/apex-agent-plugins-migration.md` — Architecture & execution plan.
-- `apex-legacy/` — Clean reference snapshot of legacy APEX source.
-- `.archive/pre-reset-2026-11/` — Previous experiment preserved for reference only.
+| Path | Role |
+|---|---|
+| `plugins/apex/` | Plugin manifests (`plugin.json`, `mcp.json`), plugin-owned agents, `/apex-*` skills, and `hooks.json` |
+| `.github/plugin/marketplace.json` | Marketplace catalog (`apex-plugins`, version-synced with `package.json`) |
+| `tools/mcp-servers/apex-mcp/` | TypeScript `apex-mcp` server (`src/index.ts`) and `launch-azure-mcp.ts` launcher |
+| `tools/apex-recall/` | Bundled Python 3.15 session recall engine (three-store isolated) |
+| `tools/scripts/` | In-process validators, `pretool-guard.mjs`, and build/validate/smoke/publish pipeline |
+| `tools/schemas/` | Runtime JSON schemas bundled into `server/schemas/` |
+| `docs/plugin/` | Source of truth for `jonathan-vella/apex-plugins` (`README.md` + `USER-GUIDE.md`) |
+| `docs/` | [ARCHITECTURE.md](./docs/ARCHITECTURE.md), [OPERATIONAL-RUNBOOK.md](./docs/OPERATIONAL-RUNBOOK.md), [PRD.md](./docs/PRD.md), [BACKLOG.md](./docs/BACKLOG.md) |
+| `apex-legacy/` | Read-only reference snapshot of legacy APEX source consumed by `build-plugins.mjs` |
+| `.archive/pre-reset-2026-11/` | Prior experiment preserved for historical reference only |
+
+## Documentation Index
+
+- **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)** — End-user setup, 7-step workflow, prompts, standalone capabilities, enterprise pinning, troubleshooting
+- **[Architecture & Contributor Guide](./docs/ARCHITECTURE.md)** — Build pipeline, `apex-mcp` tools, three-store contract, hooks, versioning, and contribution workflow
+- **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)** — Host prerequisites, single-store install, Windows update/restart, sandboxing, and release publishing
+- **[PRD](./docs/PRD.md)** · **[Backlog](./docs/BACKLOG.md)** · **[Migration Execution Plan](./docs/exec-plans/apex-agent-plugins-migration.md)** — Architecture decisions and migration history
+
+## License
+
+[MIT](./LICENSE)

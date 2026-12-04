@@ -1,0 +1,253 @@
+# APEX User Guide
+
+Complete guide to installing, configuring, and running **APEX** (`apex@apex-plugins`) across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App**.
+
+## Contents
+
+1. [Quickstart & Host Setup](#1-quickstart--host-setup)
+2. [End-to-End 7-Step APEX Workflow](#2-end-to-end-7-step-apex-workflow)
+3. [Day-to-Day Usage: Prompts, Slash Commands & Skills](#3-day-to-day-usage-prompts-slash-commands--skills)
+4. [Standalone Capabilities](#4-standalone-capabilities)
+5. [Enterprise Adoption & Security](#5-enterprise-adoption--security)
+6. [Troubleshooting & FAQ](#6-troubleshooting--faq)
+
+---
+
+## 1. Quickstart & Host Setup
+
+### Prerequisites
+
+| Tool | Minimum Version | Required For | Verification |
+|---|---|---|---|
+| **Node.js** | 26 LTS (`>=26.13.1`) | `apex-mcp`, `apex-azure-mcp`, `pretool-guard` | `node --version` |
+| **Python** | 3.15 (`>=3.15.0`) with `sqlite3` FTS5 | `apex-recall` session state & governance discovery | `python --version` |
+| **GitHub Copilot CLI** | `1.0.115+` | Single-store plugin install & CLI usage | `copilot --version` |
+| **Azure CLI** | `>=2.55.0` | Live governance discovery (`04g`), previews, deploys | `az version` |
+| **Bicep** or **Terraform** | Bicep `>=0.21.0` / Terraform `>=1.11.0` | IaC validation, preview, and deployment (`06`–`07`) | `bicep --version` / `terraform version` |
+| **Azure Developer CLI (`azd`)** | Latest GA *(optional)* | Bicep `azd provision` / `azd up` workflows | `azd version` |
+
+Verify Python FTS5 support:
+
+```bash
+python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"
+```
+
+### Single-Store Installation (Recommended)
+
+Install **once** via Copilot CLI so all three hosts share `~/.copilot/installed-plugins/`:
+
+```bash
+copilot plugin marketplace add jonathan-vella/apex-plugins
+copilot plugin install apex@apex-plugins
+copilot plugin list
+```
+
+> **Avoid duplicate installs:** Do not also install `apex` separately inside VS Code's Agent Plugins marketplace UI after installing with Copilot CLI — VS Code automatically discovers `~/.copilot/installed-plugins/`.
+
+### Verify Across Hosts
+
+| Host | Supported OS | How to Start |
+|---|---|---|
+| **VS Code** | Windows, Linux, macOS | Open Chat, select **`APEX`** from the agent picker, and run `/apex-health` |
+| **GitHub Copilot CLI** | Windows, WSL2, Linux, macOS | Run `copilot` in your workspace and invoke `/apex-health` or `/apex-start` |
+| **GitHub Copilot App** | Windows (native + WSL2), macOS, Linux AppImage | Open your workspace folder, select **`APEX`**, and run `/apex-health` |
+
+> **One-host-per-workspace rule:** Native Windows and WSL2 maintain separate `~/.copilot/` plugin stores, `PATH`s, and `az login` / `gh auth` sessions. Pick one host per workspace and do not mix native Windows and WSL2 runs on the same checkout.
+
+---
+
+## 2. End-to-End 7-Step APEX Workflow
+
+APEX coordinates a gated, evidence-backed delivery pipeline from initial requirements through live deployment and as-built documentation. You interact with a single visible agent — **`APEX`** — which delegates to 12 hidden specialist agents and runs adversarial reviews with built-in **`rubber-duck`**.
+
+```mermaid
+flowchart TD
+    S1["Step 1: Requirements<br/>(02-requirements)"] --> S2["Step 2: Architecture & Cost<br/>(03-architect + cost-estimate-subagent)"]
+    S2 --> S3["Step 3: Design Diagrams & ADRs (Optional)<br/>(04-design)"]
+    S2 --> S35
+    S3 --> S35["Step 3.5: Azure Governance<br/>(04g-governance)"]
+    S35 --> S4["Step 4: IaC Planning<br/>(05-iac-planner)"]
+    S4 --> S5["Step 5: IaC CodeGen — Bicep or Terraform<br/>(06-codegen + iac-validate-subagent)"]
+    S5 --> G{"Human Approval Gate<br/>(Preview + Policy Precheck)"}
+    G -->|Approved| S6["Step 6: Deploy<br/>(07-deploy + iac-preview + policy-precheck)"]
+    S6 --> S7["Step 7: As-Built Documentation<br/>(08-as-built)"]
+
+    S1 -.-> RD["rubber-duck Adversarial Review<br/>+ apex_review(record)"]
+    S2 -.-> RD
+    S35 -.-> RD
+    S4 -.-> RD
+```
+
+### Step-by-Step Breakdown
+
+| Step | Specialist Agent | What It Does | Primary Outputs (`agent-output/<project>/`) |
+|---|---|---|---|
+| **1 — Requirements** | `02-requirements` | Captures functional, NFR, security, compliance, and region requirements via structured `ask_user` forms | `01-requirements.md` |
+| **2 — Architecture** | `03-architect` + `cost-estimate-subagent` | Evaluates Azure Well-Architected Framework pillars, selects services/SKUs, and builds retail-priced cost estimates | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, `sku-manifest.md` |
+| **3 — Design** *(optional)* | `04-design` | Generates Python/Mermaid architecture diagrams and Architecture Decision Records (ADRs) | `03-des-adr-*.md`, `03-des-diagram-*.png/.svg` |
+| **3.5 — Governance** | `04g-governance` | Queries live Azure Policy assignments (including management-group inherited policies), classifies `deny`/`modify`/`audit` effects | `04-governance-constraints.md`, `04-governance-constraints.json` |
+| **4 — IaC Planning** | `05-iac-planner` | Plans Azure Verified Modules (AVM) for Bicep or Terraform, subnetting, naming, and policy property mapping | `04-implementation-plan.md`, `04-iac-contract.json` |
+| **5 — IaC CodeGen** | `06-codegen` + `iac-validate-subagent` | Generates production-ready Bicep (AVM) or Terraform (AVM-TF), runs lint/validate gates, emits handoff manifest | `infra/` (Bicep or Terraform), `05-iac-handoff.json` |
+| **6 — Deploy** | `07-deploy` + `iac-preview-subagent` + `policy-precheck-subagent` | Runs live policy precheck and `what-if` / `terraform plan`, pauses for **explicit human approval**, then deploys | `06-deployment-summary.md` |
+| **7 — As-Built** | `08-as-built` | Queries live deployed resources, reports SKU drift and actual cost baselines without mutating infrastructure | `07-as-built-*.md` |
+
+### Gates, Checkpoints & Reviews
+
+- **Gated transitions:** `apex_session` (backed by bundled Python 3.15 `apex-recall`) records every step transition, decision, and checkpoint in `agent-output/<project>/_meta/00-session-state.json`.
+- **Adversarial reviews:** Key deliverables are reviewed by the built-in read-only `rubber-duck` reviewer and recorded via `apex_review`. Unresolved `must_fix` findings block forward transitions until resolved or explicitly risk-authorized.
+- **No unapproved cloud writes:** `apex-azure-mcp` runs strictly `--read-only`. Live deployments happen only in Step 6 (`07-deploy`) after preview and explicit human confirmation, reinforced by the advisory `preToolUse` guardrail (`pretool-guard.mjs`).
+
+---
+
+## 3. Day-to-Day Usage: Prompts, Slash Commands & Skills
+
+### Slash Commands
+
+| Command | Purpose |
+|---|---|
+| `/apex-start` | Start a new APEX project (runs project-name checks, initializes session state, enters Step 1) |
+| `/apex-resume` | Resume an existing project from its latest verified checkpoint (`apex_session(action="handoff")`) |
+| `/apex-health` | Check plugin version, Node 26 LTS, Python 3.15 + FTS5, `apex-mcp`, `apex-azure-mcp`, and optional `az` login |
+
+### Example Prompts
+
+**Start a new end-to-end workload:**
+```text
+/apex-start
+Build a private, zone-redundant web API and PostgreSQL platform in Sweden Central using Bicep AVM.
+```
+
+**Resume where you left off (even in a new chat or host):**
+```text
+/apex-resume my-api-platform
+```
+
+**Run a targeted architecture or cost check:**
+```text
+Using APEX, estimate monthly retail costs for Container Apps (2-10 replicas), PostgreSQL Flexible Server (GP D2ds_v5, HA), and Key Vault in westeurope.
+```
+
+**Run live Azure governance discovery on a subscription:**
+```text
+Run APEX governance discovery against my current Azure subscription and highlight any deny policies that affect Storage or Key Vault.
+```
+
+**Check environment health (including Azure CLI login):**
+```text
+/apex-health checkAz=true
+```
+
+### Key Skill Categories (41 Bundled Skills)
+
+Skills load automatically when relevant, or you can reference them by name:
+
+| Category | Skills |
+|---|---|
+| **Workflow & Session** | `apex-start`, `apex-resume`, `apex-health`, `apex-workflow-start`, `apex-workflow-engine`, `apex-context-management`, `apex-golden-principles`, `apex-debug-log-export` |
+| **Architecture & Decisions** | `apex-azure-defaults`, `apex-azure-adr`, `apex-azure-artifacts`, `apex-azure-compute`, `apex-azure-kubernetes`, `apex-azure-storage`, `apex-azure-rbac`, `apex-azure-quotas`, `apex-entra-app-registration`, `apex-adapt-archetype` |
+| **IaC & Deployment** | `apex-iac-common`, `apex-azure-bicep-patterns`, `apex-terraform-patterns`, `apex-terraform-test`, `apex-terraform-search-import`, `apex-azure-prepare`, `apex-azure-validate`, `apex-azure-deploy` |
+| **Governance & Assessments** | `apex-azure-governance-discovery`, `apex-azure-compliance`, `apex-azure-cost-optimization`, `apex-azure-reliability`, `apex-azure-resources`, `apex-azure-diagnostics`, `apex-azure-kusto`, `apex-azure-cloud-migrate`, `apex-azure-upgrade` |
+| **Diagrams, Pursuits & Docs** | `apex-python-diagrams`, `apex-mermaid`, `apex-rfi-rfp`, `apex-microsoft-docs`, `apex-github-operations`, `apex-unslop` |
+
+---
+
+## 4. Standalone Capabilities
+
+You do not need to run the full 7-step delivery workflow to get value from APEX. Ask `APEX` directly for any of these standalone workflows:
+
+- **RFI / RFP / BAFO Pursuits (`apex-rfi-rfp`):** Analyze customer RFIs/RFPs, audit proposed SKUs against bundled Azure deprecation data, validate retail pricing, and draft grounded technical responses.
+- **Architecture Diagrams (`apex-python-diagrams`, `apex-mermaid`):** Generate editable Mermaid diagrams or high-resolution Python/Graphviz Azure architecture diagrams with official styling.
+- **Read-Only Azure Assessments:**
+  - **Well-Architected & Reliability (`apex-azure-reliability`):** Zone redundancy, health probes, and failover readiness for App Service and Functions.
+  - **Compliance & Security (`apex-azure-compliance`):** Security posture checks, Key Vault certificate/secret expiration audits, and orphaned resource detection.
+  - **FinOps & Cost Optimization (`apex-azure-cost-optimization`):** Utilization analysis, VM/Redis rightsizing, and cost forecasts.
+  - **Cloud Migration & Upgrades (`apex-azure-cloud-migrate`, `apex-azure-upgrade`):** AWS/GCP/Heroku/K8s-to-Azure migration readiness; Functions Consumption → Flex Consumption and Azure Cache for Redis → Azure Managed Redis assessments.
+  - **Diagnostics (`apex-azure-diagnostics`, `apex-azure-kusto`):** KQL-backed troubleshooting for Container Apps, AKS, App Service, Functions, and Service Bus.
+
+---
+
+## 5. Enterprise Adoption & Security
+
+### Immutable Version Pinning
+
+For regulated or team repositories, pin the marketplace to an exact release tag or commit SHA in `.github/copilot/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "apex-plugins": {
+      "source": "github",
+      "repo": "jonathan-vella/apex-plugins",
+      "ref": "v1.1.1"
+    }
+  },
+  "enabledPlugins": {
+    "apex@apex-plugins": true
+  }
+}
+```
+
+### Read-Only Azure MCP & Coexistence
+
+- `apex-azure-mcp` launches `@azure/mcp@3.0.0` with `--mode namespace --read-only` scoped to **44 allowlisted namespaces**.
+- Because it registers under the dedicated server name `apex-azure-mcp`, it **never collides** with `microsoft/azure-skills` or a workspace's own `azure-mcp` server.
+- Before reusing any `azmcp` binary on `PATH` or `${PLUGIN_DATA}/bin/`, the launcher verifies exact version `3.0.0`; otherwise it invokes `npx -y @azure/mcp@3.0.0` inheriting `NPM_CONFIG_REGISTRY` and `.npmrc` for corporate proxies / private registries.
+- `apex-mcp` runs **100% offline** with zero network calls.
+
+### Three-Store Storage Contract
+
+APEX never writes inside `${PLUGIN_ROOT}`. State is cleanly separated across three stores:
+
+| Store | Location | Git-Tracked? | Purpose |
+|---|---|---|---|
+| **Canonical project state** | `<workspace>/agent-output/<project>/_meta/00-session-state.json` | Optional (per-worktree) | Workflow state, decisions, checkpoints, and artifacts |
+| **Derived FTS5 index cache** | `${PLUGIN_DATA}/recall/<sha256(realpath(workspace))[:16]>.db` | Never | Fast local recall index; auto-rebuilds on schema bump |
+| **Private governance scope** | `${XDG_STATE_HOME:-~/.local/state}/apex/policy/<workspace-digest>/` | Never | Owner-only raw Azure Policy definitions/assignments (outside repo & cache) |
+
+### Advisory `preToolUse` Safety Guardrail
+
+`com.github.copilot/hooks/hooks.json` registers `pretool-guard.mjs` across bash, PowerShell, Windows, macOS, and Linux. In workspaces containing `agent-output/`, it blocks mutating cloud commands (`az deployment create`, `az group create/delete`, `az resource delete`, `az policy create/delete`, `azd up/provision/down/deploy`, `terraform apply/destroy`) unless Step 6 (`07-deploy`) is actively `in_progress`. Read-only and preview commands (`what-if`, `plan`, `validate`, `show`, `list`) are always allowed, and non-APEX workspaces are unaffected.
+
+---
+
+## 6. Troubleshooting & FAQ
+
+### Windows: Updating or Uninstalling the Plugin
+
+On Windows, VS Code's Local Agent Host can hold open file handles inside `~/.copilot/installed-plugins/`:
+
+1. Close **all** VS Code and GitHub Copilot App windows.
+2. Run the update or uninstall in PowerShell:
+   ```powershell
+   copilot plugin update apex@apex-plugins
+   # Or to uninstall:
+   copilot plugin uninstall apex@apex-plugins
+   ```
+3. Reopen VS Code. If updated agents or MCP tools do not appear right away, open the Command Palette and run **Developer: Restart Local Agent Host**.
+
+### Copilot CLI `--sandbox`
+
+Copilot CLI `--sandbox` works out of the box with `apex-mcp` stdio transport and workspace reads/writes — **keep sandboxing enabled by default**. Only live Azure deployment commands (`azd` / `terraform apply` in Step 6) require host network and Azure credential access after human preview approval.
+
+### `apex-azure-mcp` Fails Behind a Corporate Proxy
+
+- Ensure `NPM_CONFIG_REGISTRY` or your user `.npmrc` points to your internal npm mirror.
+- Alternatively, pre-install `@azure/mcp@3.0.0` so `azmcp --version` returns `3.0.0` on `PATH` (or under `${PLUGIN_DATA}/bin/`); `launch-azure-mcp.mjs` will verify the exact version and reuse it without calling `npx`.
+
+### Python FTS5 Missing or Wrong Python Version
+
+Run `/apex-health` to see which Python interpreter APEX resolved. Ensure Python **3.15+** with stdlib `sqlite3` FTS5 is first on your GUI/shell `PATH`.
+
+### FAQ
+
+**Q: Can I use APEX in an existing (brownfield) repository without copying any APEX template files?**
+Yes. APEX operates cleanly on any repository with zero APEX files. All project artifacts are written under `agent-output/<project>/`.
+
+**Q: Why do I only see one `APEX` agent in my agent picker instead of 13?**
+By design. `APEX` (`user-invocable: true`) is the single entry point that orchestrates the 12 internal specialist agents (`user-invocable: false`) so your agent picker stays clean and workflow gates are never bypassed.
+
+**Q: Can I use Git worktrees with APEX?**
+Yes. Each worktree gets its own canonical `agent-output/<project>/_meta/00-session-state.json` and its own isolated `${PLUGIN_DATA}/recall/<worktree-hash>.db` cache.
+
+**Q: Does APEX work with `microsoft/azure-skills` installed?**
+Yes. APEX binds exclusively to `apex-azure-mcp/*` so both plugins coexist with zero tool-name or server-name collisions.

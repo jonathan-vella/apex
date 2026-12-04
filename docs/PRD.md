@@ -1,9 +1,11 @@
 # Product Requirements Document (PRD): APEX Agent Plugins 1.0.0
 
-**Date**: 2026-11-27
+**Date**: 2026-11-27 *(Updated 2026-12-04 for v1.1.1)*
+**Status**: Shipped (`apex@apex-plugins` v1.1.1)
 **Owner**: Jonathan Vella (`@jonathan-vella`)
 **Execution Plan**: [apex-agent-plugins-migration.md](./exec-plans/apex-agent-plugins-migration.md)
 **Backlog**: [BACKLOG.md](./BACKLOG.md)
+**Architecture**: [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ## 1. Problem Statement
 
@@ -41,10 +43,12 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
 ## 4. Functional Requirements
 
 1. **Single Consolidated Marketplace Plugin (`jonathan-vella/apex-plugins`):**
-   - `apex`: Self-contained APEX workflow (14 main agents, 7 subagents, all 38 runtime skills including folded A-class
-     runtime rules, `apex-python-diagrams`, and `apex-rfi-rfp`, plus `apex-mcp` and `apex-azure-mcp`).
+   - `apex`: Self-contained APEX workflow (**1 visible `APEX` entry-point agent + 12 hidden specialist agents = 13
+     agents**, built-in read-only `rubber-duck` reviews, **41 portable skills** including folded A-class runtime rules,
+     `apex-python-diagrams`, `apex-rfi-rfp`, and `/apex-start`, `/apex-resume`, `/apex-health`, plus `apex-mcp`,
+     `apex-azure-mcp`, and the advisory `preToolUse` guardrail).
 2. **Bundled `apex-mcp` Server (`server/dist/index.mjs`):**
-   - Coarse-grained (~8 action-routed tools): `apex_session`, `apex_review`, `apex_requirements`, `apex_cost`,
+   - Coarse-grained (8 action-routed tools): `apex_session`, `apex_review`, `apex_requirements`, `apex_cost`,
      `apex_iac`, `apex_catalog`, `apex_governance`, `apex_health`.
    - Imports runtime `.mjs` validators/renderers in-process; ports `validate_question_batching.py` to TypeScript;
      serves bundled AVM/deprecation/workflow-graph data; bridges bundled Python 3.15 `apex-recall` (full 1:1 command
@@ -52,26 +56,29 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
    - Enforces `realpath`-aware workspace containment on all workspace-scoped tools.
 3. **Collision-Free `apex-azure-mcp` (`server/dist/launch-azure-mcp.mjs`):**
    - Registered under `"apex-azure-mcp"` (zero collision with `microsoft/azure-skills` or workspace `.mcp.json`).
-   - Runs `@azure/mcp@3.0.0` with `--mode namespace --read-only --namespace <allowlist>`, verifying exact version
-     `3.0.0` before reusing any local `azmcp` binary, and respecting corporate npm registries (`NPM_CONFIG_REGISTRY` /
-     `.npmrc`) and Windows spawning.
+   - Runs `@azure/mcp@3.0.0` with `--mode namespace --read-only --namespace <44 allowlisted namespaces>`, verifying
+     exact version `3.0.0` before reusing any local `azmcp` binary, and respecting corporate npm registries
+     (`NPM_CONFIG_REGISTRY` / `.npmrc`) and Windows spawning.
 4. **Three-Store Storage Contract:**
    - Canonical state: `<workspace>/agent-output/<project>/_meta/00-session-state.json` (per-worktree isolation).
    - Derived FTS5 cache: `${PLUGIN_DATA}/recall/<worktree-realpath-hash>.db` (schema-versioned; never write to
      `${PLUGIN_ROOT}`).
-   - Private governance evidence: preserved in `XDG_STATE_HOME` / user home (`policy_source.py:54`).
+   - Private governance evidence: preserved in `XDG_STATE_HOME` / user home (`policy_source.py:54`) with POSIX
+     owner-only and Windows NTFS compatibility.
 5. **Security & Least Privilege:**
-   - Per-agent MCP tool grants: read-only `challenger-review-subagent` keeps `tools: [read, search]` and is never
-     granted `apex-mcp/*`.
-   - Shell deployment gates (`azd`/`terraform` in `07b`/`07t`) preserve explicit human preview approval.
+   - Per-agent MCP tool grants: adversarial reviews delegate to built-in read-only `rubber-duck` (never granted
+     `apex-mcp/*`); all 12 specialist agents declare `user-invocable: false`.
+   - Shell deployment gates (`azd`/`terraform` in `07-deploy`) preserve explicit human preview approval, reinforced by
+     the lightweight cross-OS advisory `preToolUse` hook (`com.github.copilot/hooks/hooks.json` → `pretool-guard.mjs`).
 
 ## 5. Non-Goals
 
-- Replacing APEX's multi-agent architecture with a single foreground agent.
+- Replacing APEX's multi-agent architecture with a single monolithic agent (note: `APEX` is the single visible entry
+  point that delegates to 12 hidden specialists).
 - Rewriting `apex-recall` (8.3k LOC) in TypeScript (uncommitted future option only if measured evidence justifies it).
 - Shipping workspace `.apex/bin/` shims or a multi-package npm distribution.
 - Supporting Copilot Cloud Agent for full interactive workflows.
-- Shipping heavy `hooks.json` policing in v1.
+- Shipping heavy blocking hook frameworks (only the lightweight advisory `pretool-guard.mjs` guardrail is included).
 
 ## 6. Success Criteria
 

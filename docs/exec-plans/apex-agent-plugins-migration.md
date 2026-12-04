@@ -2,13 +2,14 @@
 
 ## Status
 
-- **State**: Active (Pre-Phase 0 Host-Feasibility Spike required before implementation)
+- **State**: Completed (Shipped `apex@apex-plugins` **v1.1.1**; see Post-Phase 5 Evolution below)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-11-27
-- **Updated**: 2026-11-27 (incorporated rubber-duck review findings — 10 blocking, 5 non-blocking)
-- **Scope**: Package APEX as modular **Agent Plugins 1.0.0** plugins (`apex-core`, `apex-diagrams`, `apex-rfi-rfp`)
-  with a bundled **`apex-mcp`** server and collision-free **`apex-azure-mcp`** server, supporting **VS Code**,
-  **GitHub Copilot CLI**, and **GitHub Copilot App** across **Windows (native + WSL2), Linux, and macOS**.
+- **Updated**: 2026-12-04 (reconciled to shipped v1.1.1 single-plugin consolidation)
+- **Scope**: Originally planned as modular plugins (`apex-core`, `apex-diagrams`, `apex-rfi-rfp`) and consolidated in
+  v1.0.0–v1.1.1 into a single self-contained **Agent Plugins 1.0.0** plugin (`apex@apex-plugins`) with bundled
+  **`apex-mcp`** and collision-free read-only **`apex-azure-mcp`** across **VS Code**, **GitHub Copilot CLI**, and
+  **GitHub Copilot App** (Windows native + WSL2, Linux, macOS).
 - **Research Reference**: Session research report `how-i-can-migrate-apex-to-agent-plugins-maybe-crea.md` (18 verified
   citations across repo audit and official GitHub, VS Code, Agent Plugins, MCP, Node.js, and Python docs).
 
@@ -295,6 +296,25 @@ Live Azure write deployments remain separately gated behind human preview approv
 - [x] **5.3 Documentation & Windows/WSL2 operational runbook:** Published `docs/OPERATIONAL-RUNBOOK.md` and updated
   `README.md` with host prerequisites, single `~/.copilot` store rule, Windows close + `Developer: Restart Local Agent
   Host` update steps, verified sandbox guidance, and one-host-per-workspace rule.
+
+---
+
+### Post-Phase 5 Evolution (v1.0.0 – v1.1.1)
+
+Following the initial `v0.1.0` publish, APEX was consolidated and hardened across `#605`–`#614`:
+
+- **Single consolidated plugin (`apex@apex-plugins`):** Merged `apex-core` and `apex-rfi-rfp` into one self-contained
+  plugin (`plugins/apex/`) exposing **13 agents** (1 visible `APEX` entry point + 12 hidden specialists) and **41
+  skills** (38 runtime skills + `/apex-start`, `/apex-resume`, `/apex-health`).
+- **Unified IaC agents & built-in `rubber-duck`:** Replaced track-specific `06b`/`06t`, `07b`/`07t`, and
+  `bicep-*`/`terraform-*` subagents with unified `06-codegen`, `07-deploy`, `iac-validate-subagent`, and
+  `iac-preview-subagent`; retired `09-diagnose`, `10-challenger`, `11-context-optimizer`, and
+  `challenger-review-subagent` in favor of built-in read-only `rubber-duck` + `apex_review(action="record")`.
+- **Advisory `preToolUse` guardrail (`v1.1.0`–`v1.1.1`):** Added cross-OS `com.github.copilot/hooks/hooks.json` →
+  `server/scripts/pretool-guard.mjs` supporting VS Code, Copilot CLI, and Copilot App (`toolCalls[]` + Windows extended
+  paths) to block unapproved cloud writes outside Step 6 (`07-deploy`).
+- **Windows & Copilot App hardening:** Added Windows NTFS private-store support in `discover.py`, 8.3 short-path
+  tolerance, bundled runtime schemas, and `docs/plugin/` marketplace README + User Guide synced via `publish-plugin.mjs`.
 
 ---
 

@@ -180,8 +180,10 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 5. Verify folded A-class rules + required bundled server closure
+  // 5. Verify folded A-class rules + required bundled server closure + marketplace docs
   const requiredFiles = [
+    "README.md",
+    "docs/USER-GUIDE.md",
     "plugins/apex/server/dist/index.mjs",
     "plugins/apex/server/dist/launch-azure-mcp.mjs",
     "plugins/apex/server/scripts/cost-estimate.mjs",
