@@ -78,8 +78,8 @@ export function resolveDataFile(fileName: string): string {
   const pluginRoot = getPluginRoot();
   const candidates = [
     path.join(pluginRoot, "server", "data", fileName),
+    path.join(pluginRoot, "plugins", "apex", "server", "data", fileName),
     path.join(pluginRoot, ".github", "data", fileName),
-    path.join(pluginRoot, "apex-legacy", ".github", "data", fileName),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
@@ -92,8 +92,8 @@ export function resolveWorkflowGraphFile(): string {
   const candidates = [
     path.join(pluginRoot, "server", "data", "workflow-graph.json"),
     path.join(pluginRoot, "skills", "apex-workflow-engine", "templates", "workflow-graph.json"),
+    path.join(pluginRoot, "plugins", "apex", "skills", "apex-workflow-engine", "templates", "workflow-graph.json"),
     path.join(pluginRoot, ".github", "skills", "apex-workflow-engine", "templates", "workflow-graph.json"),
-    path.join(pluginRoot, "apex-legacy", ".github", "skills", "apex-workflow-engine", "templates", "workflow-graph.json"),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;

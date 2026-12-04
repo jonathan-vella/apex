@@ -70,7 +70,7 @@ export function resolveDiscoverScript(pluginRoot: string = getPluginRoot()): str
   const candidates = [
     path.join(pluginRoot, "server", "python", "discover.py"),
     path.join(pluginRoot, "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
-    path.join(pluginRoot, "apex-legacy", ".github", "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
+    path.join(pluginRoot, "plugins", "apex", "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
   ];
   for (const script of candidates) {
     if (fs.existsSync(script)) return script;

@@ -23,7 +23,7 @@ copilot plugin install apex@apex-plugins
 
 ```mermaid
 flowchart LR
-    S["Source<br/>plugins/apex/ · tools/ · apex-legacy/ · docs/plugin/"] --> B["npm run build:plugins<br/>(esbuild + LF normalize + SHA-256)"]
+    S["Source<br/>plugins/apex/ · tools/ · docs/plugin/"] --> B["npm run build:plugins<br/>(esbuild + LF normalize + SHA-256)"]
     B --> D["dist/plugins/<br/>(Marketplace Payload)"]
     D --> V["npm run validate:plugins<br/>(Schema · Closure · Least-Privilege)"]
     D --> T["test:mcp + test:phase4 + smoke:plugins<br/>(MCP 2026-07-28 · Isolated COPILOT_HOME)"]
@@ -58,7 +58,7 @@ npm run test:all
 
 | Path | Role |
 |---|---|
-| `plugins/apex/` | Plugin manifests (`plugin.json`, `mcp.json`), plugin-owned agents, `/apex-*` skills, and `hooks.json` |
+| `plugins/apex/` | Complete plugin source: manifests (`plugin.json`, `mcp.json`), 13 agents, 41 skills, `hooks.json`, and bundled data |
 | `.github/plugin/marketplace.json` | Marketplace catalog (`apex-plugins`, version-synced with `package.json`) |
 | `tools/mcp-servers/apex-mcp/` | TypeScript `apex-mcp` server (`src/index.ts`) and `launch-azure-mcp.ts` launcher |
 | `tools/apex-recall/` | Bundled Python 3.15 session recall engine (three-store isolated) |
@@ -66,8 +66,6 @@ npm run test:all
 | `tools/schemas/` | Runtime JSON schemas bundled into `server/schemas/` |
 | `docs/plugin/` | Source of truth for `jonathan-vella/apex-plugins` (`README.md` + `USER-GUIDE.md`) |
 | `docs/` | [ARCHITECTURE.md](./docs/ARCHITECTURE.md), [OPERATIONAL-RUNBOOK.md](./docs/OPERATIONAL-RUNBOOK.md), [PRD.md](./docs/PRD.md), [BACKLOG.md](./docs/BACKLOG.md) |
-| `apex-legacy/` | Read-only reference snapshot of legacy APEX source consumed by `build-plugins.mjs` |
-| `.archive/pre-reset-2026-11/` | Prior experiment preserved for historical reference only |
 
 ## Documentation Index
 

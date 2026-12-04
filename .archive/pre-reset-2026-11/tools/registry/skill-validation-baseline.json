@@ -1,6 +1,0 @@
-{
-  "$schema": "schemas/skill-validation-baseline.schema.json",
-  "schemaVersion": "1.0.0",
-  "policy": "Shrink-only. Each entry records one pre-existing validate:skills error for one skill. Fix the skill and delete the entry; validate:skills fails when an entry no longer matches a violation or names an unknown root, skill or rule. Never add entries for new violations.",
-  "entries": []
-}

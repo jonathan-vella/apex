@@ -15,8 +15,8 @@ import pytest
 from apex_recall.config import find_plugin_assets_root, get_db_path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-LEGACY_WORKFLOW_GRAPH = (
-    REPO_ROOT / "apex-legacy" / ".github" / "skills" / "apex-workflow-engine" / "templates" / "workflow-graph.json"
+WORKFLOW_GRAPH_SRC = (
+    REPO_ROOT / "plugins" / "apex" / "skills" / "apex-workflow-engine" / "templates" / "workflow-graph.json"
 )
 
 
@@ -52,11 +52,11 @@ def brownfield_env(tmp_path: Path) -> dict[str, Path]:
     plugin_root = tmp_path / "plugin-root"
     graph_dest = plugin_root / ".github" / "skills" / "apex-workflow-engine" / "templates" / "workflow-graph.json"
     graph_dest.parent.mkdir(parents=True)
-    shutil.copyfile(LEGACY_WORKFLOW_GRAPH, graph_dest)
+    shutil.copyfile(WORKFLOW_GRAPH_SRC, graph_dest)
 
     cost_script_dest = plugin_root / "tools" / "scripts" / "assessment-cost.mjs"
     cost_script_dest.parent.mkdir(parents=True)
-    shutil.copyfile(REPO_ROOT / "apex-legacy" / "tools" / "scripts" / "assessment-cost.mjs", cost_script_dest)
+    shutil.copyfile(REPO_ROOT / "tools" / "scripts" / "assessment-cost.mjs", cost_script_dest)
 
     baseline_dest = plugin_root / ".github" / "data" / "alz-corp-policy-baseline.json.gz"
     baseline_dest.parent.mkdir(parents=True)

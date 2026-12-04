@@ -9,10 +9,9 @@ Technical reference for maintaining, extending, testing, and releasing `apex@ape
 ```mermaid
 flowchart TB
     subgraph Authoring["apex-vnext (Authoring Repo)"]
-        M["Manifests & Plugin Assets<br/>plugins/apex/ · .github/plugin/marketplace.json"]
-        L["Legacy Reference Snapshot<br/>apex-legacy/.github/{agents,skills,instructions,data}"]
+        M["Plugin Source<br/>plugins/apex/{agents,skills,hooks,data} · .github/plugin/marketplace.json"]
         T["Runtime Tooling<br/>tools/mcp-servers/apex-mcp · tools/scripts · tools/schemas"]
-        P["Bundled Python<br/>tools/apex-recall · discover.py"]
+        P["Bundled Python<br/>tools/apex-recall"]
         D["Plugin Docs<br/>docs/plugin/{README,USER-GUIDE}.md"]
     end
 
@@ -58,7 +57,7 @@ flowchart TB
   - 1 visible entry point (`apex.agent.md`, `name: APEX`, `user-invocable: true`).
   - 12 hidden specialists (`user-invocable: false`): `02-requirements`, `03-architect`, `04-design`, `04g-governance`, `05-iac-planner`, `06-codegen`, `07-deploy`, `08-as-built`, `cost-estimate-subagent`, `iac-validate-subagent`, `iac-preview-subagent`, `policy-precheck-subagent`.
   - Adversarial reviews delegate to built-in read-only `rubber-duck`.
-  - `build-plugins.mjs` transforms retained legacy agents (stripping deprecated `agents:`, `handoffs:`, `infer:`, `argument-hint:`, rewriting `azure-mcp/*` → `apex-azure-mcp/*`, and injecting least-privilege `apex-mcp` notes) and copies plugin-owned agents verbatim.
+  - All 13 agents live directly in `plugins/apex/com.github.copilot/agents/` with clean Agent Plugins 1.0.0 frontmatter (`apex-azure-mcp/*`, least-privilege `apex-mcp` guidance, zero deprecated `agents:`/`handoffs:`/`infer:`/`argument-hint:`).
 - **41 Portable Skills (`plugins/apex/skills/`):** 38 runtime skills (with the 7 A-class runtime rules folded into `skills/<owning-skill>/references/rules/` and B-class refs decoupled into `references/`) + 3 plugin-owned slash-command skills (`apex-start`, `apex-resume`, `apex-health`).
 - **Advisory Hook (`plugins/apex/com.github.copilot/hooks/hooks.json`):** Declares `preToolUse` with `bash`, `powershell`, `windows`, `osx`, and `linux` keys pointing to `${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs`.
 
@@ -89,6 +88,6 @@ What `test:all` runs in order:
 ## 6. Contributing & Local Hooks
 
 - **Git hooks (`lefthook.yml`):** Installed automatically via `npm ci` (`prepare`). `pre-commit` runs `typecheck:mcp`, `validate-plugin.sh`, and `test:phase1`; `pre-push` runs `npm run test:all`. Keep `lefthook.yml` `run:` lines single-line with no double quotes for Windows compatibility.
-- **Do not edit `apex-legacy/` directly:** `apex-legacy/` is a clean reference snapshot; plugin-owned overrides and patches live in `plugins/apex/` and `tools/scripts/build-plugins.mjs`.
+- **Edit plugin assets directly in `plugins/apex/`:** Agents, skills, hooks, and static data live directly under `plugins/apex/`.
 - **Plugin docs live in `docs/plugin/`:** Edit `docs/plugin/README.md` and `docs/plugin/USER-GUIDE.md` in `apex-vnext`. `build-plugins.mjs` packages them into `dist/plugins/`, and `publish-plugin.mjs` publishes them to `jonathan-vella/apex-plugins`.
 - **Version bumps:** Keep `version` synchronized across `package.json`, `.github/plugin/marketplace.json`, and `plugins/apex/plugin.json` (`validate:plugins` enforces exact parity).
