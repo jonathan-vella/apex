@@ -947,6 +947,28 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   });
   assert.equal(polMapRes.structuredContent.ok, true);
 
+  // Regression: practical.action_readiness supports non-invalidating releases_hold records scoped to environments
+  const holdReleaseProbe = spawnSync(
+    process.platform === "win32" ? "python" : "python3",
+    [
+      "-c",
+      `import sys; sys.path.insert(0, sys.argv[1]); from apex_recall.practical import action_readiness; ` +
+        `data = {"decisions": {"material_inputs": {` +
+        `"target_policy_hold": {"input_id": "target_policy_hold", "owner": "user", "request_id": "r1", "environments": ["dev", "prod"], "value": {"blocked_actions": ["plan-complete", "code-complete", "deploy"], "release_condition": "verify target policy"}},` +
+        `"target_policy_hold_release_dev": {"input_id": "target_policy_hold_release_dev", "owner": "user", "request_id": "r2", "environments": ["dev"], "value": {"releases_hold": "target_policy_hold", "released_actions": ["plan-complete", "code-complete"]}}` +
+        `}}}; ` +
+        `assert action_readiness(data, "plan-complete", ["dev"])["status"] == "current"; ` +
+        `assert action_readiness(data, "code-complete", ["dev"])["status"] == "current"; ` +
+        `assert action_readiness(data, "deploy", ["dev"])["status"] == "blocked"; ` +
+        `assert action_readiness(data, "plan-complete", ["prod"])["status"] == "blocked"; ` +
+        `print("HOLD_RELEASE_OK")`,
+      path.join(BUILT_CORE, "server", "python"),
+    ],
+    { cwd: wsA, encoding: "utf8", shell: false, windowsHide: true },
+  );
+  assert.equal(holdReleaseProbe.status, 0, `hold release probe failed:\n${holdReleaseProbe.stderr}`);
+  assert.ok(holdReleaseProbe.stdout.includes("HOLD_RELEASE_OK"));
+
   // Regression: apex_iac(check_h2_order) accepts path-like artifact even when project is also provided
   const h2Both = await server.request("tools/call", {
     name: "apex_iac",

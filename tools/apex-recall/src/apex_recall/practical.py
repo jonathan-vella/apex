@@ -744,8 +744,26 @@ def cycle_paths(data: dict, step: str, gates: list[tuple[str, str]]) -> list[tup
 
 
 def action_readiness(data: dict, action: str, environments: list[str]) -> dict:
+    inputs = material_inputs(data)
+    released: dict[str, set[str]] = {}
+    for record in inputs.values():
+        value = record["value"]
+        if not isinstance(value, dict) or "releases_hold" not in value:
+            continue
+        target_hold = value.get("releases_hold")
+        actions = value.get("released_actions")
+        if (
+            not isinstance(target_hold, str)
+            or not target_hold.strip()
+            or not isinstance(actions, list)
+            or not actions
+            or not all(isinstance(item, str) and item for item in actions)
+        ):
+            raise ValueError("A scoped hold release requires releases_hold and released_actions")
+        if set(environments) <= set(record["environments"]):
+            released.setdefault(target_hold, set()).update(actions)
     holds = []
-    for key, record in material_inputs(data).items():
+    for key, record in inputs.items():
         value = record["value"]
         if not isinstance(value, dict) or "blocked_actions" not in value:
             continue
@@ -762,6 +780,8 @@ def action_readiness(data: dict, action: str, environments: list[str]) -> dict:
             raise ValueError("A scoped hold requires blocked actions and a release condition")
         affected = set(record["environments"]) | set(shared)
         if action in value["blocked_actions"] and affected.intersection(environments):
+            if action in released.get(key, set()):
+                continue
             holds.append({"input_id": key, "owner": record["owner"], "release_condition": value["release_condition"]})
     return {
         "status": "blocked" if holds else "current",
