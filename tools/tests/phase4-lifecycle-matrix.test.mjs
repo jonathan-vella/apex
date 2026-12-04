@@ -1016,7 +1016,7 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     arguments: { workspace: wsA },
     _meta: MODERN_META,
   });
-  assert.equal(healthRes.structuredContent.pluginVersion, "1.1.2");
+  assert.equal(healthRes.structuredContent.pluginVersion, "1.1.3");
 
   // Regression (v1.1.0): apex_review annotations are non-readonly and record validates mutual exclusion / requestId
   const toolsList = await server.request("tools/list", { _meta: MODERN_META });
@@ -1114,6 +1114,72 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   });
   assert.notEqual(mcpIssueB.isError, true, JSON.stringify(mcpIssueB));
   assert.equal(mcpIssueB.structuredContent.attempt.state, "issued");
+
+  // Regression (v1.1.3): Storage line with egress_gb authorizes Bandwidth query reservation & deployment-to-native SKU matching
+  const { skuMatchesNative } = await import("../scripts/cost-estimate.mjs");
+  assert.equal(skuMatchesNative("Standard_LRS", { skuName: "Hot LRS", armSkuName: "" }, "Storage"), true);
+  assert.equal(skuMatchesNative("Standard_LRS", { skuName: "Hot GRS", armSkuName: "" }, "Storage"), false);
+  assert.equal(skuMatchesNative("Standard_LRS", { skuName: "Premium LRS", armSkuName: "" }, "Storage"), false);
+  assert.equal(skuMatchesNative("Standard secrets", { skuName: "Standard", armSkuName: "" }, "Key Vault"), true);
+  assert.equal(skuMatchesNative("PerGB2018 Analytics Logs", { skuName: "Per GB", armSkuName: "" }, "Log Analytics"), true);
+  assert.equal(skuMatchesNative("Standard Private Endpoint", { skuName: "Standard", armSkuName: "" }, "Virtual Network"), true);
+  assert.equal(skuMatchesNative("Static metric alerts", { skuName: "Metric Alerts", armSkuName: "" }, "Azure Monitor"), true);
+  assert.equal(skuMatchesNative("Static metric alerts", { skuName: "Log Alerts", armSkuName: "" }, "Azure Monitor"), false);
+  assert.equal(skuMatchesNative("Consumption", { skuName: "Standard", armSkuName: "" }, "Azure Container Apps"), true);
+
+  const storageReqPathB = path.join(pricingDirB, "req-storage-b.json");
+  const bwQueryPathB = path.join(pricingDirB, "query-bw-b.json");
+  const storageOutPathB = path.join(pricingDirB, "out-storage-b.json");
+  fs.writeFileSync(
+    storageReqPathB,
+    JSON.stringify({
+      purpose: "monthly-estimate",
+      project_name: "other-app",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: storageOutPathB,
+      resource_list: [
+        {
+          name: "storage-data (dev, swedencentral)",
+          service_name: "Storage Account",
+          sku: "Standard_LRS",
+          region: "swedencentral",
+          quantity: 1,
+          usage: [
+            { dimension: "capacity_gb", amount: 15, unit: "GB", scope: "aggregate" },
+            { dimension: "read_operations", amount: 100000, unit: "operations", scope: "aggregate" },
+            { dimension: "write_operations", amount: 10000, unit: "operations", scope: "aggregate" },
+            { dimension: "egress_gb", amount: 5, unit: "GB", scope: "aggregate" },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+  fs.writeFileSync(
+    bwQueryPathB,
+    JSON.stringify({
+      serviceName: "Bandwidth",
+      armRegionName: "swedencentral",
+      currencyCode: "USD",
+      priceType: "Consumption",
+    }),
+    "utf8",
+  );
+  const mcpReserveBw = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace: wsB,
+      action: "reserve_query",
+      requestPath: "agent-output/other-app/_meta/pricing/req-storage-b.json",
+      queryPath: "agent-output/other-app/_meta/pricing/query-bw-b.json",
+      outputPath: "agent-output/other-app/_meta/pricing/out-storage-b.json",
+      callId: "wsb-bw-call-1",
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(mcpReserveBw.isError, true, JSON.stringify(mcpReserveBw));
+  assert.equal(mcpReserveBw.structuredContent.attempt.state, "planned");
 
   // Containment: nested mcp_failure.attempts[].evidence_path escaping wsB must be rejected
   const escapeFallbackReq = path.join(pricingDirB, "escape-fallback.json");

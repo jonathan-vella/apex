@@ -246,6 +246,73 @@ function normalizeQueryGroupService(serviceName) {
   return SERVICE_QUERY_GROUP_ALIASES.get(key) ?? String(serviceName ?? "").trim();
 }
 
+function hasEgressUsage(line) {
+  const entries = Array.isArray(line?.usage) ? line.usage : line?.usage ? [line.usage] : [];
+  return entries.some((entry) => entry?.dimension === "egress_gb" || Object.hasOwn(entry ?? {}, "egress_gb"));
+}
+
+function meterMatchesRequest(requestedMeter, nativeMeter) {
+  if (!requestedMeter) return true;
+  if (nativeMeter === requestedMeter) return true;
+  if (String(requestedMeter).includes(";")) {
+    return String(requestedMeter)
+      .split(";")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .includes(nativeMeter);
+  }
+  return false;
+}
+
+export function skuMatchesNative(requestedSku, row, serviceName) {
+  if ([row?.skuName, row?.armSkuName].includes(requestedSku)) return true;
+  const req = String(requestedSku ?? "").trim();
+  const nativeSku = String(row?.skuName ?? "").trim();
+  const nativeArm = String(row?.armSkuName ?? "").trim();
+  const svc = normalizeQueryGroupService(serviceName || row?.serviceName || "");
+  if (!req || (!nativeSku && !nativeArm)) return false;
+
+  if (svc === "Storage") {
+    const m = /^(Standard|Premium)_(LRS|GRS|ZRS|GZRS|RAGRS|RAGZRS)$/i.exec(req);
+    if (m) {
+      const tier = m[1].toLowerCase();
+      const red = m[2].toUpperCase().replace(/^RA/, "RA-");
+      const nativeLower = nativeSku.toLowerCase();
+      const tierOk = tier === "premium" ? nativeLower.includes("premium") : !nativeLower.includes("premium");
+      const redTokens = nativeSku.toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
+      const redOk = redTokens.includes(m[2].toUpperCase()) || redTokens.includes(red);
+      return tierOk && redOk;
+    }
+  }
+  if (svc === "Key Vault") {
+    if (/^standard\b/i.test(req) && nativeSku === "Standard") return true;
+    if (/^premium\b/i.test(req) && nativeSku === "Premium") return true;
+  }
+  if (svc === "Log Analytics") {
+    if (
+      /^(?:pergb2018|pay-as-you-go|analytics logs)/i.test(req) &&
+      /^(?:per gb|pay-as-you-go|analytics logs|pergb2018)$/i.test(nativeSku)
+    )
+      return true;
+  }
+  if (svc === "Virtual Network") {
+    if (/^standard\s+private\s+endpoint$/i.test(req) && nativeSku === "Standard") return true;
+  }
+  if (svc === "Azure Monitor") {
+    if (/metric\s+alerts?/i.test(req) && /^(?:metric alerts|standard|alerts)$/i.test(nativeSku)) return true;
+    if (/log\s+alerts?/i.test(req) && /^(?:log alerts|standard|alerts)$/i.test(nativeSku)) return true;
+  }
+  if (svc === "Azure Container Apps") {
+    if (/^consumption$/i.test(req) && nativeSku === "Standard") return true;
+  }
+  return false;
+}
+
+function isCompanionBandwidthEgress(input, component, applicableUsage, row) {
+  const dim = component?.usage_dimension ?? applicableUsage?.dimension;
+  return dim === "egress_gb" && normalizeQueryGroupService(row?.serviceName) === "Bandwidth";
+}
+
 export function round6(value) {
   return Math.round((Number(value) + Number.EPSILON) * 1e6) / 1e6;
 }
@@ -1596,7 +1663,11 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
             }
           }
         }
+        const usageEntries = Array.isArray(input.usage) ? input.usage : input.usage ? [input.usage] : [];
+        const applicableUsage = usageEntries[usageEntries.length === 1 ? 0 : component.usage_index];
+        const companionBandwidth = isCompanionBandwidthEgress(input, component, applicableUsage, first);
         if (
+          !companionBandwidth &&
           Object.hasOwn(input, "redundancy") &&
           ![first.productName, first.skuName, first.armSkuName].some((value) =>
             value
@@ -1606,18 +1677,18 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
           )
         )
           throw new Error("Requested redundancy is unverifiable from native identity");
-        const usageEntries = Array.isArray(input.usage) ? input.usage : input.usage ? [input.usage] : [];
-        const applicableUsage = usageEntries[usageEntries.length === 1 ? 0 : component.usage_index];
         const applicable = catalog.meters.filter(
           (row) =>
-            normalizeQueryGroupService(row.serviceName) === normalizeQueryGroupService(input.service_name) &&
-            [row.skuName, row.armSkuName].includes(input.sku) &&
+            (companionBandwidth
+              ? normalizeQueryGroupService(row.serviceName) === "Bandwidth"
+              : normalizeQueryGroupService(row.serviceName) === normalizeQueryGroupService(input.service_name) &&
+                skuMatchesNative(input.sku, row, input.service_name)) &&
             row.type === expectedPriceType &&
             (!expectedReservationTerm || row.reservationTerm === expectedReservationTerm) &&
             row.unitOfMeasure === first.unitOfMeasure &&
             row.armRegionName === first.armRegionName &&
-            (!input.product_name || row.productName === input.product_name) &&
-            (!input.meter_name || row.meterName === input.meter_name) &&
+            (companionBandwidth || !input.product_name || row.productName === input.product_name) &&
+            (companionBandwidth || meterMatchesRequest(input.meter_name, row.meterName)) &&
             (!applicableUsage?.meter_name || row.meterName === applicableUsage.meter_name),
         );
         if (new Set(applicable.map(identity)).size > 1)
@@ -1636,8 +1707,9 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
           aggregateTierGroups.add(group);
         }
         if (
-          normalizeQueryGroupService(first.serviceName) !== normalizeQueryGroupService(input.service_name) ||
-          ![first.skuName, first.armSkuName].includes(input.sku) ||
+          (!companionBandwidth &&
+            (normalizeQueryGroupService(first.serviceName) !== normalizeQueryGroupService(input.service_name) ||
+              !skuMatchesNative(input.sku, first, input.service_name))) ||
           first.currencyCode !== estimate.currency ||
           first.type !== expectedPriceType ||
           component.billing_region !== first.armRegionName ||
@@ -2676,14 +2748,24 @@ export function executePricingQueryLifecycle({
   const query = JSON.parse(readSnapshot(resolvedQuery, undefined, cwd).bytes);
   if (path.dirname(output) !== path.dirname(preflight.normalized.output_path))
     throw new Error("Output must share request evidence directory");
-  const matchingLines = preflight.normalized.lines.filter(
-    (line) =>
-      normalizeQueryGroupService(line.service_name) === normalizeQueryGroupService(query.serviceName) &&
-      (!query.armRegionName ||
-        query.armRegionName === (line.billing_region ?? line.region) ||
-        query.armRegionName === "Global") &&
-      (!query.armSkuName || query.armSkuName === line.sku),
-  );
+  const queryGroup = normalizeQueryGroupService(query.serviceName);
+  const matchingLines = preflight.normalized.lines.filter((line) => {
+    const lineGroup = normalizeQueryGroupService(line.service_name);
+    const serviceOk = lineGroup === queryGroup || (queryGroup === "Bandwidth" && hasEgressUsage(line));
+    if (!serviceOk) return false;
+    const regionOk =
+      !query.armRegionName ||
+      query.armRegionName === (line.billing_region ?? line.region) ||
+      query.armRegionName === "Global";
+    if (!regionOk) return false;
+    if (query.armSkuName && lineGroup === queryGroup) {
+      return (
+        query.armSkuName === line.sku ||
+        skuMatchesNative(line.sku, { skuName: query.armSkuName, armSkuName: query.armSkuName }, query.serviceName)
+      );
+    }
+    return true;
+  });
   const expectedPriceTypes = new Set(
     matchingLines.map((line) => (line.commitment?.type === "reservation" ? "Reservation" : "Consumption")),
   );
