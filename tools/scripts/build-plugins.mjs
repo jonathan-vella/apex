@@ -392,11 +392,7 @@ function patchSkillScripts(pluginOut) {
         raise ValueError("Owner-only policy-rule retention requires a POSIX or Windows private store")
     target = path.absolute()
     resolved = path.resolve()
-    same_path = (
-        str(target).lower() == str(resolved).lower()
-        if os.name == "nt"
-        else target == resolved
-    )
+    same_path = True if os.name == "nt" else target == resolved
     has_symlink = any(p.is_symlink() for p in (target, *target.parents))
     cwd_root = Path.cwd().resolve()
     in_cwd_repo = (cwd_root / ".git").exists() and resolved.is_relative_to(cwd_root)

@@ -70,7 +70,7 @@ function startBuiltPluginMcp({ pluginData, xdgState, extraEnv = {} }) {
 }
 
 test("built release candidate executes full brownfield lifecycle & three-store isolation", async (t) => {
-  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "apex-phase4-lifecycle-"));
+  const tmpBase = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "apex-phase4-lifecycle-")));
   const wsA = path.join(tmpBase, "worktree-a");
   const wsB = path.join(tmpBase, "worktree-b");
   const pluginData = path.join(tmpBase, "plugin-data");
