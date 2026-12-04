@@ -159,6 +159,16 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     "fetch-retail-price-evidence.mjs",
     "render-sku-manifest-md.mjs",
     "derive-sku-allowlist.mjs",
+    "validate-sku-manifest.mjs",
+    "stamp-sku-manifest-commit.mjs",
+    "validate-avm-module-versions.mjs",
+    "validate-plan-avm-pins.mjs",
+    "render-session-handoff.mjs",
+    "validate-provider-payload.mjs",
+    "validate-environment-manifest.mjs",
+    "resolve-deployment-inputs.mjs",
+    "summarize-deployment-preview.mjs",
+    "validate-policy-precheck.mjs",
     "pretool-guard.mjs",
   ];
   fs.mkdirSync(path.join(pluginOut, "server/scripts"), { recursive: true });
