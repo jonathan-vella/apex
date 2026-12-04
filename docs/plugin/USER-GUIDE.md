@@ -32,7 +32,79 @@ Verify Python FTS5 support:
 python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"
 ```
 
-### Single-Store Installation (Recommended)
+### Automated Setup Scripts (Per Environment)
+
+Use the maintained setup scripts in [`scripts/`](../scripts/) to verify or install prerequisites and install, update, or uninstall `apex@apex-plugins` in one step. Minimum versions are tracked in [`scripts/prereqs.json`](../scripts/prereqs.json) and validated against `package.json` and `pyproject.toml` on every release build so scripts never drift.
+
+#### Windows (PowerShell + `winget`)
+
+```powershell
+# Download and inspect first (recommended)
+irm https://raw.githubusercontent.com/jonathan-vella/apex-plugins/main/scripts/setup-windows.ps1 -OutFile setup-windows.ps1
+
+# Core prerequisites (Node 26 LTS, Python 3.15 + FTS5, Copilot CLI) + install APEX
+.\setup-windows.ps1
+
+# Also install Azure CLI, Bicep, Terraform, and azd
+.\setup-windows.ps1 -WithAzureTools
+
+# Check prerequisites only (no installs)
+.\setup-windows.ps1 -VerifyOnly
+
+# Update or uninstall (checks that VS Code / Copilot App are closed first)
+.\setup-windows.ps1 -Update
+.\setup-windows.ps1 -Uninstall
+```
+
+#### macOS (Homebrew)
+
+```bash
+# Download and inspect first (recommended)
+curl -fsSLO https://raw.githubusercontent.com/jonathan-vella/apex-plugins/main/scripts/setup-macos.sh
+chmod +x setup-macos.sh
+
+# Core prerequisites + install APEX
+./setup-macos.sh
+
+# Also install Azure CLI, Bicep, Terraform, and azd
+./setup-macos.sh --with-azure-tools
+
+# Check prerequisites only, update, or uninstall
+./setup-macos.sh --verify-only
+./setup-macos.sh --update
+./setup-macos.sh --uninstall
+```
+
+#### Linux & WSL2 (`apt` / `dnf`)
+
+```bash
+# Download and inspect first (recommended)
+curl -fsSLO https://raw.githubusercontent.com/jonathan-vella/apex-plugins/main/scripts/setup-linux.sh
+chmod +x setup-linux.sh
+
+# Core prerequisites + install APEX
+./setup-linux.sh
+
+# Also install Azure CLI, Bicep, Terraform, and azd
+./setup-linux.sh --with-azure-tools
+
+# Check prerequisites only, update, or uninstall
+./setup-linux.sh --verify-only
+./setup-linux.sh --update
+./setup-linux.sh --uninstall
+```
+
+#### Script Options Summary
+
+| Option (macOS / Linux) | Option (Windows) | Behavior |
+|---|---|---|
+| *(default)* | *(default)* | Checks/installs core prerequisites (Node 26 LTS, Python 3.15 + FTS5, Copilot CLI) and installs `apex@apex-plugins` |
+| `--with-azure-tools` | `-WithAzureTools` | Also installs Azure CLI, Bicep, Terraform, and Azure Developer CLI (`azd`) |
+| `--verify-only` | `-VerifyOnly` | Read-only check of installed versions and Python FTS5 (makes no changes; exits non-zero if anything is missing) |
+| `--update` | `-Update` | Runs `copilot plugin update apex@apex-plugins` (on Windows, guards against open VS Code / Copilot App file locks) |
+| `--uninstall` | `-Uninstall` | Runs `copilot plugin uninstall apex@apex-plugins` (on Windows, guards against open VS Code / Copilot App file locks) |
+
+### Single-Store Installation (Manual)
 
 Install **once** via Copilot CLI so all three hosts share `~/.copilot/installed-plugins/`:
 

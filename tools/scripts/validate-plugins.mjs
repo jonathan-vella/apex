@@ -180,10 +180,14 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 5. Verify folded A-class rules + required bundled server closure + marketplace docs
+  // 5. Verify folded A-class rules + required bundled server closure + marketplace docs & setup scripts
   const requiredFiles = [
     "README.md",
     "docs/USER-GUIDE.md",
+    "scripts/prereqs.json",
+    "scripts/setup-windows.ps1",
+    "scripts/setup-macos.sh",
+    "scripts/setup-linux.sh",
     "plugins/apex/server/dist/index.mjs",
     "plugins/apex/server/dist/launch-azure-mcp.mjs",
     "plugins/apex/server/scripts/cost-estimate.mjs",
@@ -229,6 +233,59 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     if (entry) {
       for (const field of ["bash", "powershell", "windows", "osx", "linux"]) {
         check(typeof entry[field] === "string" && entry[field].includes("${PLUGIN_ROOT}"), `hooks.json preToolUse[0] must declare ${field} with \${PLUGIN_ROOT}`);
+      }
+    }
+  }
+
+  // 7. Validate scripts/prereqs.json stays synced with package.json, pyproject.toml, and setup script defaults
+  const prereqsPath = path.join(root, "scripts/prereqs.json");
+  if (fs.existsSync(prereqsPath)) {
+    const prereqs = readJson(prereqsPath);
+    const engineNode = (rootPkg.engines?.node || "").replace(/^>=\s*/, "");
+    check(prereqs.node === engineNode, `scripts/prereqs.json node (${prereqs.node}) != package.json engines.node (${engineNode})`);
+
+    const pyprojPath = path.join(REPO_ROOT, "tools/apex-recall/pyproject.toml");
+    if (fs.existsSync(pyprojPath)) {
+      const pyMatch = /requires-python\s*=\s*"\s*>=\s*([0-9]+\.[0-9]+)(?:\.[0-9]+)?"/.exec(fs.readFileSync(pyprojPath, "utf8"));
+      if (pyMatch) {
+        check(
+          prereqs.python.startsWith(`${pyMatch[1]}.`),
+          `scripts/prereqs.json python (${prereqs.python}) does not match pyproject.toml requires-python (>=${pyMatch[1]})`,
+        );
+      }
+    }
+
+    const ps1 = fs.readFileSync(path.join(root, "scripts/setup-windows.ps1"), "utf8");
+    check(!ps1.includes("\r\n"), "scripts/setup-windows.ps1 must use LF line endings");
+    for (const [varName, key] of [
+      ["MinNode", "node"],
+      ["MinPython", "python"],
+      ["MinCopilotCli", "copilotCli"],
+      ["MinAzureCli", "azureCli"],
+      ["MinBicep", "bicep"],
+      ["MinTerraform", "terraform"],
+    ]) {
+      check(
+        new RegExp(`\\$${varName}\\s*=\\s*"${prereqs[key].replaceAll(".", "\\.")}"`).test(ps1),
+        `scripts/setup-windows.ps1 $${varName} out of sync with prereqs.json (${prereqs[key]})`,
+      );
+    }
+
+    for (const shRel of ["scripts/setup-macos.sh", "scripts/setup-linux.sh"]) {
+      const sh = fs.readFileSync(path.join(root, shRel), "utf8");
+      check(!sh.includes("\r\n"), `${shRel} must use LF line endings`);
+      for (const [varName, key] of [
+        ["MIN_NODE", "node"],
+        ["MIN_PYTHON", "python"],
+        ["MIN_COPILOT_CLI", "copilotCli"],
+        ["MIN_AZURE_CLI", "azureCli"],
+        ["MIN_BICEP", "bicep"],
+        ["MIN_TERRAFORM", "terraform"],
+      ]) {
+        check(
+          new RegExp(`^${varName}="${prereqs[key].replaceAll(".", "\\.")}"$`, "m").test(sh),
+          `${shRel} ${varName} out of sync with prereqs.json (${prereqs[key]})`,
+        );
       }
     }
   }

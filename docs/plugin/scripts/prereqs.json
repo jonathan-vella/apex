@@ -1,0 +1,10 @@
+{
+  "node": "26.13.1",
+  "python": "3.15.0",
+  "copilotCli": "1.0.115",
+  "azureCli": "2.55.0",
+  "bicep": "0.21.0",
+  "terraform": "1.11.0",
+  "marketplace": "jonathan-vella/apex-plugins",
+  "plugin": "apex@apex-plugins"
+}

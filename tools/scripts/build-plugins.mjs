@@ -125,13 +125,14 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   fs.rmSync(outRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   fs.mkdirSync(outRoot, { recursive: true });
 
-  // 1. Copy marketplace.json and marketplace docs
+  // 1. Copy marketplace.json, marketplace docs, and setup scripts
   copyFileNormalized(
     path.join(REPO_ROOT, ".github/plugin/marketplace.json"),
     path.join(outRoot, ".github/plugin/marketplace.json"),
   );
   copyFileNormalized(path.join(REPO_ROOT, "docs/plugin/README.md"), path.join(outRoot, "README.md"));
   copyFileNormalized(path.join(REPO_ROOT, "docs/plugin/USER-GUIDE.md"), path.join(outRoot, "docs/USER-GUIDE.md"));
+  copyDirNormalized(path.join(REPO_ROOT, "docs/plugin/scripts"), path.join(outRoot, "scripts"));
 
   // 2. Copy consolidated plugin source (`plugins/apex/`)
   const pluginOut = path.join(outRoot, "plugins/apex");
