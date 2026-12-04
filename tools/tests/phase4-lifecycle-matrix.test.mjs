@@ -969,6 +969,34 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(holdReleaseProbe.status, 0, `hold release probe failed:\n${holdReleaseProbe.stderr}`);
   assert.ok(holdReleaseProbe.stdout.includes("HOLD_RELEASE_OK"));
 
+  // Regression (v1.1.2): grant_phase allows binding policy_source/azure_read_scope captured under the same approval request_id
+  const policyBindProbe = spawnSync(
+    process.platform === "win32" ? "python" : "python3",
+    [
+      "-c",
+      `import sys; sys.path.insert(0, sys.argv[1]); from apex_recall.practical import grant_phase; ` +
+        `data = {"decisions": {"workflow_contract": "practical-v1", "material_inputs": {` +
+        `"arch_auth": {"input_id": "arch_auth", "owner": "user", "request_id": "gate-1", "environments": ["dev"], "value": {"ok": True}},` +
+        `"policy_source": {"input_id": "policy_source", "owner": "user", "request_id": "gate-1", "environments": ["dev"], "value": {"kind": "target"}},` +
+        `"azure_read_scope": {"input_id": "azure_read_scope", "owner": "user", "request_id": "gate-1", "environments": ["dev"], "value": {"policy_read_scope": "subscription-and-inherited"}},` +
+        `"other_input": {"input_id": "other_input", "owner": "user", "request_id": "gate-1", "environments": ["dev"], "value": {"x": 1}}` +
+        `}}}; ` +
+        `grant_phase(data, "2", {"request_id": "gate-1", "input_ids": ["arch_auth"], "environments": ["dev"]}); ` +
+        `grant_phase(data, "2", {"request_id": "gate-1", "input_ids": ["arch_auth", "policy_source", "azure_read_scope"], "environments": ["dev"]}); ` +
+        `failed = False\n` +
+        `try:\n` +
+        `  grant_phase(data, "2", {"request_id": "gate-1", "input_ids": ["arch_auth", "policy_source", "azure_read_scope", "other_input"], "environments": ["dev"]})\n` +
+        `except ValueError:\n` +
+        `  failed = True\n` +
+        `assert failed, "Non-policy expansion with same request_id must still fail"; ` +
+        `print("POLICY_BIND_OK")`,
+      path.join(BUILT_CORE, "server", "python"),
+    ],
+    { cwd: wsA, encoding: "utf8", shell: false, windowsHide: true },
+  );
+  assert.equal(policyBindProbe.status, 0, `policy bind probe failed:\n${policyBindProbe.stderr}`);
+  assert.ok(policyBindProbe.stdout.includes("POLICY_BIND_OK"));
+
   // Regression: apex_iac(check_h2_order) accepts path-like artifact even when project is also provided
   const h2Both = await server.request("tools/call", {
     name: "apex_iac",
@@ -988,7 +1016,7 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     arguments: { workspace: wsA },
     _meta: MODERN_META,
   });
-  assert.equal(healthRes.structuredContent.pluginVersion, "1.1.1");
+  assert.equal(healthRes.structuredContent.pluginVersion, "1.1.2");
 
   // Regression (v1.1.0): apex_review annotations are non-readonly and record validates mutual exclusion / requestId
   const toolsList = await server.request("tools/list", { _meta: MODERN_META });

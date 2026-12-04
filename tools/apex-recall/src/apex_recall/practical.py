@@ -176,7 +176,18 @@ def grant_phase(data: dict, step: str, scope: dict) -> None:
     existing = data.setdefault("decisions", {}).setdefault("phase_scopes", {}).get(step)
     if existing and existing != scope:
         if existing["request_id"] == scope["request_id"]:
-            raise ValueError("Scope expansion requires new owner approval provenance")
+            same_envs = set(scope["environments"]) <= set(existing["environments"])
+            added = set(scope["input_ids"]) - set(existing["input_ids"])
+            removed = set(existing["input_ids"]) - set(scope["input_ids"])
+            binding_same_approval_policy_inputs = (
+                same_envs
+                and not removed
+                and bool(added)
+                and added <= {"policy_source", "azure_read_scope"}
+                and all(inputs[key]["request_id"] == scope["request_id"] for key in added)
+            )
+            if not binding_same_approval_policy_inputs:
+                raise ValueError("Scope expansion requires new owner approval provenance")
         data.setdefault("decision_log", []).append(
             {
                 "decision": "Explicit phase scope revision without resetting review history",

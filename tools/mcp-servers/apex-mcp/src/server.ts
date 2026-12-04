@@ -146,7 +146,7 @@ function readCachedJson(filePath: string): unknown {
   return catalogCache.get(filePath);
 }
 
-const SERVER_VERSION = "1.1.1";
+const SERVER_VERSION = "1.1.2";
 
 function assertPricingPayloadPathsContained(realRoot: string, raw: Record<string, unknown>): void {
   for (const key of ["output_path", "manifest_path", "request_path"] as const) {
