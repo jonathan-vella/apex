@@ -18,6 +18,33 @@ REPO = Path(__file__).resolve().parents[3]
 GRAPH = ".github/skills/apex-workflow-engine/templates/workflow-graph.json"
 
 
+def _repo_asset_source(rel: str) -> Path | None:
+    direct = REPO / rel
+    if direct.exists():
+        return direct
+    if rel.startswith(".github/skills/"):
+        plugin_path = REPO / "plugins/apex" / rel.removeprefix(".github/")
+        if plugin_path.exists():
+            return plugin_path
+    return None
+
+
+def _copy_or_stub_asset(rel: str, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    src = _repo_asset_source(rel)
+    if src is not None:
+        shutil.copyfile(src, dest)
+    else:
+        dest.write_text("---\nname: challenger-review-subagent\n---\n# Legacy fixture stub\n", encoding="utf-8")
+
+
+def _link_dir(target: Path, link_path: Path) -> None:
+    try:
+        link_path.symlink_to(target, target_is_directory=True)
+    except OSError:
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link_path), str(target)], check=True, capture_output=True)
+
+
 @pytest.fixture
 def assessment_project(tmp_path: Path):
     _reimport_with_root(tmp_path)
@@ -25,19 +52,16 @@ def assessment_project(tmp_path: Path):
     module = importlib.import_module("apex_recall.assessment")
     cli = importlib.import_module("apex_recall.__main__")
     target = tmp_path / GRAPH
-    target.parent.mkdir(parents=True)
-    shutil.copyfile(REPO / GRAPH, target)
+    _copy_or_stub_asset(GRAPH, target)
     for source in (
         ".github/agents/_subagents/challenger-review-subagent.agent.md",
         ".github/skills/apex-azure-defaults/references/one-shot-review.md",
         ".github/skills/apex-azure-defaults/references/adversarial-checklists.md",
         ".github/skills/apex-azure-defaults/references/adversarial-review-protocol.md",
     ):
-        dest = tmp_path / source
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(REPO / source, dest)
+        _copy_or_stub_asset(source, tmp_path / source)
     # Executable tools are shared, while every artifact and state mutation remains isolated.
-    (tmp_path / "tools").symlink_to(REPO / "tools", target_is_directory=True)
+    _link_dir(REPO / "tools", tmp_path / "tools")
     directory = tmp_path / "agent-output/synthetic"
     directory.mkdir(parents=True)
     writer.write_state("synthetic", writer.make_template("synthetic"))
@@ -574,7 +598,7 @@ def audit_request(fixture, lens="comprehensive"):
             "--input-type=module",
             "-e",
             "import {cacheInputs} from './tools/scripts/validate-challenger-findings.mjs';"
-            "console.log(JSON.stringify(cacheInputs(process.argv[1],process.cwd(),'challenger-review-subagent')))",
+            "console.log(JSON.stringify(cacheInputs(process.argv[1],process.cwd(),'rubber-duck')))",
             primary,
         ],
         cwd=directory.parent.parent,

@@ -5,6 +5,7 @@ import importlib
 import json
 import shutil
 import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -454,7 +455,10 @@ def test_gap_only_cost_contract_never_becomes_zero_or_implementation_approval(tm
 
 
 def _feasibility_snapshot(tmp_path: Path, snapshot: Path, subscription: str) -> dict:
-    source = Path(__file__).resolve().parents[3] / ".github/skills/apex-azure-governance-discovery/scripts"
+    repo_root = Path(__file__).resolve().parents[3]
+    source = repo_root / "plugins/apex/skills/apex-azure-governance-discovery/scripts"
+    if not source.exists():
+        source = repo_root / ".github/skills/apex-azure-governance-discovery/scripts"
     scripts = tmp_path / ".github/skills/apex-azure-governance-discovery/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     for name in ("discover.py", "render_governance.py"):
@@ -462,7 +466,7 @@ def _feasibility_snapshot(tmp_path: Path, snapshot: Path, subscription: str) -> 
     # Empty findings signature uses the same deterministic collector algorithm, not an invented approval.
     calculated = subprocess.run(
         [
-            "python3",
+            sys.executable,
             "-c",
             "import sys;sys.path.insert(0,sys.argv[1]);from render_governance import _completeness_signature;"
             "print(_completeness_signature([]))",
@@ -674,7 +678,10 @@ def test_multi_subscription_feasibility_rejects_incomplete_or_unsafe_index(tmp_p
         entries[1]["path"] = "../../../outside.json"
     else:
         link = index.parent / "symlink.json"
-        link.symlink_to(snapshots[1])
+        try:
+            link.symlink_to(snapshots[1])
+        except OSError:
+            pytest.skip("File symlinks require Developer Mode or elevated privileges on Windows")
         entries[1]["path"] = link.name
     index.write_text(json.dumps(document))
     with pytest.raises(ValueError, match="cover exactly|Duplicate|distinct|index-relative|workspace"):

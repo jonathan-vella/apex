@@ -18,6 +18,12 @@
     "validate:plugins": "node tools/scripts/validate-plugins.mjs",
     "smoke:plugins": "node tools/scripts/smoke-plugin-install.mjs",
     "publish:dry": "node tools/scripts/publish-plugin.mjs",
+    "test:recall": "python -m pytest tools/apex-recall/tests -q",
+    "test:e2e-unit": "node --test tools/tests/e2e-harness.test.mjs",
+    "check:e2e": "node tools/scripts/check-e2e.mjs",
+    "e2e:bicep": "node tools/scripts/e2e-bicep-canary.mjs",
+    "e2e:terraform": "node tools/scripts/e2e-terraform-canary.mjs",
+    "e2e:heal": "node tools/scripts/e2e-self-heal.mjs",
     "test:all": "npm run test:phase1 && npm run typecheck:mcp && npm run build:plugins && npm run validate:plugins && npm run test:mcp && npm run test:phase4 && npm run smoke:plugins"
   },
   "dependencies": {

@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import zipfile
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -19,6 +20,7 @@ import pytest
 from .test_assessment import (
     GRAPH,
     REPO,
+    _repo_asset_source,
     analysis,
     audit,
     audit_request,
@@ -49,7 +51,7 @@ REGISTER = {
 
 
 def graph_version(directory: Path, version: str) -> None:
-    graph = json.loads((REPO / GRAPH).read_text())
+    graph = json.loads(_repo_asset_source(GRAPH).read_text(encoding="utf-8"))
     graph["metadata"]["version"] = version
     if version == "3.1":
         del graph["profiles"]["assessment"]["bundle_contracts"]
@@ -307,7 +309,11 @@ def test_missing_python_dependency_is_a_real_runtime_blocker(assessment_project,
     analysis(directory, req)
     binaries = directory.parent.parent / "node-only"
     binaries.mkdir()
-    (binaries / "node").symlink_to(shutil.which("node"))
+    node_bin = shutil.which("node")
+    if os.name == "nt":
+        (binaries / "node.cmd").write_text(f'@"{node_bin}" %*\r\n', encoding="utf-8")
+    else:
+        (binaries / "node").symlink_to(node_bin)
     execute = subprocess.run
 
     def no_python(*args, **kwargs):
@@ -474,7 +480,7 @@ def test_v3_visual_charts_contract_requires_waf_scores_and_rendered_charts(asses
         )
     )
     subprocess.run(
-        ["python3", str(REPO / "tools/scripts/render-assessment-charts.py"), "--project-dir", str(directory)],
+        [sys.executable, str(REPO / "tools/scripts/render-assessment-charts.py"), "--project-dir", str(directory)],
         check=True,
     )
     assert invoke(cli, "advance", phase="analysis") == 0

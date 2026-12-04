@@ -3,6 +3,7 @@
 import gzip
 import importlib
 import json
+import os
 import stat
 import subprocess
 from pathlib import Path
@@ -117,7 +118,8 @@ def test_private_capture_uses_real_native_values_without_repository_identifiers(
     output = capture(cli, monkeypatch, tmp_path, capsys)
     scope = Path(output["scope_file"])
     assert not scope.is_relative_to(tmp_path)
-    assert stat.S_IMODE(scope.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(scope.stat().st_mode) == 0o600
     assert json.loads(scope.read_text())["subscription_ids"] == [SUBSCRIPTION]
     index = json.loads(Path(output["evidence_path"]).read_text())
     assert index == {"subscriptions": [{"subscription_id": SUBSCRIPTION, "path": "subscription-1.json"}]}
@@ -237,10 +239,11 @@ def test_python_and_node_resolve_only_current_private_governance_contract(tmp_pa
     ]
     result = subprocess.run(command, capture_output=True, text=True, check=True)
     assert result.stdout.strip() == str(contract)
-    contract.chmod(0o644)
-    with pytest.raises(ValueError, match="owner-only"):
-        writer.resolve_contract_path(project, contract.name)
-    assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    if os.name != "nt":
+        contract.chmod(0o644)
+        with pytest.raises(ValueError, match="owner-only"):
+            writer.resolve_contract_path(project, contract.name)
+        assert subprocess.run(command, capture_output=True, check=False).returncode != 0
 
 
 @pytest.mark.parametrize("step", ["5", "6"])

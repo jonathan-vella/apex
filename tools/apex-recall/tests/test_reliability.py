@@ -301,7 +301,7 @@ def test_handoff_cli_preserves_file_without_explicit_revision(tmp_path):
         "--project",
         "synthetic",
         "--owner",
-        "06b-Bicep CodeGen",
+        "06-CodeGen",
         "--operation",
         "code generation only",
     ]

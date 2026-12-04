@@ -210,7 +210,7 @@ def _prerequisite_recovery(project: str, data: dict, active_step: str) -> dict:
                         selected,
                         review_paths=[(artifact, sidecar)],
                     )
-                artifact_path = str(artifact.resolve().relative_to(root))
+                artifact_path = artifact.resolve().relative_to(root).as_posix()
                 review_results.append(
                     {
                         "step": step,
@@ -340,7 +340,7 @@ def build_handoff_payload(project: str, data: dict, auto_selected: bool = False)
         for rel_name in CANONICAL_STEP_ARTIFACTS.get(comp_step, []):
             candidate = resolve_project_file(pdir, rel_name)
             if candidate.is_file():
-                rel_path = str(candidate.resolve().relative_to(root))
+                rel_path = candidate.resolve().relative_to(root).as_posix()
                 if rel_path not in seen:
                     seen.add(rel_path)
                     frozen_artifacts.append(rel_path)
@@ -350,7 +350,7 @@ def build_handoff_payload(project: str, data: dict, auto_selected: bool = False)
                 if not art_path.is_file():
                     art_path = resolve_project_file(pdir, Path(art).name)
                 if art_path.is_file():
-                    rel_art = str(art_path.resolve().relative_to(root))
+                    rel_art = art_path.resolve().relative_to(root).as_posix()
                     if rel_art not in seen:
                         seen.add(rel_art)
                         frozen_artifacts.append(rel_art)

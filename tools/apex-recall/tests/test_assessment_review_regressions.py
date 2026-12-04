@@ -164,6 +164,7 @@ def close_original_cycles(fixture) -> None:
         document.update({"cache_inputs": req["cache_inputs"], "supporting_inputs": req["supporting_inputs"]})
         document["review_execution"].update(
             {
+                "reviewer": req["cache_inputs"]["reviewer"],
                 "request_id": req["request_id"],
                 "worker_id": f"repair-worker-{index}",
                 "tool_call_id": f"repair-call-{index}",
@@ -544,6 +545,7 @@ def test_publication_retry_recovers_once_when_closure_fails_recorder_with_unchan
     document.update({"cache_inputs": pub_req["cache_inputs"], "supporting_inputs": pub_req["supporting_inputs"]})
     document["review_execution"].update(
         {
+            "reviewer": pub_req["cache_inputs"]["reviewer"],
             "request_id": pub_req["request_id"],
             "worker_id": "pub-retry-worker",
             "tool_call_id": "pub-retry-call",

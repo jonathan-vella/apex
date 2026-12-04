@@ -742,7 +742,7 @@ function python(
   { staged = false, requireReadback = false, allowLegacyReadback = false } = {},
 ) {
   const result = spawnSync(
-    "python3",
+    process.platform === "win32" ? "python" : "python3",
     [
       path.join(HERE, "render-assessment-action-register.py"),
       operation,

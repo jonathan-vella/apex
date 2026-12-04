@@ -100,3 +100,45 @@ For locked-down enterprise repositories, pin the marketplace in `.github/copilot
    ```bash
    node tools/scripts/publish-plugin.mjs --push --tag v1.1.1
    ```
+
+## 8. End-to-End Verification, Bicep Canary & Self-Healing Runner
+
+Run the full deterministic suite (Phase 1–4 Node tests, MCP typecheck/tests, plugin build/validate/smoke, all 14 `apex-recall` `pytest` suites, and E2E harness unit tests):
+
+```bash
+npm run check:e2e
+```
+
+### Live Bicep Canary (`swedencentral`, non-zonal, Private Endpoints)
+
+`tools/scripts/e2e-bicep-canary.mjs` enforces an immutable sandbox subscription + tenant allowlist (`b47d2942-f5ad-4d3c-b28e-c23e4f83d97e` / `30bac921-1547-4b1e-8445-72455da783f1`) and deploys a strictly non-zonal Linux App Service (`P0v4`) + Storage (`Standard_LRS`) + Log Analytics + UAMI + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones with `publicNetworkAccess: 'Disabled'` on Storage and App Service:
+
+```bash
+# Preview-only (zero cloud writes; compiles & statically validates Bicep):
+npm run e2e:bicep -- --mode preview
+
+# Agent-driven preview (drives APEX Steps 1->5 via `copilot -p`, zero cloud writes):
+npm run e2e:bicep -- --mode preview --agent-driven
+
+# Automated sandbox live deploy + control-plane verification + blocking verified RG teardown:
+npm run e2e:bicep -- --mode live --sandbox-auto-approve
+
+# Terraform canary (strictly local state — never uses Azure Storage backend):
+npm run e2e:terraform -- --mode preview
+npm run e2e:terraform -- --mode live --sandbox-auto-approve
+
+# Recovery cleanup for a specific interrupted run:
+npm run e2e:bicep -- --cleanup-run <runId>
+
+# Separately authorized stale-RG sweep (disabled in preview mode):
+npm run e2e:bicep -- --sweep-stale-rgs --confirm-sweep
+```
+
+### Self-Healing Runner (`Draft PR` only)
+
+`tools/scripts/e2e-self-heal.mjs` classifies failures conservatively (`azure_env` / `code_or_prompt` / `non_healable`), bootstraps an isolated git worktree (`npm ci` + `apex-mcp` + Python `pytest`/`apex-recall`), invokes a credential-scrubbed `copilot -p` repair loop with a fail-closed protected-path gate (`git status --porcelain=v1 -z`), re-verifies `check:e2e` (preview-only; never auto-deploys live), and opens a **Draft PR** via `gh pr create --draft` (never pushing to `main` or auto-merging):
+
+```bash
+npm run e2e:heal -- --max-attempts 2 --timeout-minutes 30
+```
+

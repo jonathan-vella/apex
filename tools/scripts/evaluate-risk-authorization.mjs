@@ -82,9 +82,12 @@ export function evaluateAuthorization(request, environment = process.env) {
     while (true) {
       const stat = fs.lstatSync(cursor);
       if (stat.isSymbolicLink()) throw new Error("Evidence cannot traverse symlinks");
-      if (external && (stat.mode & 0o022) !== 0 && !(stat.isDirectory() && stat.uid === 0 && stat.mode & 0o1000))
-        throw new Error("Trust evidence must be protected from group/world writes");
-      if (external && stat.uid !== 0 && stat.uid !== process.getuid()) throw new Error("Untrusted file owner");
+      if (process.platform !== "win32") {
+        if (external && (stat.mode & 0o022) !== 0 && !(stat.isDirectory() && stat.uid === 0 && stat.mode & 0o1000))
+          throw new Error("Trust evidence must be protected from group/world writes");
+        if (external && stat.uid !== 0 && typeof process.getuid === "function" && stat.uid !== process.getuid())
+          throw new Error("Untrusted file owner");
+      }
       const parent = path.dirname(cursor);
       if (cursor === root || parent === cursor) break;
       cursor = parent;
