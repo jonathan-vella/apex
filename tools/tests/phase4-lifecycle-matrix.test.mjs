@@ -981,6 +981,206 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     _meta: MODERN_META,
   });
   assert.equal(h2Both.structuredContent.status, "MISMATCH");
+
+  // Regression (v1.1.0): apex_health exposes verified pluginVersion
+  const healthRes = await server.request("tools/call", {
+    name: "apex_health",
+    arguments: { workspace: wsA },
+    _meta: MODERN_META,
+  });
+  assert.equal(healthRes.structuredContent.pluginVersion, "1.1.0");
+
+  // Regression (v1.1.0): apex_review annotations are non-readonly and record validates mutual exclusion / requestId
+  const toolsList = await server.request("tools/list", { _meta: MODERN_META });
+  const reviewTool = toolsList.tools.find((t) => t.name === "apex_review");
+  assert.equal(reviewTool.annotations.readOnlyHint, false);
+  assert.equal(reviewTool.annotations.idempotentHint, false);
+  const badRecordBoth = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: {
+      workspace: wsA,
+      action: "record",
+      outputPath: "agent-output/finops-app/reviews/out.json",
+      eventsPath: path.join(wsA, "e.jsonl"),
+      eventsDir: path.join(wsA, "_fake-events"),
+      requestId: "req-1",
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(badRecordBoth.isError, true);
+  const badRecordNoReqId = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: {
+      workspace: wsA,
+      action: "record",
+      outputPath: "agent-output/finops-app/reviews/out.json",
+      eventsDir: path.join(wsA, "_fake-events"),
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(badRecordNoReqId.isError, true);
+
+  // Regression (v1.1.0): apex_cost reserve_query + issue_query in-process on second brownfield workspace wsB + containment checks
+  const pricingDirB = path.join(wsB, "agent-output", "other-app", "_meta", "pricing");
+  fs.mkdirSync(pricingDirB, { recursive: true });
+  const reqPathB = path.join(pricingDirB, "req-b.json");
+  const queryPathB = path.join(pricingDirB, "query-b.json");
+  const outPathB = path.join(pricingDirB, "out-b.json");
+  fs.writeFileSync(
+    reqPathB,
+    JSON.stringify({
+      purpose: "monthly-estimate",
+      project_name: "other-app",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: outPathB,
+      resource_list: [
+        {
+          name: "ACA B",
+          service_name: "Azure Container Apps",
+          sku: "Consumption",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { scope: "aggregate", vcpu_seconds: 1000, gib_seconds: 2000, requests: 100 },
+        },
+      ],
+    }),
+    "utf8",
+  );
+  fs.writeFileSync(
+    queryPathB,
+    JSON.stringify({
+      serviceName: "Azure Container Apps",
+      armRegionName: "swedencentral",
+      currencyCode: "USD",
+      priceType: "Consumption",
+    }),
+    "utf8",
+  );
+  const mcpReserveB = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace: wsB,
+      action: "reserve_query",
+      requestPath: "agent-output/other-app/_meta/pricing/req-b.json",
+      queryPath: "agent-output/other-app/_meta/pricing/query-b.json",
+      outputPath: "agent-output/other-app/_meta/pricing/out-b.json",
+      callId: "wsb-call-1",
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(mcpReserveB.isError, true, JSON.stringify(mcpReserveB));
+  assert.equal(mcpReserveB.structuredContent.attempt.state, "planned");
+
+  const mcpIssueB = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace: wsB,
+      action: "issue_query",
+      requestPath: "agent-output/other-app/_meta/pricing/req-b.json",
+      queryPath: "agent-output/other-app/_meta/pricing/query-b.json",
+      outputPath: "agent-output/other-app/_meta/pricing/out-b.json",
+      callId: "wsb-call-1",
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(mcpIssueB.isError, true, JSON.stringify(mcpIssueB));
+  assert.equal(mcpIssueB.structuredContent.attempt.state, "issued");
+
+  // Containment: nested mcp_failure.attempts[].evidence_path escaping wsB must be rejected
+  const escapeFallbackReq = path.join(pricingDirB, "escape-fallback.json");
+  fs.writeFileSync(
+    escapeFallbackReq,
+    JSON.stringify({
+      query: { serviceName: "Key Vault", armRegionName: "swedencentral", priceType: "Consumption", currencyCode: "USD" },
+      remaining_requests: 5,
+      mcp_failure: {
+        kind: "empty_result",
+        recorded_at: new Date().toISOString(),
+        attempts: [{ evidence_path: path.join(wsA, "agent-output", "finops-app", "01-requirements.md") }],
+      },
+    }),
+    "utf8",
+  );
+  const escapeFallbackRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace: wsB,
+      action: "fetch_fallback",
+      requestPath: "agent-output/other-app/_meta/pricing/escape-fallback.json",
+      outputPath: "agent-output/other-app/_meta/pricing/escape-out.json",
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(escapeFallbackRes.isError, true);
+
+  // Regression (v1.1.0): bundled pretool-guard.mjs enforces APEX-scoped, project-aware advisory guardrail
+  const guardScript = path.join(BUILT_CORE, "server", "scripts", "pretool-guard.mjs");
+  const runGuard = (payload) => {
+    const res = spawnSync(process.execPath, [guardScript], {
+      input: JSON.stringify(payload),
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+    });
+    assert.equal(res.status, 0, `pretool-guard exited nonzero: ${res.stderr}`);
+    return res.stdout.trim() ? JSON.parse(res.stdout.trim()) : null;
+  };
+  // 1. Non-APEX repo: always allow mutating cloud commands
+  const nonApexDir = path.join(tmpBase, "non-apex-repo");
+  fs.mkdirSync(nonApexDir, { recursive: true });
+  assert.equal(
+    runGuard({ toolName: "powershell", toolArgs: { command: "az deployment sub create --location swedencentral" }, cwd: nonApexDir }),
+    null,
+  );
+  // 2. Read-only & what-if in APEX repo: always allow
+  assert.equal(
+    runGuard({ toolName: "powershell", toolArgs: { command: "az account show" }, cwd: wsA }),
+    null,
+  );
+  assert.equal(
+    runGuard({ toolName: "bash", toolArgs: { command: "az deployment group what-if -g rg-dev -f main.bicep" }, cwd: wsA }),
+    null,
+  );
+  // 3. Mutating command in APEX repo (Step 6 not active) — both camelCase and snake_case + chained commands denied
+  const denyCamel = runGuard({
+    toolName: "powershell",
+    toolArgs: { command: "az deployment sub create --location swedencentral" },
+    cwd: wsA,
+  });
+  assert.equal(denyCamel?.hookSpecificOutput?.permissionDecision, "deny");
+  assert.ok(denyCamel?.hookSpecificOutput?.permissionDecisionReason?.includes("finops-app"));
+  const denySnakeChained = runGuard({
+    tool_name: "bash",
+    tool_args: { command: "echo hi && az group delete -n rg-dev --yes" },
+    cwd: path.join(wsA, "agent-output", "finops-app"),
+  });
+  assert.equal(denySnakeChained?.hookSpecificOutput?.permissionDecision, "deny");
+  // 4. Multi-project isolation (v2 + v1 state layouts): Project A Step 6 active must NOT authorize Project B or ambiguous target
+  const multiWs = path.join(tmpBase, "multi-proj");
+  const projA = path.join(multiWs, "agent-output", "proj-a", "_meta");
+  const projB = path.join(multiWs, "agent-output", "proj-b");
+  fs.mkdirSync(projA, { recursive: true });
+  fs.mkdirSync(projB, { recursive: true });
+  fs.writeFileSync(path.join(projA, "00-session-state.json"), JSON.stringify({ steps: { "6": { status: "in_progress" } } }), "utf8");
+  fs.writeFileSync(path.join(projB, "00-session-state.json"), JSON.stringify({ steps: { "6": { status: "pending" } } }), "utf8");
+  assert.equal(
+    runGuard({ toolName: "powershell", toolArgs: { command: "az deployment group create -f infra/bicep/proj-a/main.bicep" }, cwd: multiWs }),
+    null,
+  );
+  const denyProjB = runGuard({
+    toolName: "powershell",
+    toolArgs: { command: "az deployment group create -f infra/bicep/proj-b/main.bicep" },
+    cwd: multiWs,
+  });
+  assert.equal(denyProjB?.hookSpecificOutput?.permissionDecision, "deny");
+  const denyAmbiguous = runGuard({
+    toolName: "powershell",
+    toolArgs: { command: "terraform apply -auto-approve" },
+    cwd: multiWs,
+  });
+  assert.equal(denyAmbiguous?.hookSpecificOutput?.permissionDecision, "deny");
+  assert.ok(denyAmbiguous?.hookSpecificOutput?.permissionDecisionReason?.includes("ambiguous"));
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {

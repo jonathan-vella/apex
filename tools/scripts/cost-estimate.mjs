@@ -2649,6 +2649,89 @@ export function calculateScenarios(estimate, scenarios, options = {}) {
   };
 }
 
+export function executePricingQueryLifecycle({
+  mode,
+  requestPath,
+  queryPath,
+  outputPath,
+  callId,
+  retryOf = undefined,
+  nativeCallId = undefined,
+  responsePath = undefined,
+  eventsDir = undefined,
+  cwd = process.cwd(),
+}) {
+  if (!["reserve-query", "issue-query", "capture-response"].includes(mode)) {
+    throw new Error(`Unsupported pricing query lifecycle mode: ${mode}`);
+  }
+  if (!requestPath || !queryPath || !outputPath || !callId) {
+    throw new Error("Capture lifecycle requires --request --query --output --call-id");
+  }
+  const resolvedRequest = resolveWorkspacePath(requestPath, cwd);
+  const resolvedQuery = resolveWorkspacePath(queryPath, cwd);
+  const output = resolveWorkspacePath(outputPath, cwd);
+  const raw = JSON.parse(readSnapshot(resolvedRequest, undefined, cwd).bytes);
+  const preflight = validateCostRequest(raw, { cwd });
+  if (!preflight.ok) throw new Error(`Preflight failed: ${preflight.unresolved_items.join("; ")}`);
+  const query = JSON.parse(readSnapshot(resolvedQuery, undefined, cwd).bytes);
+  if (path.dirname(output) !== path.dirname(preflight.normalized.output_path))
+    throw new Error("Output must share request evidence directory");
+  const matchingLines = preflight.normalized.lines.filter(
+    (line) =>
+      normalizeQueryGroupService(line.service_name) === normalizeQueryGroupService(query.serviceName) &&
+      (!query.armRegionName ||
+        query.armRegionName === (line.billing_region ?? line.region) ||
+        query.armRegionName === "Global") &&
+      (!query.armSkuName || query.armSkuName === line.sku),
+  );
+  const expectedPriceTypes = new Set(
+    matchingLines.map((line) => (line.commitment?.type === "reservation" ? "Reservation" : "Consumption")),
+  );
+  if (
+    matchingLines.length === 0 ||
+    query.currencyCode !== preflight.normalized.currency ||
+    !["Consumption", "Reservation"].includes(query.priceType) ||
+    !expectedPriceTypes.has(query.priceType)
+  )
+    throw new Error("Query must apply to the preflight request");
+  const binding = bindCostRequest(raw, { requestPath: resolvedRequest, cwd });
+  const reservation = reserveQuery({
+    output,
+    query,
+    call_id: callId,
+    request_binding_path: binding.request_binding_path,
+    retry_of: retryOf,
+    remaining_requests: preflight.normalized.remaining_requests,
+    cwd,
+  });
+  if (mode === "reserve-query") return reservation;
+  if (mode === "issue-query") {
+    return updateAttempt(output, callId, { state: "issued", issued_at: new Date().toISOString() });
+  }
+  if (eventsDir) {
+    return captureMcpResponseFromEvents({
+      output,
+      query,
+      call_id: callId,
+      events_dir: eventsDir,
+      native_call_id: nativeCallId ?? null,
+      cwd,
+    });
+  }
+  if (!responsePath)
+    throw new Error("capture-response requires --response actual-response-file or --events-dir events-dir");
+  if (!nativeCallId)
+    throw new Error("capture-response requires --native-call-id from the actual native invocation");
+  return captureMcpResponse({
+    output,
+    query,
+    call_id: callId,
+    native_call_id: nativeCallId,
+    response_path: resolveWorkspacePath(responsePath, cwd),
+    cwd,
+  });
+}
+
 export async function main(argv = process.argv.slice(2)) {
   try {
     const subcommand = argv[0] && !argv[0].startsWith("--") ? argv[0] : null;
@@ -2703,68 +2786,18 @@ export async function main(argv = process.argv.slice(2)) {
       return result.ok ? 0 : 1;
     }
     if (["reserve-query", "issue-query", "capture-response"].includes(mode)) {
-      if (!values.request || !values.query || !values.output || !values["call-id"])
-        throw new Error("Capture lifecycle requires --request --query --output --call-id");
-      const raw = JSON.parse(readSnapshot(resolveWorkspacePath(values.request)).bytes);
-      const preflight = validateCostRequest(raw);
-      if (!preflight.ok) throw new Error(`Preflight failed: ${preflight.unresolved_items.join("; ")}`);
-      const query = JSON.parse(readSnapshot(resolveWorkspacePath(values.query)).bytes);
-      const output = resolveWorkspacePath(values.output);
-      if (path.dirname(output) !== path.dirname(preflight.normalized.output_path))
-        throw new Error("Output must share request evidence directory");
-      const matchingLines = preflight.normalized.lines.filter(
-        (line) =>
-          normalizeQueryGroupService(line.service_name) === normalizeQueryGroupService(query.serviceName) &&
-          (!query.armRegionName ||
-            query.armRegionName === (line.billing_region ?? line.region) ||
-            query.armRegionName === "Global") &&
-          (!query.armSkuName || query.armSkuName === line.sku),
-      );
-      const expectedPriceTypes = new Set(
-        matchingLines.map((line) => (line.commitment?.type === "reservation" ? "Reservation" : "Consumption")),
-      );
-      if (
-        matchingLines.length === 0 ||
-        query.currencyCode !== preflight.normalized.currency ||
-        !["Consumption", "Reservation"].includes(query.priceType) ||
-        !expectedPriceTypes.has(query.priceType)
-      )
-        throw new Error("Query must apply to the preflight request");
-      const call_id = values["call-id"];
-      const binding = bindCostRequest(raw, { requestPath: values.request });
-      const reservation = reserveQuery({
-        output,
-        query,
-        call_id,
-        request_binding_path: binding.request_binding_path,
-        retry_of: values["retry-of"],
-        remaining_requests: preflight.normalized.remaining_requests,
+      const result = executePricingQueryLifecycle({
+        mode,
+        requestPath: values.request,
+        queryPath: values.query,
+        outputPath: values.output,
+        callId: values["call-id"],
+        retryOf: values["retry-of"],
+        nativeCallId: values["native-call-id"],
+        responsePath: values.response,
+        eventsDir: values["events-dir"],
+        cwd: process.cwd(),
       });
-      let result;
-      if (mode === "reserve-query") result = reservation;
-      else if (mode === "issue-query")
-        result = updateAttempt(output, call_id, { state: "issued", issued_at: new Date().toISOString() });
-      else if (values["events-dir"]) {
-        result = captureMcpResponseFromEvents({
-          output,
-          query,
-          call_id,
-          events_dir: values["events-dir"],
-          native_call_id: values["native-call-id"] ?? null,
-          cwd: process.cwd(),
-        });
-      } else {
-        if (!values.response) throw new Error("capture-response requires --response actual-response-file or --events-dir events-dir");
-        if (!values["native-call-id"])
-          throw new Error("capture-response requires --native-call-id from the actual native invocation");
-        result = captureMcpResponse({
-          output,
-          query,
-          call_id,
-          native_call_id: values["native-call-id"],
-          response_path: resolveWorkspacePath(values.response),
-        });
-      }
       console.log(JSON.stringify(result, null, 2));
       return result.status === "FAILED" ? 1 : 0;
     }

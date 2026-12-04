@@ -44,6 +44,18 @@ declare module "*/cost-estimate.mjs" {
     options?: { cwd?: string; requestPath?: string },
   ): { ok: boolean; errors: string[]; warnings: string[] };
   export function publishEstimate(options?: Record<string, unknown>): unknown;
+  export function executePricingQueryLifecycle(options: {
+    mode: "reserve-query" | "issue-query" | "capture-response";
+    requestPath: string;
+    queryPath: string;
+    outputPath: string;
+    callId: string;
+    retryOf?: string;
+    nativeCallId?: string;
+    responsePath?: string;
+    eventsDir?: string;
+    cwd?: string;
+  }): Record<string, unknown>;
   export function captureMcpResponse(options?: Record<string, unknown>): { status: string; [key: string]: unknown };
   export function captureMcpResponseFromEvents(options?: Record<string, unknown>): {
     status: string;
@@ -56,6 +68,14 @@ declare module "*/cost-estimate.mjs" {
     timestamp: string | null;
   };
   export function isContainedTempOffloadFile(candidatePath: string): string | null;
+}
+
+declare module "*/fetch-retail-price-evidence.mjs" {
+  export function fetchRetailEvidence(
+    request: Record<string, unknown>,
+    fetcher?: typeof fetch,
+    options?: { outputPath?: string; retryTransient?: boolean; cwd?: string },
+  ): Promise<{ status: string; requests_used?: number; [key: string]: unknown }>;
 }
 
 declare module "*/derive-sku-allowlist.mjs" {
@@ -80,6 +100,16 @@ declare module "*/format-bicep-tree.mjs" {
 
 declare module "*/record-review.mjs" {
   export function preflightReviewRequest(input: unknown, root?: string): unknown;
+  export function recordReview(options: {
+    events?: string;
+    eventsDir?: string;
+    workerId?: string;
+    parentId?: string;
+    requestId?: string;
+    output: string;
+    root?: string;
+    refreshContractCache?: boolean;
+  }): { output: string; review_execution: Record<string, unknown> };
 }
 
 declare module "*/render-sku-manifest-md.mjs" {

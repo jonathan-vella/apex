@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

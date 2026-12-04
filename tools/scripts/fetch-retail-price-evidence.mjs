@@ -510,6 +510,7 @@ export async function fetchRetailEvidence(request, fetcher = fetch, options = {}
           source: "direct",
           request_binding_path: requestBinding,
           remaining_requests: request.remaining_requests,
+          cwd,
         });
         const issued = new Date().toISOString();
         if (

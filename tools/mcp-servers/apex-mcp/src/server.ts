@@ -13,6 +13,7 @@ import {
   bindCostRequest,
   captureMcpResponse,
   captureMcpResponseFromEvents,
+  executePricingQueryLifecycle,
   extractPricingResponseFromEvents,
   isContainedTempOffloadFile,
   publishEstimate,
@@ -20,8 +21,9 @@ import {
   validateEstimate,
 } from "../../../scripts/cost-estimate.mjs";
 import { deriveProjection, runDeriveSkuAllowlist } from "../../../scripts/derive-sku-allowlist.mjs";
+import { fetchRetailEvidence } from "../../../scripts/fetch-retail-price-evidence.mjs";
 import { formatBicepTree } from "../../../scripts/format-bicep-tree.mjs";
-import { preflightReviewRequest } from "../../../scripts/record-review.mjs";
+import { preflightReviewRequest, recordReview } from "../../../scripts/record-review.mjs";
 import { renderSkuManifestFile } from "../../../scripts/render-sku-manifest-md.mjs";
 import { buildDiscoveryForm } from "../../../scripts/requirements-discovery.mjs";
 import { validateDecisionSidecars } from "../../../scripts/validate-challenge-findings-decisions.mjs";
@@ -144,13 +146,52 @@ function readCachedJson(filePath: string): unknown {
   return catalogCache.get(filePath);
 }
 
+const SERVER_VERSION = "1.1.0";
+
+function assertPricingPayloadPathsContained(realRoot: string, raw: Record<string, unknown>): void {
+  for (const key of ["output_path", "manifest_path", "request_path"] as const) {
+    const val = raw[key];
+    if (typeof val === "string" && val.trim()) {
+      assertWorkspacePath(realRoot, val, { allowMissing: true });
+    }
+  }
+  const recovery = raw.recovery;
+  if (recovery && typeof recovery === "object" && !Array.isArray(recovery)) {
+    const rec = recovery as Record<string, unknown>;
+    for (const key of ["prior_attempt", "existing_ledger_path"] as const) {
+      const val = rec[key];
+      if (typeof val === "string" && val.trim()) {
+        assertWorkspacePath(realRoot, val, { allowMissing: true });
+      }
+    }
+    if (Array.isArray(rec.evidence_paths)) {
+      for (const ep of rec.evidence_paths) {
+        if (typeof ep === "string" && ep.trim()) {
+          assertWorkspacePath(realRoot, ep, { allowMissing: true });
+        }
+      }
+    }
+  }
+  const mcpFailure = raw.mcp_failure;
+  if (mcpFailure && typeof mcpFailure === "object" && !Array.isArray(mcpFailure)) {
+    const attempts = (mcpFailure as Record<string, unknown>).attempts;
+    if (Array.isArray(attempts)) {
+      for (const att of attempts) {
+        if (att && typeof att === "object" && typeof (att as Record<string, unknown>).evidence_path === "string") {
+          assertWorkspacePath(realRoot, (att as Record<string, unknown>).evidence_path as string);
+        }
+      }
+    }
+  }
+}
+
 export function createApexMcpServer(): McpServer {
   if (!process.env.APEX_PLUGIN_ROOT) {
     process.env.APEX_PLUGIN_ROOT = getPluginRoot();
   }
   const server = new McpServer({
     name: "apex-mcp",
-    version: "1.0.1",
+    version: SERVER_VERSION,
   });
 
   // 1. apex_session — bridges bundled Python 3.15 apex-recall with full 1:1 command parity
@@ -187,24 +228,44 @@ export function createApexMcpServer(): McpServer {
     },
   );
 
-  // 2. apex_review — in-process review metadata, preflight, validation, decisions validation
+  // 2. apex_review — in-process review metadata, preflight, recording, validation, decisions validation
   server.registerTool(
     "apex_review",
     {
       description:
-        "Compute review cache_inputs metadata, preflight review requests, and validate challenger findings sidecars and decision sidecars in-process against an explicit workspace.",
+        "Compute review cache_inputs metadata, preflight review requests, record rubber-duck review results from Copilot session events.jsonl, and validate challenger findings sidecars and decision sidecars in-process against an explicit workspace.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
-        action: z.enum(["metadata", "preflight", "validate", "validate_decisions"]),
+        action: z.enum(["metadata", "preflight", "record", "validate", "validate_decisions"]),
         targetPath: z.string().optional().describe("Workspace-relative or contained absolute file path."),
+        outputPath: z.string().optional().describe("Workspace-relative or contained absolute findings JSON output path for action='record'."),
+        requestId: z.string().optional().describe("Dispatched review request_id for action='record'."),
+        eventsDir: z.string().optional().describe("Copilot session-state directory for action='record' (defaults to ~/.copilot/session-state when neither eventsPath nor eventsDir is set)."),
+        eventsPath: z.string().optional().describe("Explicit events.jsonl file path for action='record' (mutually exclusive with eventsDir)."),
+        workerId: z.string().optional().describe("Optional explicit worker toolCallId for action='record'."),
+        parentId: z.string().optional().describe("Optional explicit parentId for action='record'."),
         supportingInputs: z.array(z.string()).optional().describe("Optional supporting input paths to hash for action='metadata'."),
         reviewer: z.string().optional().describe("Reviewer identity for action='metadata' (defaults to 'rubber-duck')."),
         payload: z.record(z.string(), z.unknown()).optional().describe("Inline JSON payload for preflight or validate."),
         verifyCurrent: z.boolean().optional().describe("Enable strict cache/freshness verification."),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async ({ workspace, action, targetPath, supportingInputs = [], reviewer, payload, verifyCurrent = false }) => {
+    async ({
+      workspace,
+      action,
+      targetPath,
+      outputPath,
+      requestId,
+      eventsDir,
+      eventsPath,
+      workerId,
+      parentId,
+      supportingInputs = [],
+      reviewer,
+      payload,
+      verifyCurrent = false,
+    }) => {
       const realRoot = assertWorkspaceRoot(workspace);
       if (action === "metadata") {
         if (!targetPath) return jsonResult({ ok: false, error: "targetPath is required for metadata" }, true);
@@ -227,6 +288,27 @@ export function createApexMcpServer(): McpServer {
         if (!input) return jsonResult({ ok: false, error: "payload or targetPath is required for preflight" }, true);
         const result = preflightReviewRequest(input, realRoot);
         return jsonResult({ ok: true, result });
+      }
+      if (action === "record") {
+        const outTarget = outputPath || targetPath;
+        if (!outTarget) return jsonResult({ ok: false, error: "outputPath (or targetPath) is required for record" }, true);
+        if (eventsPath && eventsDir) {
+          return jsonResult({ ok: false, error: "Supply either eventsPath or eventsDir, not both" }, true);
+        }
+        const resolvedEventsDir = !eventsPath ? (eventsDir ?? path.join(os.homedir(), ".copilot", "session-state")) : undefined;
+        if (resolvedEventsDir && !requestId) {
+          return jsonResult({ ok: false, error: "requestId is required when recording from eventsDir" }, true);
+        }
+        const containedOut = assertWorkspacePath(realRoot, outTarget, { allowMissing: true });
+        const recorded = recordReview({
+          ...(eventsPath ? { events: eventsPath } : { eventsDir: resolvedEventsDir }),
+          ...(requestId ? { requestId } : {}),
+          ...(workerId ? { workerId } : {}),
+          ...(parentId ? { parentId } : {}),
+          output: containedOut.relativePosix,
+          root: realRoot,
+        });
+        return jsonResult({ ok: true, output: containedOut.relativePosix, review_execution: recorded.review_execution });
       }
       if (action === "validate") {
         const doc = payload ?? (targetPath ? JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8")) : null);
@@ -275,12 +357,15 @@ export function createApexMcpServer(): McpServer {
     "apex_cost",
     {
       description:
-        "Preflight cost requests, capture native pricing responses (from a response file or Copilot session events.jsonl), publish/validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
+        "Preflight cost requests, reserve/issue/capture native pricing queries, execute constrained Retail API fallback fetches, publish/validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
         action: z.enum([
           "preflight",
+          "reserve_query",
+          "issue_query",
           "capture_response",
+          "fetch_fallback",
           "publish",
           "validate_estimate",
           "render_sku_manifest",
@@ -291,9 +376,11 @@ export function createApexMcpServer(): McpServer {
         requestPath: z.string().optional(),
         queryPath: z.string().optional(),
         callId: z.string().optional(),
+        retryOf: z.string().optional(),
         nativeCallId: z.string().optional(),
         responsePath: z.string().optional(),
         eventsDir: z.string().optional(),
+        retryTransient: z.boolean().optional(),
         draftPath: z.string().optional(),
         outputPath: z.string().optional(),
         manifestPath: z.string().optional(),
@@ -310,9 +397,11 @@ export function createApexMcpServer(): McpServer {
       requestPath,
       queryPath,
       callId,
+      retryOf,
       nativeCallId,
       responsePath,
       eventsDir,
+      retryTransient = false,
       draftPath,
       outputPath,
       manifestPath,
@@ -326,9 +415,60 @@ export function createApexMcpServer(): McpServer {
         if (!reqTarget) return jsonResult({ ok: false, error: "requestPath or targetPath is required for preflight" }, true);
         const contained = assertWorkspacePath(realRoot, reqTarget);
         const raw = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
+        assertPricingPayloadPathsContained(realRoot, raw);
         const result = validateCostRequest(raw, { cwd: realRoot });
         const binding = result.ok ? bindCostRequest(raw, { requestPath: contained.realPath, cwd: realRoot }) : null;
         return jsonResult(binding ? { ...result, ...binding } : result, !result.ok);
+      }
+      if (action === "reserve_query" || action === "issue_query") {
+        if (!requestPath || !queryPath || !outputPath || !callId) {
+          return jsonResult(
+            { ok: false, error: `requestPath, queryPath, outputPath, and callId are required for ${action}` },
+            true,
+          );
+        }
+        const containedReq = assertWorkspacePath(realRoot, requestPath);
+        const containedQuery = assertWorkspacePath(realRoot, queryPath);
+        const containedOut = assertWorkspacePath(realRoot, outputPath, { allowMissing: true });
+        const raw = JSON.parse(fs.readFileSync(containedReq.realPath, "utf8"));
+        assertPricingPayloadPathsContained(realRoot, raw);
+        const res = executePricingQueryLifecycle({
+          mode: action === "reserve_query" ? "reserve-query" : "issue-query",
+          requestPath: containedReq.realPath,
+          queryPath: containedQuery.realPath,
+          outputPath: containedOut.realPath,
+          callId,
+          ...(retryOf ? { retryOf } : {}),
+          cwd: realRoot,
+        });
+        return jsonResult({ ok: true, attempt: res });
+      }
+      if (action === "fetch_fallback") {
+        if (!requestPath || !outputPath) {
+          return jsonResult({ ok: false, error: "requestPath and outputPath are required for fetch_fallback" }, true);
+        }
+        const containedReq = assertWorkspacePath(realRoot, requestPath);
+        const containedOut = assertWorkspacePath(realRoot, outputPath, { allowMissing: true });
+        const raw = JSON.parse(fs.readFileSync(containedReq.realPath, "utf8"));
+        assertPricingPayloadPathsContained(realRoot, raw);
+        try {
+          const evidence = await fetchRetailEvidence(raw, fetch, {
+            outputPath: containedOut.realPath,
+            retryTransient,
+            cwd: realRoot,
+          });
+          return jsonResult({ ok: evidence.status === "COMPLETE", evidence }, evidence.status !== "COMPLETE");
+        } catch (err) {
+          const errorObj = err as Error & { result?: Record<string, unknown> };
+          return jsonResult(
+            {
+              ok: false,
+              error: errorObj.message,
+              ...(errorObj.result ? { failure: errorObj.result } : {}),
+            },
+            true,
+          );
+        }
       }
       if (action === "capture_response") {
         if (!queryPath || !outputPath || !callId) {
@@ -575,6 +715,7 @@ export function createApexMcpServer(): McpServer {
 
       const payload: Record<string, unknown> = {
         ok: nodeMeetsMin && python.meetsMinimum && python.fts5Available,
+        pluginVersion: SERVER_VERSION,
         platform: process.platform,
         arch: process.arch,
         wsl2: isWsl2(),

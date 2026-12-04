@@ -171,6 +171,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         }
         check(!/^(?:agents|handoffs|infer|argument-hint)\s*:/m.test(fm), `Agent ${f} still contains deprecated frontmatter`);
         check(!/(?<!apex-)azure-mcp\//.test(raw), `Agent ${f} still contains unprefixed azure-mcp/ reference`);
+        check(!raw.includes("com.github.copilot/skills/"), `Agent ${f} still contains broken com.github.copilot/skills/ reference`);
         check(!/\(\.\.\/instructions\//.test(fmMatch[2]), `Agent ${f} still contains broken ../instructions/ relative link`);
         check(!raw.includes("challenger-review-subagent"), `Agent ${f} still references retired challenger-review-subagent`);
         check(!/(?:bicep|terraform)-(?:validate|whatif|plan)-subagent/.test(raw), `Agent ${f} still references retired track-specific validate/preview subagent`);
@@ -186,6 +187,11 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/server/scripts/cost-estimate.mjs",
     "plugins/apex/server/scripts/record-review.mjs",
     "plugins/apex/server/scripts/validate-challenger-findings.mjs",
+    "plugins/apex/server/scripts/pretool-guard.mjs",
+    "plugins/apex/com.github.copilot/hooks/hooks.json",
+    "plugins/apex/skills/apex-start/SKILL.md",
+    "plugins/apex/skills/apex-resume/SKILL.md",
+    "plugins/apex/skills/apex-health/SKILL.md",
     "plugins/apex/server/data/avm-module-index.json",
     "plugins/apex/server/data/azure-deprecations.json",
     "plugins/apex/server/data/alz-corp-policy-baseline.json.gz",
@@ -209,6 +215,14 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     if (fs.existsSync(full) && (rel.endsWith(".mjs") || rel.endsWith(".json"))) {
       check(!fs.readFileSync(full, "utf8").includes("\r\n"), `Built file must use LF line endings: ${rel}`);
     }
+  }
+
+  // 6. Validate com.github.copilot/hooks/hooks.json structure
+  const hooksPath = path.join(coreDir, "com.github.copilot/hooks/hooks.json");
+  if (fs.existsSync(hooksPath)) {
+    const hooks = readJson(hooksPath);
+    check(hooks.version === 1, "hooks.json must declare version: 1");
+    check(Array.isArray(hooks.hooks?.preToolUse) && hooks.hooks.preToolUse.length > 0, "hooks.json must declare hooks.preToolUse[]");
   }
 
   return { ok: errors.length === 0, errors };

@@ -233,6 +233,7 @@ function transformAgentMarkdown(raw, stem) {
     .replace(/\(\.\.\/\.\.\/skills\/([^)]+)\)/g, "(skill `$1`)")
     .replace(/\.github\/instructions\/references\//g, "skills/apex-azure-defaults/references/")
     .replace(/\.github\/instructions\//g, "folded skill rule ")
+    .replace(/com\.github\.copilot\/skills\//g, "skills/")
     .replace(/Run in the VS Code Copilot harness/gi, "Run in a compatible Copilot host (VS Code, Copilot CLI, or Copilot App)");
 
   body = body
@@ -264,10 +265,14 @@ function transformAgentMarkdown(raw, stem) {
           ? " When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`."
           : "";
     const reviewNote = body.includes("rubber-duck")
-      ? ' When dispatching `rubber-duck`, require raw JSON with `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`.'
+      ? ' When dispatching `rubber-duck`, require raw JSON with `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.'
       : "";
+    const costNote =
+      stem === "cost-estimate-subagent"
+        ? ' Prefer `apex_cost` (`preflight`, `reserve_query`, `issue_query`, `capture_response`, `fetch_fallback`, `publish`, `validate_estimate`) over raw shell helpers.'
+        : "";
     body =
-      `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${delegateNote}${reviewNote}\n` +
+      `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${delegateNote}${reviewNote}${costNote}\n` +
       body;
   }
 
@@ -517,12 +522,25 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   }
   const agentFiles = [...legacyAgentFiles, ...pluginOwnedAgentFiles];
 
-  // 2b. Migrate all 38 runtime skills into apex/skills/ (includes apex-python-diagrams & apex-rfi-rfp)
+  // 2b. Migrate all 38 legacy runtime skills + plugin-owned slash-command skills into apex/skills/
   const legacySkillsRoot = path.join(LEGACY_ROOT, ".github/skills");
   const skillsOut = path.join(pluginOut, "skills");
   for (const entry of fs.readdirSync(legacySkillsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory() || EXCLUDED_SKILLS.has(entry.name)) continue;
     copyDirNormalized(path.join(legacySkillsRoot, entry.name), path.join(skillsOut, entry.name));
+  }
+  const pluginOwnedSkillsRoot = path.join(REPO_ROOT, "plugins/apex/skills");
+  if (fs.existsSync(pluginOwnedSkillsRoot)) {
+    for (const entry of fs.readdirSync(pluginOwnedSkillsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isDirectory()) continue;
+      copyDirNormalized(path.join(pluginOwnedSkillsRoot, entry.name), path.join(skillsOut, entry.name));
+    }
+  }
+
+  // 2b-hooks. Copy Copilot client advisory hooks (com.github.copilot/hooks/hooks.json)
+  const pluginHooksDir = path.join(REPO_ROOT, "plugins/apex/com.github.copilot/hooks");
+  if (fs.existsSync(pluginHooksDir)) {
+    copyDirNormalized(pluginHooksDir, path.join(pluginOut, "com.github.copilot/hooks"));
   }
 
   // 2c. Fold 7 A-class runtime rules into owning skills/ (Step 0 adjustment)
@@ -557,6 +575,7 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     "fetch-retail-price-evidence.mjs",
     "render-sku-manifest-md.mjs",
     "derive-sku-allowlist.mjs",
+    "pretool-guard.mjs",
   ];
   fs.mkdirSync(path.join(pluginOut, "server/scripts"), { recursive: true });
   for (const scriptName of bundledCliScripts) {
