@@ -988,7 +988,7 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     arguments: { workspace: wsA },
     _meta: MODERN_META,
   });
-  assert.equal(healthRes.structuredContent.pluginVersion, "1.1.0");
+  assert.equal(healthRes.structuredContent.pluginVersion, "1.1.1");
 
   // Regression (v1.1.0): apex_review annotations are non-readonly and record validates mutual exclusion / requestId
   const toolsList = await server.request("tools/list", { _meta: MODERN_META });
@@ -1152,10 +1152,18 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.ok(denyCamel?.hookSpecificOutput?.permissionDecisionReason?.includes("finops-app"));
   const denySnakeChained = runGuard({
     tool_name: "bash",
-    tool_args: { command: "echo hi && az group delete -n rg-dev --yes" },
+    tool_input: { command: "echo hi && az group delete -n rg-dev --yes" },
     cwd: path.join(wsA, "agent-output", "finops-app"),
   });
+  assert.equal(denySnakeChained?.permissionDecision, "deny");
   assert.equal(denySnakeChained?.hookSpecificOutput?.permissionDecision, "deny");
+  // Copilot App / SDK toolCalls[] shape + Windows \\?\ extended cwd prefix
+  const denyToolCalls = runGuard({
+    cwd: process.platform === "win32" ? `\\\\?\\${wsA}` : wsA,
+    toolCalls: [{ id: "call_1", name: "powershell", args: { command: "az group delete --name rg-nonexistent --yes" } }],
+  });
+  assert.equal(denyToolCalls?.permissionDecision, "deny");
+  assert.equal(denyToolCalls?.hookSpecificOutput?.permissionDecision, "deny");
   // 4. Multi-project isolation (v2 + v1 state layouts): Project A Step 6 active must NOT authorize Project B or ambiguous target
   const multiWs = path.join(tmpBase, "multi-proj");
   const projA = path.join(multiWs, "agent-output", "proj-a", "_meta");

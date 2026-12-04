@@ -5,6 +5,11 @@
       {
         "type": "command",
         "command": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
+        "bash": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
+        "powershell": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
+        "windows": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
+        "osx": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
+        "linux": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
         "timeoutSec": 5
       }
     ]

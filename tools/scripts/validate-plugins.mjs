@@ -223,6 +223,12 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     const hooks = readJson(hooksPath);
     check(hooks.version === 1, "hooks.json must declare version: 1");
     check(Array.isArray(hooks.hooks?.preToolUse) && hooks.hooks.preToolUse.length > 0, "hooks.json must declare hooks.preToolUse[]");
+    const entry = hooks.hooks?.preToolUse?.[0];
+    if (entry) {
+      for (const field of ["bash", "powershell", "windows", "osx", "linux"]) {
+        check(typeof entry[field] === "string" && entry[field].includes("${PLUGIN_ROOT}"), `hooks.json preToolUse[0] must declare ${field} with \${PLUGIN_ROOT}`);
+      }
+    }
   }
 
   return { ok: errors.length === 0, errors };

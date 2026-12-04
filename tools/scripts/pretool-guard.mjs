@@ -114,6 +114,8 @@ function resolveTargetProject(command, projects) {
 
 function deny(reason) {
   return {
+    permissionDecision: "deny",
+    permissionDecisionReason: reason,
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
@@ -122,23 +124,50 @@ function deny(reason) {
   };
 }
 
+function normalizeCwd(rawCwd) {
+  if (typeof rawCwd !== "string" || !rawCwd.trim()) return process.cwd();
+  return rawCwd.trim().replace(/^\\\\\?\\/, "");
+}
+
+function extractToolCalls(payload) {
+  if (Array.isArray(payload.toolCalls) && payload.toolCalls.length > 0) {
+    return payload.toolCalls.map((tc) => ({
+      toolName: String(tc?.name ?? tc?.toolName ?? tc?.tool_name ?? "").toLowerCase(),
+      command: extractCommandText(tc?.args ?? tc?.toolArgs ?? tc?.tool_input ?? tc?.tool_args),
+    }));
+  }
+  return [
+    {
+      toolName: String(payload.toolName ?? payload.tool_name ?? "").toLowerCase(),
+      command: extractCommandText(payload.toolArgs ?? payload.tool_input ?? payload.tool_args),
+    },
+  ];
+}
+
 export function evaluatePreToolGuard(payload) {
   if (!payload || typeof payload !== "object") return null;
-  const toolName = String(payload.toolName ?? payload.tool_name ?? "").toLowerCase();
-  if (!SHELL_TOOLS.has(toolName)) return null;
-
-  const command = extractCommandText(payload.toolArgs ?? payload.tool_args);
-  const matchedRule = findMutatingMatch(command);
+  const calls = extractToolCalls(payload);
+  let matchedRule = null;
+  let matchedCommand = "";
+  for (const call of calls) {
+    if (!SHELL_TOOLS.has(call.toolName)) continue;
+    const rule = findMutatingMatch(call.command);
+    if (rule) {
+      matchedRule = rule;
+      matchedCommand = call.command;
+      break;
+    }
+  }
   if (!matchedRule) return null;
 
-  const cwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd : process.cwd();
+  const cwd = normalizeCwd(payload.cwd);
   const agentOutputDir = findAgentOutputRoot(cwd);
   if (!agentOutputDir) return null; // Non-APEX repository — always allow.
 
   const projects = loadApexProjects(agentOutputDir);
   if (projects.length === 0) return null; // No APEX sessions in workspace — always allow.
 
-  const target = resolveTargetProject(command, projects);
+  const target = resolveTargetProject(matchedCommand, projects);
   if (target.kind === "single") {
     if (target.project.step6Active) return null;
     return deny(
