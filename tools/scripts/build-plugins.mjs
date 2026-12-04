@@ -467,7 +467,7 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     });
   }
 
-  fs.rmSync(outRoot, { recursive: true, force: true });
+  fs.rmSync(outRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   fs.mkdirSync(outRoot, { recursive: true });
 
   // 1. Copy marketplace.json

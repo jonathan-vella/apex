@@ -1,0 +1,21 @@
+# lefthook.yml - Authoring-repo Git hooks for apex-vnext
+# Never packaged into dist/plugins/ or apex@apex-plugins.
+# Keep run entries single-line with no double quotes (Windows lefthook compatibility).
+
+pre-commit:
+  parallel: true
+  commands:
+    typecheck-mcp:
+      glob: "tools/mcp-servers/apex-mcp/**/*.{ts,json}"
+      run: npm run typecheck:mcp
+    validate-plugin:
+      glob: "{plugins/**,tools/scripts/**,tools/schemas/**,tools/apex-recall/**,.github/plugin/marketplace.json,package.json}"
+      run: bash tools/scripts/hooks/validate-plugin.sh
+    phase1-tests:
+      glob: "{tools/scripts/**,tools/tests/**}"
+      run: npm run test:phase1
+
+pre-push:
+  commands:
+    test-all:
+      run: npm run test:all
