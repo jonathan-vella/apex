@@ -39,7 +39,7 @@ export function publishPlugins({ push = false, tag = null } = {}) {
   try {
     runGit(["clone", "--depth", "1", TARGET_REPO, stageDir], REPO_ROOT);
     for (const entry of fs.readdirSync(stageDir)) {
-      if (entry === ".git" || entry === ".archive" || entry === ".gitattributes" || entry === "LICENSE") continue;
+      if (entry === ".git" || entry === ".gitattributes" || entry === "LICENSE") continue;
       fs.rmSync(path.join(stageDir, entry), { recursive: true, force: true });
     }
     fs.cpSync(built.outputDir, stageDir, { recursive: true });
