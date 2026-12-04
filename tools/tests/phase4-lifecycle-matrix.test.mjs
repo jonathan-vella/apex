@@ -1000,4 +1000,21 @@ test("built release candidate is collision-free with microsoft/azure-skills and 
   );
   assert.ok(architect.includes("rubber-duck"), "03-architect should delegate reviews to rubber-duck");
   assert.equal(architect.includes("challenger-review-subagent"), false);
+
+  // Single user-invocable entry point: `apex.agent.md` (name: APEX), all other 12 agents hidden, 09-diagnose retired
+  const agentsDir = path.join(BUILT_CORE, "com.github.copilot", "agents");
+  const agents = fs.readdirSync(agentsDir).filter((f) => f.endsWith(".agent.md")).sort();
+  assert.equal(agents.length, 13);
+  assert.equal(agents.includes("apex.agent.md"), true);
+  assert.equal(agents.includes("01-orchestrator.agent.md"), false);
+  assert.equal(agents.includes("09-diagnose.agent.md"), false);
+  for (const f of agents) {
+    const text = fs.readFileSync(path.join(agentsDir, f), "utf8");
+    if (f === "apex.agent.md") {
+      assert.match(text, /^name:\s*APEX\s*$/m);
+      assert.match(text, /^user-invocable:\s*true\s*$/m);
+    } else {
+      assert.match(text, /^user-invocable:\s*false\s*$/m, `${f} must be hidden (user-invocable: false)`);
+    }
+  }
 });

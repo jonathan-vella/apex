@@ -51,6 +51,7 @@ const TEXT_EXTENSIONS = new Set([
 
 const RETIRED_AGENTS = new Set([
   "challenger-review-subagent.agent.md",
+  "09-diagnose.agent.md",
   "10-challenger.agent.md",
   "11-context-optimizer.agent.md",
   "06b-bicep-codegen.agent.md",
@@ -65,7 +66,7 @@ const RETIRED_AGENTS = new Set([
 
 // Per-agent apex-mcp tool grants (least privilege; reviews delegate to built-in read-only rubber-duck)
 const AGENT_MCP_TOOLS = {
-  "01-orchestrator": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_requirements", "apex-mcp/apex_catalog", "apex-mcp/apex_health"],
+  apex: ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_requirements", "apex-mcp/apex_catalog", "apex-mcp/apex_health"],
   "02-requirements": ["apex-mcp/apex_session", "apex-mcp/apex_requirements", "apex-mcp/apex_review", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
   "03-architect": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_cost", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
   "04-design": ["apex-mcp/apex_session", "apex-mcp/apex_review", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
@@ -74,7 +75,6 @@ const AGENT_MCP_TOOLS = {
   "06-codegen": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
   "07-deploy": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_health"],
   "08-as-built": ["apex-mcp/apex_session", "apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
-  "09-diagnose": ["apex-mcp/apex_session", "apex-mcp/apex_health"],
   "cost-estimate-subagent": ["apex-mcp/apex_cost", "apex-mcp/apex_catalog"],
   "iac-preview-subagent": ["apex-mcp/apex_iac"],
   "iac-validate-subagent": ["apex-mcp/apex_iac", "apex-mcp/apex_catalog"],
@@ -187,6 +187,14 @@ function transformAgentMarkdown(raw, stem) {
     if (/^(?:infer|argument-hint)\s*:/.test(line)) {
       continue;
     }
+    if (/^name\s*:/.test(line) && stem === "apex") {
+      keptLines.push("name: APEX");
+      continue;
+    }
+    if (/^user-invocable\s*:/.test(line)) {
+      keptLines.push(stem === "apex" ? "user-invocable: true" : "user-invocable: false");
+      continue;
+    }
     if (/^tools\s*:/.test(line)) {
       if (line.includes("[") && line.includes("]")) {
         keptLines.push(rewriteToolsLine(line.trim(), stem));
@@ -199,9 +207,15 @@ function transformAgentMarkdown(raw, stem) {
     }
     keptLines.push(line);
   }
+  if (!keptLines.some((l) => /^user-invocable\s*:/.test(l))) {
+    keptLines.push(stem === "apex" ? "user-invocable: true" : "user-invocable: false");
+  }
 
   // Rewrite body references for Agent Plugins 1.0.0 portability and consolidated agents
   body = body
+    .replace(/# 01-Orchestrator\b/g, "# APEX")
+    .replace(/\b01-Orchestrator\b/g, "APEX")
+    .replace(/\b01-orchestrator\b/g, "apex")
     .replace(/challenger-review-subagent/g, "rubber-duck")
     .replace(/bicep-validate-subagent|terraform-validate-subagent/g, "iac-validate-subagent")
     .replace(/bicep-whatif-subagent|terraform-plan-subagent/g, "iac-preview-subagent")
@@ -243,14 +257,17 @@ function transformAgentMarkdown(raw, stem) {
   // Add concise plugin tool note for non-read-only agents using apex-mcp
   const mcpTools = AGENT_MCP_TOOLS[stem] ?? [];
   if (mcpTools.length > 0 && !body.includes("## Plugin Runtime")) {
-    const subagentNote = SUBAGENT_STEMS.some((s) => body.includes(s))
-      ? " When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`."
-      : "";
+    const delegateNote =
+      stem === "apex"
+        ? " Delegate to internal specialist agents via `task` using their qualified plugin IDs (`apex:02-requirements`, `apex:03-architect`, `apex:04-design`, `apex:04g-governance`, `apex:05-iac-planner`, `apex:06-codegen`, `apex:07-deploy`, `apex:08-as-built`, `apex:cost-estimate-subagent`, `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, `apex:policy-precheck-subagent`)."
+        : SUBAGENT_STEMS.some((s) => body.includes(s))
+          ? " When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`."
+          : "";
     const reviewNote = body.includes("rubber-duck")
       ? ' When dispatching `rubber-duck`, require raw JSON with `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`.'
       : "";
     body =
-      `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${subagentNote}${reviewNote}\n` +
+      `\n> **Plugin runtime:** Prefer \`apex-mcp\` tools (${mcpTools.map((t) => `\`${t}\``).join(", ")}) over bare \`apex-recall\` or \`tools/scripts/\` shell commands, passing the absolute \`workspace\` path.${delegateNote}${reviewNote}\n` +
       body;
   }
 
@@ -483,11 +500,12 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   ].sort();
 
   for (const srcFile of legacyAgentFiles) {
-    const fileName = path.basename(srcFile);
-    const stem = fileName.replace(/\.agent\.md$/, "");
+    const srcName = path.basename(srcFile);
+    const outName = srcName === "01-orchestrator.agent.md" ? "apex.agent.md" : srcName;
+    const stem = outName.replace(/\.agent\.md$/, "");
     const raw = fs.readFileSync(srcFile, "utf8");
     const transformed = transformAgentMarkdown(raw, stem);
-    writeNormalized(path.join(agentsOut, fileName), transformed);
+    writeNormalized(path.join(agentsOut, outName), transformed);
   }
 
   const pluginOwnedAgentsDir = path.join(REPO_ROOT, "plugins/apex/com.github.copilot/agents");

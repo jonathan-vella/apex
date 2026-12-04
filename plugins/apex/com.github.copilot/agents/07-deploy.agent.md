@@ -1,7 +1,7 @@
 ---
 name: 07-Deploy
 description: "Executes approved Azure deployments for both Bicep (azd provision) and Terraform (saved plan apply). Verifies handoff, preview, live L3 policy precheck, and explicit human approval before any cloud write. Step 6 of the APEX workflow."
-user-invocable: true
+user-invocable: false
 disable-model-invocation: true
 tools: [execute, read, agent, edit, search, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
 ---

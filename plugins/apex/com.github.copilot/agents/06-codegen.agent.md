@@ -1,7 +1,7 @@
 ---
 name: 06-CodeGen
 description: "Unified Azure IaC CodeGen specialist for both Bicep (AVM) and Terraform (AVM-TF). Generates near-production-ready IaC from approved Step 4 contracts, runs validation and provider gates, and emits 05-iac-handoff.json. Step 5 of the APEX workflow."
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
 ---

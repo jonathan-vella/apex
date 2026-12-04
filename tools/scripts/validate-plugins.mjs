@@ -128,13 +128,15 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 4. Validate all 14 consolidated agents in apex/com.github.copilot/agents/ (10 main + 4 subagents)
+  // 4. Validate all 13 consolidated agents in apex/com.github.copilot/agents/ (1 visible entry point `apex` + 12 hidden internal agents)
   const agentsDir = path.join(coreDir, "com.github.copilot/agents");
   check(fs.existsSync(agentsDir), "Missing apex/com.github.copilot/agents/");
   if (fs.existsSync(agentsDir)) {
     const agentFiles = fs.readdirSync(agentsDir).filter((f) => f.endsWith(".agent.md")).sort();
-    check(agentFiles.length === 14, `Expected 14 consolidated agents (10 main + 4 subagents), found ${agentFiles.length}`);
+    check(agentFiles.length === 13, `Expected 13 consolidated agents (1 visible apex + 12 hidden internal), found ${agentFiles.length}`);
     for (const retired of [
+      "01-orchestrator.agent.md",
+      "09-diagnose.agent.md",
       "challenger-review-subagent.agent.md",
       "10-challenger.agent.md",
       "11-context-optimizer.agent.md",
@@ -149,8 +151,8 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     ]) {
       check(!agentFiles.includes(retired), `Retired agent ${retired} must not be shipped`);
     }
-    for (const consolidated of ["06-codegen.agent.md", "07-deploy.agent.md", "iac-validate-subagent.agent.md", "iac-preview-subagent.agent.md"]) {
-      check(agentFiles.includes(consolidated), `Missing consolidated agent ${consolidated}`);
+    for (const required of ["apex.agent.md", "06-codegen.agent.md", "07-deploy.agent.md", "iac-validate-subagent.agent.md", "iac-preview-subagent.agent.md"]) {
+      check(agentFiles.includes(required), `Missing required agent ${required}`);
     }
     for (const f of agentFiles) {
       const full = path.join(agentsDir, f);
@@ -161,6 +163,12 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       check(Boolean(fmMatch), `Agent ${f} missing YAML frontmatter`);
       if (fmMatch) {
         const fm = fmMatch[1];
+        if (f === "apex.agent.md") {
+          check(/^name:\s*APEX\s*$/m.test(fm), "apex.agent.md must declare name: APEX");
+          check(/^user-invocable:\s*true\s*$/m.test(fm), "apex.agent.md must declare user-invocable: true");
+        } else {
+          check(/^user-invocable:\s*false\s*$/m.test(fm), `Internal agent ${f} must declare user-invocable: false`);
+        }
         check(!/^(?:agents|handoffs|infer|argument-hint)\s*:/m.test(fm), `Agent ${f} still contains deprecated frontmatter`);
         check(!/(?<!apex-)azure-mcp\//.test(raw), `Agent ${f} still contains unprefixed azure-mcp/ reference`);
         check(!/\(\.\.\/instructions\//.test(fmMatch[2]), `Agent ${f} still contains broken ../instructions/ relative link`);
