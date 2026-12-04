@@ -152,6 +152,9 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     "evaluate-risk-authorization.mjs",
     "assessment-cost.mjs",
     "assessment-action-register.mjs",
+    "assessment-waf-scores.mjs",
+    "collect-assessment-cost.mjs",
+    "export-waf-review-csv.mjs",
     "cost-estimate.mjs",
     "fetch-retail-price-evidence.mjs",
     "render-sku-manifest-md.mjs",
@@ -185,6 +188,17 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   ]) {
     copyFileNormalized(
       path.join(PLUGIN_SRC, "skills/apex-azure-governance-discovery/scripts", pyScript),
+      path.join(pluginOut, "server/python", pyScript),
+    );
+  }
+  for (const pyScript of [
+    "collect-assessment-evidence.py",
+    "render-assessment-charts.py",
+    "render-assessment-action-register.py",
+    "validate-assessment-diagram.py",
+  ]) {
+    copyFileNormalized(
+      path.join(REPO_ROOT, "tools/scripts", pyScript),
       path.join(pluginOut, "server/python", pyScript),
     );
   }

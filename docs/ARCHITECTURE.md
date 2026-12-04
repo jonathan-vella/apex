@@ -18,7 +18,7 @@ flowchart TB
     Authoring -->|"node tools/scripts/build-plugins.mjs"| Built
 
     subgraph Built["dist/plugins/ (Deterministic LF Payload + SHA-256)"]
-        BP["plugins/apex/<br/>13 agents · 41 skills · hooks.json<br/>server/dist/{index,launch-azure-mcp}.mjs<br/>server/{scripts,data,schemas,python}"]
+        BP["plugins/apex/<br/>13 agents · 42 skills · hooks.json<br/>server/dist/{index,launch-azure-mcp}.mjs<br/>server/{scripts,data,schemas,python}"]
         BD["README.md · docs/USER-GUIDE.md<br/>.github/plugin/marketplace.json"]
     end
 
@@ -58,7 +58,7 @@ flowchart TB
   - 12 hidden specialists (`user-invocable: false`): `02-requirements`, `03-architect`, `04-design`, `04g-governance`, `05-iac-planner`, `06-codegen`, `07-deploy`, `08-as-built`, `cost-estimate-subagent`, `iac-validate-subagent`, `iac-preview-subagent`, `policy-precheck-subagent`.
   - Adversarial reviews delegate to built-in read-only `rubber-duck`.
   - All 13 agents live directly in `plugins/apex/com.github.copilot/agents/` with clean Agent Plugins 1.0.0 frontmatter (`apex-azure-mcp/*`, least-privilege `apex-mcp` guidance, zero deprecated `agents:`/`handoffs:`/`infer:`/`argument-hint:`).
-- **41 Portable Skills (`plugins/apex/skills/`):** 38 runtime skills (with the 7 A-class runtime rules folded into `skills/<owning-skill>/references/rules/` and B-class refs decoupled into `references/`) + 3 plugin-owned slash-command skills (`apex-start`, `apex-resume`, `apex-health`).
+- **42 Portable Skills (`plugins/apex/skills/`):** 38 runtime skills (with the 7 A-class runtime rules folded into `skills/<owning-skill>/references/rules/` and B-class refs decoupled into `references/`) + 4 plugin-owned slash-command skills (`apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`).
 - **Advisory Hook (`plugins/apex/com.github.copilot/hooks/hooks.json`):** Declares `preToolUse` with `bash`, `powershell`, `windows`, `osx`, and `linux` keys pointing to `${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs`.
 
 ## 4. Three-Store Storage Contract

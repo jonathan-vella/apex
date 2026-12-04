@@ -12,7 +12,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const DEFAULT_SCHEMAS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../schemas");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_SCHEMAS_DIRS = [
+  path.resolve(HERE, "../schemas"),
+  path.resolve(HERE, "../../schemas"),
+];
 
 export function resolveSchemaPath(schemaFileName, options = {}) {
   if (options.schemaPath) return path.resolve(options.schemaPath);
@@ -24,7 +28,11 @@ export function resolveSchemaPath(schemaFileName, options = {}) {
       if (fs.existsSync(candidate)) return candidate;
     }
   }
-  return path.resolve(DEFAULT_SCHEMAS_DIR, schemaFileName);
+  for (const dir of DEFAULT_SCHEMAS_DIRS) {
+    const candidate = path.resolve(dir, schemaFileName);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return path.resolve(DEFAULT_SCHEMAS_DIRS[1], schemaFileName);
 }
 
 export function loadSchema(schemaFileName, options = {}) {

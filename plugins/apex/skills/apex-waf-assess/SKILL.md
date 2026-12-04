@@ -1,0 +1,26 @@
+---
+name: apex-waf-assess
+description: Run a standalone Azure Well-Architected Framework (WAF) assessment on an existing workload from live read-only Azure state, local IaC/diagrams, or both, producing a five-pillar WAF report, architecture diagram, Cost Management report with visual charts, and prioritized Excel/Markdown action register. Portable plugin successor to legacy /waf-assess-existing.
+---
+
+# APEX Standalone WAF Assessment
+
+Coordinate a standalone existing-workload Well-Architected Framework assessment through **`APEX`**, not an infrastructure delivery run.
+
+1. Load `skills/apex-workflow-engine/references/standalone-assessment.md`.
+2. At `scope` intake, read only `standalone-assessment.md` and `server/schemas/session-state.schema.json` (`assessmentRequest`) before initializing recall via `apex_session(action="init")` and `apex_session(action="assessment")`; defer worker scripts (`collect-assessment-*`, `render-assessment-*`, `assessment-waf-scores.mjs`, `export-waf-review-csv.mjs`, `validate-assessment-diagram.py`) to delegated phase owners (`apex:02-requirements`, `apex:03-architect`, `apex:04-design`).
+3. Select `workflow_mode=assessment` explicitly with an authorized upfront scope:
+   - **Scenario:** `requirements_led` (runs `apex:02-requirements` for guided `business` and `practices` forms with `Unknown` accepted) or `evidence_only` (skips the interview and assesses observed Azure/IaC state only).
+   - **Source:** `azure` (read-only live subscriptions), `iac` (local Bicep/Terraform/`azure.yaml`/diagrams with no Azure sign-in), or `combined` (both, identifying deployment drift).
+   - **Guardrails:** Read-only access only. Never read secrets, keys, connection strings, or certificates, and never modify Azure resources.
+4. Load `skills/apex-azure-defaults/references/existing-workload-intake.md` at evidence intake. Reuse captured answers and ask only when scope, read authorization, or business intent is genuinely ambiguous.
+5. In installed plugin mode, invoke bundled assessment helpers under `${PLUGIN_ROOT}`:
+   - Node scripts: `${PLUGIN_ROOT}/server/scripts/{assessment-waf-scores,collect-assessment-cost,assessment-cost,assessment-action-register,export-waf-review-csv}.mjs`
+   - Python scripts: `${PLUGIN_ROOT}/server/python/{collect-assessment-evidence,render-assessment-charts,render-assessment-action-register,validate-assessment-diagram}.py`
+6. Deliver one terminal bundle under `agent-output/<project>/`:
+   - Five-pillar WAF report (`02-architecture-assessment.md`) + deterministic `_meta/waf-scores.json`
+   - Existing-state architecture diagram (validated via `validate-assessment-diagram.py`)
+   - Cost Management report (`03-cost-management-report.md`) + visual charts (`visual_charts: true` → `assets/02-waf-posture.{png,svg}`, `assets/03-cost-trends.{png,svg}`, `assets/03-cost-drivers.{png,svg}`)
+   - Prioritized Action Register (`04-assessment-action-register.md` + `assets/04-assessment-action-register.xlsx`) for Azure/combined runs or when `action_register: true` is requested for IaC-only runs
+   - Optional Microsoft WAF / WARP CSV export via `export-waf-review-csv.mjs`
+7. Run independent `rubber-duck` reviews (recorded via `apex_review(action="record")`) and pause for one final bundle acceptance. Assessment completion is terminal — never advance into Governance, IaC planning, CodeGen, or deployment.

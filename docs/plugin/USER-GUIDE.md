@@ -179,6 +179,7 @@ flowchart TD
 |---|---|
 | `/apex-start` | Start a new APEX project (runs project-name checks, initializes session state, enters Step 1) |
 | `/apex-resume` | Resume an existing project from its latest verified checkpoint (`apex_session(action="handoff")`) |
+| `/apex-waf-assess` | Run a standalone Well-Architected Framework assessment on an existing workload (`azure`, `iac`, or `combined`) |
 | `/apex-health` | Check plugin version, Node 26 LTS, Python 3.15 + FTS5, `apex-mcp`, `apex-azure-mcp`, and optional `az` login |
 
 ### Example Prompts
@@ -209,13 +210,13 @@ Run APEX governance discovery against my current Azure subscription and highligh
 /apex-health checkAz=true
 ```
 
-### Key Skill Categories (41 Bundled Skills)
+### Key Skill Categories (42 Bundled Skills)
 
 Skills load automatically when relevant, or you can reference them by name:
 
 | Category | Skills |
 |---|---|
-| **Workflow & Session** | `apex-start`, `apex-resume`, `apex-health`, `apex-workflow-start`, `apex-workflow-engine`, `apex-context-management`, `apex-golden-principles`, `apex-debug-log-export` |
+| **Workflow & Session** | `apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`, `apex-workflow-start`, `apex-workflow-engine`, `apex-context-management`, `apex-golden-principles`, `apex-debug-log-export` |
 | **Architecture & Decisions** | `apex-azure-defaults`, `apex-azure-adr`, `apex-azure-artifacts`, `apex-azure-compute`, `apex-azure-kubernetes`, `apex-azure-storage`, `apex-azure-rbac`, `apex-azure-quotas`, `apex-entra-app-registration`, `apex-adapt-archetype` |
 | **IaC & Deployment** | `apex-iac-common`, `apex-azure-bicep-patterns`, `apex-terraform-patterns`, `apex-terraform-test`, `apex-terraform-search-import`, `apex-azure-prepare`, `apex-azure-validate`, `apex-azure-deploy` |
 | **Governance & Assessments** | `apex-azure-governance-discovery`, `apex-azure-compliance`, `apex-azure-cost-optimization`, `apex-azure-reliability`, `apex-azure-resources`, `apex-azure-diagnostics`, `apex-azure-kusto`, `apex-azure-cloud-migrate`, `apex-azure-upgrade` |
@@ -226,6 +227,33 @@ Skills load automatically when relevant, or you can reference them by name:
 ## 4. Standalone Capabilities
 
 You do not need to run the full 7-step delivery workflow to get value from APEX. Ask `APEX` directly for any of these standalone workflows:
+
+### Standalone Well-Architected Framework (WAF) Assessment (`/apex-waf-assess`)
+
+Assess an existing Azure workload without generating IaC or deploying changes. Select **`APEX`** and invoke `/apex-waf-assess` (the portable successor to legacy `/waf-assess-existing`):
+
+```text
+/apex-waf-assess
+
+Project: my-workload-waf
+Scenario: requirements_led
+Source: azure
+Visual charts: true
+Action register: true
+
+Azure read scope:
+- Tenant ID: <TENANT_ID>
+- Subscriptions: <SUBSCRIPTION_IDS>
+- Resource groups: all
+- Allowed read categories: configuration, topology, utilization, operations, recovery, billing, policy
+- Guardrails: Read-only access only. Do not read secrets, keys, connection strings, or certificates, and do not modify Azure resources.
+```
+
+- **Scenarios:** `requirements_led` (guided `02-requirements` forms for business targets & operating practices, with `Unknown` accepted) or `evidence_only` (assesses observed Azure/IaC state directly).
+- **Sources:** `azure` (live read-only subscriptions), `iac` (local Bicep/Terraform/`azure.yaml`/diagrams — delete `Azure read scope` and add `IaC and diagrams: - Paths: ...`), or `combined` (both, detecting deployment drift).
+- **Outputs (`agent-output/<project>/`):** Five-pillar WAF report + deterministic `_meta/waf-scores.json`, existing-state architecture diagram, Cost Management report with PNG/SVG visual charts (`02-waf-posture`, `03-cost-trends`, `03-cost-drivers`), prioritized Markdown + Excel Action Register (`04-assessment-action-register.md` / `.xlsx`), and optional Microsoft WAF / WARP CSV export.
+
+### Other Standalone Workflows
 
 - **RFI / RFP / BAFO Pursuits (`apex-rfi-rfp`):** Analyze customer RFIs/RFPs, audit proposed SKUs against bundled Azure deprecation data, validate retail pricing, and draft grounded technical responses.
 - **Architecture Diagrams (`apex-python-diagrams`, `apex-mermaid`):** Generate editable Mermaid diagrams or high-resolution Python/Graphviz Azure architecture diagrams with official styling.
