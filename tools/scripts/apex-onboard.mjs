@@ -50,7 +50,7 @@ export const PINNED_ACTIONS = {
 
 const BEGIN_MARKER = "# BEGIN APEX MANAGED";
 const END_MARKER = "# END APEX MANAGED";
-const DEFAULT_PLUGINS_REF = "v1.1.6";
+const DEFAULT_PLUGINS_REF = "v1.2.0";
 const REGION_RE = /^[a-z0-9]{2,32}$/;
 const PREFIX_RE = /^[a-z0-9-]{0,16}$/;
 
