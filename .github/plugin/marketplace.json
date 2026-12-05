@@ -2,7 +2,7 @@
   "name": "apex-plugins",
   "metadata": {
     "description": "APEX — Agentic Platform Engineering eXperience for Azure (Agent Plugins 1.0.0)",
-    "version": "1.1.4"
+    "version": "1.1.5"
   },
   "owner": {
     "name": "Jonathan Vella",
@@ -12,7 +12,7 @@
     {
       "name": "apex",
       "description": "Self-contained APEX Azure architecture, governance, IaC, cost, diagrams, RFI/RFP, and deployment workflow with bundled apex-mcp and collision-free read-only apex-azure-mcp.",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "source": "plugins/apex"
     }
   ]
