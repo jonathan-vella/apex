@@ -20,9 +20,16 @@ import {
 } from "../scripts/e2e-bicep-canary.mjs";
 import {
   assertCanaryTerraformConstraints,
+  assertLocalBackendOnly,
   assertTerraformPlanNonDestructive,
+  buildTerraformAgentDrivenPrompt,
+  collectActiveTerraformModuleSources,
   generateCanaryTerraformFiles,
+  runTerraformCanary,
+  validateTerraformHandoff,
 } from "../scripts/e2e-terraform-canary.mjs";
+import { computeTreeHash } from "../scripts/validate-iac-handoff.mjs";
+import { sha256File } from "../scripts/_lib/json.mjs";
 import {
   classifyHealEligibility,
   parseNameStatusZ,
@@ -375,7 +382,181 @@ test("terraform canary enforces local backend (no azurerm storage state), non-zo
     assert.ok(prompt.includes(APPROVED_SANDBOX_SUBSCRIPTION_ID));
     assert.ok(prompt.includes("P0v4"));
     assert.ok(prompt.includes("Do NOT execute live Azure deployment writes"));
+    assert.ok(prompt.includes('"kind":"bicep-main"'));
+    assert.ok(prompt.includes("no extra top-level properties"));
+
+    const tfPrompt = buildTerraformAgentDrivenPrompt({
+      rgName: "rg-apex-tf-e2e-test",
+      statePath: "C:\\tmp\\apex-tf\\terraform.tfstate",
+    });
+    assert.ok(tfPrompt.includes(APPROVED_SANDBOX_SUBSCRIPTION_ID));
+    assert.ok(tfPrompt.includes(APPROVED_SANDBOX_TENANT_ID));
+    assert.ok(tfPrompt.includes('backend "local"'));
+    assert.ok(tfPrompt.includes("C:/tmp/apex-tf/terraform.tfstate"));
+    assert.ok(tfPrompt.includes("P0v4"));
+    assert.ok(tfPrompt.includes("public_network_access_enabled = false"));
+    assert.ok(tfPrompt.includes('"path":"infra/terraform/terraform-canary","kind":"terraform-root"'));
+    assert.ok(tfPrompt.includes("Do NOT execute live Azure deployment writes"));
+
+    // Multi-file modular Terraform constraint check
+    const modularSources = [
+      { path: "providers.tf", content: 'terraform { backend "local" { path = "terraform.tfstate" } }' },
+      { path: "compute.tf", content: 'resource "azurerm_service_plan" "p" { sku_name = "P0v4" zone_balancing_enabled = false }\nresource "azurerm_linux_web_app" "a" { public_network_access_enabled = false }' },
+      { path: "data.tf", content: 'resource "azurerm_storage_account" "s" { public_network_access_enabled = false }\nresource "azurerm_log_analytics_workspace" "l" {}\nresource "azurerm_user_assigned_identity" "u" {}' },
+      { path: "network.tf", content: 'resource "azurerm_private_endpoint" "pe" {}\nresource "azurerm_private_dns_zone" "dns" {}' },
+    ];
+    assert.equal(assertCanaryTerraformConstraints(modularSources).ok, true);
+
+    const modularWithRemoteBackend = [
+      ...modularSources,
+      { path: "backend.tf", content: 'terraform { backend "azurerm" {} }' },
+    ];
+    assert.equal(assertCanaryTerraformConstraints(modularWithRemoteBackend).ok, false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("terraform active module graph includes registry modules and excludes unreferenced directories", () => {
+  const tfDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-tf-modgraph-"));
+  try {
+    fs.writeFileSync(
+      path.join(tfDir, "main.tf"),
+      'terraform { backend "local" { path = "terraform.tfstate" } }\nmodule "avm_app" { source = "Azure/avm-res-web-site/azurerm" }\n',
+      "utf8",
+    );
+    // Registry module downloaded by terraform init under .terraform/modules/avm_app
+    const regModDir = path.join(tfDir, ".terraform", "modules", "avm_app");
+    fs.mkdirSync(regModDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(regModDir, "main.tf"),
+      [
+        'resource "azurerm_service_plan" "p" { sku_name = "P0v4" zone_balancing_enabled = false }',
+        'resource "azurerm_linux_web_app" "a" { public_network_access_enabled = false }',
+        'resource "azurerm_storage_account" "s" { public_network_access_enabled = false }',
+        'resource "azurerm_log_analytics_workspace" "l" {}',
+        'resource "azurerm_user_assigned_identity" "u" {}',
+        'resource "azurerm_private_endpoint" "pe" {}',
+        'resource "azurerm_private_dns_zone" "dns" {}',
+      ].join("\n"),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(tfDir, ".terraform", "modules", "modules.json"),
+      JSON.stringify({
+        Modules: [
+          { Key: "", Source: "", Dir: "." },
+          { Key: "avm_app", Source: "registry.terraform.io/Azure/avm-res-web-site/azurerm", Dir: ".terraform/modules/avm_app" },
+        ],
+      }),
+      "utf8",
+    );
+
+    // Unreferenced nested examples/ directory with forbidden zonal config must be ignored
+    const unusedDir = path.join(tfDir, "examples", "unused");
+    fs.mkdirSync(unusedDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(unusedDir, "main.tf"),
+      'resource "azurerm_service_plan" "bad" { zone_balancing_enabled = true }\n',
+      "utf8",
+    );
+
+    assert.doesNotThrow(() => assertLocalBackendOnly(tfDir));
+    const active = collectActiveTerraformModuleSources(tfDir);
+    assert.ok(active.some((s) => s.path === ".terraform/modules/avm_app/main.tf"));
+    assert.ok(!active.some((s) => s.path.includes("examples/unused")));
+    assert.equal(assertCanaryTerraformConstraints(active).ok, true);
+
+    // If required resources exist ONLY in unreferenced examples/ (not in modules.json), check MUST fail
+    fs.writeFileSync(
+      path.join(tfDir, ".terraform", "modules", "modules.json"),
+      JSON.stringify({ Modules: [{ Key: "", Source: "", Dir: "." }] }),
+      "utf8",
+    );
+    const rootOnly = collectActiveTerraformModuleSources(tfDir);
+    assert.equal(assertCanaryTerraformConstraints(rootOnly).ok, false);
+  } finally {
+    fs.rmSync(tfDir, { recursive: true, force: true });
+  }
+});
+
+test("terraform handoff validation enforces iac-handoff-v1 schema, verdict, and tree hash, and blocks agent-driven live mode", async () => {
+  await assert.rejects(
+    () => runTerraformCanary({ mode: "live", sandboxAutoApprove: true, agentDriven: true }),
+    /preview-only/,
+  );
+
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-tf-handoff-"));
+  try {
+    const projectDir = path.join(ws, "agent-output", "terraform-canary");
+    const tfDir = path.join(ws, "infra", "terraform", "terraform-canary");
+    fs.mkdirSync(projectDir, { recursive: true });
+    fs.mkdirSync(tfDir, { recursive: true });
+    fs.writeFileSync(path.join(tfDir, "main.tf"), 'terraform { backend "local" { path = "terraform.tfstate" } }\n', "utf8");
+    const l1mPath = path.join(projectDir, "04-policy-property-map.json");
+    fs.writeFileSync(l1mPath, '{"rows":[]}\n', "utf8");
+    const handoffPath = path.join(projectDir, "05-iac-handoff.json");
+
+    // Minimal invalid handoff must fail
+    fs.writeFileSync(handoffPath, JSON.stringify({ iac_tool: "Terraform" }), "utf8");
+    assert.throws(() => validateTerraformHandoff(ws, handoffPath), /iac-handoff-v1/);
+
+    const tree = computeTreeHash(tfDir);
+    const validHandoff = {
+      schema_version: "iac-handoff-v1",
+      project: "terraform-canary",
+      iac_tool: "Terraform",
+      generated_at: new Date().toISOString(),
+      tree_hash: {
+        algorithm: "sha256-of-sorted-file-hashes",
+        root: "infra/terraform/terraform-canary",
+        value: tree.value,
+        file_count: tree.file_count,
+      },
+      entrypoint: {
+        path: "infra/terraform/terraform-canary",
+        kind: "terraform-root",
+      },
+      validation_summary: {
+        verdict: "APPROVED",
+        tool_versions: { terraform: "1.17.2" },
+        validate_gate: {
+          command: "terraform plan -refresh=false",
+          exit_code: 0,
+          stdout_sha256: "0".repeat(64),
+        },
+      },
+      governance_attestation: {
+        l1m_ref: {
+          path: "04-policy-property-map.json",
+          sha256: sha256File(l1mPath),
+        },
+        rows: [],
+      },
+      required_inputs: [],
+    };
+
+    // Failed verdict must fail
+    fs.writeFileSync(
+      handoffPath,
+      JSON.stringify({ ...validHandoff, validation_summary: { ...validHandoff.validation_summary, verdict: "FAILED" } }),
+      "utf8",
+    );
+    assert.throws(() => validateTerraformHandoff(ws, handoffPath), /iac-handoff-v1/);
+
+    // Stale tree hash must fail
+    fs.writeFileSync(
+      handoffPath,
+      JSON.stringify({ ...validHandoff, tree_hash: { ...validHandoff.tree_hash, value: "f".repeat(64) } }),
+      "utf8",
+    );
+    assert.throws(() => validateTerraformHandoff(ws, handoffPath), /iac-handoff-v1/);
+
+    // Valid canonical handoff must pass
+    fs.writeFileSync(handoffPath, JSON.stringify(validHandoff, null, 2), "utf8");
+    const parsed = validateTerraformHandoff(ws, handoffPath);
+    assert.equal(parsed.iac_tool, "Terraform");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
   }
 });

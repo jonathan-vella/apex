@@ -48,6 +48,11 @@ import {
 import { probePython, runApexRecall, runDiscoverPy } from "./python-bridge.js";
 import { validateQuestionPayload } from "./question-batching.js";
 
+function defaultCopilotSessionStateDir(): string {
+  const copilotHome = process.env.COPILOT_HOME?.trim();
+  return copilotHome ? path.join(copilotHome, "session-state") : path.join(os.homedir(), ".copilot", "session-state");
+}
+
 function jsonResult(payload: unknown, isError = false) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
@@ -295,7 +300,7 @@ export function createApexMcpServer(): McpServer {
         if (eventsPath && eventsDir) {
           return jsonResult({ ok: false, error: "Supply either eventsPath or eventsDir, not both" }, true);
         }
-        const resolvedEventsDir = !eventsPath ? (eventsDir ?? path.join(os.homedir(), ".copilot", "session-state")) : undefined;
+        const resolvedEventsDir = !eventsPath ? (eventsDir ?? defaultCopilotSessionStateDir()) : undefined;
         if (resolvedEventsDir && !requestId) {
           return jsonResult({ ok: false, error: "requestId is required when recording from eventsDir" }, true);
         }
@@ -480,7 +485,7 @@ export function createApexMcpServer(): McpServer {
         if (responsePath && !resolvedNativeCallId) {
           try {
             const extracted = extractPricingResponseFromEvents({
-              eventsDir: eventsDir ?? path.join(os.homedir(), ".copilot", "session-state"),
+              eventsDir: eventsDir ?? defaultCopilotSessionStateDir(),
               query,
             });
             resolvedNativeCallId = extracted.native_call_id;
@@ -502,7 +507,7 @@ export function createApexMcpServer(): McpServer {
               output: outAbs,
               query,
               call_id: callId,
-              events_dir: eventsDir ?? path.join(os.homedir(), ".copilot", "session-state"),
+              events_dir: eventsDir ?? defaultCopilotSessionStateDir(),
               native_call_id: nativeCallId ?? null,
               cwd: realRoot,
             });

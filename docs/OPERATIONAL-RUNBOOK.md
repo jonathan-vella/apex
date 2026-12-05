@@ -125,6 +125,7 @@ npm run e2e:bicep -- --mode live --sandbox-auto-approve
 
 # Terraform canary (strictly local state — never uses Azure Storage backend):
 npm run e2e:terraform -- --mode preview
+npm run e2e:terraform -- --mode preview --agent-driven
 npm run e2e:terraform -- --mode live --sandbox-auto-approve
 
 # Recovery cleanup for a specific interrupted run:

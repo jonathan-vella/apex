@@ -43,15 +43,45 @@ export const CANARY_PROJECT_NAME = "bicep-canary";
 export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, region = DEFAULT_REGION, rgName }) {
   return [
     `Execute the APEX Bicep workflow (Steps 1 through 5: Requirements, Architect, Governance, IaC Planner, CodeGen) for project "${projectName}" in this workspace.`,
-    `Captured requirements (do not ask follow-up questions; use these exact decisions):`,
+    `All preview-only gates (Steps 1 through 5) are pre-authorized for this automated unattended canary. Do NOT pause for confirmation or ask follow-up questions; proceed directly through Step 5 CodeGen using these complete captured discovery answers:`,
+    `- industry: Technology / software`,
+    `- company_size: Mid-market`,
+    `- system_description: Internal API / integration service`,
+    `- business_objective: Build and test applications faster`,
+    `- scenario: Greenfield — new workload`,
+    `- target_environments: ["dev"]`,
+    `- timeline: Within 2 weeks`,
+    `- daily_users: Up to 50`,
+    `- peak_concurrent_users: Fewer than 10`,
+    `- monthly_budget: 100–500/month`,
+    `- budget_classification: Planning target (not a hard spending cap)`,
+    `- budget_currency: USD`,
+    `- cost_monitoring_mode: Alerts only (Azure Budget notifications, no automated shutdown)`,
+    `- cost_monitoring_recipients: ["apex-canary@example.invalid"]`,
+    `- performance_target: Not sure — standard dev/test latency (<500ms p95)`,
+    `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
+    `- reservation_commitment: Pay-as-you-go (no reserved instances or savings plans)`,
+    `- environment_sku_preferences: Single dev environment with exact pinned SKUs (P0v4, Standard_LRS, PerGB2018)`,
+    `- data_sensitivity: ["Synthetic test data"]`,
+    `- availability_target: Dev/test — occasional downtime acceptable`,
+    `- recovery_profile: Relaxed — recover within a day; up to half a day of data loss`,
     `- iac_tool: Bicep`,
+    `- target_region: Sweden Central (${region})`,
+    `- private_client_access: Only applications need access; no direct human data access`,
+    `- monitoring_network_requirement: Authenticated public monitoring permitted if policy allows`,
+    `- monitoring_access_scope: Include suitable monitoring access in this project`,
+    `- authentication_requirement: Applications/services only`,
+    `- compliance: ["No specific regulatory framework"]`,
+    `- governance_policy_source: assumed standard Corp baseline (explicitly accepted; no live Azure policy queries required)`,
     `- subscription_id: ${APPROVED_SANDBOX_SUBSCRIPTION_ID}`,
     `- tenant_id: ${APPROVED_SANDBOX_TENANT_ID}`,
     `- region: ${region}`,
     `- resource_group: ${rgName}`,
-    `- workload: Linux App Service Plan P0v4 (zoneRedundant: false) + Linux Web App (publicNetworkAccess: 'Disabled') + Storage Account Standard_LRS (publicNetworkAccess: 'Disabled') + Log Analytics Workspace (standard ingestion) + User-Assigned Managed Identity + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones for Storage Blob and App Service.`,
+    `- workload: Linux App Service Plan P0v4 (zoneRedundant: false) + Linux Web App (publicNetworkAccess: 'Disabled') + Storage Account Standard_LRS (publicNetworkAccess: 'Disabled') + Log Analytics Workspace (standard ingestion) + User-Assigned Managed Identity + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones for Storage Blob (privatelink.blob.core.windows.net) and App Service (privatelink.azurewebsites.net).`,
     `- Strictly non-zonal everywhere (no zones, zoneRedundant: false).`,
-    `- Produce 00-session-state.json, 01-requirements.md, 02-architecture-assessment.md, 04-implementation-plan.md, infra/bicep/${projectName}/main.bicep, and 05-iac-handoff.json.`,
+    `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
+    `- Produce agent-output/${projectName}/_meta/00-session-state.json, agent-output/${projectName}/01-requirements.md, agent-output/${projectName}/02-architecture-assessment.md, agent-output/${projectName}/04-implementation-plan.md, infra/bicep/${projectName}/main.bicep, and agent-output/${projectName}/05-iac-handoff.json.`,
+    `- Ensure agent-output/${projectName}/05-iac-handoff.json conforms strictly to tools/schemas/iac-handoff.schema.json (schema_version="iac-handoff-v1", project="${projectName}", iac_tool="Bicep", entrypoint={"path":"infra/bicep/${projectName}/main.bicep","kind":"bicep-main","scope":"resourceGroup"}, tree_hash, validation_summary, governance_attestation, required_inputs; no extra top-level properties).`,
     `- Do NOT execute live Azure deployment writes (stop after Step 5 CodeGen and validation).`,
   ].join("\n");
 }
@@ -435,6 +465,20 @@ function hasCommand(cmd) {
 
 function sha256Text(text) {
   return createHash("sha256").update(String(text)).digest("hex");
+}
+
+function listFilesRelative(dir, rootDir = dir) {
+  if (!fs.existsSync(dir)) return [];
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listFilesRelative(full, rootDir));
+    } else {
+      results.push(path.relative(rootDir, full).replaceAll("\\", "/"));
+    }
+  }
+  return results.sort();
 }
 
 function saveRunState(stateFile, state) {
@@ -957,7 +1001,8 @@ export async function runBicepCanary({
       agentEnv.COPILOT_AUTO_UPDATE = "false";
       agentEnv.AZURE_CONFIG_DIR = isolatedAzDir;
 
-      runCmd("copilot", ["plugin", "marketplace", "add", fs.realpathSync(BUILT_PLUGINS_DIR)], {
+      const builtPluginsReal = fs.realpathSync(BUILT_PLUGINS_DIR);
+      runCmd("copilot", ["plugin", "marketplace", "add", builtPluginsReal], {
         cwd: workspace,
         env: agentEnv,
         timeoutMs: 120_000,
@@ -969,16 +1014,41 @@ export async function runBicepCanary({
       });
 
       const prompt = buildAgentDrivenPrompt({ projectName: CANARY_PROJECT_NAME, region, rgName });
-      const agentRes = runCmd(
-        "copilot",
-        ["-p", prompt, "--allow-tool", "read", "--allow-tool", "edit", "--allow-tool", "write", "--allow-tool", "search"],
-        {
-          cwd: workspace,
-          env: agentEnv,
-          timeoutMs: 900_000,
-          allowFail: true,
-        },
-      );
+      const copilotArgs = [
+        "-p",
+        prompt,
+        "--agent",
+        "apex:apex",
+        "--add-dir",
+        builtPluginsReal,
+        "--trust-folder",
+        "--no-ask-user",
+        "--allow-tool",
+        "read",
+        "--allow-tool",
+        "write",
+        "--allow-tool",
+        "apex-mcp",
+        "--allow-tool",
+        "apex-azure-mcp",
+      ];
+      const agentStart = Date.now();
+      const agentRes = runCmd("copilot", copilotArgs, {
+        cwd: workspace,
+        env: agentEnv,
+        timeoutMs: 900_000,
+        allowFail: true,
+      });
+      state.steps.agentDriven = {
+        ok: agentRes.ok,
+        exitCode: agentRes.status,
+        durationMs: Date.now() - agentStart,
+        agent: "apex:apex",
+        stdoutTail: agentRes.stdout.slice(-20_000),
+        stderrTail: agentRes.stderr.slice(-10_000),
+        workspaceFiles: listFilesRelative(workspace),
+      };
+      saveRunState(stateFile, state);
       if (/USER_INPUT_REQUIRED/i.test(`${agentRes.stdout}\n${agentRes.stderr}`)) {
         throw new Error("Agent-driven canary blocked on USER_INPUT_REQUIRED.");
       }
@@ -987,7 +1057,9 @@ export async function runBicepCanary({
       }
       mainPath = path.join(bicepDir, "main.bicep");
       if (!fs.existsSync(mainPath)) {
-        throw new Error(`Agent-driven canary did not produce ${mainPath}`);
+        throw new Error(
+          `Agent-driven canary did not produce ${mainPath} (files: ${state.steps.agentDriven.workspaceFiles.join(", ") || "none"}; see ${stateFile})`,
+        );
       }
     } else {
       ({ mainPath } = generateCanaryBicepFiles(bicepDir, { region, suffix }));
