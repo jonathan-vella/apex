@@ -126,6 +126,30 @@ copilot plugin list
 
 > **One-host-per-workspace rule:** Native Windows and WSL2 maintain separate `~/.copilot/` plugin stores, `PATH`s, and `az login` / `gh auth` sessions. Pick one host per workspace and do not mix native Windows and WSL2 runs on the same checkout.
 
+### Repository Onboarding (`/apex-onboard` or Standalone CLI)
+
+After installing `apex@apex-plugins`, onboard any Azure IaC repository interactively with **`/apex-onboard`** (or via the standalone CLI bundled at `scripts/apex-onboard.mjs` in `jonathan-vella/apex-plugins`):
+
+```bash
+# Preview onboarding changes (dry-run, zero files written)
+node ~/.copilot/installed-plugins/apex-plugins/apex/server/scripts/apex-onboard.mjs \
+  --workspace . --modules governance-baseline,git-hooks,repo-hygiene,copilot-hooks,ci-iac-validation \
+  --mg-id <management-group-id> --iac bicep --region swedencentral --dry-run
+
+# Apply selected modules
+node ~/.copilot/installed-plugins/apex-plugins/apex/server/scripts/apex-onboard.mjs \
+  --workspace . --modules governance-baseline,git-hooks,repo-hygiene,copilot-hooks,ci-iac-validation \
+  --mg-id <management-group-id> --iac bicep --region swedencentral
+```
+
+Onboarding is **modular and idempotent** — choose any combination of:
+
+- **MG Governance Baseline (`governance-baseline`)**: Generates least-privilege Entra ID OIDC bootstrap scripts (`scripts/setup-apex-governance-oidc.{ps1,sh}`, custom 7-action `APEX Policy Baseline Reader` role, protected `apex-governance` GitHub Environment, zero client secrets) and `.github/workflows/apex-governance-baseline.yml` calling `jonathan-vella/apex-plugins/actions/governance-baseline@<tag>`.
+- **Git Hooks (`git-hooks`)**: Windows-safe `lefthook.yml` with staged-content secret/private-state scanning and Bicep/Terraform lint.
+- **Repo Hygiene & Org Defaults (`repo-hygiene`)**: Managed `.gitignore` block + `.apex/defaults.json` (`repo-defaults-v1`, automatically read by `/apex-start` and `02-requirements`).
+- **Repo Copilot Hooks (`copilot-hooks`)**: Advisory `.github/hooks/apex-repo-hooks.json` layered on top of the plugin's built-in `preToolUse` guardrail.
+- **PR CI IaC Validation (`ci-iac-validation`)**: Read-only `.github/workflows/apex-iac-validate.yml` (`permissions: {}`).
+
 ---
 
 ## 2. End-to-End 7-Step APEX Workflow

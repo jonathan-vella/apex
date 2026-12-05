@@ -25,6 +25,7 @@ import { fetchRetailEvidence } from "../../../scripts/fetch-retail-price-evidenc
 import { formatBicepTree } from "../../../scripts/format-bicep-tree.mjs";
 import { preflightReviewRequest, recordReview } from "../../../scripts/record-review.mjs";
 import { renderSkuManifestFile } from "../../../scripts/render-sku-manifest-md.mjs";
+import { loadRepoDefaults } from "../../../scripts/apex-onboard.mjs";
 import { buildDiscoveryForm } from "../../../scripts/requirements-discovery.mjs";
 import { validateDecisionSidecars } from "../../../scripts/validate-challenge-findings-decisions.mjs";
 import { cacheInputs, STRUCTURED_REVIEWER, validateReview } from "../../../scripts/validate-challenger-findings.mjs";
@@ -328,14 +329,15 @@ export function createApexMcpServer(): McpServer {
     },
   );
 
-  // 3. apex_requirements — requirements discovery preflight + TS port of validate_question_batching.py
+  // 3. apex_requirements — requirements discovery preflight + TS port of validate_question_batching.py + repo defaults
   server.registerTool(
     "apex_requirements",
     {
       description:
-        "Validate native ask_user question forms (with optional applicability context) or preflight requirements discovery payloads.",
+        "Validate native ask_user question forms (with optional applicability context), preflight requirements discovery payloads, or load validated .apex/defaults.json repository defaults.",
       inputSchema: z.object({
-        action: z.enum(["discovery_form", "validate_question_form"]),
+        action: z.enum(["discovery_form", "validate_question_form", "repo_defaults"]),
+        workspace: z.string().optional().describe("Optional absolute workspace path (required for action='repo_defaults'; attaches repo defaults to discovery_form when present)."),
         form: z.unknown().optional().describe("ask_user payload ({ message, requestedSchema }) to validate."),
         context: z.unknown().optional().describe("Optional applicability context ({ answers, fields })."),
         requireContext: z.boolean().optional(),
@@ -345,7 +347,22 @@ export function createApexMcpServer(): McpServer {
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    async ({ action, form, context, requireContext = false, stage, answers = {}, evidence }) => {
+    async ({ action, workspace, form, context, requireContext = false, stage, answers = {}, evidence }) => {
+      if (action === "repo_defaults") {
+        if (!workspace) {
+          return jsonResult({ ok: false, error: "workspace is required for repo_defaults" }, true);
+        }
+        const realRoot = assertWorkspaceRoot(workspace);
+        const loaded = loadRepoDefaults(realRoot);
+        return jsonResult(
+          {
+            ok: loaded.errors.length === 0,
+            precedence: "explicit user answers > project state > .apex/defaults.json > APEX built-in defaults",
+            ...loaded,
+          },
+          loaded.errors.length > 0,
+        );
+      }
       if (action === "validate_question_form") {
         const failures = validateQuestionPayload(form, context ?? null, { requireContext });
         return jsonResult({ ok: failures.length === 0, failures }, failures.length > 0);
@@ -354,7 +371,12 @@ export function createApexMcpServer(): McpServer {
         return jsonResult({ ok: false, error: "stage is required for discovery_form" }, true);
       }
       const result = buildDiscoveryForm(stage, answers, evidence);
-      return jsonResult({ ok: true, result });
+      const repoDefaults = workspace ? loadRepoDefaults(assertWorkspaceRoot(workspace)) : null;
+      return jsonResult({
+        ok: true,
+        result,
+        ...(repoDefaults?.found ? { repo_defaults: repoDefaults } : {}),
+      });
     },
   );
 

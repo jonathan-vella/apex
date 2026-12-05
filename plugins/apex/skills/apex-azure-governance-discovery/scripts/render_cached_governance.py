@@ -95,6 +95,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--arch", default=None, help="Path to 02-architecture-assessment.md for policy→resource mapping."
     )
+    parser.add_argument(
+        "--project",
+        default=None,
+        help="Target project name; binds missing project or verifies match on project-bound snapshots.",
+    )
     args = parser.parse_args(argv)
 
     in_path = Path(args.input)
@@ -173,13 +178,25 @@ def main(argv: list[str] | None = None) -> int:
         if finding.get("bicepPropertyPath") is None:
             finding["bicepPropertyPath"] = ""
 
-    # Inject project name from output path if missing (baseline data has no project field)
-    if not envelope.get("project"):
+    # Bind or validate project name explicitly (baseline collector uses placeholder "governance-baseline")
+    existing_project = envelope.get("project")
+    inferred_project = args.project
+    if not inferred_project:
         parts = out_path.parts
         for i, p in enumerate(parts):
             if p == "agent-output" and i + 1 < len(parts):
-                envelope["project"] = parts[i + 1]
+                inferred_project = parts[i + 1]
                 break
+    if inferred_project:
+        if existing_project and existing_project != "governance-baseline" and existing_project != inferred_project:
+            status = {
+                "status": "FAILED",
+                "error": "project-mismatch",
+                "detail": f"Snapshot belongs to project '{existing_project}', not '{inferred_project}'",
+            }
+            sys.stdout.write(json.dumps(status, separators=(",", ":")) + "\n")
+            return 2
+        envelope["project"] = inferred_project
 
     # Phase 3b: synthesise `discovery_metadata` when the baseline envelope
     # predates the per-subscription contract. The workflow update populates

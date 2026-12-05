@@ -30,6 +30,8 @@ are real stopping points, not permission to fill gaps with defaults.
 
 - Required assessment scope and material answers are captured; nonessential unknowns remain explicit rather
   than becoming blockers.
+- When `.apex/defaults.json` exists, load it via `apex_requirements(action="repo_defaults", workspace=...)` and treat
+  it as suggested org defaults with precedence `explicit user answers > project state > .apex/defaults.json > APEX built-in defaults`.
 - New-build projects complete applicable Phase 3j SKU elicitation; Assessment scenarios do not.
 - Requirements and project README follow their canonical templates.
 - Manifest rev 1 contains only user pins and evidenced current SKUs; its Markdown is renderer-produced.

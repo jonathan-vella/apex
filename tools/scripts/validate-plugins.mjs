@@ -188,12 +188,14 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "scripts/setup-windows.ps1",
     "scripts/setup-macos.sh",
     "scripts/setup-linux.sh",
+    "scripts/apex-onboard.mjs",
     "plugins/apex/server/dist/index.mjs",
     "plugins/apex/server/dist/launch-azure-mcp.mjs",
     "plugins/apex/server/scripts/cost-estimate.mjs",
     "plugins/apex/server/scripts/record-review.mjs",
     "plugins/apex/server/scripts/validate-challenger-findings.mjs",
     "plugins/apex/server/scripts/pretool-guard.mjs",
+    "plugins/apex/server/scripts/apex-onboard.mjs",
     "plugins/apex/server/scripts/assessment-cost.mjs",
     "plugins/apex/server/scripts/assessment-action-register.mjs",
     "plugins/apex/server/scripts/assessment-waf-scores.mjs",
@@ -213,6 +215,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/skills/apex-start/SKILL.md",
     "plugins/apex/skills/apex-resume/SKILL.md",
     "plugins/apex/skills/apex-health/SKILL.md",
+    "plugins/apex/skills/apex-onboard/SKILL.md",
     "plugins/apex/skills/apex-waf-assess/SKILL.md",
     "plugins/apex/server/data/avm-module-index.json",
     "plugins/apex/server/data/azure-deprecations.json",
@@ -220,10 +223,18 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/server/data/workflow-graph.json",
     "plugins/apex/server/python/apex_recall/__main__.py",
     "plugins/apex/server/python/discover.py",
+    "plugins/apex/server/python/collect_mg_baseline.py",
     "plugins/apex/server/python/collect-assessment-evidence.py",
     "plugins/apex/server/python/render-assessment-charts.py",
     "plugins/apex/server/python/render-assessment-action-register.py",
     "plugins/apex/server/python/validate-assessment-diagram.py",
+    "actions/governance-baseline/action.yml",
+    "actions/governance-baseline/scripts/collect_mg_baseline.py",
+    "actions/governance-baseline/scripts/discover.py",
+    "actions/governance-baseline/scripts/render_governance.py",
+    "actions/governance-baseline/scripts/governance_baseline.py",
+    "actions/governance-baseline/schemas/governance-baseline.schema.json",
+    "actions/governance-baseline/schemas/governance-constraints.schema.json",
     "plugins/apex/skills/apex-python-diagrams/SKILL.md",
     "plugins/apex/skills/apex-rfi-rfp/SKILL.md",
     "plugins/apex/skills/apex-azure-deploy/scripts/run-sql.ps1",
@@ -254,6 +265,17 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       for (const field of ["bash", "powershell", "windows", "osx", "linux"]) {
         check(typeof entry[field] === "string" && entry[field].includes("${PLUGIN_ROOT}"), `hooks.json preToolUse[0] must declare ${field} with \${PLUGIN_ROOT}`);
       }
+    }
+  }
+
+  // 6b. Validate reusable governance-baseline composite action pins & LF endings
+  const govActionPath = path.join(root, "actions/governance-baseline/action.yml");
+  if (fs.existsSync(govActionPath)) {
+    const actionYml = fs.readFileSync(govActionPath, "utf8");
+    check(!actionYml.includes("\r\n"), "actions/governance-baseline/action.yml must use LF line endings");
+    for (const m of actionYml.matchAll(/uses:\s+([^\s#]+)/g)) {
+      const ref = m[1];
+      check(/@[0-9a-f]{40}$/i.test(ref), `actions/governance-baseline/action.yml must pin action by 40-char SHA: ${ref}`);
     }
   }
 

@@ -121,6 +121,15 @@ declare module "*/render-sku-manifest-md.mjs" {
   }): { written: boolean; outPath: string; relativeOutPath: string; revision: unknown; rendered: string };
 }
 
+declare module "*/apex-onboard.mjs" {
+  export function loadRepoDefaults(workspaceRoot: string): {
+    found: boolean;
+    path: string;
+    defaults: Record<string, unknown> | null;
+    errors: string[];
+  };
+}
+
 declare module "*/requirements-discovery.mjs" {
   export function buildDiscoveryForm(
     stage: string,

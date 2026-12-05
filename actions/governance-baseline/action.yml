@@ -1,0 +1,138 @@
+name: "APEX Governance Policy Baseline Collector"
+description: "Collects Azure Policy assignments across a Management Group into a validated governance-baseline-v1 archive (.json.gz)."
+
+inputs:
+  management-group-id:
+    description: "Azure Management Group ID to collect policy assignments from."
+    required: true
+  output-path:
+    description: "Repository-relative path for the gzipped governance baseline."
+    required: false
+    default: ".github/data/governance-policy-baseline.json.gz"
+  python-version:
+    description: "Python version to install (must satisfy APEX Python 3.15 requirement)."
+    required: false
+    default: "3.15"
+  allow-public-repo:
+    description: "Explicitly allow writing a governance baseline in a public repository (NOT recommended)."
+    required: false
+    default: "false"
+  skip-subscriptions:
+    description: "Optional comma-separated list of subscription IDs to explicitly skip."
+    required: false
+    default: ""
+
+outputs:
+  coverage-status:
+    description: "Baseline coverage status (COMPLETE or PARTIAL)."
+    value: ${{ steps.collect.outputs.coverage_status }}
+  subscriptions-discovered:
+    description: "Number of descendant subscriptions discovered under the Management Group."
+    value: ${{ steps.collect.outputs.subscriptions_discovered }}
+  subscriptions-processed:
+    description: "Number of subscriptions successfully processed."
+    value: ${{ steps.collect.outputs.subscriptions_processed }}
+  total-findings:
+    description: "Total policy findings across processed subscriptions."
+    value: ${{ steps.collect.outputs.total_findings }}
+  total-blockers:
+    description: "Total blocking (Deny) policy findings across processed subscriptions."
+    value: ${{ steps.collect.outputs.total_blockers }}
+  changed:
+    description: "Whether the baseline policy content changed compared to the previous committed file."
+    value: ${{ steps.collect.outputs.changed }}
+  output-path:
+    description: "Path to the generated governance baseline file."
+    value: ${{ steps.collect.outputs.output_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Verify live repository visibility (fail closed on public repos or lookup failure)
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        ALLOW_PUBLIC: ${{ inputs.allow-public-repo }}
+      run: |
+        set -euo pipefail
+        if [[ "${ALLOW_PUBLIC}" == "true" ]]; then
+          exit 0
+        fi
+        if ! is_private="$(gh api "repos/${REPO}" --jq '.private')"; then
+          echo "::error::Failed to verify live repository visibility for ${REPO}. Failing closed."
+          exit 1
+        fi
+        if [[ "${is_private}" != "true" ]]; then
+          echo "::error::Refusing to write governance baseline to a public repository (${REPO}). Keep the repository private or explicitly set allow-public-repo: 'true' after reviewing data-exposure risks."
+          exit 1
+        fi
+
+    - name: Set up Python 3.15
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Collect Management Group governance baseline
+      id: collect
+      shell: bash
+      env:
+        MG_ID: ${{ inputs.management-group-id }}
+        OUT_PATH: ${{ inputs.output-path }}
+        SKIP_SUBS: ${{ inputs.skip-subscriptions }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        args=(
+          "${ACTION_PATH}/scripts/collect_mg_baseline.py"
+          --management-group-id "${MG_ID}"
+          --out "${OUT_PATH}"
+          --check-changed
+        )
+        if [[ -n "${SKIP_SUBS}" ]]; then
+          IFS=',' read -ra skip_arr <<< "${SKIP_SUBS}"
+          for sub in "${skip_arr[@]}"; do
+            trimmed="$(echo "${sub}" | xargs)"
+            if [[ -n "${trimmed}" ]]; then
+              args+=(--skip-subscription "${trimmed}")
+            fi
+          done
+        fi
+
+        set +e
+        status_line="$(python3 "${args[@]}")"
+        rc=$?
+        set -e
+
+        if [[ $rc -ne 0 && $rc -ne 1 ]]; then
+          echo "::error::Governance baseline collection failed (exit ${rc})."
+          exit $rc
+        fi
+
+        python3 - "${status_line}" <<'PY' >> "${GITHUB_OUTPUT}"
+        import json, sys
+        data = json.loads(sys.argv[1])
+        for k in (
+            "coverage_status",
+            "subscriptions_discovered",
+            "subscriptions_processed",
+            "total_findings",
+            "total_blockers",
+            "changed",
+        ):
+            val = data.get(k, "")
+            if isinstance(val, bool):
+                val = "true" if val else "false"
+            print(f"{k}={val}")
+        print(f"output_path={data.get('out_path', '')}")
+        PY
+
+        echo "### APEX Governance Baseline" >> "${GITHUB_STEP_SUMMARY}"
+        python3 - "${status_line}" <<'PY' >> "${GITHUB_STEP_SUMMARY}"
+        import json, sys
+        d = json.loads(sys.argv[1])
+        print(f"- **Coverage**: `{d.get('coverage_status')}`")
+        print(f"- **Subscriptions**: {d.get('subscriptions_processed')}/{d.get('subscriptions_discovered')} processed ({d.get('subscriptions_excluded')} excluded, {d.get('subscriptions_skipped')} skipped)")
+        print(f"- **Findings**: {d.get('total_findings')} total, {d.get('total_blockers')} blockers, {d.get('total_auto_remediate')} auto-remediate")
+        print(f"- **Changed**: `{d.get('changed')}`")
+        PY

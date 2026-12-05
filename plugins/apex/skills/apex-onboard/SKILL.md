@@ -1,0 +1,36 @@
+---
+name: apex-onboard
+description: Interactive repository onboarding for APEX adopters — configures least-privilege Entra ID OIDC + MG Azure Policy baseline workflow, Git hooks, repo defaults, advisory Copilot hooks, and PR IaC validation.
+---
+
+# APEX Repository Onboarding (`/apex-onboard`)
+
+Guided, idempotent repository onboarding backed by the bundled deterministic engine
+`${PLUGIN_ROOT}/server/scripts/apex-onboard.mjs`.
+
+## Procedure
+
+1. **Preflight & inspect**
+   - Call `apex_health(workspace=<absWorkspace>, checkAz=true)` to verify Node 26 LTS, Python 3.15 + FTS5, and Azure CLI readiness.
+   - Check repository state (Git root, visibility via `gh repo view --json visibility`, existing IaC files, hooks, workflows).
+2. **Collect opt-in modules via `ask_user`**
+   - Offer the 5 modular opt-in components in a single multi-select form:
+     1. `governance-baseline` — Least-privilege Entra OIDC bootstrap + scheduled MG Azure Policy baseline workflow (every 3 days, PR mode).
+     2. `git-hooks` — Windows-safe `lefthook.yml` + staged-content secret/private-state guard + IaC lint.
+     3. `repo-hygiene` — Managed `.gitignore` block + `.apex/defaults.json` (`repo-defaults-v1`).
+     4. `copilot-hooks` — Advisory repo-level `.github/hooks/apex-repo-hooks.json` (layered on top of the plugin's built-in `preToolUse` guardrail).
+     5. `ci-iac-validation` — Read-only PR CI workflow (`permissions: {}`) for Bicep / Terraform validation.
+   - Collect only inputs needed for selected modules (e.g. Management Group ID, preferred IaC tool, default Azure region, naming prefix, policy source preference).
+   - **Public-repo privacy guard**: If repository visibility is `public` and `governance-baseline` is selected, stop and warn that `.github/data/governance-policy-baseline.json.gz` contains subscription IDs and policy assignments. Require explicit confirmation before passing `--allow-public-repo`.
+3. **Preview with `--dry-run`**
+   - Run `node "${PLUGIN_ROOT}/server/scripts/apex-onboard.mjs" --workspace <absWorkspace> --modules <csv> ... --dry-run --json`.
+   - Present the exact list of files to create/update, any warnings (e.g. `lefthook` not installed, Actions PR creation disabled), and any blockers.
+4. **Apply on explicit user confirmation**
+   - Re-run without `--dry-run`.
+   - Never run the generated OIDC bootstrap script (`scripts/setup-apex-governance-oidc.{ps1,sh}`) without explicit user confirmation — it creates Entra ID and Azure RBAC resources using one-time human admin privileges. See [OIDC Bootstrap Guide](references/oidc-bootstrap-guide.md).
+
+## Contract & Security Boundaries
+
+- **Least privilege**: The generated OIDC bootstrap creates the custom role `APEX Policy Baseline Reader` with only 7 read-only ARM actions — never broad `Reader` or `Contributor`, and zero client secrets.
+- **`corp-policy-v1` boundary**: The committed `.github/data/governance-policy-baseline.json.gz` supports pre-Architecture awareness and Phase 0.45 cached runs; it does **not** bypass `corp-policy-v1` private-evidence gates (`--retain-rule-evidence` outside Git) for formal IaC/Deploy steps.
+- **Advisory hooks**: Git hooks and `.github/hooks/apex-repo-hooks.json` are advisory developer guardrails — pair them with GitHub Secret Scanning and Push Protection.

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jonathan-vella/apex/schemas/repo-defaults.schema.json",
+  "title": "APEX Repository Defaults",
+  "description": "Repository-level organizational defaults stored in .apex/defaults.json. Precedence: explicit user answers > project state > .apex/defaults.json > APEX built-in defaults.",
+  "type": "object",
+  "required": ["schema_version", "iac_tool", "default_region"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "repo-defaults-v1"
+    },
+    "iac_tool": {
+      "type": "string",
+      "enum": ["bicep", "terraform", "both"],
+      "description": "Preferred Infrastructure-as-Code toolchain for this repository."
+    },
+    "default_region": {
+      "type": "string",
+      "minLength": 2,
+      "pattern": "^[a-z0-9]+$",
+      "description": "Default Azure region short name (e.g. swedencentral, westeurope, eastus2)."
+    },
+    "naming_prefix": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{0,16}$",
+      "description": "Optional CAF workload/organization naming prefix."
+    },
+    "mandatory_tags": {
+      "type": "object",
+      "description": "Default Azure resource tags applied to new workloads unless overridden.",
+      "additionalProperties": { "type": "string" }
+    },
+    "policy_source_mode": {
+      "type": "string",
+      "enum": ["target-verified", "assumed-corp", "ask"],
+      "default": "ask",
+      "description": "Default policy-source preference before Architecture (never bypasses corp-policy-v1 gates)."
+    },
+    "management_group_id": {
+      "type": "string",
+      "description": "Optional default Azure Management Group ID for governance baseline collection."
+    }
+  }
+}
