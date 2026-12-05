@@ -28,7 +28,7 @@ IaC planning actions and code generation requirements.
 > [!NOTE]
 > DINE is asynchronous and existing noncompliance can require an authorized remediation task.
 > An assignment is not proof of deployed resources. For DNS ownership, follow the
-> [canonical networking contract](../../../instructions/references/iac-security-baseline.md#private-networking-and-dns).
+> [canonical networking contract](iac-security-baseline.md#private-networking-and-dns).
 > DNS resolution remains mandatory even when policy provisions some components.
 >
 > For Terraform, `Deny` means set the **translated Terraform argument**

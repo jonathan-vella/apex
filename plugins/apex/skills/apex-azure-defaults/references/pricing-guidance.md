@@ -96,11 +96,11 @@ their controlled evidence readers validate and revision-watch the request, captu
 
 ## Connection
 
-The workspace registers the Azure MCP server as `azure-mcp` (pinned `@azure/mcp` release) in `.mcp.json`.
-The agent declares `azure-mcp/*` in frontmatter so the Copilot harness materializes the deferred pricing tool's
+The plugin registers the read-only Azure MCP server as `apex-azure-mcp` (pinned `@azure/mcp` release) in `mcp.json`.
+The agent declares `apex-azure-mcp/*` in frontmatter so the Copilot harness materializes the deferred pricing tool's
 callable schema across all model families after native discovery (`tool_search_tool`), while the worker's contract
-restricts usage strictly to the `pricing` capability (`azure-mcp-pricing`, `command: "pricing_get"`, `learn: false`).
-Retail catalog data is public. The worker uses no other `azure-mcp` tools, no Azure Resource Manager
+restricts usage strictly to the `pricing` capability (`apex-azure-mcp-pricing`, `command: "pricing_get"`, `learn: false`).
+Retail catalog data is public. The worker uses no other `apex-azure-mcp` tools, no Azure Resource Manager
 MCP tools, cost-query, forecast or benefit tools, and no deployment or resource mutation tools.
 
 ## Query contract

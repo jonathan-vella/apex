@@ -33,7 +33,7 @@ Supply approved subnet/VNet IDs to Bicep,
 or VNet integration/private endpoint/DNS in Terraform; missing reachability blocks readiness, not permission
 to enable public access. These templates show project-owned DNS. Before copying them, reconcile each DNS component
 with verified central/DINE ownership under the
-[canonical networking contract](../../../../../../../../instructions/references/iac-security-baseline.md#private-networking-and-dns).
+[canonical networking contract](../../../../../../../apex-azure-defaults/references/iac-security-baseline.md#private-networking-and-dns).
 Adapt only the components whose ownership is verified; never duplicate policy-managed DNS or omit resolution.
 Retain approved policy tags and resolve AVM interfaces or a raw-resource exception before generation.
 

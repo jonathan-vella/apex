@@ -5,8 +5,8 @@ applyTo: "**/*.bicep"
 
 # Bicep Best Practices
 
-Azure values are canonical in [Copilot instructions](../copilot-instructions.md#azure-defaults-canonical);
-shared naming, AVM, and security procedures live in [apex-azure-defaults](../skills/apex-azure-defaults/SKILL.md).
+Azure values are canonical in [canonical defaults](../../../apex-azure-defaults/references/canonical-defaults.md#azure-defaults-canonical);
+shared naming, AVM, and security procedures live in [apex-azure-defaults](../../../apex-azure-defaults/SKILL.md).
 This file covers Bicep-specific patterns. Discovered policy constraints always take precedence.
 
 ## Policy and Security
@@ -42,7 +42,7 @@ resources where one exists. Raw Bicep only when no AVM exists and user approves.
 
 **Pin to the latest published stable version**, resolved at plan time through MCR tags or
 the `mcp_bicep_list_avm_metadata` MCP helper (procedure and stale-pin/freeze policy in
-[`apex-azure-defaults`](../skills/apex-azure-defaults/SKILL.md)). Never copy a version
+[`apex-azure-defaults`](../../../apex-azure-defaults/SKILL.md)). Never copy a version
 from `apex-azure-defaults/references/avm-modules.md` — versions are intentionally stripped.
 
 ## Module Outputs
@@ -86,5 +86,5 @@ bicep build main.bicep && bicep lint main.bicep
 
 ## Cross-References
 
-- Governance discovery: `.github/instructions/governance-discovery.instructions.md`
-- Bicep patterns skill: `.github/skills/apex-azure-bicep-patterns/SKILL.md`
+- Governance discovery: [`governance-discovery.instructions.md`](../../../apex-azure-governance-discovery/references/rules/governance-discovery.instructions.md)
+- Bicep patterns skill: [`apex-azure-bicep-patterns/SKILL.md`](../../SKILL.md)

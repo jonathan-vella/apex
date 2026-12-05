@@ -32,23 +32,23 @@ only; leave caller routing overrides unset.
 > Leaf workers cannot ask user questions, manage todos, or call nested agents.
 > Return missing-input diagnostics to the parent; never fabricate defaults.
 
-`01-Orchestrator` remains human-selected and alone dispatches approved,
-allowlisted main workers through the [native task lifecycle](worker-readiness.md).
-Direct main-agent selection retains native questions. Delegated steps return
-`USER_INPUT_REQUIRED` forms to the interactive parent, which owns `ask_user`;
+`APEX` remains human-selected and dispatches approved internal
+specialist agents (`apex:02-requirements` through `apex:08-as-built`) through the [native task lifecycle](worker-readiness.md).
+Delegated steps return `USER_INPUT_REQUIRED` forms to the interactive parent, which owns `ask_user`;
 cancel stops and decline never approves. Steps call only their authorized leaves.
 An allowlist or invocation flag is not runtime routing or approval evidence.
 
-Automatic and optional manual reviews use `challenger-review-subagent` through
+Independent reviews use built-in `rubber-duck` following
+[structured review contract](../../apex-azure-defaults/references/rubber-duck-review-contract.md) and
 [shared structured review](../../apex-azure-defaults/references/one-shot-review.md),
 with its own actual-result receipt/freshness contract. If a required reviewer is unavailable,
 STOP and return its failure to the interactive parent; never nest a main-agent
-wrapper or fabricate inline review. `10-Challenger` remains optional manual recovery.
+wrapper or fabricate inline review.
 Missing or empty output permits exactly one identical-input retry, then human
 escalation under the [review protocol](../../apex-azure-defaults/references/adversarial-review-protocol.md).
 When the delegated owner cannot call nested tasks, return `REVIEW_REQUIRED` instead:
-the allowlisted interactive Orchestrator runs the same native reviewer as a sibling automatically.
-This is not a manual-wrapper fallback or review exemption. Preserve budget, actual inputs and recorder identity.
+the interactive `APEX` parent runs the same native `rubber-duck` reviewer as a sibling automatically.
+This is not a review exemption. Preserve budget, actual inputs and recorder identity.
 
 ## Output ownership
 
@@ -70,14 +70,14 @@ never invents or guesses a path.
 
 | Subagent                     | Caller (step)                 | Canonical `output_path`                                                       |
 | ---------------------------- | ----------------------------- | ----------------------------------------------------------------------------- |
-| `challenger-review-subagent` | Requirements (1)              | `agent-output/{project}/challenge-findings-requirements.json`                 |
-| `challenger-review-subagent` | Architect (2) — architecture  | `agent-output/{project}/challenge-findings-architecture.json` (default); `architecture-pass{N}` stem for deep |
-| `challenger-review-subagent` | Architect (2) — cost          | `agent-output/{project}/challenge-findings-cost-estimate.json`                |
-| `challenger-review-subagent` | Governance (3.5)              | `agent-output/{project}/challenge-findings-governance-constraints-pass1.json` |
-| `challenger-review-subagent` | IaC Planner (4)               | `agent-output/{project}/challenge-findings-plan.json` (default); `plan-pass{N}` stem for deep |
-| `challenger-review-subagent` | Bicep / Terraform CodeGen (5) | `agent-output/{project}/challenge-findings-iac-code-pass{N}.json`             |
-| `cost-estimate-subagent`     | Architect (2)                 | `agent-output/{project}/02-cost-estimate.json`                                |
-| `cost-estimate-subagent`     | As-Built (7)                  | `agent-output/{project}/07-ab-cost-estimate.json`                             |
+| `rubber-duck`                | Requirements (1)              | `agent-output/{project}/reviews/challenge-findings-requirements.json`         |
+| `rubber-duck`                | Architect (2) — architecture  | `agent-output/{project}/reviews/challenge-findings-architecture.json` (default); `architecture-pass{N}` stem for deep |
+| `rubber-duck`                | Architect (2) — cost          | `agent-output/{project}/reviews/challenge-findings-cost-estimate.json`        |
+| `rubber-duck`                | Governance (3.5)              | `agent-output/{project}/reviews/challenge-findings-governance-constraints-pass1.json` |
+| `rubber-duck`                | IaC Planner (4)               | `agent-output/{project}/reviews/challenge-findings-plan.json` (default); `plan-pass{N}` stem for deep |
+| `rubber-duck`                | Unified CodeGen (5)           | `agent-output/{project}/reviews/challenge-findings-iac-code-pass{N}.json`     |
+| `apex:cost-estimate-subagent`| Architect (2)                 | `agent-output/{project}/contracts/02-cost-estimate.json`                      |
+| `apex:cost-estimate-subagent`| As-Built (7)                  | `agent-output/{project}/contracts/07-ab-cost-estimate.json`                   |
 
 Resolve exact filenames through the current reviewer contract and requested mode;
 Governance retains its explicit `-pass1` filename. Preserve historical evidence

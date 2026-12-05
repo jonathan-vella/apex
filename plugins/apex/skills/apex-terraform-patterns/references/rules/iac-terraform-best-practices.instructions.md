@@ -5,8 +5,8 @@ applyTo: "**/*.tf"
 
 # Terraform Best Practices
 
-Azure values are canonical in [Copilot instructions](../copilot-instructions.md#azure-defaults-canonical);
-shared naming, AVM, and security procedures live in [apex-azure-defaults](../skills/apex-azure-defaults/SKILL.md).
+Azure values are canonical in [canonical defaults](../../../apex-azure-defaults/references/canonical-defaults.md#azure-defaults-canonical);
+shared naming, AVM, and security procedures live in [apex-azure-defaults](../../../apex-azure-defaults/SKILL.md).
 This file covers Terraform-specific patterns. Discovered policy constraints always take precedence.
 
 ## Policy and Security
@@ -26,7 +26,7 @@ Cross-reference `04-governance-constraints.json` before writing templates; use
 | State backend | Azure Storage Account (or explicit user-confirmed `backend "local"` override when Storage requires Private Endpoints without a private runner) — never HCP Terraform Cloud   |
 
 azurerm stays on 4.x until the AVM-TF modules APEX composes accept 5.x; see
-[`avm-provider-compatibility.md`](../skills/apex-terraform-patterns/references/avm-provider-compatibility.md).
+[`avm-provider-compatibility.md`](../avm-provider-compatibility.md).
 
 Never use `terraform { cloud {} }` or reference `TFE_TOKEN`.
 
@@ -55,7 +55,7 @@ Terraform Registry API per `apex-azure-defaults/references/terraform-conventions
 plan time from the public Terraform Registry. Range constraints (`~> X.Y`, `>= X.Y.Z`)
 are NOT allowed in APEX-generated `04-iac-contract.json` and are flagged by
 `npm run validate:avm-versions`. Lookup procedure and the stale-pin/freeze policy live in
-[`apex-azure-defaults`](../skills/apex-azure-defaults/SKILL.md).
+[`apex-azure-defaults`](../../../apex-azure-defaults/SKILL.md).
 
 > Provider-version pins (`azurerm`) are different — those use `~> 4.0`
 > major-series constraints (`>= 4.0.0, < 5.0.0`) to allow minor and patch upgrades.
@@ -102,5 +102,5 @@ terraform fmt -recursive && terraform validate
 
 ## Cross-References
 
-- Governance discovery: `.github/instructions/governance-discovery.instructions.md`
-- Terraform patterns skill: `.github/skills/apex-terraform-patterns/SKILL.md`
+- Governance discovery: [`governance-discovery.instructions.md`](../../../apex-azure-governance-discovery/references/rules/governance-discovery.instructions.md)
+- Terraform patterns skill: [`apex-terraform-patterns/SKILL.md`](../../SKILL.md)

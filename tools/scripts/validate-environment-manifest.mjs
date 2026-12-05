@@ -66,10 +66,74 @@ function defaultGlobs() {
   return ["agent-output/*/04-environment-manifest.json", "agent-output/*/contracts/04-environment-manifest.json"];
 }
 
+export function validateEnvironmentManifests({ root = ROOT, patterns = [], redact = false, quiet = false } = {}) {
+  const workspaceRoot = path.resolve(root);
+  const validate = loadValidator(SCHEMA_PATH);
+  const explicit = Array.isArray(patterns) && patterns.length > 0;
+  const activePatterns = explicit ? patterns : defaultGlobs();
+  const errors = [];
+  const results = [];
+
+  let files = [];
+  for (const pat of activePatterns) {
+    const matched = globSync(pat, { cwd: workspaceRoot }).map((m) => path.resolve(workspaceRoot, m));
+    if (explicit && matched.length === 0) {
+      errors.push({ file: pat, message: "Explicit target matched no files; use an artifact path" });
+    }
+    files = files.concat(matched);
+  }
+  files = [...new Set(files)];
+
+  for (const filePath of files) {
+    const fileRel = path.relative(workspaceRoot, filePath).split(path.sep).join("/");
+    let data;
+    try {
+      data = readJson(filePath);
+    } catch (err) {
+      errors.push({ file: fileRel, message: `Invalid JSON: ${err.message}` });
+      continue;
+    }
+    if (!validate(data)) {
+      for (const err of validate.errors) {
+        errors.push({ file: fileRel, message: `${err.instancePath || "/"}: ${err.message}` });
+      }
+      continue;
+    }
+    const envs = Object.keys(data.environments ?? {});
+    if (envs.length === 0) {
+      errors.push({ file: fileRel, message: "environments must contain at least one environment entry" });
+      continue;
+    }
+    let envErrors = 0;
+    for (const [envName, env] of Object.entries(data.environments ?? {})) {
+      for (const reqField of ["subscription_id", "tenant_id", "primary_region"]) {
+        if (typeof env?.[reqField] !== "string" || !env[reqField].trim()) {
+          errors.push({ file: fileRel, message: `environments.${envName}.${reqField} must be a non-empty string` });
+          envErrors++;
+        }
+      }
+    }
+    if (envErrors > 0) continue;
+    results.push({
+      file: fileRel,
+      environments: envs,
+      ...(redact ? { redacted: redactManifest(data) } : {}),
+    });
+  }
+
+  return {
+    ok: errors.length === 0,
+    files: files.map((f) => path.relative(workspaceRoot, f).split(path.sep).join("/")),
+    results,
+    errors,
+    errorCount: errors.length,
+    quiet,
+  };
+}
+
 function main() {
   const r = new Reporter("Environment Manifest Validator");
   r.header();
-  const validate = loadValidator(SCHEMA_PATH);
   const rawArgs = process.argv.slice(2);
   if (rawArgs.includes("--help")) {
     console.log(
@@ -79,62 +143,36 @@ function main() {
   }
   const redact = rawArgs.includes("--redact");
   const args = rawArgs.filter((a) => a !== "--redact");
-  const patterns = args.length > 0 ? args : defaultGlobs();
+  const res = validateEnvironmentManifests({ root: ROOT, patterns: args, redact });
 
-  let files = [];
-  for (const pat of patterns) {
-    const matched = globSync(pat, { cwd: ROOT, absolute: true });
-    if (args.length > 0 && matched.length === 0) r.error(pat, "Explicit target matched no files; use an artifact path");
-    files = files.concat(matched);
-  }
-  files = [...new Set(files)];
-
-  if (files.length === 0) {
+  if (res.files.length === 0 && res.errors.length === 0) {
     r.info("(no 04-environment-manifest.json files found)");
     r.summary();
     r.exitOnError("No environment manifests selected");
     return;
   }
 
-  for (const filePath of files) {
-    const fileRel = path.relative(ROOT, filePath);
+  for (const item of res.results) {
     r.tick();
-    let data;
-    try {
-      data = readJson(filePath);
-    } catch (err) {
-      r.error(fileRel, `Invalid JSON: ${err.message}`);
-      continue;
+    r.ok(item.file, `environment-manifest (${item.environments.length} envs: ${item.environments.join(", ")})`);
+    if (redact && item.redacted) {
+      console.log(JSON.stringify(item.redacted, null, 2));
     }
-    if (!validate(data)) {
-      for (const err of validate.errors) {
-        r.error(fileRel, `${err.instancePath || "/"}: ${err.message}`);
-      }
-      continue;
-    }
-    const envs = Object.keys(data.environments ?? {});
-    if (envs.length === 0) {
-      r.error(fileRel, "environments must contain at least one environment entry");
-      continue;
-    }
-    let envErrors = 0;
-    for (const [envName, env] of Object.entries(data.environments ?? {})) {
-      for (const reqField of ["subscription_id", "tenant_id", "primary_region"]) {
-        if (typeof env?.[reqField] !== "string" || !env[reqField].trim()) {
-          r.error(fileRel, `environments.${envName}.${reqField} must be a non-empty string`);
-          envErrors++;
-        }
-      }
-    }
-    if (envErrors > 0) continue;
-    r.ok(fileRel, `environment-manifest (${envs.length} envs: ${envs.join(", ")})`);
-    if (redact) {
-      console.log(JSON.stringify(redactManifest(data), null, 2));
-    }
+  }
+  for (const err of res.errors) {
+    r.tick();
+    r.error(err.file, err.message);
   }
 
   r.summary();
   r.exitOnError("Environment manifest validation passed");
 }
 
-main();
+if (
+  !globalThis.__APEX_MCP_BUNDLED__ &&
+  process.argv[1] &&
+  path.basename(process.argv[1]) === "validate-environment-manifest.mjs" &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main();
+}

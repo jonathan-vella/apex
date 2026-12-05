@@ -178,7 +178,7 @@ diagnosticSettings: [
 ```
 
 Modules take the workspace **name** (`logAnalyticsWorkspaceName`, per the Bicep
-[module interface](../../skills/apex-azure-bicep-patterns/references/module-interface.md))
+[module interface](../../apex-azure-bicep-patterns/references/module-interface.md))
 and resolve its resource ID with `existing`. Terraform modules take the workspace ID.
 The workspace parameter must appear in every module's Code-Generation Contract that
 owns a diag-settings-bearing resource — not only the App Service module.

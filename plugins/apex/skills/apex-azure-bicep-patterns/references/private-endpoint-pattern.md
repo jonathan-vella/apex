@@ -47,7 +47,7 @@ resource privateDnsZoneGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneG
 ## DNS Zone Provisioning Rule
 
 Resolve ownership under the
-[canonical networking contract](../../../instructions/references/iac-security-baseline.md#private-networking-and-dns)
+[canonical networking contract](../../apex-azure-defaults/references/iac-security-baseline.md#private-networking-and-dns)
 first. Do not duplicate verified central or DINE-owned DNS components.
 For project-owned DNS, if the project does NOT provision shared zones centrally, the module MUST:
 

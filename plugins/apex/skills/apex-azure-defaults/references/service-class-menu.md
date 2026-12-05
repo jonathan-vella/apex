@@ -42,7 +42,7 @@ Required batching (saves ~10 turns per Phase 3):
 - **Batch D — SKU & sizing preferences** (Step 3j, implementation planning only): one batched call per
   service class confirmed at 3i, asking for pinned SKU/size, tier floor,
   or explicit "no preference". Mandatory for implementation planning (see
-  [`sku-manifest.instructions.md`](../../../instructions/sku-manifest.instructions.md#mandatory-elicitation-at-step-1)).
+  [`sku-manifest.instructions.md`](../../apex-azure-artifacts/references/rules/sku-manifest.instructions.md#mandatory-elicitation-at-step-1)).
 
 Use business-friendly descriptions with Azure service names in parentheses.
 Native choice fields accept a custom/freeform answer themselves. Never add separate Other-description

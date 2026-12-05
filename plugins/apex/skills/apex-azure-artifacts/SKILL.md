@@ -32,7 +32,7 @@ Register-capable runs also use
 The register is nonbinding financial-impact reporting, not an implementation gate.
 
 For ad hoc RFI, RFP, and BAFO pursuit packages authored with
-[`.github/skills/apex-rfi-rfp/SKILL.md`](../apex-rfi-rfp/SKILL.md), follow
+[`apex-rfi-rfp/SKILL.md`](../apex-rfi-rfp/SKILL.md), follow
 [`references/pursuit-advisory-packages.md`](references/pursuit-advisory-packages.md): keep the exact
 `PROJECT-README` H2 sequence in `README.md`, declare non-delivery workflow status, and avoid reserved
 delivery-step filenames so artifact and challenger validators remain clean without synthetic sidecars.
@@ -87,12 +87,10 @@ Artifact generation flow (per Step N):
 5. **Save** to `agent-output/{project}/` with the prescribed filename
 6. **Update README** — list validated artifacts and actual status; never mark complete
   before required checks, reviews and approval
-7. **Delegate validation** — do **not** invoke `npm run lint:artifact-templates`,
-   `npm run lint:h2-sync`, or `markdownlint-cli2` directly against
-   `agent-output/**`. The lefthook `artifact-validation` pre-commit hook (which
-   wraps these scripts) and the `10-Challenger` review own the artifact
-   contract. See
-   [`agent-authoring.instructions.md`](../../instructions/agent-authoring.instructions.md#no-direct-markdownlint-on-agent-output-rule).
+7. **Validate H2 compliance via `apex-mcp`** — call
+   `apex_iac(action="check_h2_order", workspace=<absWorkspace>, project=<project>, artifact=<filename>)`
+   after writing any step Markdown artifact and fix mismatches before review or handoff.
+   Do **not** invoke raw `markdownlint-cli2` or ad-hoc `node -e` checks against `agent-output/**`.
 
 For revisions (challenger findings, user decisions, approval-gate fixes), follow
 [`references/revision-workflow.md`](./references/revision-workflow.md).
@@ -112,7 +110,7 @@ lefthook `artifact-validation` hook — do not duplicate that check here.
 | `*.tf`                                     | `terraform fmt -check <file>` + `terraform validate` (in module dir) |
 | `challenge-findings-*.json` (sidecar JSON) | `node tools/scripts/validate-challenger-findings.mjs <file>`        |
 | `challenge-findings-*-decisions.json` (per-finding sidecar) | `node tools/scripts/validate-challenge-findings-decisions.mjs <file>` |
-| `*.md`                                     | _delegated to lefthook `artifact-validation` — do not run inline_   |
+| `*.md` (step artifacts)                    | `apex_iac(action="check_h2_order", workspace=<absWorkspace>, project=<project>, artifact=<filename>)` |
 
 Fail closed: if the validator exits non-zero, fix the artifact and
 re-validate before continuing. Do **not** record the artifact in the
@@ -133,34 +131,16 @@ All templates use single-brace `{placeholder-name}` syntax:
 
 ## Automated Validation
 
-These npm scripts are invoked by the lefthook `artifact-validation` pre-commit
-hook and by CI — **not by agents directly** (see
-[`agent-authoring.instructions.md`](../../instructions/agent-authoring.instructions.md#no-direct-markdownlint-on-agent-output-rule)).
+Verify every generated step Markdown artifact in-process via `apex-mcp`
+(works in every consumer workspace without repo-local `npm` scripts):
 
-```bash
-npm run lint:artifact-templates   # H2 order and required headings (pre-commit + CI only)
-npm run lint:h2-sync              # Template ↔ artifact sync (pre-commit + CI only)
-npm run validate:all              # All validators together (humans / CI only)
+```text
+apex_iac(action="check_h2_order", workspace=<absWorkspace>, project=<project>, artifact=<filename>)
 ```
 
-### Fast H2-order sanity check (agent-safe)
-
-When an agent needs a quick "did I get the H2 structure right?" check
-*before* invoking the challenger, use the dedicated helper instead of
-improvising `node -e '…'` one-liners (which trip shell quoting and waste
-context on retries):
-
-```bash
-npm run check:h2-order -- <project>                       # defaults to 01-requirements.md
-npm run check:h2-order -- <project> 04-implementation-plan.md
-node tools/scripts/check-h2-order.mjs agent-output/<project>/02-architecture-assessment.md
-```
-
-Exit 0 = match (prints `OK: …`). Exit 1 = mismatch (prints structured
-JSON with `expected`/`got`/`missingAt`). Exit 2 = bad arguments or
-unknown artifact filename. The helper reads the canonical heading
-registry from [`tools/scripts/_lib/artifact-headings.mjs`](../../../tools/scripts/_lib/artifact-headings.mjs)
-so it never drifts from the template source of truth.
+Exit status `"OK"` = exact match against the canonical heading registry.
+`"MISMATCH"` returns `{expected, got, missingAt}` so you can repair heading text/order immediately before review.
+Do **not** run `markdownlint-cli2` directly against `agent-output/**`.
 
 ## Quality Checklist
 
@@ -191,4 +171,6 @@ When generating a Step N artifact, read the corresponding template:
 | `references/cost-estimate-sections.md`   | Cost estimate H2 structure and formatting rules      |
 | `references/revision-workflow.md`        | Detailed targeted-edit revision procedure (Step 7+)  |
 | `references/sku-manifest-details.md`     | SKU manifest coverage, projection, TTL and sync tooling |
+| `references/rules/azure-artifacts.instructions.md` | Mandatory artifact H2 compliance, styling, and revision rules |
+| `references/rules/sku-manifest.instructions.md`    | Mandatory SKU manifest authoring and Step 6 escalation rules |
 | `references/pursuit-advisory-packages.md` | Coexistence rules for RFI/RFP/BAFO packages in `agent-output/` |

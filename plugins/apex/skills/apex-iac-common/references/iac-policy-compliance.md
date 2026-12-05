@@ -14,7 +14,7 @@ subscription.
 
 Use effective policy discovered in the target tenant. When discovery is not used, the ALZ Corp default
 (`baseline_kind: alz-corp-default`) is assumed governance, never discovered policy; its floor is in the
-[security baseline](iac-security-baseline.md#alz-corp-inherited-policy-floor). Where the APEX baseline
+[security baseline](../../apex-azure-defaults/references/iac-security-baseline.md#alz-corp-inherited-policy-floor). Where the APEX baseline
 and ALZ differ, ALZ governs and the stricter APEX rule is reported to the owner. Do not present assumed
 governance as verified.
 
@@ -22,8 +22,8 @@ governance as verified.
 
 Tags come from governance constraints, not hardcoded defaults. The greenfield fallback set
 is defined once in
-[Copilot instructions](../../copilot-instructions.md#required-tags-azure-policy-enforced)
-and [`tag-strategy.md`](../../skills/apex-azure-defaults/references/tag-strategy.md);
+[canonical defaults](../../apex-azure-defaults/references/canonical-defaults.md#required-tags-azure-policy-enforced)
+and [`tag-strategy.md`](../../apex-azure-defaults/references/tag-strategy.md);
 discovered policies always win and may add or rename keys.
 
 ### Example
@@ -58,7 +58,7 @@ For every policy in `04-governance-constraints.json`:
 2. Document precisely which components policy owns; include expected resources in cost estimates
 3. Avoid duplicate provisioning only for verified ownership; check completion before claiming dependent connectivity
 
-For private DNS, follow the [canonical networking contract](iac-security-baseline.md#private-networking-and-dns).
+For private DNS, follow the [canonical networking contract](../../apex-azure-defaults/references/iac-security-baseline.md#private-networking-and-dns).
 DINE assignment alone does not prove zones, records or VNet links exist. Existing noncompliance may need
 an explicitly authorized remediation task.
 

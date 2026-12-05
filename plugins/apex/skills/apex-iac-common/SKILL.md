@@ -63,16 +63,18 @@ Full procedure (`azd up` / `azd provision --preview`, environment preflight chec
 | **azd vs `deploy.ps1` guide** | `references/azd-vs-deploy-guide.md`                                                                                                   |
 | **AVM module index**          | `references/avm-module-index.md` (canonical CSV + JSON list of AVM modules in `.github/data/`)                                        |
 | **AVM version freeze gate**   | `references/avm-version-freeze-gate.md` (Phase 4.4 gate before `plan_status=APPROVED`)                                                |
-| **Codegen shared workflow**   | `references/codegen-shared-workflow.md` (Phase 2 output cadence loaded by `06b`/`06t` CodeGen agents)                                  |
-| **Codegen file-order**        | `references/codegen-file-order.md` (per-tool file emission order loaded by `06b`/`06t` CodeGen agents)                                 |
-| **Codegen DO / DON'T**        | `references/codegen-do-dont.md` (shared DO/DON'T bullets between `06b` + `06t`; tool-specific bullets stay in each agent body)         |
+| **Codegen shared workflow**   | `references/codegen-shared-workflow.md` (Phase 2 output cadence loaded by `06-CodeGen`)                                  |
+| **Codegen file-order**        | `references/codegen-file-order.md` (per-tool file emission order loaded by `06-CodeGen`)                                 |
+| **Codegen DO / DON'T**        | `references/codegen-do-dont.md` (shared DO/DON'T bullets for `06-CodeGen`; track-specific bullets stay in each track section) |
 | **Placeholder scan protocol** | `references/placeholder-scan-protocol.md` (pre-handoff scan for unresolved tokens and placeholder values in generated IaC)              |
 | **Preflight policy checks**   | `references/preflight-policy-checks.md` (deploy-agent jq snippets, skip-validation shortcut, L3 precheck routing matrix, deprecation scan regex) |
 | **Azure Resource Graph primer** | [`references/azure-resource-graph-primer.md`](references/azure-resource-graph-primer.md) (canonical shared head used by `apex-azure-compliance` / `apex-azure-cost-optimization` / `apex-azure-diagnostics` resource-graph references) |
 | Preflight validation          | `apex-azure-validate/references/infraops-preflight.md`                                                                                     |
 | CLI auth validation procedure | `apex-azure-defaults/references/azure-cli-auth-validation.md`                                                                              |
 | Policy effect decision tree   | `apex-azure-defaults/references/policy-effect-decision-tree.md`                                                                            |
-| IaC policy compliance         | `.github/instructions/iac-bicep-best-practices.instructions.md` / `.github/instructions/iac-terraform-best-practices.instructions.md` |
+| **IaC plan best practices**   | [`references/rules/iac-plan-best-practices.instructions.md`](references/rules/iac-plan-best-practices.instructions.md) (mandatory `04-implementation-plan.md` authoring rules) |
+| **azure.yaml authoring rules**| [`references/rules/azure-yaml.instructions.md`](references/rules/azure-yaml.instructions.md) (mandatory `azure.yaml` schema, hooks, and infra path rules) |
+| IaC policy compliance         | [`iac-bicep-best-practices.instructions.md`](../apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md) / [`iac-terraform-best-practices.instructions.md`](../apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md) |
 | Bootstrap backend templates   | `apex-terraform-patterns/references/bootstrap-backend-template.md`                                                                         |
 | Deploy script templates       | `apex-terraform-patterns/references/deploy-script-template.md`                                                                             |
 | Circuit breaker               | `references/circuit-breaker.md`                                                                                                       |
@@ -89,9 +91,9 @@ any deployment. It defines:
 
 ## Bounded retry
 
-Unless a stricter operation-specific cap applies, any retry loop in `04g-governance`, `07b-bicep-deploy`, `07t-terraform-deploy`,
-or the deploy-time subagents (`bicep-whatif`, `terraform-plan`, `policy-precheck`,
-`cost-estimate`) is capped at **3 attempts**. On the third failure the
+Unless a stricter operation-specific cap applies, any retry loop in `04g-governance`, `07-deploy`,
+or the deploy-time subagents (`iac-preview-subagent`, `policy-precheck-subagent`,
+`cost-estimate-subagent`) is capped at **3 attempts**. On the third failure the
 agent escalates to the user with these three fixed options (and no
 others):
 
@@ -106,7 +108,7 @@ frozen plan, SKU manifest, or review. Route revisions to the owning agent,
 regenerate affected evidence, rerun required validation/reviews and obtain final
 evidence-bound approval before retrying. No skip-step or unlimited reset option.
 Missing/empty reviewer output has the stricter one identical-input retry cap.
-Use the same options across these loops. The challenger-review-subagent checklist enforces
+Use the same options across these loops. The `rubber-duck` review checklist enforces
 "retry loop bounded ≤3 with named escalation options"; unbounded loops
 are flagged as `HIGH`.
 

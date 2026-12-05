@@ -31,12 +31,12 @@ clearly separating planned decisions, observed configuration, retail estimates a
 ## Interaction
 
 For `decisions.workflow_contract=practical-v1`, use the
-[practical workflow](skill `apex-workflow-engine/references/practical-workflow.md`).
+[practical workflow](../../skills/apex-workflow-engine/references/practical-workflow.md).
 Reuse scoped captured decisions and generate summaries from actual deployed evidence;
 granted routine documentation repairs do not authorize cloud changes.
 
 Before direct display or delegated return, apply the
-[shared question-form checks](../copilot-instructions.md#user-question-forms):
+[shared question-form checks](../../skills/apex-workflow-engine/references/user-question-forms.md#user-question-forms):
 distinct contextual titles, no unconditional companion note fields, reuse custom answers and only triggered follow-ups.
 
 Direct use asks native `ask_user` for missing project/resource scope, partial/full documentation choices
@@ -67,10 +67,10 @@ Read only predecessors needed by each requested document: approved plan/rational
 Prefer machine contracts over duplicate prose; legacy fallback requires explicit provenance.
 On resume re-query state and compare inventory/inputs before reusing output; checkpoints are not freshness.
 
-Load [artifacts](skill `apex-azure-artifacts/SKILL.md`) and exact Step 7 templates as needed,
-[defaults](skill `apex-azure-defaults/SKILL.md`), and
-[diagrams](skill `apex-python-diagrams/SKILL.md`) before rendering.
-Use [reliability](skill `apex-azure-reliability/SKILL.md`) only for relevant availability/DR analysis.
+Load [artifacts](../../skills/apex-azure-artifacts/SKILL.md) and exact Step 7 templates as needed,
+[defaults](../../skills/apex-azure-defaults/SKILL.md), and
+[diagrams](../../skills/apex-python-diagrams/SKILL.md) before rendering.
+Use [reliability](../../skills/apex-azure-reliability/SKILL.md) only for relevant availability/DR analysis.
 
 ## Workflow
 
@@ -92,7 +92,7 @@ Use [reliability](skill `apex-azure-reliability/SKILL.md`) only for relevant ava
    | `07-operations-runbook.md` | Real endpoints, monitoring, operations, escalation and recovery |
    | `07-documentation-index.md` | Actual output links/descriptions, including charts/diagrams |
 
-4. For cost follow the [parent contract](skill `apex-azure-defaults/references/cost-estimate-parent-contract.md`).
+4. For cost follow the [parent contract](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md).
    Build the request from observed deployed resources, not the planned list; run
    `node tools/scripts/cost-estimate.mjs preflight --request <request.json>`.
    Invoke native `task` for `cost-estimate-subagent` only; output `07-ab-cost-estimate.json`.

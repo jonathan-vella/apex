@@ -63,7 +63,7 @@ Never hardcode secrets · rotate regularly · prefer certificates over secrets i
 production · least-privilege API permissions · enable MFA · use managed
 identity for Azure-hosted apps · validate tokens (issuer / audience /
 expiration) · HTTPS-only redirect URIs (per the canonical
-[security baseline](../../instructions/references/iac-security-baseline.md)) ·
+[security baseline](../apex-azure-defaults/references/iac-security-baseline.md)) ·
 monitor sign-ins via Entra ID logs.
 
 Full details in

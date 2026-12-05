@@ -11,7 +11,7 @@ completion artifacts** (same pattern as `00-handoff.md` and `00-session-state.js
 
 ## Initialization
 
-Session state follows the `apex-recall` rules in `copilot-instructions.md` (`init` for new
+Session state follows the `apex_session` (`apex-recall`) rules in [`apex-workflow-engine/SKILL.md`](../SKILL.md) (`init` for new
 projects, `show` on resume); never read or edit `00-session-state.json` directly. On resume,
 preserve existing lesson entries. Initialize with `apex-recall init <project> --json`.
 Create `09-lessons-learned.json` with file-editing tools only when absent:

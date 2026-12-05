@@ -56,7 +56,7 @@ deploy-provenance marker.
 ## Deprecated convention (do not propagate)
 
 The PascalCase 4-tag set previously documented in
-`.github/copilot-instructions.md` (`Environment`, `ManagedBy`, `Project`,
+[`canonical-defaults.md`](canonical-defaults.md#required-tags-azure-policy-enforced) (`Environment`, `ManagedBy`, `Project`,
 `Owner`) is a **deprecated convention** retained only for backward
 compatibility on existing projects whose deployed resources already
 carry that casing. Specifically:

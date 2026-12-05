@@ -124,7 +124,7 @@ Select the exact case-sensitive tag key from the discovered policy contract and
 evaluate only applicable scopes, resource types and exemptions. Substitute
 `<required-tag-key>` below; repeat for each applicable key. Empty values count as
 missing. With no tag policy, use the canonical greenfield fallback in
-[Azure defaults](../../../copilot-instructions.md#required-tags-azure-policy-enforced),
+[Azure defaults](../../apex-azure-defaults/references/canonical-defaults.md#required-tags-azure-policy-enforced),
 not a universal legacy `Environment`/`CostCenter` contract. Resource-group tag
 requirements must be evaluated on `ResourceContainers`, not all resources.
 

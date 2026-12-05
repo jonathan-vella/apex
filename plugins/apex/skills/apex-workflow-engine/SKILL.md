@@ -87,8 +87,8 @@ The full machine-readable DAG is in:
 
 ### Reading the Graph (Orchestrator Protocol)
 
-Use [Steps](#steps) as the routing protocol. Response fields are documented in
-[`show-schema.md`](../../../tools/apex-recall/docs/show-schema.md).
+Use [Steps](#steps) as the routing protocol and query `apex_catalog(action="workflow_graph")` or
+`apex_session(action="show", args=["<project>"])` for live state.
 
 ## Reference Index
 
@@ -112,6 +112,9 @@ For their shared execution boundary, read
 | Reference                | File                                       | Content                                                 |
 | ------------------------ | ------------------------------------------ | ------------------------------------------------------- |
 | Workflow Graph           | `templates/workflow-graph.json`            | Full DAG for the multi-step workflow                    |
+| Agent Operating Frame    | `references/agent-operating-frame.instructions.md` | Shared interaction, evidence, and recovery frame |
+| User Question Forms      | `references/user-question-forms.md`        | Shared native `ask_user` validation & terminal hygiene  |
+| Lesson Collection        | `references/lesson-collection.instructions.md` | Structured project lessons capture rules            |
 | Orchestrator Handoff     | `references/orchestrator-handoff-guide.md` | Gate templates, IaC routing, delegation rules           |
 | Subagent Integration     | `references/subagent-integration.md`       | Subagent matrix, pricing accuracy, review protocols     |
 | Handoff Validation Rules | `references/handoff-validation-rules.md`   | B1a–B5 rule reference (`workflow-handoffs` PART)        |
@@ -120,14 +123,10 @@ For their shared execution boundary, read
 
 ## Validation Surfaces
 
-The workflow graph is enforced at three points:
+Plugin structure, agents, skills, and workflow artifacts are validated via:
 
-| Validator                                                    | Rule registry                        | Scope                                         |
-| ------------------------------------------------------------ | ------------------------------------ | --------------------------------------------- |
-| `tools/scripts/validate-workflow-graph.mjs`                  | inline                               | Graph shape + schema                          |
-| `tools/scripts/validate-agents.mjs --only=workflow-handoffs` | `WORKFLOW_HANDOFF_RULES` | Historical UI fixtures and native `agents[]` dispatch policy |
-| `tools/scripts/validate-artifacts.mjs`                       | `ARTIFACT_HEADINGS["00-handoff.md"]` | Gate-companion file H2 sync                   |
-
-`npm run validate:_node` includes these checks. For focused graph and handoff
-checks, use `npm run validate:workflow-graph` and `npm run lint:workflow-handoffs`.
-Artifact Markdown validation remains owned by the existing hooks and challenger review.
+| Validator | Scope |
+| --- | --- |
+| `npm run build:plugins && npm run validate:plugins` | Built plugin manifests, agents, skills, folded rules, and links |
+| `apex_iac(action="check_h2_order", ...)` | Artifact H2 heading order against the canonical template registry |
+| `apex_session(action="check_gate", ...)` | Step lifecycle, review freshness, and consequential gate readiness |

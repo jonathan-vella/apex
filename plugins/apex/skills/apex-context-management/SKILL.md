@@ -4,7 +4,7 @@ user-invocable: true
 disable-model-invocation: false
 argument-hint: "compression or audit, artifact or log path and scope"
 description: '**UTILITY SKILL** — Two-mode context-window management. RUNTIME: artifact compression (full/summarized/minimal) for orchestrator and codegen agents. AUDIT: post-mortem analysis of Copilot debug logs (token profiling, redundancy, hand-off gaps) for 11-Context Optimizer. WHEN: "context optimization", "token budget", "runtime compression", "log parsing". DO NOT USE FOR: infra, IaC code, deployments.'
-compatibility: Audit mode requires Python 3.14 for log parser script
+compatibility: Audit mode requires Python 3.15 for log parser script
 ---
 
 # Context Management Skill
@@ -132,9 +132,7 @@ Operational procedures (load only the requested one):
   [apex-debug-log-export](../apex-debug-log-export/SKILL.md).
 - [Context audit](references/context-audit.md).
 
-For definition scorecards, static authoring-asset assessments, and their design history,
-use [`apex-agent-authoring`](../apex-agent-authoring/SKILL.md). This skill owns
-log capture, context audit, and runtime compression, not authoring assessment procedures.
+This skill owns log capture, context audit, and runtime compression (not repo-dev authoring procedures).
 
 Load on demand:
 

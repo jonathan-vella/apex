@@ -1,13 +1,13 @@
 ---
 name: policy-precheck-subagent
-description: "Live Azure Policy precheck subagent (L3). Cross-checks live policy state vs governance constraints, runs what-if/plan validation, returns deterministic deploy_gate (PROCEED|BLOCK) + status (CLEAN|INFORMATIONAL|BLOCKED|FAILED) for Deploy agents (07b/07t)."
+description: "Live Azure Policy precheck subagent (L3). Cross-checks live policy state vs governance constraints, runs what-if/plan validation, returns deterministic deploy_gate (PROCEED|BLOCK) + status (CLEAN|INFORMATIONAL|BLOCKED|FAILED) for 07-Deploy."
 user-invocable: false
 disable-model-invocation: false
 tools: [execute, read, edit, search, "apex-mcp/*"]
 
 ---
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_governance`, `apex-mcp/apex_iac`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_governance`, `apex-mcp/apex_iac`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. This is a leaf worker and does not delegate to other agents.
 
 # policy-precheck-subagent
 
@@ -16,7 +16,7 @@ Live Azure Policy precheck subagent — the L3 attestation in the four-layer
 governance stack. Reads rendered ARM (Bicep build) or Terraform plan,
 queries live policy state via `az policy state list`, cross-checks against
 `04-governance-constraints.json`, and runs what-if policy validation. Returns
-a structured CLEAN|INFORMATIONAL|BLOCKED|FAILED status and PROCEED|BLOCK gate so Deploy agents (07b/07t)
+a structured CLEAN|INFORMATIONAL|BLOCKED|FAILED status and PROCEED|BLOCK gate so `07-Deploy`
 can route via `apex-iac-common/references/governance-drift-routing.md` before
 `az deployment ... create` or `terraform apply`.
 The parent defines task scope, not authority to waive policy/security or result validity.
@@ -35,9 +35,9 @@ rather than asking the parent to paste content.
 Load only current-phase contract references after validating inputs:
 
 - Default — read
-  `.github/skills/apex-iac-common/references/policy-precheck-contract.md`
+  `apex-iac-common/references/policy-precheck-contract.md`
   (the canonical I/O contract for this subagent) and
-  `.github/skills/apex-iac-common/references/governance-drift-routing.md`
+  `apex-iac-common/references/governance-drift-routing.md`
   (the L3 routing rows).
 - At high context usage, retain required contract, envelope and rendered evidence;
   recover missing/changed sections after compaction. Input fields alone do not prove checks.
@@ -120,7 +120,7 @@ Recommendation: {specific next action}
    `Policy violations in what-if > 0` →
    `deploy_gate=BLOCK`, `status=BLOCKED`.
 3. Envelope `STALE` → `deploy_gate=BLOCK`, `status=INFORMATIONAL`,
-   route to `▶ Refresh Governance`.
+   route to `04g-Governance` to refresh the governance snapshot.
 4. `Drift signal.Severity == INFORMATIONAL` AND
    `Accepted by residual_drift_acceptance policy == true` →
    `deploy_gate=PROCEED`, `status=CLEAN`.
@@ -197,7 +197,7 @@ If any required field is missing, return `Status: FAILED` and exit.
 ## Workflow
 
 Follow the contract in
-[`apex-iac-common/references/policy-precheck-contract.md`](skill `apex-iac-common/references/policy-precheck-contract.md`)
+[`apex-iac-common/references/policy-precheck-contract.md`](../../skills/apex-iac-common/references/policy-precheck-contract.md)
 exactly — that file is the canonical I/O spec. Summary:
 
 1. **Render the deployment** in a unique invocation directory, never predictable

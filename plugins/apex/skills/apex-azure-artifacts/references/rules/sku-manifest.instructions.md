@@ -11,10 +11,10 @@ JSON is canonical; the markdown is a rendering for human review.
 
 Schema: `tools/schemas/sku-manifest.schema.json`
 Validators: `npm run validate:sku-manifest` + `npm run validate:sku-iac-coverage`
-Templates: `.github/skills/apex-azure-artifacts/templates/sku-manifest.template.{md,json}`
+Templates: `templates/sku-manifest.template.{md,json}` (under `apex-azure-artifacts`)
 Tooling details (coverage rules, legacy opt-out, governance allowlist projection, pricing TTLs,
 multi-stamp manifests, MD/JSON sync enforcement):
-[`sku-manifest-details.md`](../skills/apex-azure-artifacts/references/sku-manifest-details.md)
+[`sku-manifest-details.md`](../sku-manifest-details.md)
 
 ## Scope — what belongs in `services[]`
 
@@ -138,7 +138,7 @@ when no creative SKU is observed or in scope; no `sku_preferences_captured` flag
 Explicit preferences or "no preference" supplied in the brief satisfy
 their applicable classes; never reconfirm them or infer unanswered preferences.
 Ask only for missing/conflicting classes via the Phase 3j batched `ask_user` call defined in
-[`service-class-menu.md` § 3j](../skills/apex-azure-defaults/references/service-class-menu.md#3j-sku-and-sizing-preferences-mandatory-for-every-project).
+[`service-class-menu.md` § 3j](../../../apex-azure-defaults/references/service-class-menu.md#3j-sku-and-sizing-preferences-mandatory-for-every-project).
 
 Outcomes:
 
@@ -162,7 +162,7 @@ tightened to enforce this; until then, missing flags trigger a WARN.
 
 When a pre-flight quota or SKU availability check fails (`RESTRICTED`,
 `NOT_OFFERED` or insufficient quota, per the
-[SKU availability](../skills/apex-azure-quotas/references/sku-availability.md)
+[SKU availability](../../../apex-azure-quotas/references/sku-availability.md)
 status contract):
 
 1. Surface to human via the orchestrator. Include only substitutes that are

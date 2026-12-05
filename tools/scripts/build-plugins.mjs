@@ -169,6 +169,7 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     "resolve-deployment-inputs.mjs",
     "summarize-deployment-preview.mjs",
     "validate-policy-precheck.mjs",
+    "validate-iac-security-baseline.mjs",
     "pretool-guard.mjs",
     "apex-onboard.mjs",
   ];

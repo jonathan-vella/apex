@@ -3,9 +3,11 @@
 # Adversarial Review Protocol
 
 Standard protocol for independent artifact review across agents.
-Automatic callers and optional `10-Challenger` use the same read-only
-`challenger-review-subagent` through [shared structured review](one-shot-review.md).
-The leaf returns JSON; its interactive parent records the actual attributed result.
+All callers use built-in `rubber-duck` following
+[structured review contract](rubber-duck-review-contract.md) and
+[shared structured review](one-shot-review.md).
+The reviewer returns raw JSON; its interactive parent records the actual attributed result
+via `apex_review(action="record")`.
 Each agent specifies its own `artifact_path`,
 `artifact_type`, pass count, and review focus — this reference
 defines the shared mechanics.
@@ -53,9 +55,8 @@ required lenses, human gates and existing repair caps remain authoritative; this
 Single source of truth for adversarial review lenses. Agents and the
 `workflow-graph.json` MUST reference lens names from this table only;
 new lenses are added here first and registered in
-`tools/scripts/validate-workflow-graph.mjs` (`VALID_LENSES`) and the
-`review_focus` enum of
-`.github/agents/_subagents/challenger-review-subagent.agent.md`.
+the `review_focus` enum of
+[`rubber-duck-review-contract.md`](rubber-duck-review-contract.md).
 
 | Lens                        | Applies to (`artifact_type`)                                                         | Description                                                                            | Checklist anchor                                                                                        |
 | --------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -82,8 +83,8 @@ comprehensive pass**. No early-exit logic. No complexity-tier routing.
 
 ### Subagent-discovery fallback (default + deep)
 
-For automatic and manual reviews, use the declared `challenger-review-subagent` through the
-shared one-shot contract. Missing capability or invalid recorded output blocks the step:
+For independent reviews, use built-in `rubber-duck` through the
+shared one-shot contract and [`rubber-duck-review-contract.md`](rubber-duck-review-contract.md). Missing capability or invalid recorded output blocks the step:
 return the actual error to the interactive parent, which owns recovery.
 `10-Challenger` is optional manual recovery, not a required automatic handoff.
 Do not substitute it silently, fabricate findings or restart a review allowance.
@@ -127,7 +128,7 @@ opt-in" below) or via an ad-hoc handoff to `10-Challenger`.
 | 7    | none                                                                        | always                        |
 
 > **Step 2 cost audit** is produced by the **existing**
-> `cost-feasibility` lens of `challenger-review-subagent` against the
+> `cost-feasibility` lens of `rubber-duck` against the
 > `02-cost-estimate.json` / `03-des-cost-estimate.md` artifacts.
 > `cost-estimate-subagent` is **not** modified — it remains the
 > cost-breakdown emitter consumed by 03-Architect.
@@ -178,7 +179,7 @@ old sessions, default to `"standard"`.
 ## Model Routing
 
 The runtime/operator selects the model; the active reviewer definition has no model pin.
-All lenses share `challenger-review-subagent`; the `review_focus` field rotates per pass.
+All lenses share `rubber-duck`; the `review_focus` field rotates per pass.
 Do not infer runtime cost-tier eligibility or API parameters from Sol, Terra,
 or Luna labels or catalog capability descriptions. Unsupported or unknown
 eligibility is not permission to change models or bypass the human handoff.
@@ -297,16 +298,12 @@ with the mismatch; preserve prior approvals and evidence. Compare the actual cha
 Even formatting-only changes invalidate exact-byte evidence: never normalize hashes or restamp an old review.
 Do not edit upstream artifacts or invalidate unrelated project decisions as part of drift recovery.
 
-Use the existing validator's read-only metadata mode before review:
-`node tools/scripts/validate-challenger-findings.mjs --metadata <artifact_path> --reviewer challenger-review-subagent`.
+Use `apex_review(action="metadata", workspace=<absWorkspace>, targetPath=<artifact_path>)` before review.
 It computes byte hashes and the explicit reviewer contract without opening source files in chat.
-For automatic and manual review, use emitted metadata unchanged and record the actual output
-through `record-review.mjs`; strict validation also requires its execution provenance.
-New metadata explicitly carries `reviewer: challenger-review-subagent`, shared `reviewer_contract`
-and `reviewer_contract_sha`, plus `reviewer_definition` and `reviewer_definition_sha`.
-Both execution guidance and the actual leaf definition are bound, without a runtime model pin.
-The default metadata mode without `--reviewer` remains legacy compatibility; historical
-`rubber-duck` metadata and provenance also remain readable. Never relabel either identity.
+For independent reviews, use emitted metadata unchanged and record the actual output
+through `apex_review(action="record")`; strict validation also requires its execution provenance.
+New metadata explicitly carries `reviewer: "rubber-duck"` and shared `reviewer_contract`
+and `reviewer_contract_sha`. Historical `challenger-review-subagent` receipts remain read-only compatibility; never relabel either identity.
 The recorder derives IDs/counts from actual returned JSON and validates before atomic publication.
 Use `--verify-cache` on saved evidence before reuse. A mismatch blocks reuse; never refresh hashes on an old review.
 Default scans remain schema-only for historical evidence. Directory artifacts hash UTF-8 JSON of sorted
@@ -342,7 +339,7 @@ fresh invocation:
 | `adversarial-checklists.md` updated                  | Re-invoke             |
 | This protocol doc updated                            | Re-invoke             |
 | Reviewer model-policy contract changed               | Re-invoke             |
-| `challenger-review-subagent.agent.md` prompt updated | Re-invoke             |
+| Reviewer contract (`rubber-duck-review-contract.md` / `one-shot-review.md`) updated | Re-invoke |
 | Explicit legacy model policy changed                 | Re-invoke             |
 | **All captured components match**                    | Reuse cached findings |
 
@@ -499,7 +496,7 @@ Decision notes are persisted data, not additional questions. Never append uncond
 custom text in the finding field already supplies its note. Give every field a distinct,
 finding-specific title; repeated generic labels such as "Clarifying answer / note" are invalid.
 
-Apply the [shared question-form checks](../../../copilot-instructions.md#user-question-forms)
+Apply the [shared question-form checks](../../apex-workflow-engine/references/user-question-forms.md#user-question-forms)
 before direct display or delegated return. For an authorized scoped JSON payload file, preflight it:
 
 ```bash

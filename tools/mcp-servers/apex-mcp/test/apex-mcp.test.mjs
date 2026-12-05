@@ -270,6 +270,71 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.equal(goodManifestRes.structuredContent.ok, true);
   assert.equal(goodManifestRes.structuredContent.errorCount, 0);
 
+  // 6c. apex_iac validate_security_baseline, validate_policy_precheck, summarize_preview, validate_environment_manifest
+  const bicepDir = path.join(workspace, "infra", "bicep", "demo");
+  fs.mkdirSync(bicepDir, { recursive: true });
+  const mainBicep = path.join(bicepDir, "main.bicep");
+  fs.writeFileSync(mainBicep, "param minTls string = 'TLS1_0'\nvar cfg = { minimumTlsVersion: 'TLS1_0' }\n", "utf8");
+  const badSecRes = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: { workspace, action: "validate_security_baseline", projectDir: "infra/bicep/demo" },
+    _meta: MODERN_META,
+  });
+  assert.equal(badSecRes.isError, true);
+  assert.equal(badSecRes.structuredContent.ok, false);
+  assert.ok(badSecRes.structuredContent.errorCount >= 1);
+
+  fs.writeFileSync(mainBicep, "var cfg = { minimumTlsVersion: 'TLS1_2', supportsHttpsTrafficOnly: true }\n", "utf8");
+  const goodSecRes = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: { workspace, action: "validate_security_baseline", projectDir: "infra/bicep/demo" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(goodSecRes.isError, true, JSON.stringify(goodSecRes));
+  assert.equal(goodSecRes.structuredContent.ok, true);
+
+  const precheckPath = path.join(workspace, "agent-output", "demo", "06-policy-precheck.json");
+  fs.writeFileSync(
+    precheckPath,
+    JSON.stringify({
+      schema_version: "policy-precheck-v2",
+      status: "CLEAN",
+      deploy_gate: "PROCEED",
+      attestation: { envelope_status: "FRESH" },
+      drift_signal: { severity: "NONE", missing_from_constraints_count: 0, newer_than_envelope_count: 0 },
+      live_policies_missing_from_constraints: [],
+      live_policies_newer_than_envelope: [],
+      policies_that_will_block_deploy: [],
+      what_if_summary: { creates: 1, updates: 0, destroys: 0, replaces: 0, policy_violations_in_what_if: 0 },
+    }),
+    "utf8",
+  );
+  const precheckRes = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: { workspace, action: "validate_policy_precheck", targetPath: "agent-output/demo/06-policy-precheck.json" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(precheckRes.isError, true, JSON.stringify(precheckRes));
+  assert.equal(precheckRes.structuredContent.ok, true);
+
+  const previewJsonPath = path.join(workspace, "agent-output", "demo", "_meta", "whatif.json");
+  fs.mkdirSync(path.dirname(previewJsonPath), { recursive: true });
+  fs.writeFileSync(
+    previewJsonPath,
+    JSON.stringify({
+      status: "Succeeded",
+      changes: [{ resourceId: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-demo", changeType: "Create" }],
+    }),
+    "utf8",
+  );
+  const previewRes = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: { workspace, action: "summarize_preview", previewPath: "agent-output/demo/_meta/whatif.json", tool: "bicep" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(previewRes.isError, true, JSON.stringify(previewRes));
+  assert.equal(previewRes.structuredContent.summary.counts.creates, 1);
+
   // 7. Workspace containment rejects escaping paths
   const escapeRes = await server.request("tools/call", {
     name: "apex_review",

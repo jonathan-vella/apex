@@ -74,37 +74,24 @@ The parent persists returned evidence only if its own contract explicitly owns t
 artifact and authorizes the write; this reference grants no parent persistence duty
 or permission. Preserve provenance and verify the required evidence before advancing.
 
-### bicep-validate-subagent
+### iac-validate-subagent
 
-Source: [agent Output Contract and Scope](../../../agents/_subagents/bicep-validate-subagent.agent.md).
-Text summary: `BICEP VALIDATION RESULT`, lint `PASS|FAIL`, and
-`Verdict: {APPROVED|NEEDS_REVISION|FAILED}`. No findings-file writes; compiled ARM
-and compiler cache are permitted scratch only.
+Source: [agent Output Contract and Scope](../../../com.github.copilot/agents/iac-validate-subagent.agent.md).
+Unified validation leaf for Bicep and Terraform (`apex:iac-validate-subagent`).
+Text summary: `BICEP VALIDATION RESULT` or `TERRAFORM VALIDATION RESULT`, lint `PASS|FAIL`, and
+`Verdict: {APPROVED|NEEDS_REVISION|FAILED}`. No findings-file writes; compiled ARM or isolated
+`TF_DATA_DIR` and compiler/provider caches are permitted scratch only. Do not invent a `validate_gate` block.
 
-### bicep-whatif-subagent
+### iac-preview-subagent
 
-Source: [agent Output Contract and Scope](../../../agents/_subagents/bicep-whatif-subagent.agent.md).
-Text summary: `WHAT-IF ANALYSIS RESULT`, `Status: [PASS|FAIL|WARNING]`.
-No findings-file writes; preview scratch only. CLI JSON is input evidence for the
-text summary, not a promised output artifact.
-
-### terraform-validate-subagent
-
-Source: [agent Output Contract and Scope](../../../agents/_subagents/terraform-validate-subagent.agent.md).
-Text summary: `TERRAFORM VALIDATION RESULT`, lint `PASS|FAIL`, and
-`Verdict: {APPROVED|NEEDS_REVISION|FAILED}`. No findings-file writes; isolated
-`TF_DATA_DIR` and provider cache only. Do not invent a `validate_gate` block.
-
-### terraform-plan-subagent
-
-Source: [agent Output Contract and Scope](../../../agents/_subagents/terraform-plan-subagent.agent.md).
-Text summary: `TERRAFORM PLAN RESULT`, `Status: [PASS|WARNING|FAIL]`, and
-`Plan File: {path/to/tfplan}`. The saved `tfplan` and runtime data are allowed;
-no findings-file writes. A saved binary plan is not a JSON summary artifact.
+Source: [agent Output Contract and Scope](../../../com.github.copilot/agents/iac-preview-subagent.agent.md).
+Unified preview leaf for Bicep (`az deployment ... what-if`) and Terraform (`terraform plan`) (`apex:iac-preview-subagent`).
+Text summary: `IAC PREVIEW RESULT`, `Status: [PASS|WARNING|FAIL]`, and (for Terraform) `Plan File: {path/to/tfplan}`.
+Preview scratch and saved `tfplan` are allowed; no findings-file writes.
 
 ### policy-precheck-subagent
 
-Source: [agent Output Contract and Scope](../../../agents/_subagents/policy-precheck-subagent.agent.md)
+Source: [agent Output Contract and Scope](../../../com.github.copilot/agents/policy-precheck-subagent.agent.md)
 and its [canonical I/O contract](../../apex-iac-common/references/policy-precheck-contract.md).
 File JSON: caller `output_path`, `policy-precheck-v2`, plus the
 `POLICY PRECHECK RESULT` text block, `Deploy gate: [PROCEED|BLOCK]` and
@@ -113,23 +100,22 @@ the failure text block without claiming a file was written.
 
 ### cost-estimate-subagent
 
-Source: [agent Output format and Parent summary](../../../agents/_subagents/cost-estimate-subagent.agent.md).
+Source: [agent Output format and Parent summary](../../../com.github.copilot/agents/cost-estimate-subagent.agent.md).
 File JSON: caller `output_path`, the documented cost JSON shape, plus
 `COST ESTIMATE {COMPLETE | FAILED}` and `file_path` in the compact summary
 (at most 15 lines and 2 KB). Preserve atomic writes and overwrite checks;
 report persistence failure without claiming a file. Manifest writeback remains
 limited to the worker's explicitly authorized price/timestamp fields.
 
-### challenger-review-subagent
+### rubber-duck (independent structured reviewer)
 
-Shared automatic/manual independent reviewer.
-Source: [structured reviewer role and output](../../../agents/_subagents/challenger-review-subagent.agent.md)
+Shared independent reviewer dispatched via built-in `rubber-duck`.
+Source: [structured review contract](../../apex-azure-defaults/references/rubber-duck-review-contract.md)
 and [one-shot contract](../../apex-azure-defaults/references/one-shot-review.md).
 Returned JSON: single-lens findings or `batch_results` with captured metadata and honest `overall_assessment`.
-No shell/code, file writes, questions or delegation. The parent uses `record-review.mjs` to persist
+No shell/code, file writes, questions or delegation. The parent uses `apex_review(action="record")` to persist
 the actual attributed result atomically, then requires strict schema/freshness/provenance validation.
 No handshake, nonce-only ACK or reviewer-authored file is required. The parent cannot reconstruct findings.
-Built-in prose critics are not mandatory JSON dependencies or automatic reviewer fallbacks.
 
 ### Failure and recovery
 

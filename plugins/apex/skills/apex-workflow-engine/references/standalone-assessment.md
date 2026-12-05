@@ -192,7 +192,7 @@ not a second routing table. Use current `apex-recall show` and `handoff` assessm
    source/coverage and actual query or verified pricing evidence; bound `supporting_inputs` to canonical
    contracts, evidence and rendered outputs rather than `_meta/scratch/**` scripts.
    When both lenses review the same frozen `input_digest`, record their `started` audit entries sequentially,
-   invoke both read-only `mode: sync` `challenger-review-subagent` tasks in parallel, then run
+   invoke both read-only `mode: sync` `rubber-duck` tasks in parallel, then run
    `record-review.mjs` and `completed` audit writes sequentially.
    The register source and exports belong to this same bundle. WAF review checks finding linkage,
    priorities, applicability and proposed status; cost review checks financial-kind evidence,

@@ -5,12 +5,9 @@ description: "Template compliance rules for artifact generation"
 
 # Artifact Generation Rules
 
-Use exact H2 headings from the template files. Violations block commits and PRs.
-
-The artifact contract is enforced at commit/CI time only — agents do not
-self-lint. Validated by the lefthook `artifact-validation` pre-commit hook
-(which wraps `npm run validate:artifacts`) and CI; see
-[`agent-authoring.instructions.md`](agent-authoring.instructions.md#no-direct-markdownlint-on-agent-output-rule).
+Use exact H2 headings from the template files. After writing any step Markdown artifact,
+verify H2 order via `apex_iac(action="check_h2_order", workspace=<absWorkspace>, project=<project>, artifact=<filename>)`
+before invoking independent review or handoff. Do not run `markdownlint-cli2` directly against `agent-output/**`.
 
 The `apex-azure-artifacts/SKILL.md` is authoritative — read it for templates, workflow, styling.
 
@@ -18,7 +15,7 @@ The `apex-azure-artifacts/SKILL.md` is authoritative — read it for templates, 
 
 Reproduce the template's badge row, collapsible TOC, attribution line, cross-navigation
 table, Mermaid blocks, traffic-light status (✅ / ⚠️ / ❌) and `<details>` sections.
-Details: [`styling-standards.md`](../skills/apex-azure-artifacts/references/styling-standards.md).
+Details: [`styling-standards.md`](../styling-standards.md).
 
 ## Complete H2 Heading Reference
 
@@ -46,7 +43,7 @@ Revise existing artifacts with targeted edits or `apply_patch`, not `create_file
 Batch independent accepted fixes where practical; validate before dependent follow-up edits.
 A structural rewrite (H2 reordering, template version bump, >50 % of lines) is recorded with
 `apex-recall decide <project> --decision "Full rewrite of <artifact>" --rationale "<why>" --step <N> --json`.
-Full procedure: [`revision-workflow.md`](../skills/apex-azure-artifacts/references/revision-workflow.md).
+Full procedure: [`revision-workflow.md`](../revision-workflow.md).
 
 **Scoped precheck rule**: `sku-manifest.json`, `00-handoff.md` and the project `README.md`
 change at nearly every gate, so revision-2+ writes to them MUST use targeted editing tools;

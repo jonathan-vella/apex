@@ -3,7 +3,7 @@
 # SKU Manifest — Tooling Details
 
 Validator, renderer and projection mechanics for
-[`sku-manifest.instructions.md`](../../../instructions/sku-manifest.instructions.md), which owns
+[`sku-manifest.instructions.md`](rules/sku-manifest.instructions.md), which owns
 the authoring rules. Agents write `sku-manifest.json`; these tools derive, render and check it.
 
 ## Coverage Rules

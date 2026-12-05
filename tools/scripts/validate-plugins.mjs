@@ -168,14 +168,17 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
           check(/^user-invocable:\s*true\s*$/m.test(fm), "apex.agent.md must declare user-invocable: true");
         } else {
           check(/^user-invocable:\s*false\s*$/m.test(fm), `Internal agent ${f} must declare user-invocable: false`);
+          check(!/^disable-model-invocation:\s*true\s*$/m.test(fm), `Internal agent ${f} must not set both user-invocable: false and disable-model-invocation: true (unreachable deadlock)`);
         }
         check(!/^(?:agents|handoffs|infer|argument-hint)\s*:/m.test(fm), `Agent ${f} still contains deprecated frontmatter`);
         check(!/(?<!apex-)azure-mcp\//.test(raw), `Agent ${f} still contains unprefixed azure-mcp/ reference`);
         check(!raw.includes("com.github.copilot/skills/"), `Agent ${f} still contains broken com.github.copilot/skills/ reference`);
         check(!/\(\.\.\/instructions\//.test(fmMatch[2]), `Agent ${f} still contains broken ../instructions/ relative link`);
+        check(!/\]\((?:skill|folded)\s+/.test(fmMatch[2]), `Agent ${f} contains malformed (skill/folded ...) markdown link`);
         check(!raw.includes("challenger-review-subagent"), `Agent ${f} still references retired challenger-review-subagent`);
         check(!/(?:bicep|terraform)-(?:validate|whatif|plan)-subagent/.test(raw), `Agent ${f} still references retired track-specific validate/preview subagent`);
         check(!/06[bt]-(?:bicep|terraform)-codegen/.test(raw), `Agent ${f} still references retired 06b/06t codegen agent`);
+        check(!/07[bt]-(?:bicep|terraform)-deploy/.test(raw), `Agent ${f} still references retired 07b/07t deploy agent`);
       }
     }
   }
@@ -211,6 +214,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/server/scripts/resolve-deployment-inputs.mjs",
     "plugins/apex/server/scripts/summarize-deployment-preview.mjs",
     "plugins/apex/server/scripts/validate-policy-precheck.mjs",
+    "plugins/apex/server/scripts/validate-iac-security-baseline.mjs",
     "plugins/apex/com.github.copilot/hooks/hooks.json",
     "plugins/apex/skills/apex-start/SKILL.md",
     "plugins/apex/skills/apex-resume/SKILL.md",
@@ -245,6 +249,10 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/skills/apex-iac-common/references/rules/azure-yaml.instructions.md",
     "plugins/apex/skills/apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md",
     "plugins/apex/skills/apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md",
+    "plugins/apex/skills/apex-azure-defaults/references/canonical-defaults.md",
+    "plugins/apex/skills/apex-azure-defaults/references/rubber-duck-review-contract.md",
+    "plugins/apex/skills/apex-workflow-engine/references/user-question-forms.md",
+    "plugins/apex/skills/apex-azure-governance-discovery/references/governance-discovery-reference.md",
   ];
   for (const rel of requiredFiles) {
     const full = path.join(root, rel);
@@ -327,6 +335,66 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(
           new RegExp(`^${varName}="${prereqs[key].replaceAll(".", "\\.")}"$`, "m").test(sh),
           `${shRel} ${varName} out of sync with prereqs.json (${prereqs[key]})`,
+        );
+      }
+    }
+  }
+
+  // 8. Validate relative links & hygiene across agents, SKILL.md, and folded rules
+  const mdLinkRe = /\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  const checkRelativeLinks = (filePath, label) => {
+    const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+    let inFence = false;
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s*```/.test(lines[i])) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      for (const m of lines[i].matchAll(mdLinkRe)) {
+        const target = m[2];
+        if (/^(?:https?:|mailto:|#|javascript:)/i.test(target)) continue;
+        const clean = target.split("#")[0].split("?")[0];
+        if (!clean || clean.includes("{") || clean.includes("<") || clean.includes("$")) continue;
+        const resolved = path.resolve(path.dirname(filePath), clean);
+        check(fs.existsSync(resolved), `Broken relative link in ${label}:${i + 1} -> ${target}`);
+      }
+    }
+  };
+
+  if (fs.existsSync(agentsDir)) {
+    for (const f of fs.readdirSync(agentsDir).filter((x) => x.endsWith(".agent.md"))) {
+      checkRelativeLinks(path.join(agentsDir, f), `agents/${f}`);
+    }
+  }
+
+  const apexSkillsDir = path.join(coreDir, "skills");
+  if (fs.existsSync(apexSkillsDir)) {
+    const walkSkillsMd = (dir, out = []) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walkSkillsMd(p, out);
+        else if (e.name.endsWith(".md")) out.push(p);
+      }
+      return out;
+    };
+    for (const f of walkSkillsMd(apexSkillsDir)) {
+      const rel = path.relative(coreDir, f).replaceAll("\\", "/");
+      const raw = fs.readFileSync(f, "utf8");
+      check(!/(?<!apex-)azure-mcp\/[a-z0-9_*-]+/.test(raw), `Skill file ${rel} still contains unprefixed azure-mcp/ reference`);
+      if (rel.endsWith("/SKILL.md") || rel.includes("/references/rules/")) {
+        checkRelativeLinks(f, rel);
+      }
+    }
+    // Every folded A-class rule in references/rules/*.instructions.md must be referenced by its owning SKILL.md
+    for (const sd of fs.readdirSync(apexSkillsDir, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+      const rulesDir = path.join(apexSkillsDir, sd.name, "references", "rules");
+      if (!fs.existsSync(rulesDir)) continue;
+      const skillText = fs.readFileSync(path.join(apexSkillsDir, sd.name, "SKILL.md"), "utf8");
+      for (const rf of fs.readdirSync(rulesDir).filter((x) => x.endsWith(".instructions.md"))) {
+        check(
+          skillText.includes(rf),
+          `Owning skill skills/${sd.name}/SKILL.md must reference folded rule references/rules/${rf}`,
         );
       }
     }

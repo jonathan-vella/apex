@@ -13,7 +13,7 @@ Every directly selected main can use actual `ask_user` for material missing inpu
 Requirements, Architect, Design and Governance retain their interactive discovery/clarification role.
 Batch independent fields, validate freeform values and reuse current answers.
 Before direct display or delegated return, apply the
-[shared question-form checks](../copilot-instructions.md#user-question-forms):
+[shared question-form checks](user-question-forms.md#user-question-forms):
 distinct contextual titles, no unconditional companion note fields, reuse custom answers and only triggered follow-ups.
 This covers every question type and phase. File-based preflight never grants scratch-write permission to read-only roles.
 Native `requestedSchema` contains only `properties`; root `type`, `required` and `additionalProperties`
@@ -35,7 +35,8 @@ Native Autopilot can answer questions; a form return is not independent human au
 - User instructions outrank skill style/workflow choices, not security/governance/approval requirements.
   Name the path and exact blocking requirement when relevant.
 - Validate written non-Markdown shapes and actual commands before passing results.
-  Markdown artifact validation follows the designated Git/review owner.
+  Validate written step Markdown artifacts with `apex_iac(action="check_h2_order", ...)` before review/handoff,
+  and validate generated IaC trees with `apex_iac(action="validate_security_baseline", ...)`.
 - Keep temporary validation or helper scripts inside `agent-output/<project>/_meta/` and remove them
   when no longer needed; never leave ad-hoc `.py` helper scripts at the root of `agent-output/<project>/`
   alongside deliverable diagram scripts.

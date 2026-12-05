@@ -2,14 +2,13 @@
 
 # Shared Structured Review
 
-Automatic independent reviews and optional manual Challenger use the existing
-`challenger-review-subagent` structured leaf.
+Automatic independent reviews use built-in `rubber-duck` following the
+[structured review contract](rubber-duck-review-contract.md).
 This result receipt/freshness contract is distinct from ordinary
 native task execution; no worker type requires a readiness handshake.
-`10-Challenger` remains an optional manual review/repair workflow;
-it is not a required hop in the automatic path. The shared leaf reads and returns JSON;
-its interactive parent owns recording. Built-in `rubber-duck` is not a mandatory JSON dependency
-or an automatic fallback.
+The reviewer reads and returns raw JSON without writing files;
+its interactive parent owns recording via `apex_review(action="record")`.
+Historical `challenger-review-subagent` receipts remain read-only compatibility only.
 
 ## Parent procedure
 
@@ -31,11 +30,10 @@ No manual Challenger selection or leading approval prompt replaces this path.
    path through the workflow graph and current recall context. Finalize inputs.
    Preserve separate architecture and cost-feasibility reviews, existing review
    budgets, prior findings, ownership and human gates.
-2. Capture metadata before delegation:
+2. Capture metadata before delegation via `apex_review(action="metadata", workspace=<absWorkspace>, targetPath=<artifact>, supportingInputs=[...])` (defaults to `reviewer: "rubber-duck"`):
 
-   ```bash
-   node tools/scripts/validate-challenger-findings.mjs \
-     --metadata agent-output/example/01-requirements.md --reviewer challenger-review-subagent
+   ```text
+   apex_review(action="metadata", workspace=<absWorkspace>, targetPath="agent-output/example/01-requirements.md")
    ```
 
    Supply each immutable supporting path with `--supporting-input`. Do not freeze
@@ -71,8 +69,8 @@ No manual Challenger selection or leading approval prompt replaces this path.
    display, cleanup or mutation; do not pipe through `head`/`tail` and infer success from the last command.
    Audit records are evidence, not new review authorization.
 
-   Invoke `task` with `agent_type: challenger-review-subagent`, `mode: sync`, and model,
-   reasoning-effort and context overrides absent. Pass `mode` as a top-level task
+   Invoke `task` with `agent_type: "rubber-duck"`, `mode: "sync"`, and model,
+   reasoning-effort and context overrides absent, enforcing [`rubber-duck-review-contract.md`](rubber-duck-review-contract.md). Pass `mode` as a top-level task
    argument, not inside the JSON prompt. Use the exact prompt format
    `APEX_REVIEW` followed by a newline and one JSON object:
 
@@ -96,7 +94,7 @@ No manual Challenger selection or leading approval prompt replaces this path.
 
    Replace `cache_inputs` with the actual captured metadata, never the empty
    example. Include the emitted `supporting_inputs` unchanged when present.
-   New metadata identifies `challenger-review-subagent` and hashes both its definition
+   New metadata identifies `rubber-duck` and hashes the review contract; historical `challenger-review-subagent` receipts remain read-only compatibility.
    (`reviewer_definition` / `reviewer_definition_sha`) and this shared contract.
    When the reviewer omits `cache_inputs`/`supporting_inputs`, the recorder stamps the exact
    dispatched values after verifying disk bytes; conflicting echoed values still fail closed.

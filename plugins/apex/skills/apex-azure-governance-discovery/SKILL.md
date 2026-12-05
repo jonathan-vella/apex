@@ -4,7 +4,7 @@ user-invocable: true
 disable-model-invocation: false
 argument-hint: "project, subscription scope and discovery or refresh"
 description: "**ANALYSIS SKILL** — Azure Policy discovery: effective assignments (incl. MG-inherited), definitions/exemptions, effect classification, emits governance-constraints JSON. WHEN: 'Azure policy discovery', 'effective policy assignments', 'governance constraints', '04g-Governance Phase 1', 'refresh governance JSON'. DO NOT USE FOR: artifact writing, architecture mapping."
-compatibility: Requires Python 3.14, Azure CLI on PATH, read access to the target subscription.
+compatibility: Requires Python 3.15, Azure CLI on PATH, read access to the target subscription.
 ---
 
 # Azure Governance Discovery Skill
@@ -106,8 +106,7 @@ Summary-only caches fail this requirement without issuing a new Azure call. A bo
 cached rendering cannot reconstruct discarded rules. Legacy summary output remains available without this flag.
 Collection COMPLETE, retained bodies and offline tests do not establish reconciliation, review or approval.
 
-The script writes a JSON envelope conforming to
-[`tools/schemas/governance-constraints.schema.json`](../../../tools/schemas/governance-constraints.schema.json)
+The script writes a JSON envelope conforming to `governance-constraints.schema.json`
 (`schema_version: governance-constraints-v1`). Each finding carries both
 `bicepPropertyPath` and `azurePropertyPath` (always strings — empty `""` when
 unresolvable, never `null`), plus `category`, `exemption`, and `classification`
@@ -149,6 +148,8 @@ needs:
 **Load-on-demand** (read only when the relevant decision point is
 reached):
 
+- `references/rules/governance-discovery.instructions.md` — mandatory governance discovery gate, fail-safe stop rules, and downstream enforcement rules
+- `references/governance-discovery-reference.md` — misleading policy name traps, plan adaptation examples, validation checklist, anti-patterns, and mandatory Discovery Source section
 - `references/effect-classification.md` — effect-to-classification mapping, exemption downgrade, Defender filter rationale
 - `references/schema.md` — output JSON envelope, `findings[]` structure, additive fields
 - `references/l0-envelope.md` — canonical L0 envelope spec (shape,

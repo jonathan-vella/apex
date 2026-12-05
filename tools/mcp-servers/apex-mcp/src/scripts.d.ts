@@ -197,3 +197,83 @@ declare module "*/validate-sku-manifest.mjs" {
     quiet?: boolean;
   }): { ok: boolean; files: string[]; errors: string[]; warnings: string[]; errorCount: number; warningCount: number };
 }
+
+declare module "*/validate-iac-security-baseline.mjs" {
+  export function validateIacSecurityBaseline(options?: {
+    root?: string;
+    projectDir?: string | null;
+    publicWebApps?: string[];
+  }): {
+    ok: boolean;
+    files: string[];
+    violations: Array<{ file: string; line: number | null; message: string }>;
+    warnings: Array<{ file: string; line: number | null; message: string }>;
+    errorCount: number;
+    warningCount: number;
+    note: string;
+  };
+}
+
+declare module "*/validate-policy-precheck.mjs" {
+  export function validatePolicyPrechecks(options?: {
+    root?: string;
+    patterns?: string[];
+    strict?: boolean;
+    previewPath?: string | null;
+    expectedIdsPath?: string | null;
+    ignoredEvidencePath?: string | null;
+    tool?: string;
+  }): {
+    ok: boolean;
+    files: string[];
+    passed: unknown[];
+    errors: Array<{ file: string; message: string }>;
+    warnings: Array<{ file: string; message: string }>;
+    errorCount: number;
+    warningCount: number;
+  };
+}
+
+declare module "*/summarize-deployment-preview.mjs" {
+  export function readPreviewEvidence(
+    inputPath: string,
+    tool?: string,
+    expectedPath?: string,
+    ignoredPath?: string,
+  ): Record<string, unknown>;
+}
+
+declare module "*/validate-environment-manifest.mjs" {
+  export function validateEnvironmentManifests(options?: {
+    root?: string;
+    patterns?: string[];
+    redact?: boolean;
+    quiet?: boolean;
+  }): {
+    ok: boolean;
+    files: string[];
+    results: unknown[];
+    errors: Array<{ file: string; message: string }>;
+    errorCount: number;
+  };
+}
+
+declare module "*/validate-plan-avm-pins.mjs" {
+  export function validatePlanAvmPins(options?: {
+    root?: string;
+    patterns?: string[];
+    mode?: string;
+    allowNetwork?: boolean;
+  }): Promise<{
+    ok: boolean;
+    files: string[];
+    passed: unknown[];
+    infos: unknown[];
+    errors: Array<{ file?: string; where?: string; message: string }>;
+    errorCount: number;
+  }>;
+}
+
+declare module "*/resolve-deployment-inputs.mjs" {
+  export function resolveDeploymentInputs(input: Record<string, unknown>): Record<string, unknown>;
+}

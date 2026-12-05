@@ -105,7 +105,7 @@ Ordinary estimates without this assessment context retain their existing contrac
 Optional `recovery` supplies `draft_path`, `evidence_paths`, `remaining_requests` and `prior_attempt` context
 for a parent-authorized interrupted attempt, while retaining exactly one original pricing input mode.
 It authorizes validating and publishing that exact draft, not replacing arbitrary existing files.
-Use the [recovery procedure](skill `apex-azure-defaults/references/cost-estimate-parent-contract.md#interrupted-pricing-recovery`).
+Use the [recovery procedure](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md#interrupted-pricing-recovery).
 After validation, publish without new queries when evidence is sufficient; cancellation is not a missing-meter result.
 
 ## Required references
@@ -144,7 +144,7 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
   After documented empty-result discovery, an exhausted transient retry, a status-200 multi-band response that
   omits `tierMinimumUnits` (`missing_tier_metadata`), an unpaged (<100-row) status-200 response whose exact single non-hourly meter omits `tierMinimumUnits` (`single_non_hourly_missing_tier_metadata`), or a status-400 `ArgumentOutOfRangeException`
   (`Unknown ServiceFamily value`, `service_family_unsupported`), use the
-  [constrained fallback](skill `apex-azure-defaults/references/pricing-guidance.md#constrained-direct-api-fallback`)
+  [constrained fallback](../../skills/apex-azure-defaults/references/pricing-guidance.md#constrained-direct-api-fallback)
   only for unresolved meters and within the remaining shared request budget.
 4. Select only rows matching the requested product, meter, unit, OS, and price
    type. Exclude Spot and Dev/Test rows unless explicitly requested.

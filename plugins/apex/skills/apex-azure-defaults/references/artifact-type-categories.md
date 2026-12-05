@@ -2,7 +2,7 @@
 
 # Additional Analysis Categories by Artifact Type
 
-Extended analysis categories used by the `challenger-review-subagent` when the artifact type
+Extended analysis categories used by `rubber-duck` (under [`rubber-duck-review-contract.md`](rubber-duck-review-contract.md)) when the artifact type
 provides domain-specific risk dimensions beyond the 7 core categories.
 
 ---

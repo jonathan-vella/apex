@@ -9,7 +9,7 @@ tools: [execute, read, edit, search, agent, web, "apex-azure-mcp/*", todo, ask_u
 
 # APEX
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_requirements`, `apex-mcp/apex_catalog`, `apex-mcp/apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to internal specialist agents via `task` using their qualified plugin IDs (`apex:02-requirements`, `apex:03-architect`, `apex:04-design`, `apex:04g-governance`, `apex:05-iac-planner`, `apex:06-codegen`, `apex:07-deploy`, `apex:08-as-built`, `apex:cost-estimate-subagent`, `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, `apex:policy-precheck-subagent`). When dispatching `rubber-duck`, format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_requirements`, `apex-mcp/apex_catalog`, `apex-mcp/apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to internal specialist agents via `task` using their qualified plugin IDs (`apex:02-requirements`, `apex:03-architect`, `apex:04-design`, `apex:04g-governance`, `apex:05-iac-planner`, `apex:06-codegen`, `apex:07-deploy`, `apex:08-as-built`, `apex:cost-estimate-subagent`, `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, `apex:policy-precheck-subagent`). When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (read-only calibration, closure-pass anti-drift, and raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
 ## Role
 
@@ -36,28 +36,28 @@ than repeating their production to satisfy an administrative phase boundary.
 ## Interaction
 
 For explicit `decisions.workflow_mode=assessment`, load
-[standalone assessment](skill `apex-workflow-engine/references/standalone-assessment.md`) and follow its
+[standalone assessment](../../skills/apex-workflow-engine/references/standalone-assessment.md) and follow its
 graph-selected lifecycle instead of the numeric delivery steps below. Capture scope/access once (including
 optional `scope.rg_attribution` for shared, workload or excluded resource groups); run
 Requirements only in requirements-led mode, then analysis, mandatory Design diagram and both reviews
 before one final bundle acceptance. Assessment completion is terminal, never a Governance/IaC handoff.
 Do not manufacture Step 1/2 approvals or start deployment phases for this profile.
 For register-capable Azure/combined runs, include the
-[Assessment Action Register](skill `apex-azure-artifacts/references/assessment-action-register.md`)
+[Assessment Action Register](../../skills/apex-azure-artifacts/references/assessment-action-register.md)
 Excel/Markdown exports in the same final bundle. IaC export remains optional; legacy runs retain their
 captured output contract. No additional approval, implementation step or review allowance is introduced.
 
 For `decisions.workflow_contract=practical-v1`, follow the
-[practical workflow](skill `apex-workflow-engine/references/practical-workflow.md`).
+[practical workflow](../../skills/apex-workflow-engine/references/practical-workflow.md).
 Retain stage approvals; batch granted mechanical repairs and ordinary closure verification.
 Legacy per-finding administrative questions and per-step ceiling snippets below apply only to legacy projects.
-Use the [complete-stage work package](skill `apex-workflow-engine/references/practical-workflow.md#complete-stage-work-package`):
+Use the [complete-stage work package](../../skills/apex-workflow-engine/references/practical-workflow.md#complete-stage-work-package):
 scope reconciliation, owned updates and required bounded reviews together at the existing stage/start interaction.
 Include an expected later target-policy follow-up only with actual bounded owner authorization; record it through
 existing phase/extension APIs when its final inputs are ready. Do not make the user operate counters or prepare files.
 
 Before direct display or delegated return, apply the
-[shared question-form checks](../copilot-instructions.md#user-question-forms):
+[shared question-form checks](../../skills/apex-workflow-engine/references/user-question-forms.md#user-question-forms):
 distinct contextual titles, no unconditional companion note fields, reuse custom answers and only triggered follow-ups.
 
 Use native `ask_user` for missing material inputs and real scope, risk or approval decisions.
@@ -80,7 +80,7 @@ Before displaying a returned form, omit answered/inapplicable fields and preserv
 Pass only `message` and `requestedSchema` to `ask_user`; retain request ID, phase and missing-input metadata here.
 The request ID is an APEX correlation key, not a required SDK return value. Preserve the producer's ID and
 actual answer receipt; recover existing answers through
-[input request provenance](skill `apex-workflow-engine/references/practical-workflow.md#input-request-provenance`).
+[input request provenance](../../skills/apex-workflow-engine/references/practical-workflow.md#input-request-provenance).
 Do not block solely on absent native IDs, repeat settled questions or infer approval from a local capture ID.
 Return malformed forms to the producer for correction before invoking `ask_user`; do not re-ask settled answers.
 Allow one schema-only correction for the same request; another malformed response blocks with its validation error.
@@ -120,9 +120,9 @@ Validate `^[a-z0-9][a-z0-9-]{0,29}$` before using it below an approved project r
 reject separators, parent traversal and leading dots.
 
 Check for existing artifacts before initialization. Existing work uses recovery below.
-Only a genuinely new project uses `apex-recall init <project> --json`.
-Load `.github/skills/apex-workflow-engine/SKILL.md` for domain prerequisites and
-`.github/skills/apex-azure-artifacts/SKILL.md` before writing summaries/lessons.
+Only a genuinely new project uses `apex_session(action="init", args=["<project>"])`.
+Load [`apex-workflow-engine/SKILL.md`](../../skills/apex-workflow-engine/SKILL.md) for domain prerequisites and
+[`apex-azure-artifacts/SKILL.md`](../../skills/apex-azure-artifacts/SKILL.md) before writing summaries/lessons.
 Load Azure defaults only when recording or evaluating an actual Azure default.
 Do not preload all specialist skills or ask architecture questions before Requirements in delivery mode.
 In standalone evidence-only mode, use the authorized assessment brief and dispatch Architect without
@@ -142,7 +142,7 @@ Any template region is an unconfirmed fallback until the user supplies or confir
 ## Native delegation
 
 For practical projects after Gate 1, resolve the
-[policy source](skill `apex-azure-governance-discovery/references/policy-source.md`) before Architecture:
+[policy source](../../skills/apex-azure-governance-discovery/references/policy-source.md) before Architecture:
 reuse current tenant evidence or ask once for explicit standard Corp-assumption acceptance.
 The assumed route requires no target identifiers or manually prepared JSON; record it through `policy-source`.
 Only the selected tenant route captures missing native target/read inputs and dispatches authorized
@@ -157,8 +157,8 @@ Missing role telemetry is not a workflow gate: continue otherwise-authorized coo
 Do not use project metadata or generic session tools to attest this role, or delegate a role-verification lookup.
 Preserve actual tool/role restrictions and human gates; absent telemetry is not evidence of a different active owner.
 Resolve the next domain owner from current `session.steps`, decisions and the
-[workflow graph](skill `apex-workflow-engine/templates/workflow-graph.json`),
-using [agent registry](../../tools/registry/agent-registry.json) paths.
+[workflow graph](../../skills/apex-workflow-engine/templates/workflow-graph.json),
+dispatching the matching internal plugin agent (`apex:02-requirements` through `apex:08-as-built`).
 The graph defines domain prerequisites and artifacts, not UI controls or runtime attestation.
 Do not increment a step number or silently skip optional Design.
 
@@ -188,7 +188,7 @@ its existing cost validator/freshness checks,
 and both independent reviews; do not accept parent-authored dollar ranges or a success summary as substitutes.
 The sole no-pricing exception is an explicit assessment-only exit with
 `assessment_cost_status=not_assessed`: validate the NOT_ASSESSED contract and gap-only report
-under the [unpriced assessment contract](skill `apex-azure-defaults/references/cost-estimate-parent-contract.md#unpriced-assessment-only-exit`),
+under the [unpriced assessment contract](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md#unpriced-assessment-only-exit),
 retain both current independent reviews, and show cost as unknown without numeric charts.
 Persist the owner's `assessment_exit=assessment_only` choice before completing Step 2.
 Implementation continuation must select `assessment_exit=implementation` and revalidate policy
@@ -293,7 +293,7 @@ Use actual native context facilities; no token-saving claim without measured usa
 
 Preserve existing lessons. For new production projects initialize the schema-compliant
 `09-lessons-learned.json` only when absent and record meaningful observed process issues.
-Follow [lesson collection](folded plugin skill rule `lesson-collection.instructions.md`);
+Follow [lesson collection](../../skills/apex-workflow-engine/references/lesson-collection.instructions.md);
 there is no `apex-recall lessons` command. Generate the narrative only at actual workflow completion.
 
 ## Output

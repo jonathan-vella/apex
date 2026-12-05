@@ -64,7 +64,7 @@ When `decisions.review_depth == "deep"` AND `decisions.complexity ==
 "complex"` AND pass 1 returns ≥ 1 `must_fix` (guaranteeing all three
 passes), **batch passes 2 + 3** into a single subagent call:
 
-1. Invoke `challenger-review-subagent` with:
+1. Invoke `rubber-duck` (per [`rubber-duck-review-contract.md`](rubber-duck-review-contract.md)) with:
    - `lenses`: `[{review_focus: architecture-reliability, pass_number: 2}, {review_focus: cost-feasibility, pass_number: 3}]`
    - `prior_findings`: compact actual-finding array from pass 1, retaining IDs and source paths
 2. The subagent runs lenses internally in sequence (pass 3 sees pass 2 findings)
@@ -80,7 +80,7 @@ batching.
 
 ## Subagent invocation template (deep review)
 
-For each automatic pass, invoke `challenger-review-subagent` using the shared one-shot
+For each automatic pass, invoke `rubber-duck` using the shared one-shot
 contract. If unavailable, return the failure to the interactive parent under
 the parent protocol; never use a nested wrapper fallback. The optional
 manual `10-Challenger` invokes the same leaf and may request the consolidated `lenses` batch.

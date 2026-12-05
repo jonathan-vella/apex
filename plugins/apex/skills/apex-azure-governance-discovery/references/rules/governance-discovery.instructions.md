@@ -33,16 +33,15 @@ Use REST API (not `az policy assignment list`) to capture all inherited policies
 ## Discovery Runs Through discover.py
 
 `04g-Governance` runs the deterministic
-[`discover.py`](../skills/apex-azure-governance-discovery/SKILL.md) (live) or
+[`discover.py`](../../SKILL.md) (live) or
 `render_cached_governance.py` (approved baseline). The script verifies ARM
 connectivity, queries all effective assignments via REST (including
 MG-inherited), drills into Deny/DeployIfNotExists definitions, classifies
 effects and writes `04-governance-constraints.json`. Do not re-create or
 hand-populate that file.
 
-The authoritative output contract is
-[`tools/schemas/governance-constraints.schema.json`](../../tools/schemas/governance-constraints.schema.json)
-and the skill's [field reference](../skills/apex-azure-governance-discovery/references/schema.md).
+The authoritative output contract is `governance-constraints.schema.json`
+and the skill's [field reference](../schema.md).
 
 ## Fail-Safe: If Discovery Fails
 
@@ -58,7 +57,7 @@ If the envelope's `discovery_status` is PARTIAL or FAILED, or the script exits n
 
 For misleading policy names, plan adaptation examples, the validation
 checklist, anti-patterns and the mandatory Discovery Source section, read:
-`.github/instructions/references/governance-discovery-reference.md`
+[`governance-discovery-reference.md`](../governance-discovery-reference.md)
 
 ## Downstream Enforcement
 
@@ -73,5 +72,5 @@ to the Code Generator and validation subagents:
    universally required schema fields; `terraformPropertyPath` is reserved for planning.
    Missing mappings or values require policy/plan reconciliation, never guessed compliance.
 
-See `.github/instructions/references/iac-policy-compliance.md` for the
+See [`iac-policy-compliance.md`](../../../apex-iac-common/references/iac-policy-compliance.md) for the
 full enforcement mandate.

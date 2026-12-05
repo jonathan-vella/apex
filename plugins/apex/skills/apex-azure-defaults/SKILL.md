@@ -14,7 +14,7 @@ metadata:
 # Azure Defaults
 
 Apply the canonical defaults from
-[`.github/copilot-instructions.md`](../../copilot-instructions.md#azure-defaults-canonical)
+[`references/canonical-defaults.md`](references/canonical-defaults.md#azure-defaults-canonical)
 without duplicating them here. Live governance discovered for the target scope
 always overrides repository defaults.
 
@@ -39,7 +39,7 @@ always overrides repository defaults.
 4. **Resolve AVM modules live** — prefer AVM, pin the latest stable version at
    plan time, and record justified stale-pin exceptions in the IaC contract.
 5. **Apply canonical security defaults** — load the
-  [networking and security baseline](../../instructions/references/iac-security-baseline.md)
+  [networking and security baseline](references/iac-security-baseline.md)
   before security elicitation or design; do not offer baseline opt-outs. Load
    [AVM pitfalls](references/security-baseline-full.md) only when module
    parameters or lifecycle constraints require detail.
@@ -107,12 +107,13 @@ Load references progressively; do not read the directory wholesale.
 
 | Decision area | References |
 | --- | --- |
+| Canonical defaults | [Canonical Azure defaults (regions, 9 tags, security, SKU SoT)](references/canonical-defaults.md) |
 | Naming and tags | [Naming examples](references/naming-full-examples.md), [tag strategy](references/tag-strategy.md) |
 | AVM and security | [AVM modules](references/avm-modules.md), [security and AVM pitfalls](references/security-baseline-full.md) |
 | Networking | [VNet planning](references/vnet-planning.md), [identity resolution](references/identity-resolution.md) |
 | Cost and sizing | [Cost baseline](references/cost-alerts-baseline.md), [Bicep](references/cost-alerts-bicep.md), [Terraform](references/cost-alerts-terraform.md), [pricing](references/pricing-guidance.md), [service matrices](references/service-matrices.md) |
 | Governance and lifecycle | [Governance discovery](references/governance-discovery.md), [policy effects](references/policy-effect-decision-tree.md), [deprecated services](references/deprecated-services.md), [workflow gates](references/workflow-gates.md) |
-| Architecture and review | [WAF criteria](references/waf-criteria.md), [Architect checklist](references/architect-validation-checklist.md), [research workflow](references/research-workflow.md), [review protocol](references/adversarial-review-protocol.md), [deep review](references/adversarial-review-deep.md) |
+| Architecture and review | [WAF criteria](references/waf-criteria.md), [Architect checklist](references/architect-validation-checklist.md), [research workflow](references/research-workflow.md), [structured review contract (`rubber-duck`)](references/rubber-duck-review-contract.md), [review protocol](references/adversarial-review-protocol.md), [deep review](references/adversarial-review-deep.md) |
 | Existing workloads | [IaC, diagrams and multi-subscription evidence intake](references/existing-workload-intake.md) |
 | IaC implementation | [Terraform conventions](references/terraform-conventions.md), [plan decisions](references/plan-design-decisions.md), [Azure CLI auth](references/azure-cli-auth-validation.md) |
 | Artifact integration | [Artifact categories](references/artifact-type-categories.md), [cost delegation](references/cost-estimate-parent-contract.md), [service class menu](references/service-class-menu.md) |

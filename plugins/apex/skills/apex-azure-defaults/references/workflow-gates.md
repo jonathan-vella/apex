@@ -142,7 +142,7 @@ or repeat a decision already recorded for the current finding.
 The separate cost-estimate review is mandatory in default and deep modes,
 regardless of budget utilization. For Assessment, retain this review for available cost evidence and disclosed
 coverage gaps without requiring a budget decision. For implementation planning, resolve the budget gate above, then
-run `challenger-review-subagent` through [shared structured review](one-shot-review.md) with `artifact_type: cost-estimate`,
+run `rubber-duck` through [shared structured review](one-shot-review.md) with `artifact_type: cost-estimate`,
 `review_focus: cost-feasibility`, and
 `output_path: agent-output/{project}/challenge-findings-cost-estimate.json`.
 It does not replace architecture review or count as an architecture cascade pass.
@@ -252,7 +252,7 @@ Governance — never Planner directly. Enforced by
 
 ## Challenger empty-output diagnostic + bounded retry
 
-Applies to automatic and manual `challenger-review-subagent` invocations.
+Applies to all `rubber-duck` independent review invocations.
 Empty returned output is a failure, not permission to synthesize findings.
 A recording failure is distinct from empty reviewer output and grants no new worker allowance:
 

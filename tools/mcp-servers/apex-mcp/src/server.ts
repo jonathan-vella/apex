@@ -34,6 +34,12 @@ import { validateIacContracts } from "../../../scripts/validate-iac-contract.mjs
 import { validateIacHandoffs } from "../../../scripts/validate-iac-handoff.mjs";
 import { validatePolicyPropertyMaps } from "../../../scripts/validate-policy-property-map.mjs";
 import { validateSkuManifests } from "../../../scripts/validate-sku-manifest.mjs";
+import { validateIacSecurityBaseline } from "../../../scripts/validate-iac-security-baseline.mjs";
+import { validatePolicyPrechecks } from "../../../scripts/validate-policy-precheck.mjs";
+import { readPreviewEvidence } from "../../../scripts/summarize-deployment-preview.mjs";
+import { validateEnvironmentManifests } from "../../../scripts/validate-environment-manifest.mjs";
+import { validatePlanAvmPins } from "../../../scripts/validate-plan-avm-pins.mjs";
+import { resolveDeploymentInputs } from "../../../scripts/resolve-deployment-inputs.mjs";
 
 import { PINNED_AZURE_MCP_VERSION, resolveAzureMcpLaunch } from "./launch-azure-mcp.js";
 import {
@@ -595,12 +601,12 @@ export function createApexMcpServer(): McpServer {
     },
   );
 
-  // 5. apex_iac — in-process IaC contract, consistency, policy map, handoff, H2 order, and Bicep formatting
+  // 5. apex_iac — in-process IaC & deploy validators, preview summarization, input resolution, H2 order, and Bicep formatting
   server.registerTool(
     "apex_iac",
     {
       description:
-        "Run deterministic IaC validators (contract, consistency, policy-property-map, handoff, H2 heading order) and cross-OS Bicep tree formatting.",
+        "Run deterministic IaC & deployment validators (contract, consistency, policy-property-map, handoff, security baseline, policy precheck, deployment preview summary, environment manifest, plan AVM pins, deployment input resolution, H2 heading order) and cross-OS Bicep tree formatting.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
         action: z.enum([
@@ -608,20 +614,59 @@ export function createApexMcpServer(): McpServer {
           "validate_contract",
           "validate_contract_consistency",
           "validate_policy_map",
+          "validate_security_baseline",
+          "validate_policy_precheck",
+          "summarize_preview",
+          "validate_environment_manifest",
+          "validate_avm_pins",
+          "resolve_deployment_inputs",
           "check_h2_order",
           "format_bicep",
         ]),
         project: z.string().optional(),
         artifact: z.string().optional(),
+        targetPath: z.string().optional(),
         patterns: z.array(z.string()).optional(),
         projectDir: z.string().optional(),
+        publicWebApps: z.array(z.string()).optional(),
+        tool: z.enum(["bicep", "terraform"]).optional(),
+        strict: z.boolean().optional(),
+        previewPath: z.string().optional(),
+        expectedIdsPath: z.string().optional(),
+        ignoredEvidencePath: z.string().optional(),
+        mode: z.enum(["local", "ci", "freeze"]).optional(),
+        allowNetwork: z.boolean().optional(),
+        redact: z.boolean().optional(),
+        payload: z.record(z.string(), z.unknown()).optional(),
         check: z.boolean().optional(),
         skipTreeHash: z.boolean().optional(),
         readiness: z.boolean().optional(),
         stage: z.enum(["deploy", "post-deploy", "go-live"]).optional(),
       }),
     },
-    async ({ workspace, action, project, artifact, patterns = [], projectDir, check = false, skipTreeHash = false, readiness = false, stage = "deploy" }) => {
+    async ({
+      workspace,
+      action,
+      project,
+      artifact,
+      targetPath,
+      patterns = [],
+      projectDir,
+      publicWebApps = [],
+      tool = "bicep",
+      strict = false,
+      previewPath,
+      expectedIdsPath,
+      ignoredEvidencePath,
+      mode = "freeze",
+      allowNetwork = true,
+      redact = false,
+      payload,
+      check = false,
+      skipTreeHash = false,
+      readiness = false,
+      stage = "deploy",
+    }) => {
       const realRoot = assertWorkspaceRoot(workspace);
       if (action === "check_h2_order") {
         const isPathLike = Boolean(artifact && (artifact.includes("/") || artifact.includes("\\")));
@@ -634,6 +679,63 @@ export function createApexMcpServer(): McpServer {
       if (action === "format_bicep") {
         const res = formatBicepTree({ projectDir: projectDir ?? "", workspaceRoot: realRoot, check });
         return jsonResult(res, !res.ok);
+      }
+      if (action === "validate_security_baseline") {
+        const resolvedDir = projectDir ? assertWorkspacePath(realRoot, projectDir).realPath : null;
+        const resolvedWebApps = publicWebApps.map((p) => assertWorkspacePath(realRoot, p).realPath);
+        const res = validateIacSecurityBaseline({ root: realRoot, projectDir: resolvedDir, publicWebApps: resolvedWebApps });
+        return jsonResult(res, !res.ok);
+      }
+      if (action === "validate_policy_precheck") {
+        const resolvedPreview = previewPath ? assertWorkspacePath(realRoot, previewPath).realPath : null;
+        const resolvedExpected = expectedIdsPath ? assertWorkspacePath(realRoot, expectedIdsPath).realPath : null;
+        const resolvedIgnored = ignoredEvidencePath ? assertWorkspacePath(realRoot, ignoredEvidencePath).realPath : null;
+        const effPatterns = patterns.length > 0 ? patterns : targetPath ? [assertWorkspacePath(realRoot, targetPath).relativePosix] : [];
+        const res = validatePolicyPrechecks({
+          root: realRoot,
+          patterns: effPatterns,
+          strict,
+          previewPath: resolvedPreview,
+          expectedIdsPath: resolvedExpected,
+          ignoredEvidencePath: resolvedIgnored,
+          tool,
+        });
+        return jsonResult(res, !res.ok);
+      }
+      if (action === "summarize_preview") {
+        const inTarget = previewPath || targetPath;
+        if (!inTarget) return jsonResult({ ok: false, error: "previewPath or targetPath is required for summarize_preview" }, true);
+        try {
+          const summary = readPreviewEvidence(
+            assertWorkspacePath(realRoot, inTarget).realPath,
+            tool,
+            expectedIdsPath ? assertWorkspacePath(realRoot, expectedIdsPath).realPath : undefined,
+            ignoredEvidencePath ? assertWorkspacePath(realRoot, ignoredEvidencePath).realPath : undefined,
+          );
+          return jsonResult({ ok: summary.verdict !== "BLOCKED", summary }, summary.verdict === "BLOCKED");
+        } catch (err) {
+          return jsonResult({ ok: false, error: (err as Error).message }, true);
+        }
+      }
+      if (action === "validate_environment_manifest") {
+        const effPatterns = patterns.length > 0 ? patterns : targetPath ? [assertWorkspacePath(realRoot, targetPath).relativePosix] : [];
+        const res = validateEnvironmentManifests({ root: realRoot, patterns: effPatterns, redact, quiet: true });
+        return jsonResult(res, !res.ok);
+      }
+      if (action === "validate_avm_pins") {
+        const effPatterns = patterns.length > 0 ? patterns : targetPath ? [assertWorkspacePath(realRoot, targetPath).relativePosix] : [];
+        const res = await validatePlanAvmPins({ root: realRoot, patterns: effPatterns, mode, allowNetwork });
+        return jsonResult(res, !res.ok);
+      }
+      if (action === "resolve_deployment_inputs") {
+        const input = payload ?? (targetPath ? JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8")) : null);
+        if (!input) return jsonResult({ ok: false, error: "payload or targetPath is required for resolve_deployment_inputs" }, true);
+        try {
+          const res = resolveDeploymentInputs(input as Record<string, unknown>);
+          return jsonResult({ ok: (res.conflicts as unknown[])?.length === 0 && (res.missing as unknown[])?.length === 0, result: res });
+        } catch (err) {
+          return jsonResult({ ok: false, error: (err as Error).message }, true);
+        }
       }
       if (action === "validate_handoff") {
         const res = validateIacHandoffs({ root: realRoot, patterns, skipTreeHash });
