@@ -95,3 +95,42 @@ test("in-process runtime helpers operate against an injected brownfield workspac
   const costSource = fs.readFileSync(new URL("../scripts/cost-estimate.mjs", import.meta.url), "utf8");
   assert.ok(!costSource.includes("spawnSync"), "cost-estimate.mjs must not use spawnSync");
 });
+
+test("record-review tolerates trailing instructions after APEX_REVIEW_FILE JSON and whitespace-split hex SHAs", async () => {
+  const { parseReviewEnvelopeHeader, normalizeReviewDoc } = await import("../scripts/record-review.mjs");
+
+  const withTrailing =
+    'APEX_REVIEW_FILE\r\n{"request_id":"req-1","project_name":"demo","step":"1","review_depth":"default","request_path":"agent-output/demo/_meta/req.json","request_sha256":"' +
+    "a".repeat(64) +
+    '"}\n\nReturn raw JSON only.';
+  const parsed = parseReviewEnvelopeHeader(withTrailing);
+  assert.equal(parsed?.kind, "file");
+  assert.equal(parsed?.payload?.request_id, "req-1");
+
+  const badPrompt = "Please review this file:\n{}";
+  assert.equal(parseReviewEnvelopeHeader(badPrompt), null);
+
+  const sha = "e516d411c2cd96941464eda8c85a028cb9c3fa546ef790e7ffed3d932b359bfa";
+  const doc = {
+    challenged_artifact: "agent-output/demo/01-requirements.md",
+    cache_inputs: {
+      artifact_sha: `${sha.slice(0, 63)} ${sha.slice(63)}`,
+      artifact_hash: `${sha.slice(0, 32)}\n${sha.slice(32)}`,
+    },
+    supporting_inputs: [{ path: "agent-output/demo/_meta/a.json", sha256: `${sha.slice(0, 10)} ${sha.slice(10)}` }],
+    findings: [],
+  };
+  normalizeReviewDoc(doc, { artifact_path: "agent-output/demo/01-requirements.md" }, process.cwd());
+  assert.equal(doc.cache_inputs.artifact_sha, sha);
+  assert.equal(doc.cache_inputs.artifact_hash, sha);
+  assert.equal(doc.supporting_inputs[0].sha256, sha);
+
+  // Non-hex or wrong-length strings must NOT be mutated into valid SHAs
+  const badDoc = {
+    challenged_artifact: "agent-output/demo/01-requirements.md",
+    cache_inputs: { artifact_sha: "not a sha" },
+    findings: [],
+  };
+  normalizeReviewDoc(badDoc, { artifact_path: "agent-output/demo/01-requirements.md" }, process.cwd());
+  assert.equal(badDoc.cache_inputs.artifact_sha, "not a sha");
+});
