@@ -2,10 +2,10 @@
 
 ## Status
 
-- **State**: Implemented on `feat/apex-repo-onboarding` (Draft PR)
+- **State**: Completed (Merged in `#626`, shipped in `apex@apex-plugins` **v1.2.0**)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-05
-- **Updated**: 2026-12-05 (Phases 1–3 implemented & verified)
+- **Updated**: 2026-12-05 (Completed & published in `v1.2.0`)
 - **Scope**: Provide a guided, idempotent repository onboarding experience for adopters of `apex@apex-plugins` via
   both an interactive **`/apex-onboard`** skill and a standalone **Node 26 CLI**, backed by a **least-privilege**
   Entra ID OIDC + reusable GitHub Action (`jonathan-vella/apex-plugins/actions/governance-baseline`) and 4 opt-in
@@ -151,7 +151,7 @@ What is missing is a first-class **adopter repository onboarding experience** th
 ## Implementation Phases
 
 ### Phase 1 — MG Baseline Collector, Reusable Composite Action & Path Fixes
-- [ ] Add `plugins/apex/skills/apex-azure-governance-discovery/scripts/collect_mg_baseline.py`:
+- [x] Add `plugins/apex/skills/apex-azure-governance-discovery/scripts/collect_mg_baseline.py`:
   - Enumerates descendant subscriptions under `--management-group-id` via ARM Management Groups descendants API,
     **following `@odata.nextLink` pagination**.
   - Fetches subscription metadata (`/subscriptions/{id}`) to accurately classify `disabled`, `AAD_quota`,
@@ -162,23 +162,23 @@ What is missing is a first-class **adopter repository onboarding experience** th
   - Runs `discover.py` per active subscription, preserves original discovery timestamps, writes gzipped
     `.github/data/governance-policy-baseline.json.gz`, validates against `governance-baseline.schema.json`, and
     emits compact non-identifying summary JSON to stdout.
-- [ ] Fix stale `.github/skills/...` and `/tmp` references in
+- [x] Fix stale `.github/skills/...` and `/tmp` references in
   [`baseline-check.md`](../../plugins/apex/skills/apex-azure-governance-discovery/references/baseline-check.md) and
   update [`render_cached_governance.py`](../../plugins/apex/skills/apex-azure-governance-discovery/scripts/render_cached_governance.py)
   to validate TTL and explicit project binding rather than silently reusing collector metadata.
-- [ ] Add `actions/governance-baseline/action.yml` with pinned `actions/setup-python` (Python 3.15), bundled
+- [x] Add `actions/governance-baseline/action.yml` with pinned `actions/setup-python` (Python 3.15), bundled
   import/schema closure, runtime visibility re-check helper, and schema validation.
-- [ ] Update [`tools/scripts/build-plugins.mjs`](../../tools/scripts/build-plugins.mjs) and
+- [x] Update [`tools/scripts/build-plugins.mjs`](../../tools/scripts/build-plugins.mjs) and
   [`tools/scripts/validate-plugins.mjs`](../../tools/scripts/validate-plugins.mjs) to package and validate
   `dist/plugins/actions/governance-baseline/` (closure, SHA pins, schema presence).
-- [ ] Add unit tests (`test_collect_mg_baseline.py`): paginated descendants (`nextLink`), excluded subscriptions
+- [x] Add unit tests (`test_collect_mg_baseline.py`): paginated descendants (`nextLink`), excluded subscriptions
   (`disabled`, `AAD_quota`, `unreadable`, `processing_error`), failed page → `PARTIAL`, nested-MG `PARTIAL`
   (`ancestor_scope_forbidden`), empty-MG handling, and schema validation; plus a published-shaped action smoke test.
 
 ### Phase 2 — Core Onboarding Engine, Org Defaults Schema & Standalone CLI (`apex-onboard.mjs`)
-- [ ] Add `tools/schemas/repo-defaults.schema.json` (`repo-defaults-v1`) and wire typed reading + precedence into
+- [x] Add `tools/schemas/repo-defaults.schema.json` (`repo-defaults-v1`) and wire typed reading + precedence into
   `/apex-start` and `02-requirements` (with unit tests).
-- [ ] Create `tools/scripts/apex-onboard.mjs` (Node 26, zero external dependencies):
+- [x] Create `tools/scripts/apex-onboard.mjs` (Node 26, zero external dependencies):
   - Repo inspection: git root, GitHub remote + visibility check, existing IaC files, existing hooks/workflows,
     Actions PR-creation setting preflight.
   - Template renderers for all 5 modules (including least-privilege 7-action custom RBAC role JSON, fail-closed
@@ -186,22 +186,22 @@ What is missing is a first-class **adopter repository onboarding experience** th
     staged-content scanning hook, and deterministic no-op PR branch logic).
   - Idempotent file writer with managed-block markers, safe YAML merge for `lefthook.yml`, `--dry-run`, `--yes`,
     `--json`, and interactive TTY fallback.
-- [ ] Bundle `apex-onboard.mjs` into both `plugins/apex/server/scripts/apex-onboard.mjs` and
+- [x] Bundle `apex-onboard.mjs` into both `plugins/apex/server/scripts/apex-onboard.mjs` and
   `dist/plugins/scripts/apex-onboard.mjs` via `build-plugins.mjs`.
-- [ ] Add unit tests in `tools/tests/` covering: fresh repo onboarding, re-run idempotency, safe `lefthook.yml`
+- [x] Add unit tests in `tools/tests/` covering: fresh repo onboarding, re-run idempotency, safe `lefthook.yml`
   merging, staged-content secret/private-path scanning, Bicep vs Terraform selection, least-privilege custom role
   assertions (no `Reader`/`Contributor` wildcards), fail-closed environment protection & public-repo guards, and
   Windows/POSIX hook composition.
 
 ### Phase 3 — `/apex-onboard` Skill, Gate Alignment Tests & Documentation
-- [ ] Create `plugins/apex/skills/apex-onboard/SKILL.md` and `plugins/apex/skills/apex-onboard/references/`
+- [x] Create `plugins/apex/skills/apex-onboard/SKILL.md` and `plugins/apex/skills/apex-onboard/references/`
   (bootstrapper vs runtime least-privilege RBAC guide, ancestor-MG inheritance behavior, GitHub App token option for
   PR checks, and visibility-change revocation/history-purge runbook).
-- [ ] Add an end-to-end `policy-source` → checkpoint → Governance gate test confirming committed baselines never
+- [x] Add an end-to-end `policy-source` → checkpoint → Governance gate test confirming committed baselines never
   silently bypass `corp-policy-v1` private-evidence requirements.
-- [ ] Update [`docs/plugin/USER-GUIDE.md`](../plugin/USER-GUIDE.md) with an Onboarding section covering both
+- [x] Update [`docs/plugin/USER-GUIDE.md`](../plugin/USER-GUIDE.md) with an Onboarding section covering both
   `/apex-onboard` and the pinned standalone CLI invocation.
-- [ ] Run full verification: `npm run test:all`, `validate:plugins`, and dry-run smoke test against a temporary git
+- [x] Run full verification: `npm run test:all`, `validate:plugins`, and dry-run smoke test against a temporary git
   repo.
 
 ## Verification Gates

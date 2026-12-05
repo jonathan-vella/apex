@@ -201,6 +201,7 @@ flowchart TD
 
 | Command | Purpose |
 |---|---|
+| `/apex-onboard` | Onboard a repository (least-privilege MG policy baseline OIDC + GH Action, Git hooks, `.apex/defaults.json`, repo Copilot hooks, PR IaC validation) |
 | `/apex-start` | Start a new APEX project (runs project-name checks, initializes session state, enters Step 1) |
 | `/apex-resume` | Resume an existing project from its latest verified checkpoint (`apex_session(action="handoff")`) |
 | `/apex-waf-assess` | Run a standalone Well-Architected Framework assessment on an existing workload (`azure`, `iac`, or `combined`) |
@@ -234,13 +235,13 @@ Run APEX governance discovery against my current Azure subscription and highligh
 /apex-health checkAz=true
 ```
 
-### Key Skill Categories (42 Bundled Skills)
+### Key Skill Categories (43 Bundled Skills)
 
 Skills load automatically when relevant, or you can reference them by name:
 
 | Category | Skills |
 |---|---|
-| **Workflow & Session** | `apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`, `apex-workflow-start`, `apex-workflow-engine`, `apex-context-management`, `apex-golden-principles`, `apex-debug-log-export` |
+| **Workflow & Session** | `apex-onboard`, `apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`, `apex-workflow-start`, `apex-workflow-engine`, `apex-context-management`, `apex-golden-principles`, `apex-debug-log-export` |
 | **Architecture & Decisions** | `apex-azure-defaults`, `apex-azure-adr`, `apex-azure-artifacts`, `apex-azure-compute`, `apex-azure-kubernetes`, `apex-azure-storage`, `apex-azure-rbac`, `apex-azure-quotas`, `apex-entra-app-registration`, `apex-adapt-archetype` |
 | **IaC & Deployment** | `apex-iac-common`, `apex-azure-bicep-patterns`, `apex-terraform-patterns`, `apex-terraform-test`, `apex-terraform-search-import`, `apex-azure-prepare`, `apex-azure-validate`, `apex-azure-deploy` |
 | **Governance & Assessments** | `apex-azure-governance-discovery`, `apex-azure-compliance`, `apex-azure-cost-optimization`, `apex-azure-reliability`, `apex-azure-resources`, `apex-azure-diagnostics`, `apex-azure-kusto`, `apex-azure-cloud-migrate`, `apex-azure-upgrade` |
@@ -302,7 +303,7 @@ For regulated or team repositories, pin the marketplace to an exact release tag 
     "apex-plugins": {
       "source": "github",
       "repo": "jonathan-vella/apex-plugins",
-      "ref": "v1.1.1"
+      "ref": "v1.2.0"
     }
   },
   "enabledPlugins": {

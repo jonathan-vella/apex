@@ -1,6 +1,6 @@
 # APEX Agent Plugins 1.0.0 — Operational Runbook
 
-Install, update, operate, and release APEX (`apex@apex-plugins`, v1.1.1+) across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** on Windows (native + WSL2), Linux, and macOS.
+Install, update, operate, and release APEX (`apex@apex-plugins`, v1.2.0+) across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** on Windows (native + WSL2), Linux, and macOS.
 
 For day-to-day usage, workflows, and prompt examples, see the **[Plugin User Guide](./plugin/USER-GUIDE.md)**.
 
@@ -76,7 +76,7 @@ For locked-down enterprise repositories, pin the marketplace in `.github/copilot
     "apex-plugins": {
       "source": "github",
       "repo": "jonathan-vella/apex-plugins",
-      "ref": "v1.1.1"
+      "ref": "v1.2.0"
     }
   },
   "enabledPlugins": {
@@ -98,7 +98,7 @@ For locked-down enterprise repositories, pin the marketplace in `.github/copilot
    ```
 4. Publish & tag an immutable release:
    ```bash
-   node tools/scripts/publish-plugin.mjs --push --tag v1.1.1
+   node tools/scripts/publish-plugin.mjs --push --tag v1.2.0
    ```
 
 ## 8. End-to-End Verification, Bicep Canary & Self-Healing Runner

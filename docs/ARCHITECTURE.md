@@ -18,7 +18,7 @@ flowchart TB
     Authoring -->|"node tools/scripts/build-plugins.mjs"| Built
 
     subgraph Built["dist/plugins/ (Deterministic LF Payload + SHA-256)"]
-        BP["plugins/apex/<br/>13 agents · 42 skills · hooks.json<br/>server/dist/{index,launch-azure-mcp}.mjs<br/>server/{scripts,data,schemas,python}"]
+        BP["plugins/apex/<br/>13 agents · 43 skills · hooks.json<br/>server/dist/{index,launch-azure-mcp}.mjs<br/>server/{scripts,data,schemas,python}<br/>actions/governance-baseline/"]
         BD["README.md · docs/USER-GUIDE.md<br/>.github/plugin/marketplace.json"]
     end
 
@@ -58,7 +58,8 @@ flowchart TB
   - 12 hidden specialists (`user-invocable: false`): `02-requirements`, `03-architect`, `04-design`, `04g-governance`, `05-iac-planner`, `06-codegen`, `07-deploy`, `08-as-built`, `cost-estimate-subagent`, `iac-validate-subagent`, `iac-preview-subagent`, `policy-precheck-subagent`.
   - Adversarial reviews delegate to built-in read-only `rubber-duck`.
   - All 13 agents live directly in `plugins/apex/com.github.copilot/agents/` with clean Agent Plugins 1.0.0 frontmatter (`apex-azure-mcp/*`, least-privilege `apex-mcp` guidance, zero deprecated `agents:`/`handoffs:`/`infer:`/`argument-hint:`).
-- **42 Portable Skills (`plugins/apex/skills/`):** 38 runtime skills (with the 7 A-class runtime rules folded into `skills/<owning-skill>/references/rules/` and B-class refs decoupled into `references/`) + 4 plugin-owned slash-command skills (`apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`).
+- **43 Portable Skills (`plugins/apex/skills/`):** 38 runtime skills (with the 7 A-class runtime rules folded into `skills/<owning-skill>/references/rules/` and B-class refs decoupled into `references/`) + 5 plugin-owned slash-command skills (`apex-onboard`, `apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`).
+- **Reusable Governance Action & Onboarding CLI (`actions/governance-baseline/`, `tools/scripts/apex-onboard.mjs`):** Packaged into `dist/plugins/actions/governance-baseline/` (self-contained Python + schema closure) and `dist/plugins/scripts/apex-onboard.mjs`.
 - **Advisory Hook (`plugins/apex/com.github.copilot/hooks/hooks.json`):** Declares `preToolUse` with `bash`, `powershell`, `windows`, `osx`, and `linux` keys pointing to `${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs`.
 
 ## 4. Three-Store Storage Contract
@@ -80,7 +81,7 @@ What `test:all` runs in order:
 1. `test:phase1` — In-process `.mjs` validators + symlink/Windows containment tests.
 2. `typecheck:mcp` — `tsc --noEmit` on `tools/mcp-servers/apex-mcp`.
 3. `build:plugins` — Bundles `apex-mcp`, `launch-azure-mcp`, 10 standalone CLI scripts, Python recall/governance scripts, agents, skills, hooks, and `docs/plugin/` into `dist/plugins/` (LF-normalized) and writes `dist/plugins.sha256`.
-4. `validate:plugins` — Verifies closed Agent Plugins 1.0.0 schemas, semver sync, 13-agent & 41-skill invariants, LF endings, zero deprecated frontmatter, hooks structure, and required marketplace docs (`README.md`, `docs/USER-GUIDE.md`).
+4. `validate:plugins` — Verifies closed Agent Plugins 1.0.0 schemas, semver sync, 13-agent & 43-skill invariants, LF endings, zero deprecated frontmatter, hooks structure, `actions/governance-baseline/` closure + SHA pins, and required marketplace docs (`README.md`, `docs/USER-GUIDE.md`).
 5. `test:mcp` — MCP `2026-07-28` `server/discover`, `tools/list`, brownfield execution, containment denial, FTS5 auto-rebuild, and Azure MCP launch plans.
 6. `test:phase4` — Full-lifecycle fixture matrix (Step 1 → Step 2 → `policy-source` → review gates → `recover-state` → `apex_iac`/`apex_catalog` + worktree isolation).
 7. `smoke:plugins` — Installs `dist/plugins/` into a throwaway `COPILOT_HOME` via `copilot plugin marketplace add` + `install apex@apex-plugins` and runs live `apex-mcp` stdio calls.
