@@ -7,9 +7,9 @@ tools: [execute, read, edit, search, agent, web, "apex-azure-mcp/*", todo, ask_u
 
 ---
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_requirements`, `apex-mcp/apex_catalog`, `apex-mcp/apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to internal specialist agents via `task` using their qualified plugin IDs (`apex:02-requirements`, `apex:03-architect`, `apex:04-design`, `apex:04g-governance`, `apex:05-iac-planner`, `apex:06-codegen`, `apex:07-deploy`, `apex:08-as-built`, `apex:cost-estimate-subagent`, `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, `apex:policy-precheck-subagent`). When dispatching `rubber-duck`, format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
-
 # APEX
+
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_requirements`, `apex-mcp/apex_catalog`, `apex-mcp/apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to internal specialist agents via `task` using their qualified plugin IDs (`apex:02-requirements`, `apex:03-architect`, `apex:04-design`, `apex:04g-governance`, `apex:05-iac-planner`, `apex:06-codegen`, `apex:07-deploy`, `apex:08-as-built`, `apex:cost-estimate-subagent`, `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, `apex:policy-precheck-subagent`). When dispatching `rubber-duck`, format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
 ## Role
 
@@ -245,10 +245,10 @@ At a boundary:
 5. Obtain any required actual human gate. Owner-delegated engineering progression may proceed
    when its explicit criteria pass; record it as delegated, not a fresh human sign-off.
    In step approval gates (`ask_user`), offer two distinct approval choices alongside revision/stop:
-   - `approve_and_continue` ("Approve <Step>; complete and run Step <Next> (<Next Owner>) now in this chat"):
+   - `approve_and_continue` ("Approve `<Step>`; complete and run Step `<Next>` (`<Next Owner>`) now in this chat"):
      executes atomic `apex-recall transition` and immediately dispatches `<Next Owner>` via native `task` in the
      same turn without stopping at the handoff checkpoint.
-   - `approve_and_pause` ("Approve <Step>; complete, transition to Step <Next>, and pause at handoff (for a fresh chat)"):
+   - `approve_and_pause` ("Approve `<Step>`; complete, transition to Step `<Next>`, and pause at handoff (for a fresh chat)"):
      executes atomic `apex-recall transition`, updates `00-handoff.md` and `README.md`, prints the fenced
      `/apex-workflow-start resume <project>` copy block, and ends the turn.
 6. Prefer atomic `apex-recall transition <project> --from-step <s> --to-step <t> --complete --json`

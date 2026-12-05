@@ -19,11 +19,11 @@ Cross-reference `04-governance-constraints.json` before writing templates; use
 
 ## Provider and Backend
 
-| Rule          | Standard                                                                 |
-| ------------- | ------------------------------------------------------------------------ |
-| Provider      | Pin `azurerm` to `~> 4.0`, `azapi ~> 2.12` (when used), `random ~> 3.0`  |
-| Terraform     | >= 1.11 (current AVM-TF Key Vault and AKS modules require it)            |
-| State backend | Azure Storage Account (or explicit user-confirmed `backend "local"` override when Storage requires Private Endpoints without a private runner) — never HCP Terraform Cloud |
+| Rule          | Standard                                                                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider      | Pin `azurerm` to `~> 4.0`, `azapi ~> 2.12` (when used), `random ~> 3.0`                                                                                                      |
+| Terraform     | >= 1.11 (current AVM-TF Key Vault and AKS modules require it)                                                                                                                |
+| State backend | Azure Storage Account (or explicit user-confirmed `backend "local"` override when Storage requires Private Endpoints without a private runner) — never HCP Terraform Cloud   |
 
 azurerm stays on 4.x until the AVM-TF modules APEX composes accept 5.x; see
 [`avm-provider-compatibility.md`](../skills/apex-terraform-patterns/references/avm-provider-compatibility.md).
@@ -85,13 +85,13 @@ once, passed everywhere.
 
 ## Anti-Patterns
 
-| Anti-Pattern                    | Solution                           |
-| ------------------------------- | ---------------------------------- |
-| Hardcoded resource names        | Use `random_string.suffix`         |
-| Missing `description` on vars   | Document all input variables       |
-| `>= 3.0` provider version range | Use `~> 4.0` major-series constraint |
-| Raw `azurerm_*` when AVM exists | Use AVM-TF modules or get approval |
-| `connection_string` auth        | Use managed identity RBAC          |
+| Anti-Pattern                    | Solution                                                                                |
+| ------------------------------- | --------------------------------------------------------------------------------------- |
+| Hardcoded resource names        | Use `random_string.suffix`                                                              |
+| Missing `description` on vars   | Document all input variables                                                            |
+| `>= 3.0` provider version range | Use `~> 4.0` major-series constraint                                                    |
+| Raw `azurerm_*` when AVM exists | Use AVM-TF modules or get approval                                                      |
+| `connection_string` auth        | Use managed identity RBAC                                                               |
 | AVM-TF `version = "~> X.Y"`     | Use exact semver `version = "X.Y.Z"` — resolved live from the AVM registry at plan time |
 
 ## Validation

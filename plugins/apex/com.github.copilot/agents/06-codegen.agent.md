@@ -6,9 +6,9 @@ disable-model-invocation: false
 tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
 ---
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex_session`, `apex_iac`, `apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to `apex:iac-validate-subagent` (and optional `rubber-duck` for code review) via `task`.
-
 # 06-CodeGen
+
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex_session`, `apex_iac`, `apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to `apex:iac-validate-subagent` (and optional `rubber-duck` for code review) via `task`.
 
 ## Role
 
@@ -57,22 +57,26 @@ Produce an AVM-backed, dependency-correct IaC tree with verified preflight, gove
 ## Workflow
 
 ### Phase 1 — Preflight & Governance Mapping
+
 - Verify exact pinned AVM module interfaces (`apex-azure-mcp` `bicepschema` / `azureterraform` + `apex_catalog`). Never upgrade or substitute pins; unavailable versions return to `05-iac-planner`.
 - Map every `Deny` policy row from `04-governance-constraints.json` / `04-policy-property-map.json` (Bicep property paths for Bicep; `azurePropertyPath` translated via `iac-policy-compliance.md` for Terraform) and record L2 file/line evidence.
 - Write `04-preflight-check.md` and checkpoint `phase_1_preflight` + `phase_1.5_governance`.
 
 ### Phases 2–3 — Progressive Implementation
+
 - Generate in approved dependency order in bounded batches (≤3 new source files per batch), running local syntax/build/validate checks at batch boundaries.
 - Map `sku-manifest.json` `services[].iac_logical_names.{bicep|terraform}` exactly once with environment overrides and zonal posture.
 - **Bicep track:** Generate `main.bicep`, per-environment `.bicepparam`, `modules/*.bicep`, co-located `azure.yaml` (`infra.provider: bicep`, `infra.path: .`), and format once with `apex_iac(action="format_bicep")`.
 - **Terraform track:** Generate `versions.tf`, `providers.tf`, `backend.tf`, `variables.tf`, `locals.tf`, `main.tf`, `outputs.tf`, `.terraform.lock.hcl` (via backend-disabled init), `bootstrap-backend.{sh,ps1}`, `deploy.{sh,ps1}`, co-located `azure.yaml` (`infra.provider: terraform`, `infra.path: .`), and `main.tfvars.json`.
 
 ### Phase 4 — Validation & Optional Code Review
+
 - Run final local checks (`bicep lint` + `bicep build`, or `terraform fmt -check` + `terraform validate`).
 - Delegate to `apex:iac-validate-subagent` with `iac_tool`, target path, and `project`; require `PASS` + `APPROVED`.
 - If `decisions.review_depth == "deep"` or code review was explicitly requested, run independent review via built-in `rubber-duck` (`artifact_type = "iac-code"`) and validate via `apex_review`.
 
 ### Phase 4.6 + Phase 6 — Provider Validate Gate & IaC Handoff
+
 - **Bicep:** Run `az deployment sub validate` (or approved scope) with rendered `.bicepparam` and record exact command, exit code, and stdout SHA-256. Emit `05-iac-handoff.json` (`entrypoint.kind = "bicep-main"`).
 - **Terraform:** Run `terraform validate` and `terraform plan -refresh=false` with rendered `*.tfvars.json` against the existing backend/workspace and record exact command, exit code, and stdout SHA-256. Emit `05-iac-handoff.json` (`entrypoint.kind = "terraform-root"`).
 - Verify `05-iac-handoff.json` via `apex_iac(action="validate_handoff")`, write `05-implementation-reference.md` and project `README.md`, and complete Step 5 via `apex_session(action="complete_step", args=["<project>", "5"])`.
