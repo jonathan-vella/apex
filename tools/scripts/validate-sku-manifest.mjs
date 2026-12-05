@@ -51,18 +51,25 @@ import { findArtifactFiles } from "./_lib/artifact-index.mjs";
 import { Reporter } from "./_lib/reporter.mjs";
 import { readJson } from "./_lib/json.mjs";
 import { projectDirFromPath, resolveContractPath, resolveSessionStatePath } from "./_lib/project-paths.mjs";
-import { resolveSchemaPath } from "./_lib/schema-loader.mjs";
+import { loadSchema } from "./_lib/schema-loader.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(process.env.APEX_ROOT || process.cwd());
-const SCHEMA_PATH = resolveSchemaPath("sku-manifest.schema.json");
-const VNET_PLANNING_REF = [
-  process.env.APEX_PLUGIN_ROOT && path.join(process.env.APEX_PLUGIN_ROOT, "skills/apex-azure-defaults/references/vnet-planning.md"),
-  process.env.PLUGIN_ROOT && path.join(process.env.PLUGIN_ROOT, "skills/apex-azure-defaults/references/vnet-planning.md"),
-  path.resolve(HERE, "../../skills/apex-azure-defaults/references/vnet-planning.md"),
-  path.resolve(HERE, "../../plugins/apex/skills/apex-azure-defaults/references/vnet-planning.md"),
-  path.join(ROOT, ".github/skills/apex-azure-defaults/references/vnet-planning.md"),
-].find((p) => p && fs.existsSync(p)) || path.resolve(HERE, "../../skills/apex-azure-defaults/references/vnet-planning.md");
+
+function resolveVnetPlanningRef(root = ROOT) {
+  return (
+    [
+      process.env.APEX_PLUGIN_ROOT && path.join(process.env.APEX_PLUGIN_ROOT, "skills/apex-azure-defaults/references/vnet-planning.md"),
+      process.env.APEX_PLUGIN_ROOT && path.join(process.env.APEX_PLUGIN_ROOT, "plugins/apex/skills/apex-azure-defaults/references/vnet-planning.md"),
+      process.env.PLUGIN_ROOT && path.join(process.env.PLUGIN_ROOT, "skills/apex-azure-defaults/references/vnet-planning.md"),
+      process.env.PLUGIN_ROOT && path.join(process.env.PLUGIN_ROOT, "plugins/apex/skills/apex-azure-defaults/references/vnet-planning.md"),
+      path.resolve(HERE, "../../skills/apex-azure-defaults/references/vnet-planning.md"),
+      path.resolve(HERE, "../../plugins/apex/skills/apex-azure-defaults/references/vnet-planning.md"),
+      path.resolve(HERE, "../../../../plugins/apex/skills/apex-azure-defaults/references/vnet-planning.md"),
+      path.join(root, ".github/skills/apex-azure-defaults/references/vnet-planning.md"),
+    ].find((p) => p && fs.existsSync(p)) || path.resolve(HERE, "../../skills/apex-azure-defaults/references/vnet-planning.md")
+  );
+}
 
 const PRICING_TTL_DAYS = Number(process.env.APEX_SKU_PRICING_TTL_DAYS ?? 30);
 const MANIFEST_TTL_DAYS = Number(process.env.APEX_SKU_MANIFEST_TTL_DAYS ?? 90);
@@ -285,7 +292,7 @@ function checkFreshness(data, fileRel, r, now = new Date()) {
   }
 }
 
-function checkMdSync(filePath, data, fileRel, r) {
+function checkMdSync(filePath, data, fileRel, r, root = ROOT) {
   // Sibling or project-root .md companion. Required to exist and to declare a Current
   // revision cell matching JSON `current_revision`. The MD is the
   // deterministic output of tools/scripts/render-sku-manifest-md.mjs;
@@ -295,7 +302,7 @@ function checkMdSync(filePath, data, fileRel, r) {
     const rootMd = path.join(projectDirFromPath(filePath), "sku-manifest.md");
     if (fs.existsSync(rootMd)) mdPath = rootMd;
   }
-  const mdRel = path.relative(ROOT, mdPath);
+  const mdRel = path.relative(root, mdPath);
   if (!fs.existsSync(mdPath)) {
     r.error(fileRel, `Companion MD missing: ${mdRel} — run 'node tools/scripts/render-sku-manifest-md.mjs <project>'`);
     return;
@@ -327,13 +334,14 @@ function checkMdSync(filePath, data, fileRel, r) {
  * Returns a Set of service_name values, or throws if the heading or
  * fence is missing (fail-fast per the implementation plan).
  */
-function loadVnetAttachedWhitelist() {
-  if (!fs.existsSync(VNET_PLANNING_REF)) {
+function loadVnetAttachedWhitelist(root = ROOT) {
+  const vnetPlanningRef = resolveVnetPlanningRef(root);
+  if (!fs.existsSync(vnetPlanningRef)) {
     throw new Error(
-      `vnet-planning.md not found at ${path.relative(ROOT, VNET_PLANNING_REF)} — required for vnet-attached service whitelist`,
+      `vnet-planning.md not found at ${path.relative(root, vnetPlanningRef)} — required for vnet-attached service whitelist`,
     );
   }
-  const text = fs.readFileSync(VNET_PLANNING_REF, "utf-8");
+  const text = fs.readFileSync(vnetPlanningRef, "utf-8");
   const heading = "## vnet-attached service whitelist";
   const idx = text.indexOf(heading);
   if (idx < 0) {
@@ -395,8 +403,8 @@ function checkVnetTrigger(filePath, data, fileRel, r, vnetWhitelist) {
   }
 }
 
-function validateFile(filePath, validate, r, vnetWhitelist) {
-  const rel = path.relative(ROOT, filePath);
+function validateFile(filePath, validate, r, vnetWhitelist, root = ROOT) {
+  const rel = path.relative(root, filePath).replaceAll("\\", "/");
   let data;
   try {
     data = readJson(filePath);
@@ -427,15 +435,15 @@ function validateFile(filePath, validate, r, vnetWhitelist) {
   checkSubscriptions(data, rel, r);
   checkAllowlist(data, rel, r);
   if (!isTemplateOrFixture) checkFreshness(data, rel, r);
-  if (!isTemplateOrFixture) checkMdSync(filePath, data, rel, r);
+  if (!isTemplateOrFixture) checkMdSync(filePath, data, rel, r, root);
   if (!isTemplateOrFixture) checkVnetTrigger(filePath, data, rel, r, vnetWhitelist);
   if (r.errors === before) r.ok(rel);
   r.tick();
 }
 
-function findManifests() {
-  return findArtifactFiles((file) => /^agent-output\/[^/]+\/(?:contracts\/)?sku-manifest\.json$/.test(file)).map(
-    (file) => path.join(ROOT, file),
+function findManifests(root = ROOT) {
+  return findArtifactFiles((file) => /^agent-output\/[^/]+\/(?:contracts\/)?sku-manifest\.json$/.test(file), root).map(
+    (file) => path.join(root, file),
   );
 }
 
@@ -446,8 +454,8 @@ function findManifests() {
  *   - a bare project name → agent-output/<project>/(contracts/)?sku-manifest.json
  * Falls back to path.resolve so non-existent inputs surface as "File not found".
  */
-function resolveTarget(arg) {
-  const abs = path.resolve(ROOT, arg);
+function resolveTarget(arg, root = ROOT) {
+  const abs = path.resolve(root, arg);
   if (fs.existsSync(abs)) {
     const stat = fs.statSync(abs);
     if (stat.isDirectory()) return resolveContractPath(abs, "sku-manifest.json");
@@ -455,33 +463,101 @@ function resolveTarget(arg) {
   }
   // Bare project name (no path separator, no .json extension) → agent-output/<arg>/sku-manifest.json
   if (!arg.includes(path.sep) && !arg.includes("/") && !arg.endsWith(".json")) {
-    const projectGuess = resolveContractPath(path.join(ROOT, "agent-output", arg), "sku-manifest.json");
+    const projectGuess = resolveContractPath(path.join(root, "agent-output", arg), "sku-manifest.json");
     if (fs.existsSync(projectGuess)) return projectGuess;
   }
   return abs;
+}
+
+function createSilentReporter() {
+  const errorList = [];
+  const warningList = [];
+  return {
+    errors: 0,
+    warnings: 0,
+    infos: 0,
+    checked: 0,
+    errorList,
+    warningList,
+    error(location, msg) {
+      errorList.push(msg === undefined ? String(location) : `${location}: ${msg}`);
+      this.errors++;
+    },
+    warn(location, msg) {
+      warningList.push(msg === undefined ? String(location) : `${location}: ${msg}`);
+      this.warnings++;
+    },
+    info() {
+      this.infos++;
+    },
+    ok() {},
+    tick() {
+      this.checked++;
+    },
+  };
+}
+
+export function validateSkuManifests({ root = ROOT, project = null, targetPath = null, quiet = true } = {}) {
+  const workspaceRoot = path.resolve(root);
+  const r = quiet ? createSilentReporter() : new Reporter("SKU Manifest Validator");
+  const validate = loadValidator(loadSchema("sku-manifest.schema.json"));
+  let vnetWhitelist;
+  try {
+    vnetWhitelist = loadVnetAttachedWhitelist(workspaceRoot);
+  } catch (err) {
+    r.error(path.relative(workspaceRoot, resolveVnetPlanningRef(workspaceRoot)), err.message);
+    return {
+      ok: false,
+      files: [],
+      errors: r.errorList ?? [err.message],
+      warnings: r.warningList ?? [],
+      errorCount: r.errors,
+      warningCount: r.warnings,
+    };
+  }
+
+  let targets;
+  if (targetPath) {
+    targets = [resolveTarget(targetPath, workspaceRoot)];
+  } else if (project) {
+    targets = [resolveTarget(project, workspaceRoot)];
+  } else {
+    targets = findManifests(workspaceRoot);
+  }
+
+  for (const t of targets) {
+    if (!fs.existsSync(t)) {
+      r.error(path.relative(workspaceRoot, t).replaceAll("\\", "/"), "File not found");
+      continue;
+    }
+    validateFile(t, validate, r, vnetWhitelist, workspaceRoot);
+  }
+
+  return {
+    ok: r.errors === 0,
+    files: targets.map((t) => path.relative(workspaceRoot, t).replaceAll("\\", "/")),
+    errors: r.errorList ?? [],
+    warnings: r.warningList ?? [],
+    errorCount: r.errors,
+    warningCount: r.warnings,
+  };
 }
 
 function main() {
   const r = new Reporter("SKU Manifest Validator");
   r.header();
 
-  if (!fs.existsSync(SCHEMA_PATH)) {
-    r.error(SCHEMA_PATH, "Schema file not found");
-    r.exitOnError();
-    return;
-  }
-
-  const validate = loadValidator(SCHEMA_PATH);
+  const validate = loadValidator(loadSchema("sku-manifest.schema.json"));
   let vnetWhitelist;
   try {
-    vnetWhitelist = loadVnetAttachedWhitelist();
+    vnetWhitelist = loadVnetAttachedWhitelist(ROOT);
   } catch (err) {
-    r.error(path.relative(ROOT, VNET_PLANNING_REF), err.message);
+    r.error(path.relative(ROOT, resolveVnetPlanningRef(ROOT)), err.message);
     r.exitOnError();
     return;
   }
   const args = process.argv.slice(2);
-  const targets = args.length > 0 ? args.map((a) => resolveTarget(a)) : findManifests();
+  const targets = args.length > 0 ? args.map((a) => resolveTarget(a, ROOT)) : findManifests(ROOT);
 
   if (targets.length === 0) {
     console.log("  ℹ️  No sku-manifest.json files found under agent-output/ — nothing to validate.");
@@ -494,11 +570,18 @@ function main() {
       r.error(path.relative(ROOT, t), "File not found");
       continue;
     }
-    validateFile(t, validate, r, vnetWhitelist);
+    validateFile(t, validate, r, vnetWhitelist, ROOT);
   }
 
   r.summary();
   r.exitOnError();
 }
 
-main();
+if (
+  !globalThis.__APEX_MCP_BUNDLED__ &&
+  process.argv[1] &&
+  path.basename(process.argv[1]) === "validate-sku-manifest.mjs" &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main();
+}

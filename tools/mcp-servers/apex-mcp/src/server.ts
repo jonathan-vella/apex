@@ -32,6 +32,7 @@ import { validateIacContractConsistency } from "../../../scripts/validate-iac-co
 import { validateIacContracts } from "../../../scripts/validate-iac-contract.mjs";
 import { validateIacHandoffs } from "../../../scripts/validate-iac-handoff.mjs";
 import { validatePolicyPropertyMaps } from "../../../scripts/validate-policy-property-map.mjs";
+import { validateSkuManifests } from "../../../scripts/validate-sku-manifest.mjs";
 
 import { PINNED_AZURE_MCP_VERSION, resolveAzureMcpLaunch } from "./launch-azure-mcp.js";
 import {
@@ -151,7 +152,7 @@ function readCachedJson(filePath: string): unknown {
   return catalogCache.get(filePath);
 }
 
-const SERVER_VERSION = "1.1.3";
+const SERVER_VERSION = "1.1.4";
 
 function assertPricingPayloadPathsContained(realRoot: string, raw: Record<string, unknown>): void {
   for (const key of ["output_path", "manifest_path", "request_path"] as const) {
@@ -362,7 +363,7 @@ export function createApexMcpServer(): McpServer {
     "apex_cost",
     {
       description:
-        "Preflight cost requests, reserve/issue/capture native pricing queries, execute constrained Retail API fallback fetches, publish/validate cost estimates, render sku-manifest.md, or derive SKU allowlist projections in-process.",
+        "Preflight cost requests, reserve/issue/capture native pricing queries, execute constrained Retail API fallback fetches, publish/validate cost estimates, render/validate sku-manifest.json, or derive SKU allowlist projections in-process.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
         action: z.enum([
@@ -374,6 +375,7 @@ export function createApexMcpServer(): McpServer {
           "publish",
           "validate_estimate",
           "render_sku_manifest",
+          "validate_sku_manifest",
           "derive_sku_allowlist",
         ]),
         project: z.string().optional(),
@@ -535,6 +537,16 @@ export function createApexMcpServer(): McpServer {
           root: realRoot,
         });
         return jsonResult({ ok: true, ...res });
+      }
+      if (action === "validate_sku_manifest") {
+        const resolvedTarget = targetPath ? assertWorkspacePath(realRoot, targetPath).realPath : null;
+        const res = validateSkuManifests({
+          root: realRoot,
+          project: project ?? null,
+          targetPath: resolvedTarget,
+          quiet: true,
+        });
+        return jsonResult(res, !res.ok);
       }
       if (action === "derive_sku_allowlist") {
         if (targetPath) {

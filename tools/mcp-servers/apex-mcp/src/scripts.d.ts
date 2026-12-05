@@ -179,3 +179,12 @@ declare module "*/validate-policy-property-map.mjs" {
     schema?: unknown;
   }): { ok: boolean; files: string[]; errors: number; warnings: number };
 }
+
+declare module "*/validate-sku-manifest.mjs" {
+  export function validateSkuManifests(options?: {
+    root?: string;
+    project?: string | null;
+    targetPath?: string | null;
+    quiet?: boolean;
+  }): { ok: boolean; files: string[]; errors: string[]; warnings: string[]; errorCount: number; warningCount: number };
+}

@@ -221,6 +221,55 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.notEqual(skuRes.isError, true);
   assert.equal(skuRes.structuredContent.ok, true);
 
+  // 6b. apex_cost validate_sku_manifest (rejects invalid schema, accepts valid + rendered companion MD)
+  const manifestDir = path.join(workspace, "agent-output", "demo", "contracts");
+  fs.mkdirSync(manifestDir, { recursive: true });
+  const manifestPath = path.join(manifestDir, "sku-manifest.json");
+  fs.writeFileSync(manifestPath, JSON.stringify({ schema_version: "sku-manifest-v1" }), "utf8");
+  const badManifestRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: { workspace, action: "validate_sku_manifest", project: "demo" },
+    _meta: MODERN_META,
+  });
+  assert.equal(badManifestRes.isError, true);
+  assert.equal(badManifestRes.structuredContent.ok, false);
+  assert.ok(badManifestRes.structuredContent.errorCount > 0);
+
+  const nowIso = new Date().toISOString();
+  fs.writeFileSync(
+    manifestPath,
+    JSON.stringify(
+      {
+        schema_version: "sku-manifest-v1",
+        project: "demo",
+        default_region: "swedencentral",
+        created_at: nowIso,
+        updated_at: nowIso,
+        current_revision: 1,
+        environments: ["dev"],
+        revisions: [{ rev: 1, created_at: nowIso, agent: "02-Requirements", step: "1", summary: "Initial pins" }],
+        services: [],
+      },
+      null,
+      2,
+    ),
+    "utf8",
+  );
+  const renderRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: { workspace, action: "render_sku_manifest", project: "demo" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(renderRes.isError, true);
+  const goodManifestRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: { workspace, action: "validate_sku_manifest", project: "demo" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(goodManifestRes.isError, true, JSON.stringify(goodManifestRes));
+  assert.equal(goodManifestRes.structuredContent.ok, true);
+  assert.equal(goodManifestRes.structuredContent.errorCount, 0);
+
   // 7. Workspace containment rejects escaping paths
   const escapeRes = await server.request("tools/call", {
     name: "apex_review",
