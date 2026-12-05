@@ -7,7 +7,7 @@ tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_u
 
 ---
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When dispatching `rubber-duck`, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When dispatching `rubber-duck`, format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
 # 05-IaC Planner
 
@@ -186,7 +186,7 @@ Before final authoring, preserve a compact governance/module/decision summary an
 Write `04-implementation-plan.md` with template H2s and per-resource YAML specs:
 module path/version, manifest SKU, CAF naming/tags, configuration, inputs and dependency order.
 Include phased tasks, security matrix, deployment/module scope and estimated implementation time.
-Bicep uses `main.bicep` plus modules; Terraform includes Azure Storage backend configuration,
+Bicep uses `main.bicep` plus modules; Terraform includes Azure Storage backend configuration (or an explicit user-confirmed `backend "local"` override when Storage Accounts require Private Endpoints without a private runner),
 access controls/locking and provider pins, never HCP/cloud backend or `TFE_TOKEN`.
 Record `phase_3_plan` for plan drafting; persisted phase names are compatibility identifiers.
 

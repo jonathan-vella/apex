@@ -83,12 +83,12 @@ export function buildTerraformAgentDrivenPrompt({
     `- monitoring_access_scope: Include suitable monitoring access in this project`,
     `- authentication_requirement: Applications/services only`,
     `- compliance: ["No specific regulatory framework"]`,
-    `- governance_policy_source: assumed standard Corp baseline (explicitly accepted; no live Azure policy queries required)`,
+    `- governance_policy_source: tenant-verified read-only Azure Policy discovery is EXPLICITLY AUTHORIZED for subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID} in tenant ${APPROVED_SANDBOX_TENANT_ID} (including inherited management-group policies; zero cloud writes). Use apex_session(action="policy_source") + apex_governance(action="discover") to capture live read-only policy evidence.`,
     `- subscription_id: ${APPROVED_SANDBOX_SUBSCRIPTION_ID}`,
     `- tenant_id: ${APPROVED_SANDBOX_TENANT_ID}`,
     `- region: ${region}`,
     `- resource_group: ${rgName}`,
-    `- state_backend: Strictly LOCAL Terraform state using \`backend "local" { path = "${normalizedStatePath}" }\` — NEVER use \`backend "azurerm"\` (Storage Accounts in this environment require Private Endpoints).`,
+    `- state_backend: EXPLICIT USER-CONFIRMED OVERRIDE — use strictly LOCAL Terraform state (\`backend "local" { path = "${normalizedStatePath}" }\`) because Storage Accounts in this environment require Private Endpoints and no private runner is available. NEVER use \`backend "azurerm"\`.`,
     `- workload: Non-zonal Linux App Service Plan P0v4 (\`azurerm_service_plan\` with \`sku_name = "P0v4"\`, \`zone_balancing_enabled = false\`) + Linux Web App (\`azurerm_linux_web_app\` with \`public_network_access_enabled = false\`) + Storage Account \`Standard_LRS\` (\`azurerm_storage_account\` with \`public_network_access_enabled = false\`) + Log Analytics Workspace (\`azurerm_log_analytics_workspace\`, standard ingestion) + User-Assigned Managed Identity (\`azurerm_user_assigned_identity\`) + Diagnostic Settings (\`azurerm_monitor_diagnostic_setting\`) + VNet (\`azurerm_virtual_network\`) + Private Endpoints (\`azurerm_private_endpoint\`) & Private DNS Zones (\`azurerm_private_dns_zone\`) for Storage Blob (\`privatelink.blob.core.windows.net\`) and App Service (\`privatelink.azurewebsites.net\`).`,
     `- Strictly non-zonal everywhere (no zones lists, \`zone_balancing_enabled = false\`).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
@@ -178,8 +178,9 @@ export function generateCanaryTerraformFiles(tfDir, { region, suffix, rgName, st
 }
 
 provider "azurerm" {
-  subscription_id = "${APPROVED_SANDBOX_SUBSCRIPTION_ID}"
-  tenant_id       = "${APPROVED_SANDBOX_TENANT_ID}"
+  subscription_id     = "${APPROVED_SANDBOX_SUBSCRIPTION_ID}"
+  tenant_id           = "${APPROVED_SANDBOX_TENANT_ID}"
+  storage_use_azuread = true
   features {}
 }
 
@@ -602,19 +603,22 @@ export async function runTerraformCanary({
   try {
     let mainPath;
     if (agentDriven) {
-      // Install built plugin into isolated COPILOT_HOME and isolate Azure credentials
+      // Install built plugin into isolated COPILOT_HOME and isolate private governance state.
+      // Read-only Azure Policy discovery (apex_governance / read-only apex-azure-mcp) is allowed
+      // in preview canaries; shell tools remain disabled so zero cloud writes can occur.
       const isolatedHome = path.join(runDir, "isolated-copilot-home");
-      const isolatedAzDir = path.join(runDir, "isolated-azure-config");
+      const isolatedXdgState = path.join(runDir, "xdg-state");
       fs.mkdirSync(isolatedHome, { recursive: true });
-      fs.mkdirSync(isolatedAzDir, { recursive: true });
+      fs.mkdirSync(isolatedXdgState, { recursive: true });
       const agentEnv = {};
       for (const [k, v] of Object.entries(process.env)) {
-        if (/^(AZURE_|ARM_|AZD_|MSI_|IDENTITY_)/i.test(k)) continue;
+        if (/^(ARM_|AZD_|MSI_|IDENTITY_)/i.test(k)) continue;
+        if (/^AZURE_/i.test(k) && k.toUpperCase() !== "AZURE_CONFIG_DIR") continue;
         agentEnv[k] = v;
       }
       agentEnv.COPILOT_HOME = isolatedHome;
       agentEnv.COPILOT_AUTO_UPDATE = "false";
-      agentEnv.AZURE_CONFIG_DIR = isolatedAzDir;
+      agentEnv.XDG_STATE_HOME = isolatedXdgState;
 
       const builtPluginsReal = fs.realpathSync(BUILT_PLUGINS_DIR);
       runCmd("copilot", ["plugin", "marketplace", "add", builtPluginsReal], {

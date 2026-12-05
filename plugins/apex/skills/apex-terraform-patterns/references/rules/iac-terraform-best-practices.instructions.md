@@ -23,7 +23,7 @@ Cross-reference `04-governance-constraints.json` before writing templates; use
 | ------------- | ------------------------------------------------------------------------ |
 | Provider      | Pin `azurerm` to `~> 4.0`, `azapi ~> 2.12` (when used), `random ~> 3.0`  |
 | Terraform     | >= 1.11 (current AVM-TF Key Vault and AKS modules require it)            |
-| State backend | Azure Storage Account — never HCP Terraform Cloud                        |
+| State backend | Azure Storage Account (or explicit user-confirmed `backend "local"` override when Storage requires Private Endpoints without a private runner) — never HCP Terraform Cloud |
 
 azurerm stays on 4.x until the AVM-TF modules APEX composes accept 5.x; see
 [`avm-provider-compatibility.md`](../skills/apex-terraform-patterns/references/avm-provider-compatibility.md).

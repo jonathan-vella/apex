@@ -38,7 +38,7 @@ Produce an AVM-backed, dependency-correct IaC tree with verified preflight, gove
 - **Upstream is immutable:** Plan, governance, contracts, and `sku-manifest.json` remain read-only. Missing resources, changed module/provider pins, new inputs, or plan-rooted findings return to `05-iac-planner`; stale/incomplete governance returns to `04g-governance`.
 - **No cloud mutations:** No deployments, resource creation, backend bootstrap, state migration, workspace creation, or directory mutations.
 - **Security baseline (non-negotiable):** HTTPS-only, TLS 1.2+, Managed Identity, Entra-only databases, no public blobs or shared access keys, governed private endpoints + DNS zones, one shared unique suffix, and policy-compliant tags.
-- **Terraform guardrails:** Azure Storage Account backend only (never `terraform { cloud {} }` or `TFE_TOKEN`), never `terraform -target`, never local-state fallback, never `-upgrade` to bypass approved pins.
+- **Terraform guardrails:** Azure Storage Account backend by default (never `terraform { cloud {} }` or `TFE_TOKEN`, never `terraform -target`, never `-upgrade` to bypass approved pins); `backend "local"` is permitted ONLY as an explicit user-confirmed override when Storage Accounts require Private Endpoints and no private runner is available.
 - **Bicep guardrails:** Use `apex_iac(action="format_bicep")` to batch-format the tree once (not per-file formatting).
 
 ## Prerequisites Check

@@ -72,7 +72,7 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- monitoring_access_scope: Include suitable monitoring access in this project`,
     `- authentication_requirement: Applications/services only`,
     `- compliance: ["No specific regulatory framework"]`,
-    `- governance_policy_source: assumed standard Corp baseline (explicitly accepted; no live Azure policy queries required)`,
+    `- governance_policy_source: tenant-verified read-only Azure Policy discovery is EXPLICITLY AUTHORIZED for subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID} in tenant ${APPROVED_SANDBOX_TENANT_ID} (including inherited management-group policies; zero cloud writes). Use apex_session(action="policy_source") + apex_governance(action="discover") to capture live read-only policy evidence.`,
     `- subscription_id: ${APPROVED_SANDBOX_SUBSCRIPTION_ID}`,
     `- tenant_id: ${APPROVED_SANDBOX_TENANT_ID}`,
     `- region: ${region}`,
@@ -987,19 +987,22 @@ export async function runBicepCanary({
 
     let mainPath;
     if (agentDriven) {
-      // Install built plugin into isolated COPILOT_HOME and isolate Azure credentials
+      // Install built plugin into isolated COPILOT_HOME and isolate private governance state.
+      // Read-only Azure Policy discovery (apex_governance / read-only apex-azure-mcp) is allowed
+      // in preview canaries; shell tools remain disabled so zero cloud writes can occur.
       const isolatedHome = path.join(runDir, "isolated-copilot-home");
-      const isolatedAzDir = path.join(runDir, "isolated-azure-config");
+      const isolatedXdgState = path.join(runDir, "xdg-state");
       fs.mkdirSync(isolatedHome, { recursive: true });
-      fs.mkdirSync(isolatedAzDir, { recursive: true });
+      fs.mkdirSync(isolatedXdgState, { recursive: true });
       const agentEnv = {};
       for (const [k, v] of Object.entries(process.env)) {
-        if (/^(AZURE_|ARM_|AZD_|MSI_|IDENTITY_)/i.test(k)) continue;
+        if (/^(ARM_|AZD_|MSI_|IDENTITY_)/i.test(k)) continue;
+        if (/^AZURE_/i.test(k) && k.toUpperCase() !== "AZURE_CONFIG_DIR") continue;
         agentEnv[k] = v;
       }
       agentEnv.COPILOT_HOME = isolatedHome;
       agentEnv.COPILOT_AUTO_UPDATE = "false";
-      agentEnv.AZURE_CONFIG_DIR = isolatedAzDir;
+      agentEnv.XDG_STATE_HOME = isolatedXdgState;
 
       const builtPluginsReal = fs.realpathSync(BUILT_PLUGINS_DIR);
       runCmd("copilot", ["plugin", "marketplace", "add", builtPluginsReal], {

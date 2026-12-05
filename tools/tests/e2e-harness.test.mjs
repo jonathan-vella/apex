@@ -358,6 +358,7 @@ test("terraform canary enforces local backend (no azurerm storage state), non-zo
       statePath: path.join(tmp, "terraform.tfstate"),
     });
     assert.equal(assertCanaryTerraformConstraints(mainTf).ok, true);
+    assert.ok(mainTf.includes("storage_use_azuread = true"));
 
     const badRemoteBackend = mainTf.replace('backend "local"', 'backend "azurerm"');
     const backendRes = assertCanaryTerraformConstraints(badRemoteBackend);
