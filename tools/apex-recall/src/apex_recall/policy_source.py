@@ -213,7 +213,51 @@ def run(args) -> int:
         "authorized": True,
         **provenance,
     }
-    reference = uuid.uuid4().hex
+    scope_hash = digest(scope)
+    previous_scope = data.get("decisions", {}).get("material_inputs", {}).get("azure_read_scope")
+    reusing_existing = False
+    promoted_previous = None
+    if (
+        isinstance(previous_scope, dict)
+        and previous_scope.get("request_id") == provenance["request_id"]
+        and previous_scope.get("owner") == provenance["owner"]
+        and previous_scope.get("environments") == provenance["environments"]
+        and isinstance(previous_scope.get("value"), dict)
+    ):
+        prev_val = previous_scope["value"]
+        prev_ref = prev_val.get("scope_ref")
+        if (
+            prev_val.get("scope_sha256") == scope_hash
+            and prev_val.get("policy_read_scope") == scope["policy_read_scope"]
+            and isinstance(prev_ref, str)
+            and re.fullmatch(r"[0-9a-f]{32}", prev_ref)
+        ):
+            private_scope(project, data)
+            reference = prev_ref
+            reusing_existing = True
+        elif "scope_ref" not in prev_val:
+            prev_tenant = prev_val.get("tenant_id")
+            if isinstance(prev_val.get("subscription_ids"), list):
+                prev_subs = [s.lower() for s in prev_val["subscription_ids"] if isinstance(s, str)]
+            elif isinstance(prev_val.get("subscription_id"), str):
+                prev_subs = [prev_val["subscription_id"].lower()]
+            else:
+                prev_subs = None
+            if (
+                isinstance(prev_tenant, str)
+                and prev_tenant.lower() == scope["tenant_id"]
+                and prev_subs == scope["subscription_ids"]
+                and prev_val.get("policy_read_scope") == scope["policy_read_scope"]
+            ):
+                promoted_previous = data["decisions"]["material_inputs"].pop("azure_read_scope")
+                reference = uuid.uuid4().hex
+            else:
+                reference = uuid.uuid4().hex
+        else:
+            reference = uuid.uuid4().hex
+    else:
+        reference = uuid.uuid4().hex
+
     directory = scope_directory(reference)
     record_input(
         data,
@@ -221,26 +265,29 @@ def run(args) -> int:
             "input_id": "azure_read_scope",
             "value": {
                 "scope_ref": reference,
-                "scope_sha256": digest(scope),
+                "scope_sha256": scope_hash,
                 "policy_read_scope": "subscription-and-inherited",
             },
             **provenance,
         },
     )
+    if promoted_previous is not None and data.get("decision_log"):
+        data["decision_log"][-1]["supersedes"] = digest(promoted_previous)
     record_input(data, {"input_id": "policy_source", "value": {"kind": "tenant"}, **provenance})
-    directory.mkdir(parents=True, mode=0o700)
-    directory.chmod(0o700)
-    _write_private(directory / "scope.json", scope)
     evidence_path = directory / "04-policy-feasibility.json"
-    _write_private(
-        evidence_path,
-        {
-            "subscriptions": [
-                {"subscription_id": subscription, "path": f"subscription-{index}.json"}
-                for index, subscription in enumerate(scope["subscription_ids"], start=1)
-            ]
-        },
-    )
+    if not reusing_existing:
+        directory.mkdir(parents=True, mode=0o700)
+        directory.chmod(0o700)
+        _write_private(directory / "scope.json", scope)
+        _write_private(
+            evidence_path,
+            {
+                "subscriptions": [
+                    {"subscription_id": subscription, "path": f"subscription-{index}.json"}
+                    for index, subscription in enumerate(scope["subscription_ids"], start=1)
+                ]
+            },
+        )
     try:
         write_state(project, data)
     except IndexCommitError:
@@ -248,7 +295,8 @@ def run(args) -> int:
     except OSError, ValueError:
         # An index-publication failure may follow a successful state commit.
         if (
-            read_state(session_state_path(project))
+            not reusing_existing
+            and read_state(session_state_path(project))
             .get("decisions", {})
             .get("material_inputs", {})
             .get("azure_read_scope", {})

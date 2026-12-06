@@ -40,7 +40,7 @@ const TEARDOWN_POLL_MS = 10 * 1000;
 
 export const CANARY_PROJECT_NAME = "bicep-canary";
 
-export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, region = DEFAULT_REGION, rgName }) {
+export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, region = DEFAULT_REGION, rgName, pluginSkillsRoot = null }) {
   return [
     `Execute the APEX Bicep workflow (Steps 1 through 5: Requirements, Architect, Governance, IaC Planner, CodeGen) for project "${projectName}" in this workspace.`,
     `All preview-only gates (Steps 1 through 5) are pre-authorized for this automated unattended canary. Do NOT pause for confirmation or ask follow-up questions; proceed directly through Step 5 CodeGen using these complete captured discovery answers:`,
@@ -62,6 +62,7 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
     `- reservation_commitment: Pay-as-you-go (no reserved instances or savings plans)`,
     `- environment_sku_preferences: Single dev environment with exact pinned SKUs (P0v4, Standard_LRS, PerGB2018)`,
+    `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000, egress_gb: 1); Log Analytics (ingestion_gb: 1, retention_days: 30); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
     `- data_sensitivity: ["Synthetic test data"]`,
     `- availability_target: Dev/test — occasional downtime acceptable`,
     `- recovery_profile: Relaxed — recover within a day; up to half a day of data loss`,
@@ -80,6 +81,11 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- workload: Linux App Service Plan P0v4 (zoneRedundant: false) + Linux Web App (publicNetworkAccess: 'Disabled') + Storage Account Standard_LRS (publicNetworkAccess: 'Disabled') + Log Analytics Workspace (standard ingestion) + User-Assigned Managed Identity + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones for Storage Blob (privatelink.blob.core.windows.net) and App Service (privatelink.azurewebsites.net).`,
     `- Strictly non-zonal everywhere (no zones, zoneRedundant: false).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
+    ...(pluginSkillsRoot
+      ? [
+          `- Bundled plugin skills and references (including pricing-guidance.md, policy-source.md, canonical-defaults.md, and rubber-duck-review-contract.md) are installed under ${pluginSkillsRoot}; pass those exact paths to specialist subagents instead of probing .github/skills/.`,
+        ]
+      : []),
     `- Produce agent-output/${projectName}/_meta/00-session-state.json, agent-output/${projectName}/01-requirements.md, agent-output/${projectName}/02-architecture-assessment.md, agent-output/${projectName}/04-implementation-plan.md, infra/bicep/${projectName}/main.bicep, and agent-output/${projectName}/05-iac-handoff.json.`,
     `- Ensure agent-output/${projectName}/05-iac-handoff.json conforms strictly to tools/schemas/iac-handoff.schema.json (schema_version="iac-handoff-v1", project="${projectName}", iac_tool="Bicep", entrypoint={"path":"infra/bicep/${projectName}/main.bicep","kind":"bicep-main","scope":"resourceGroup"}, tree_hash, validation_summary, governance_attestation, required_inputs; no extra top-level properties).`,
     `- Do NOT execute live Azure deployment writes (stop after Step 5 CodeGen and validation).`,
@@ -1016,7 +1022,8 @@ export async function runBicepCanary({
         timeoutMs: 120_000,
       });
 
-      const prompt = buildAgentDrivenPrompt({ projectName: CANARY_PROJECT_NAME, region, rgName });
+      const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
+      const prompt = buildAgentDrivenPrompt({ projectName: CANARY_PROJECT_NAME, region, rgName, pluginSkillsRoot });
       const copilotArgs = [
         "-p",
         prompt,
@@ -1024,6 +1031,8 @@ export async function runBicepCanary({
         "apex:apex",
         "--add-dir",
         builtPluginsReal,
+        "--add-dir",
+        isolatedHome,
         "--trust-folder",
         "--no-ask-user",
         "--allow-tool",
@@ -1039,12 +1048,13 @@ export async function runBicepCanary({
       const agentRes = runCmd("copilot", copilotArgs, {
         cwd: workspace,
         env: agentEnv,
-        timeoutMs: 900_000,
+        timeoutMs: 2_400_000,
         allowFail: true,
       });
       state.steps.agentDriven = {
         ok: agentRes.ok,
         exitCode: agentRes.status,
+        error: agentRes.error?.message ?? null,
         durationMs: Date.now() - agentStart,
         agent: "apex:apex",
         stdoutTail: agentRes.stdout.slice(-20_000),
@@ -1056,7 +1066,8 @@ export async function runBicepCanary({
         throw new Error("Agent-driven canary blocked on USER_INPUT_REQUIRED.");
       }
       if (!agentRes.ok) {
-        throw new Error(`Agent-driven copilot -p failed (exit ${agentRes.status}):\n${agentRes.stderr || agentRes.stdout}`);
+        const errSuffix = agentRes.error?.message ? `\n${agentRes.error.message}` : "";
+        throw new Error(`Agent-driven copilot -p failed (exit ${agentRes.status}):\n${agentRes.stderr || agentRes.stdout}${errSuffix}`);
       }
       mainPath = path.join(bicepDir, "main.bicep");
       if (!fs.existsSync(mainPath)) {

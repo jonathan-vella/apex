@@ -50,6 +50,7 @@ export function buildTerraformAgentDrivenPrompt({
   region = DEFAULT_REGION,
   rgName,
   statePath,
+  pluginSkillsRoot = null,
 }) {
   const normalizedStatePath = String(statePath ?? "terraform.tfstate").replaceAll("\\", "/");
   return [
@@ -73,6 +74,7 @@ export function buildTerraformAgentDrivenPrompt({
     `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
     `- reservation_commitment: Pay-as-you-go (no reserved instances or savings plans)`,
     `- environment_sku_preferences: Single dev environment with exact pinned SKUs (P0v4, Standard_LRS, PerGB2018)`,
+    `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000, egress_gb: 1); Log Analytics (ingestion_gb: 1, retention_days: 30); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
     `- data_sensitivity: ["Synthetic test data"]`,
     `- availability_target: Dev/test — occasional downtime acceptable`,
     `- recovery_profile: Relaxed — recover within a day; up to half a day of data loss`,
@@ -92,6 +94,11 @@ export function buildTerraformAgentDrivenPrompt({
     `- workload: Non-zonal Linux App Service Plan P0v4 (\`azurerm_service_plan\` with \`sku_name = "P0v4"\`, \`zone_balancing_enabled = false\`) + Linux Web App (\`azurerm_linux_web_app\` with \`public_network_access_enabled = false\`) + Storage Account \`Standard_LRS\` (\`azurerm_storage_account\` with \`public_network_access_enabled = false\`) + Log Analytics Workspace (\`azurerm_log_analytics_workspace\`, standard ingestion) + User-Assigned Managed Identity (\`azurerm_user_assigned_identity\`) + Diagnostic Settings (\`azurerm_monitor_diagnostic_setting\`) + VNet (\`azurerm_virtual_network\`) + Private Endpoints (\`azurerm_private_endpoint\`) & Private DNS Zones (\`azurerm_private_dns_zone\`) for Storage Blob (\`privatelink.blob.core.windows.net\`) and App Service (\`privatelink.azurewebsites.net\`).`,
     `- Strictly non-zonal everywhere (no zones lists, \`zone_balancing_enabled = false\`).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
+    ...(pluginSkillsRoot
+      ? [
+          `- Bundled plugin skills and references (including pricing-guidance.md, policy-source.md, canonical-defaults.md, and rubber-duck-review-contract.md) are installed under ${pluginSkillsRoot}; pass those exact paths to specialist subagents instead of probing .github/skills/.`,
+        ]
+      : []),
     `- Produce agent-output/${projectName}/_meta/00-session-state.json, agent-output/${projectName}/01-requirements.md, agent-output/${projectName}/02-architecture-assessment.md, agent-output/${projectName}/04-implementation-plan.md, infra/terraform/${projectName}/main.tf, and agent-output/${projectName}/05-iac-handoff.json.`,
     `- Ensure agent-output/${projectName}/05-iac-handoff.json conforms strictly to tools/schemas/iac-handoff.schema.json (schema_version="iac-handoff-v1", project="${projectName}", iac_tool="Terraform", entrypoint={"path":"infra/terraform/${projectName}","kind":"terraform-root"}, tree_hash, validation_summary, governance_attestation, required_inputs; no extra top-level properties).`,
     `- Do NOT execute live Azure deployment writes (stop after Step 5 CodeGen and validation).`,
@@ -487,7 +494,7 @@ function runCmd(cmd, args, { cwd = REPO_ROOT, env = process.env, timeoutMs = 300
       `${cmd} ${args.join(" ")} failed (exit ${res.status}):\n${res.stdout ?? ""}\n${res.stderr ?? ""}${res.error ? `\n${res.error.message}` : ""}`,
     );
   }
-  return { ok, status: res.status ?? 1, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+  return { ok, status: res.status ?? 1, stdout: res.stdout ?? "", stderr: res.stderr ?? "", error: res.error ?? null };
 }
 
 function azBin() {
@@ -632,11 +639,13 @@ export async function runTerraformCanary({
         timeoutMs: 120_000,
       });
 
+      const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
       const prompt = buildTerraformAgentDrivenPrompt({
         projectName: TERRAFORM_CANARY_PROJECT,
         region,
         rgName,
         statePath: localStatePath,
+        pluginSkillsRoot,
       });
       const copilotArgs = [
         "-p",
@@ -645,6 +654,8 @@ export async function runTerraformCanary({
         "apex:apex",
         "--add-dir",
         builtPluginsReal,
+        "--add-dir",
+        isolatedHome,
         "--trust-folder",
         "--no-ask-user",
         "--allow-tool",
@@ -660,12 +671,13 @@ export async function runTerraformCanary({
       const agentRes = runCmd("copilot", copilotArgs, {
         cwd: workspace,
         env: agentEnv,
-        timeoutMs: 900_000,
+        timeoutMs: 2_400_000,
         allowFail: true,
       });
       state.steps.agentDriven = {
         ok: agentRes.ok,
         exitCode: agentRes.status,
+        error: agentRes.error?.message ?? null,
         durationMs: Date.now() - agentStart,
         agent: "apex:apex",
         stdoutTail: agentRes.stdout.slice(-20_000),
@@ -678,7 +690,8 @@ export async function runTerraformCanary({
         throw new Error("Agent-driven Terraform canary blocked on USER_INPUT_REQUIRED.");
       }
       if (!agentRes.ok) {
-        throw new Error(`Agent-driven copilot -p failed (exit ${agentRes.status}):\n${agentRes.stderr || agentRes.stdout}`);
+        const errSuffix = agentRes.error?.message ? `\n${agentRes.error.message}` : "";
+        throw new Error(`Agent-driven copilot -p failed (exit ${agentRes.status}):\n${agentRes.stderr || agentRes.stdout}${errSuffix}`);
       }
       mainPath = path.join(tfDir, "main.tf");
       if (!fs.existsSync(mainPath)) {

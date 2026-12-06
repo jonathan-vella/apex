@@ -7,7 +7,7 @@ tools: [execute, read, edit, search, "apex-azure-mcp/*", "apex-mcp/*"]
 
 ---
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_cost`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`. Prefer `apex_cost` (`preflight`, `reserve_query`, `issue_query`, `capture_response`, `fetch_fallback`, `publish`, `validate_estimate`) over raw shell helpers.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_cost`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`. Prefer `apex_cost` (`preflight`, `reserve_query`, `issue_query`, `capture_response`, `fetch_fallback`, `publish`, `validate_estimate`) over raw shell helpers. When an existing `FAILED` `output_path` blocks preflight with `overwrite=false`, do not move, delete, or overwrite the failed file or rewrite the parent's request; return `FAILED` requiring the parent to persist and supply a retry request authorizing a new versioned `output_path` (e.g. `02-cost-estimate-r2.json`) while preserving prior evidence and the remaining query allowance.
 
 # cost-estimate-subagent
 

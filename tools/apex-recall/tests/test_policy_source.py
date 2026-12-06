@@ -333,3 +333,172 @@ def test_private_review_digest_and_final_write_watch_exact_scope_evidence(tmp_pa
     ):
         with pytest.raises(ValueError):
             policy.resolve_private_reference(invalid, tmp_path)
+
+
+def test_same_request_private_scope_reuse_validates_file_and_preserves_evidence(
+    tmp_path: Path, monkeypatch, capsys
+):
+    _, writer, cli, _, _ = practical_project(tmp_path)
+    first = capture(cli, monkeypatch, tmp_path, capsys)
+    directory = Path(first["directory"])
+    snapshot = directory / "subscription-1.json"
+    _feasibility_snapshot(tmp_path, snapshot, SUBSCRIPTION)
+    snapshot.chmod(0o600)
+    log_before = list(writer.read_state(writer.session_state_path("synthetic")).get("decision_log", []))
+
+    second = capture(cli, monkeypatch, tmp_path, capsys)
+    assert second["scope_ref"] == first["scope_ref"]
+    assert snapshot.is_file()
+    assert writer.read_state(writer.session_state_path("synthetic")).get("decision_log", []) == log_before
+
+    policy = importlib.import_module("apex_recall.policy_source")
+
+    def fail_write(*_args, **_kwargs):
+        raise OSError("simulated state write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(policy, "write_state", fail_write)
+        assert (
+            cli.main(
+                [
+                    "policy-source",
+                    "synthetic",
+                    "--tenant",
+                    TENANT,
+                    "--subscription",
+                    SUBSCRIPTION,
+                    "--authorize-policy-read",
+                    *provenance(),
+                    "--json",
+                ]
+            )
+            == 1
+        )
+        capsys.readouterr()
+    assert (directory / "scope.json").is_file()
+    assert (directory / "04-policy-feasibility.json").is_file()
+    assert snapshot.is_file()
+
+    scope_file = directory / "scope.json"
+    scope_file.write_text(scope_file.read_text().replace(TENANT, SUBSCRIPTION))
+    assert (
+        cli.main(
+            [
+                "policy-source",
+                "synthetic",
+                "--tenant",
+                TENANT,
+                "--subscription",
+                SUBSCRIPTION,
+                "--authorize-policy-read",
+                *provenance(),
+                "--json",
+            ]
+        )
+        == 1
+    )
+    assert "changed or differently authorized" in capsys.readouterr().err
+
+
+def test_same_request_inline_scope_promotion_and_rejection_guards(tmp_path: Path, monkeypatch, capsys):
+    _, writer, cli, module, _ = practical_project(tmp_path)
+    data = writer.read_state(writer.session_state_path("synthetic"))
+    module.record_input(
+        data,
+        {
+            "input_id": "azure_read_scope",
+            "value": {
+                "tenant_id": TENANT,
+                "subscription_id": SUBSCRIPTION,
+                "policy_read_scope": "subscription-and-inherited",
+            },
+            "environments": ["dev"],
+            "owner": "platform-owner",
+            "request_id": "actual-native-response",
+        },
+    )
+    previous_digest = module.digest(data["decisions"]["material_inputs"]["azure_read_scope"])
+    writer.write_state("synthetic", data)
+
+    promoted = capture(cli, monkeypatch, tmp_path, capsys)
+    assert Path(promoted["scope_file"]).is_file()
+    updated = writer.read_state(writer.session_state_path("synthetic"))
+    promoted_entry = [
+        entry
+        for entry in updated["decision_log"]
+        if entry.get("input_id") == "azure_read_scope" and entry.get("supersedes") == previous_digest
+    ]
+    assert len(promoted_entry) == 1
+    assert updated["decisions"]["material_inputs"]["azure_read_scope"]["value"]["scope_ref"] == promoted["scope_ref"]
+
+    # Reject changed subscription, mismatched owner, and mismatched environment under same request_id
+    other_sub = "33333333-3333-3333-3333-333333333333"
+    for bad_args in (
+        ["--tenant", TENANT, "--subscription", other_sub, "--authorize-policy-read", *provenance()],
+        [
+            "--tenant",
+            TENANT,
+            "--subscription",
+            SUBSCRIPTION,
+            "--authorize-policy-read",
+            "--owner",
+            "other-owner",
+            "--request-id",
+            "actual-native-response",
+            "--environment",
+            "dev",
+        ],
+        [
+            "--tenant",
+            TENANT,
+            "--subscription",
+            SUBSCRIPTION,
+            "--authorize-policy-read",
+            "--owner",
+            "platform-owner",
+            "--request-id",
+            "actual-native-response",
+            "--environment",
+            "prod",
+        ],
+    ):
+        assert cli.main(["policy-source", "synthetic", *bad_args, "--json"]) == 1
+        assert "new actual owner-response provenance" in capsys.readouterr().err
+
+
+def test_same_request_inline_promotion_rejects_narrower_read_scope(tmp_path: Path, monkeypatch, capsys):
+    _, writer, cli, module, _ = practical_project(tmp_path)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path.parent / f"{tmp_path.name}-private"))
+    data = writer.read_state(writer.session_state_path("synthetic"))
+    module.record_input(
+        data,
+        {
+            "input_id": "azure_read_scope",
+            "value": {
+                "tenant_id": TENANT,
+                "subscription_id": SUBSCRIPTION,
+                "policy_read_scope": "subscription-only",
+            },
+            "environments": ["dev"],
+            "owner": "platform-owner",
+            "request_id": "actual-native-response",
+        },
+    )
+    writer.write_state("synthetic", data)
+    assert (
+        cli.main(
+            [
+                "policy-source",
+                "synthetic",
+                "--tenant",
+                TENANT,
+                "--subscription",
+                SUBSCRIPTION,
+                "--authorize-policy-read",
+                *provenance(),
+                "--json",
+            ]
+        )
+        == 1
+    )
+    assert "new actual owner-response provenance" in capsys.readouterr().err
