@@ -20,12 +20,14 @@ import {
   assertSnapshots,
   captureMcpResponse,
   captureMcpResponseFromEvents,
+  captureMcpResponsesBatch,
   decodePricingResponse,
   digestObject,
   extractPricingResponseFromEvents,
   isContainedTempOffloadFile,
   METER_FIELDS,
   normalizeMeter,
+  prepareQueriesBatch,
   readSnapshot,
   renameSyncAtomic,
   reserveQuery,
@@ -2721,33 +2723,7 @@ export function calculateScenarios(estimate, scenarios, options = {}) {
   };
 }
 
-export function executePricingQueryLifecycle({
-  mode,
-  requestPath,
-  queryPath,
-  outputPath,
-  callId,
-  retryOf = undefined,
-  nativeCallId = undefined,
-  responsePath = undefined,
-  eventsDir = undefined,
-  cwd = process.cwd(),
-}) {
-  if (!["reserve-query", "issue-query", "capture-response"].includes(mode)) {
-    throw new Error(`Unsupported pricing query lifecycle mode: ${mode}`);
-  }
-  if (!requestPath || !queryPath || !outputPath || !callId) {
-    throw new Error("Capture lifecycle requires --request --query --output --call-id");
-  }
-  const resolvedRequest = resolveWorkspacePath(requestPath, cwd);
-  const resolvedQuery = resolveWorkspacePath(queryPath, cwd);
-  const output = resolveWorkspacePath(outputPath, cwd);
-  const raw = JSON.parse(readSnapshot(resolvedRequest, undefined, cwd).bytes);
-  const preflight = validateCostRequest(raw, { cwd });
-  if (!preflight.ok) throw new Error(`Preflight failed: ${preflight.unresolved_items.join("; ")}`);
-  const query = JSON.parse(readSnapshot(resolvedQuery, undefined, cwd).bytes);
-  if (path.dirname(output) !== path.dirname(preflight.normalized.output_path))
-    throw new Error("Output must share request evidence directory");
+function assertQueryAppliesToPreflight(preflight, query) {
   const queryGroup = normalizeQueryGroupService(query.serviceName);
   const matchingLines = preflight.normalized.lines.filter((line) => {
     const lineGroup = normalizeQueryGroupService(line.service_name);
@@ -2776,6 +2752,79 @@ export function executePricingQueryLifecycle({
     !expectedPriceTypes.has(query.priceType)
   )
     throw new Error("Query must apply to the preflight request");
+}
+
+export function executePricingQueryBatch({
+  requestPath,
+  outputPath,
+  items,
+  cwd = process.cwd(),
+}) {
+  if (!requestPath || !outputPath) {
+    throw new Error("prepare_queries requires requestPath and outputPath");
+  }
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error("prepare_queries requires a non-empty queries array");
+  }
+  const resolvedRequest = resolveWorkspacePath(requestPath, cwd);
+  const output = resolveWorkspacePath(outputPath, cwd);
+  const raw = JSON.parse(readSnapshot(resolvedRequest, undefined, cwd).bytes);
+  const preflight = validateCostRequest(raw, { cwd });
+  if (!preflight.ok) throw new Error(`Preflight failed: ${preflight.unresolved_items.join("; ")}`);
+  if (path.dirname(output) !== path.dirname(preflight.normalized.output_path))
+    throw new Error("Output must share request evidence directory");
+
+  const normalizedItems = items.map((entry) => {
+    if (!entry || typeof entry !== "object") throw new Error("Each batch query entry must be an object");
+    const call_id = entry.callId ?? entry.call_id;
+    const query = entry.query;
+    const query_path = entry.queryPath ?? entry.query_path ?? null;
+    const retry_of = entry.retryOf ?? entry.retry_of ?? null;
+    if (!query || typeof query !== "object" || Array.isArray(query)) {
+      throw new Error(`Batch query '${call_id ?? ""}' requires a query object`);
+    }
+    assertQueryAppliesToPreflight(preflight, query);
+    return { call_id, query, query_path, retry_of };
+  });
+
+  const binding = bindCostRequest(raw, { requestPath: resolvedRequest, cwd });
+  return prepareQueriesBatch({
+    output,
+    items: normalizedItems,
+    request_binding_path: binding.request_binding_path,
+    remaining_requests: preflight.normalized.remaining_requests,
+    cwd,
+  });
+}
+
+export function executePricingQueryLifecycle({
+  mode,
+  requestPath,
+  queryPath,
+  outputPath,
+  callId,
+  retryOf = undefined,
+  nativeCallId = undefined,
+  responsePath = undefined,
+  eventsDir = undefined,
+  cwd = process.cwd(),
+}) {
+  if (!["reserve-query", "issue-query", "capture-response"].includes(mode)) {
+    throw new Error(`Unsupported pricing query lifecycle mode: ${mode}`);
+  }
+  if (!requestPath || !queryPath || !outputPath || !callId) {
+    throw new Error("Capture lifecycle requires --request --query --output --call-id");
+  }
+  const resolvedRequest = resolveWorkspacePath(requestPath, cwd);
+  const resolvedQuery = resolveWorkspacePath(queryPath, cwd);
+  const output = resolveWorkspacePath(outputPath, cwd);
+  const raw = JSON.parse(readSnapshot(resolvedRequest, undefined, cwd).bytes);
+  const preflight = validateCostRequest(raw, { cwd });
+  if (!preflight.ok) throw new Error(`Preflight failed: ${preflight.unresolved_items.join("; ")}`);
+  const query = JSON.parse(readSnapshot(resolvedQuery, undefined, cwd).bytes);
+  if (path.dirname(output) !== path.dirname(preflight.normalized.output_path))
+    throw new Error("Output must share request evidence directory");
+  assertQueryAppliesToPreflight(preflight, query);
   const binding = bindCostRequest(raw, { requestPath: resolvedRequest, cwd });
   const reservation = reserveQuery({
     output,
@@ -2954,7 +3003,15 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-export { captureMcpResponse, captureMcpResponseFromEvents, computeComponentCost, extractPricingResponseFromEvents, isContainedTempOffloadFile };
+export {
+  captureMcpResponse,
+  captureMcpResponseFromEvents,
+  captureMcpResponsesBatch,
+  computeComponentCost,
+  extractPricingResponseFromEvents,
+  isContainedTempOffloadFile,
+  prepareQueriesBatch,
+};
 
 if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "cost-estimate.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(await main());

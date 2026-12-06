@@ -369,6 +369,187 @@ export function updateAttempt(output, callId, changes) {
   });
 }
 
+function resolveBatchQueryPath(directory, callId, rawQueryPath, cwd) {
+  if (rawQueryPath) {
+    const resolved = safePath(path.isAbsolute(rawQueryPath) ? rawQueryPath : path.resolve(cwd, rawQueryPath));
+    const norm = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+    const dirPrefix = norm(directory.endsWith(path.sep) ? directory : `${directory}${path.sep}`);
+    if (!norm(resolved).startsWith(dirPrefix)) {
+      throw new Error(`Batch query path must remain inside pricing evidence directory: ${rawQueryPath}`);
+    }
+    return resolved;
+  }
+  const safeId = callId.replace(/[^A-Za-z0-9_.-]/g, "_").replace(/^\.+/, "") || "query";
+  return safePath(path.join(directory, `${safeId}-query.json`));
+}
+
+export function prepareQueriesBatch({
+  output,
+  items,
+  source = "mcp",
+  remaining_requests = 20,
+  request_binding_path,
+  cwd = process.cwd(),
+}) {
+  if (!Array.isArray(items) || items.length === 0)
+    throw new Error("prepare_queries requires a non-empty queries array");
+  if (!["mcp", "direct"].includes(source))
+    throw new Error("Unsupported pricing query source");
+  const seenCallIds = new Set();
+  const seenQueryHashes = new Set();
+  for (const item of items) {
+    if (!item || typeof item !== "object") throw new Error("Each batch query entry must be an object");
+    if (!item.call_id || typeof item.call_id !== "string" || !item.call_id.trim())
+      throw new Error("Each batch query entry requires a non-empty call_id");
+    if (!item.query || typeof item.query !== "object" || Array.isArray(item.query))
+      throw new Error(`Batch query '${item.call_id}' requires a query object`);
+    if (seenCallIds.has(item.call_id)) throw new Error(`Duplicate call_id in batch: '${item.call_id}'`);
+    seenCallIds.add(item.call_id);
+    const qh = digestObject(item.query);
+    if (seenQueryHashes.has(qh)) throw new Error(`Duplicate query in batch for call_id '${item.call_id}'`);
+    seenQueryHashes.add(qh);
+  }
+
+  return withLedger(output, (ledger, directory) => {
+    let binding;
+    let maxBudget = 20;
+    if (request_binding_path) {
+      const snapshot = readSnapshot(request_binding_path, undefined, cwd);
+      const record = JSON.parse(snapshot.bytes);
+      if (
+        record.schema_version !== "pricing-request-binding-v1" ||
+        digestObject(record.request_snapshot) !== record.request_sha256
+      )
+        throw new Error("Invalid immutable preflight request binding");
+      binding = { request_binding_path, request_binding_sha256: snapshot.sha256 };
+      if (record.request_snapshot?.budget_tier === "portfolio") maxBudget = 60;
+    }
+    if (ledger.budget_tier === "portfolio") maxBudget = 60;
+    else if (maxBudget === 60) ledger.budget_tier = "portfolio";
+    if (!Number.isInteger(remaining_requests) || remaining_requests < 1 || remaining_requests > maxBudget)
+      throw new Error("Invalid remaining pricing request allowance");
+    ledger.external_requests_used ??= maxBudget - remaining_requests;
+
+    // Pass 1: Pure validation before any disk or ledger mutation.
+    const planned = [];
+    const seenQueryPaths = new Set();
+    const normPath = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+    let newReservations = 0;
+    for (const item of items) {
+      const query_hash = digestObject(item.query);
+      const query_path = resolveBatchQueryPath(directory, item.call_id, item.query_path ?? null, cwd);
+      const pathKey = normPath(query_path);
+      if (seenQueryPaths.has(pathKey)) {
+        throw new Error(`Duplicate resolved query_path in batch for '${item.call_id}': ${query_path}`);
+      }
+      seenQueryPaths.add(pathKey);
+      if (fs.existsSync(query_path)) {
+        const existingQuery = JSON.parse(readSnapshot(query_path, undefined, cwd).bytes);
+        if (digestObject(existingQuery) !== query_hash) {
+          throw new Error(`Existing query file content conflict at ${query_path}`);
+        }
+      }
+      const existing = ledger.attempts.find((attempt) => attempt.call_id === item.call_id);
+      if (existing) {
+        if (
+          existing.query_hash !== query_hash ||
+          existing.source !== source ||
+          (binding &&
+            (existing.request_binding_path !== binding.request_binding_path ||
+              existing.request_binding_sha256 !== binding.request_binding_sha256))
+        ) {
+          throw new Error(`Call identity or authoritative request binding conflict for '${item.call_id}'`);
+        }
+        planned.push({ item, query_hash, query_path, existing });
+        continue;
+      }
+      const prior = ledger.attempts.filter((attempt) => attempt.query_hash === query_hash && attempt.source === source);
+      if (prior.length) {
+        const previous = prior.at(-1);
+        const retryableError =
+          previous.state === "error" &&
+          ([408, 429, 500, 502, 503, 504].includes(previous.http_status) ||
+            isFailedOffloadNoticeAttempt(previous, cwd));
+        if (!item.retry_of || previous.call_id !== item.retry_of || prior.length !== 1 || !retryableError) {
+          throw new Error(
+            `Unchanged query already reserved for '${item.call_id}'; replay evidence or resolve its existing reservation`,
+          );
+        }
+      }
+      newReservations += 1;
+      planned.push({ item, query_hash, query_path, existing: null });
+    }
+
+    if (ledger.attempts.length + ledger.external_requests_used + newReservations > maxBudget) {
+      throw new Error("Shared pricing request budget exhausted");
+    }
+
+    // Pass 2: Write missing query files; clean up only newly created files if a write fails before ledger commit.
+    const createdFiles = [];
+    const now = new Date().toISOString();
+    const results = [];
+    const portablePath = (filename) => path.relative(cwd, filename).replaceAll(path.sep, "/");
+    try {
+      for (const entry of planned) {
+        if (!fs.existsSync(entry.query_path)) {
+          writeExclusive(entry.query_path, `${JSON.stringify(entry.item.query, null, 2)}\n`);
+          createdFiles.push(entry.query_path);
+        }
+      }
+    } catch (error) {
+      for (const f of createdFiles) {
+        try {
+          fs.unlinkSync(f);
+        } catch {
+          /* Best-effort cleanup of uncommitted batch query files. */
+        }
+      }
+      throw error;
+    }
+
+    for (const entry of planned) {
+      let attempt;
+      let dispatch = false;
+      if (entry.existing) {
+        attempt = entry.existing;
+        if (attempt.state === "planned") {
+          attempt.state = "issued";
+          attempt.issued_at = now;
+          dispatch = true;
+        }
+      } else {
+        attempt = {
+          call_id: entry.item.call_id,
+          source,
+          query: entry.item.query,
+          query_hash: entry.query_hash,
+          state: "issued",
+          planned_at: now,
+          issued_at: now,
+          ...(entry.item.retry_of ? { retry_of: entry.item.retry_of } : {}),
+          ...binding,
+        };
+        ledger.attempts.push(attempt);
+        dispatch = true;
+      }
+      results.push({
+        call_id: attempt.call_id,
+        query_path: portablePath(entry.query_path),
+        dispatch,
+        attempt: structuredClone(attempt),
+      });
+    }
+
+    return {
+      prepared: results,
+      dispatchable_call_ids: results.filter((r) => r.dispatch).map((r) => r.call_id),
+      already_issued_call_ids: results.filter((r) => !r.dispatch).map((r) => r.call_id),
+      counts: ledgerCounts(ledger),
+      remaining_requests: Math.max(0, maxBudget - ledger.attempts.length - ledger.external_requests_used),
+    };
+  });
+}
+
 export function ledgerCounts(ledger) {
   return {
     issued_requests: ledger.attempts.filter((attempt) => attempt.issued_confirmed).length,
@@ -534,27 +715,74 @@ function discoverEventFiles(eventsDir) {
   return found.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
-function matchesPricingQuery(content, toolArgs, query) {
+function matchesPricingQuery(content, toolArgs, query, { requireArgs = false } = {}) {
   if (!query || typeof query !== "object") return true;
-  const params = toolArgs?.parameters ?? toolArgs ?? {};
-  const filterStr = typeof params.filter === "string" ? params.filter : "";
-  if (query.currencyCode && params.currency && String(params.currency).toUpperCase() !== String(query.currencyCode).toUpperCase())
-    return false;
-  if (query.priceType && params["price-type"] && String(params["price-type"]).toLowerCase() !== String(query.priceType).toLowerCase())
-    return false;
-  if (query.serviceName && filterStr && !filterStr.toLowerCase().includes(String(query.serviceName).toLowerCase()))
-    return false;
-  if (query.armRegionName && filterStr && !filterStr.toLowerCase().includes(String(query.armRegionName).toLowerCase()))
-    return false;
+  const params = toolArgs?.parameters ?? toolArgs ?? null;
+  if (requireArgs && (!params || typeof params !== "object")) return false;
+  const p = params && typeof params === "object" ? params : {};
+  const filterStr = typeof p.filter === "string" ? p.filter : "";
+  const filterLower = filterStr.toLowerCase();
+  const hasArg = (val) => typeof val === "string" && val.trim().length > 0;
+  const matchField = (expectedRaw, dedicatedVal, { allowFilter = true } = {}) => {
+    const expected = String(expectedRaw).toLowerCase();
+    const hasDedicated = hasArg(dedicatedVal);
+    const dedicatedMatch = hasDedicated && dedicatedVal.trim().toLowerCase() === expected;
+    const filterMatch = allowFilter && Boolean(filterLower) && filterLower.includes(expected);
+    if (hasDedicated && !dedicatedMatch) return false;
+    if (requireArgs) return dedicatedMatch || filterMatch;
+    if (filterLower && !hasDedicated && !filterMatch) return false;
+    return true;
+  };
+
+  if (query.currencyCode) {
+    const expected = String(query.currencyCode).toUpperCase();
+    const hasCur = hasArg(p.currency);
+    const inFilter = Boolean(filterLower) && filterLower.includes(expected.toLowerCase());
+    if (hasCur && p.currency.trim().toUpperCase() !== expected) return false;
+    if (requireArgs && !hasCur && !inFilter) return false;
+  }
+  if (query.priceType) {
+    const expected = String(query.priceType).toLowerCase();
+    const hasPt = hasArg(p["price-type"]);
+    const inFilter = Boolean(filterLower) && filterLower.includes(expected);
+    if (hasPt && p["price-type"].trim().toLowerCase() !== expected) return false;
+    if (requireArgs && !hasPt && !inFilter) return false;
+  }
+  if (query.serviceName && !matchField(query.serviceName, p.service)) return false;
+  if (query.armRegionName && !matchField(query.armRegionName, p.region)) return false;
+  if (query.armSkuName && !matchField(query.armSkuName, p.sku)) return false;
+  if (query.skuName && !matchField(query.skuName, null)) return false;
+  if (query.productName && !matchField(query.productName, null)) return false;
+  if (query.meterName && !matchField(query.meterName, null)) return false;
+  if (query.filter) {
+    const normFilter = (s) => String(s).trim().replace(/\s+/g, " ").toLowerCase();
+    if (filterLower) {
+      if (normFilter(filterStr) !== normFilter(query.filter)) return false;
+    } else if (requireArgs) {
+      return false;
+    }
+  }
+
   try {
     const parsed = JSON.parse(content);
     const rows = parsed?.results?.prices ?? parsed?.prices ?? parsed?.Items;
     if (Array.isArray(rows) && rows.length > 0) {
-      const first = rows[0];
-      if (query.serviceName && first.serviceName && first.serviceName !== query.serviceName) return false;
-      if (query.armRegionName && (first.armRegionName ?? first.region) && (first.armRegionName ?? first.region) !== query.armRegionName)
-        return false;
-      if (query.currencyCode && first.currencyCode && first.currencyCode !== query.currencyCode) return false;
+      const rowMatches = (row) => {
+        if (query.serviceName && row.serviceName && row.serviceName !== query.serviceName) return false;
+        const rowRegion = row.armRegionName ?? row.region;
+        if (query.armRegionName && rowRegion && rowRegion !== query.armRegionName) return false;
+        if (query.currencyCode && row.currencyCode && row.currencyCode !== query.currencyCode) return false;
+        if (query.armSkuName && row.armSkuName && row.armSkuName.toLowerCase() !== String(query.armSkuName).toLowerCase())
+          return false;
+        if (query.skuName && row.skuName && row.skuName.toLowerCase() !== String(query.skuName).toLowerCase())
+          return false;
+        if (query.productName && row.productName && row.productName.toLowerCase() !== String(query.productName).toLowerCase())
+          return false;
+        if (query.meterName && row.meterName && row.meterName.toLowerCase() !== String(query.meterName).toLowerCase())
+          return false;
+        return true;
+      };
+      if (!rows.some(rowMatches)) return false;
     }
   } catch {
     /* Let captureMcpResponse validate/record raw bytes even if error envelope. */
@@ -562,7 +790,13 @@ function matchesPricingQuery(content, toolArgs, query) {
   return true;
 }
 
-export function extractPricingResponseFromEvents({ eventsDir, nativeCallId = null, query = null, issuedAt = null } = {}) {
+export function extractPricingResponseFromEvents({
+  eventsDir,
+  nativeCallId = null,
+  query = null,
+  issuedAt = null,
+  strictQueryMatch = false,
+} = {}) {
   const files = discoverEventFiles(eventsDir);
   if (!files.length) throw new Error("No events.jsonl files found under events directory");
   const minTs = issuedAt && Number.isFinite(Date.parse(issuedAt)) ? Date.parse(issuedAt) - 5000 : -Infinity;
@@ -594,13 +828,26 @@ export function extractPricingResponseFromEvents({ eventsDir, nativeCallId = nul
         const rawContent = ev.data?.result?.content;
         if (typeof rawContent !== "string" || !rawContent.length) continue;
         const content = resolveOffloadedContent(rawContent);
+        const meta = callMeta.get(callId);
         if (nativeCallId) {
           if (callId === nativeCallId) {
+            if (strictQueryMatch) {
+              const isPricingTool = Boolean(meta?.toolName && /pricing/i.test(meta.toolName));
+              if (!isPricingTool) {
+                throw new Error(
+                  `Native call ID '${nativeCallId}' is missing pricing tool metadata (toolName=${meta?.toolName ?? "unknown"})`,
+                );
+              }
+              if (query && !matchesPricingQuery(content, meta?.toolArgs, query, { requireArgs: true })) {
+                throw new Error(
+                  `Native call ID '${nativeCallId}' arguments or response do not match canonical query`,
+                );
+              }
+            }
             return { native_call_id: callId, content, event_file: file, timestamp: ev.timestamp ?? ev.occurredAt ?? null };
           }
           continue;
         }
-        const meta = callMeta.get(callId);
         const isPricingTool = Boolean(meta?.toolName && /pricing/i.test(meta.toolName));
         if (!isPricingTool) continue;
         const evTs = Date.parse(ev.timestamp ?? ev.occurredAt ?? "");
@@ -796,6 +1043,7 @@ export function captureMcpResponseFromEvents({
     nativeCallId: native_call_id,
     query,
     issuedAt: attempt.issued_at,
+    strictQueryMatch: Boolean(native_call_id),
   });
   return captureMcpResponse({
     output,
@@ -805,6 +1053,83 @@ export function captureMcpResponseFromEvents({
     response_bytes: Buffer.from(extracted.content, "utf8"),
     cwd,
   });
+}
+
+export function captureMcpResponsesBatch({ output, items, events_dir = null, cwd = process.cwd() }) {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error("capture_responses requires a non-empty captures array");
+  }
+  const seenCallIds = new Set();
+  const seenNativeCallIds = new Set();
+  for (const item of items) {
+    if (!item || typeof item !== "object") throw new Error("Each capture entry must be an object");
+    if (!item.call_id || typeof item.call_id !== "string" || !item.call_id.trim()) {
+      throw new Error("Each capture entry requires a non-empty call_id");
+    }
+    if (!item.native_call_id || typeof item.native_call_id !== "string" || !item.native_call_id.trim()) {
+      throw new Error(`Batch capture for '${item.call_id}' requires an exact native_call_id`);
+    }
+    if (!item.query || typeof item.query !== "object" || Array.isArray(item.query)) {
+      throw new Error(`Batch capture for '${item.call_id}' requires a query object`);
+    }
+    if (seenCallIds.has(item.call_id)) throw new Error(`Duplicate call_id in capture batch: '${item.call_id}'`);
+    seenCallIds.add(item.call_id);
+    if (seenNativeCallIds.has(item.native_call_id)) {
+      throw new Error(`Duplicate native_call_id in capture batch: '${item.native_call_id}'`);
+    }
+    seenNativeCallIds.add(item.native_call_id);
+  }
+
+  const captured = [];
+  const failed = [];
+  for (const item of items) {
+    try {
+      let evidence;
+      if (item.response_path) {
+        const snap = readSnapshot(item.response_path);
+        const rawText = snap.bytes.toString("utf8");
+        if (!matchesPricingQuery(rawText, null, item.query)) {
+          throw new Error(`Response file for '${item.call_id}' does not match canonical query`);
+        }
+        if (events_dir && fs.existsSync(events_dir)) {
+          const extracted = extractPricingResponseFromEvents({
+            eventsDir: events_dir,
+            nativeCallId: item.native_call_id,
+            query: item.query,
+            strictQueryMatch: true,
+          });
+          if (sha256(Buffer.from(extracted.content, "utf8")) !== snap.sha256) {
+            throw new Error(`Response file hash for '${item.call_id}' does not match native call '${item.native_call_id}'`);
+          }
+        }
+        evidence = captureMcpResponse({
+          output,
+          query: item.query,
+          call_id: item.call_id,
+          native_call_id: item.native_call_id,
+          response_path: item.response_path,
+          cwd,
+        });
+      } else {
+        evidence = captureMcpResponseFromEvents({
+          output,
+          query: item.query,
+          call_id: item.call_id,
+          events_dir,
+          native_call_id: item.native_call_id,
+          cwd,
+        });
+      }
+      if (evidence.status === "FAILED") {
+        failed.push({ call_id: item.call_id, native_call_id: item.native_call_id, evidence, error: evidence.failure ?? "FAILED" });
+      } else {
+        captured.push({ call_id: item.call_id, native_call_id: item.native_call_id, evidence });
+      }
+    } catch (error) {
+      failed.push({ call_id: item.call_id, native_call_id: item.native_call_id, error: error.message });
+    }
+  }
+  return { ok: failed.length === 0, captured, failed };
 }
 
 export function verifyCapturedFailure(failure, readEvidenceFile, cwd = process.cwd(), expectedLedgerPath) {

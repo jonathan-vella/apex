@@ -138,7 +138,7 @@ when no creative SKU is observed or in scope; no `sku_preferences_captured` flag
 Explicit preferences or "no preference" supplied in the brief satisfy
 their applicable classes; never reconfirm them or infer unanswered preferences.
 Ask only for missing/conflicting classes via the Phase 3j batched `ask_user` call defined in
-[`service-class-menu.md` § 3j](../../../apex-azure-defaults/references/service-class-menu.md#3j-sku-and-sizing-preferences-mandatory-for-every-project).
+[`service-class-menu.md` § 3j](../../../apex-azure-defaults/references/service-class-menu.md#3j-sku-and-sizing-preferences-mandatory-for-implementation-planning).
 
 Outcomes:
 

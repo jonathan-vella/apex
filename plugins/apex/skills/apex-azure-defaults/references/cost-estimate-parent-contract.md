@@ -145,7 +145,7 @@ implementation continuation. All other paths retain the normal pricing gate belo
    - **08-as-built**: pass `resource_list` from `az resource list` + Azure Resource Graph
      queries against the actual deployed environment (NOT the plan).
     For private networking, follow the
-    [Private Endpoint and private DNS recipes](pricing-guidance.md#private-endpoint-and-private-dns-meters).
+    [Private Endpoint and private DNS recipes](pricing-guidance-advanced.md#private-endpoint-and-private-dns-meters).
     Supply endpoint count/hours, inbound/outbound GB with aggregation scope, hosted zone count and monthly DNS queries.
     Capture central/DINE zone ownership and shared-cost allocation; do not assume private traffic is zero because
     internet egress is excluded. Keep the deployment region unchanged; the worker selects the documented billing region.
@@ -154,7 +154,7 @@ implementation continuation. All other paths retain the normal pricing gate belo
     `node tools/scripts/cost-estimate.mjs preflight --request <request.json>`
 2. **Check current pricing evidence**, then delegate only when needed.
    Reuse a persisted COMPLETE worker result only after the freshness and
-   full-input equivalence checks in [pricing guidance](pricing-guidance.md#evidence-reuse).
+   full-input equivalence checks in [pricing guidance](pricing-guidance-advanced.md#evidence-reuse).
    Missing evidence, changed deployment inputs, expiry, or explicit refresh
    requires `cost-estimate-subagent`; never infer current prices from a path
    or restamp reused rates. Reuse preserves the independent cost-feasibility review.
@@ -168,7 +168,7 @@ implementation continuation. All other paths retain the normal pricing gate belo
    The worker may create durable query ledgers, exact captured MCP responses and fallback request/evidence files
    under `{dirname(output_path)}/pricing-evidence/` (or `{output_path}.retail-evidence/`). Use only the sanctioned capture/helper commands, not arbitrary terminal copies.
    This also supports the
-   [constrained direct-API fallback](pricing-guidance.md#constrained-direct-api-fallback).
+   [constrained direct-API fallback](pricing-guidance-advanced.md#constrained-direct-api-fallback).
    Preserve failed attempts and evidence; never instruct the worker to relabel direct API records as MCP output.
 3. **Receive the compact summary** — the subagent writes the full JSON
    breakdown to `output_path` and returns a ≤15-line summary (or use the
@@ -193,7 +193,7 @@ rebuilding the same ambiguous meters across retries.
   (`02-cost-candidates-{decision_id}.json`). Never bundle decisions into one call.
 - Before each call, confirm no stale `{output_path}.tmp` or prior output exists; the worker returns FAILED on a
   non-owned `.tmp`. Preserve earlier output as `*.failed-attempt-N.json` first.
-- Put the recipe from [candidate meter hints](pricing-guidance.md#candidate-meter-hints) in each candidate's
+- Put the recipe from [candidate meter hints](pricing-guidance-advanced.md#candidate-meter-hints) in each candidate's
   `meter_name`/`notes`, plus every variable-meter usage figure (GB, requests, free-rule assumption) so no line
   stalls on a missing assumption.
 - On retry, cite prior `.retail-evidence` paths and ask the worker to reuse them rather than re-query.

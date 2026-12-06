@@ -184,7 +184,8 @@ Exclude capability/pin violations first, recording why. A forced tier needs no i
 Keep comparison trade-offs in `03-des-sku-comparison.md`, not in manifest history.
 
 Load the [pricing parent contract](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md)
-for its domain I/O and evidence rules. Price comparison candidates with one
+and [billing applicability baseline](../../skills/apex-azure-defaults/references/billing-applicability-baseline.md)
+for domain I/O, verified baseline applicability facts, and evidence rules. Price comparison candidates with one
 `cost-estimate-subagent` task per `decision_id`, exact meter/usage hints and
 `02-cost-candidates-{decision_id}.json`. Candidate pricing is comparison-only:
 no approval, manifest writeback or committed estimate.

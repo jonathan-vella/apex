@@ -270,6 +270,124 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.equal(goodManifestRes.structuredContent.ok, true);
   assert.equal(goodManifestRes.structuredContent.errorCount, 0);
 
+  // 6b2. apex_cost prepare_queries + capture_responses
+  const metaDir = path.join(workspace, "agent-output", "demo", "_meta");
+  fs.mkdirSync(metaDir, { recursive: true });
+  const costReqPath = path.join(metaDir, "02-cost-req.json");
+  fs.writeFileSync(
+    costReqPath,
+    JSON.stringify({
+      project_name: "demo",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/demo/contracts/02-cost-estimate.json",
+      resource_list: [
+        { name: "asp", service_name: "Azure App Service", sku: "P0v4", region: "swedencentral", quantity: 1 },
+      ],
+    }),
+    "utf8",
+  );
+  const prepRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace,
+      action: "prepare_queries",
+      requestPath: "agent-output/demo/_meta/02-cost-req.json",
+      outputPath: "agent-output/demo/contracts/02-cost-estimate.json",
+      queries: [
+        {
+          callId: "asp-batch-1",
+          query: {
+            serviceName: "Azure App Service",
+            armRegionName: "swedencentral",
+            armSkuName: "P0v4",
+            currencyCode: "USD",
+            priceType: "Consumption",
+          },
+        },
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(prepRes.isError, true, JSON.stringify(prepRes));
+  assert.equal(prepRes.structuredContent.ok, true);
+  assert.equal(prepRes.structuredContent.prepared.length, 1);
+  const batchQueryPath = prepRes.structuredContent.prepared[0].query_path;
+  const rawRespContent = JSON.stringify({
+    status: 200,
+    results: {
+      prices: [
+        {
+          meterId: "m-p0v4",
+          meterName: "P0 v4 App",
+          serviceName: "Azure App Service",
+          productName: "Azure App Service Premium v4 Plan - Linux",
+          skuName: "P0v4",
+          armSkuName: "P0v4",
+          armRegionName: "swedencentral",
+          currencyCode: "USD",
+          type: "Consumption",
+          unitOfMeasure: "1 Hour",
+          tierMinimumUnits: 0,
+          effectiveStartDate: "2025-01-01T00:00:00Z",
+          retailPrice: 0.125,
+        },
+      ],
+    },
+  });
+  const rawRespPath = path.join(manifestDir, "pricing-evidence", "asp-batch-1-resp.json");
+  fs.writeFileSync(rawRespPath, rawRespContent, "utf8");
+  const batchEventsDir = path.join(workspace, "agent-output", "demo", "_meta", "batch-events");
+  fs.mkdirSync(batchEventsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(batchEventsDir, "events.jsonl"),
+    [
+      JSON.stringify({
+        type: "tool.execution_start",
+        timestamp: nowIso,
+        data: {
+          toolCallId: "native-asp-batch-1",
+          toolName: "apex-azure-mcp-pricing",
+          arguments: {
+            command: "pricing_get",
+            parameters: {
+              filter: "serviceName eq 'Azure App Service' and armRegionName eq 'swedencentral' and armSkuName eq 'P0v4'",
+              currency: "USD",
+              "price-type": "Consumption",
+            },
+          },
+        },
+      }),
+      JSON.stringify({
+        type: "tool.execution_complete",
+        timestamp: nowIso,
+        data: { toolCallId: "native-asp-batch-1", result: { content: rawRespContent } },
+      }),
+    ].join("\n") + "\n",
+    "utf8",
+  );
+  const capRes = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace,
+      action: "capture_responses",
+      outputPath: "agent-output/demo/contracts/02-cost-estimate.json",
+      eventsDir: batchEventsDir,
+      captures: [
+        {
+          callId: "asp-batch-1",
+          nativeCallId: "native-asp-batch-1",
+          queryPath: batchQueryPath,
+          responsePath: "agent-output/demo/contracts/pricing-evidence/asp-batch-1-resp.json",
+        },
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(capRes.isError, true, JSON.stringify(capRes));
+  assert.equal(capRes.structuredContent.ok, true);
+  assert.equal(capRes.structuredContent.captured.length, 1);
+
   // 6c. apex_iac validate_security_baseline, validate_policy_precheck, summarize_preview, validate_environment_manifest
   const bicepDir = path.join(workspace, "infra", "bicep", "demo");
   fs.mkdirSync(bicepDir, { recursive: true });

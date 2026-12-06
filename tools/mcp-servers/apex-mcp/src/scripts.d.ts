@@ -56,10 +56,45 @@ declare module "*/cost-estimate.mjs" {
     eventsDir?: string;
     cwd?: string;
   }): Record<string, unknown>;
+  export function executePricingQueryBatch(options: {
+    requestPath: string;
+    outputPath: string;
+    items: Array<{
+      callId?: string;
+      call_id?: string;
+      query: Record<string, unknown>;
+      queryPath?: string;
+      query_path?: string;
+      retryOf?: string;
+      retry_of?: string;
+    }>;
+    cwd?: string;
+  }): {
+    prepared: Array<{ call_id: string; query_path: string; dispatch: boolean; attempt: Record<string, unknown> }>;
+    dispatchable_call_ids: string[];
+    already_issued_call_ids: string[];
+    counts: Record<string, number>;
+    remaining_requests: number;
+  };
   export function captureMcpResponse(options?: Record<string, unknown>): { status: string; [key: string]: unknown };
   export function captureMcpResponseFromEvents(options?: Record<string, unknown>): {
     status: string;
     [key: string]: unknown;
+  };
+  export function captureMcpResponsesBatch(options: {
+    output: string;
+    items: Array<{
+      call_id: string;
+      query: Record<string, unknown>;
+      native_call_id: string;
+      response_path?: string;
+    }>;
+    events_dir?: string | null;
+    cwd?: string;
+  }): {
+    ok: boolean;
+    captured: Array<{ call_id: string; native_call_id: string; evidence: Record<string, unknown> }>;
+    failed: Array<{ call_id: string; native_call_id: string; error: string; evidence?: Record<string, unknown> }>;
   };
   export function extractPricingResponseFromEvents(options?: Record<string, unknown>): {
     native_call_id: string;

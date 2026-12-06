@@ -342,7 +342,37 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
 
   // 8. Validate relative links & hygiene across agents, SKILL.md, and folded rules
   const mdLinkRe = /\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-  const checkRelativeLinks = (filePath, label) => {
+  const headingSlugCache = new Map();
+  const githubSlug = (text) =>
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/`([^`]*)`/g, "$1")
+      .replace(/[^\p{L}\p{N}\s-]/gu, "")
+      .replace(/ /g, "-");
+  const getHeadingSlugs = (mdFile) => {
+    if (headingSlugCache.has(mdFile)) return headingSlugCache.get(mdFile);
+    const slugs = new Set();
+    const counts = new Map();
+    let inFence = false;
+    for (const line of fs.readFileSync(mdFile, "utf8").split(/\r?\n/)) {
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      const hm = /^#{1,6}\s+(.+?)\s*#*$/.exec(line);
+      if (!hm) continue;
+      const base = githubSlug(hm[1]);
+      const n = counts.get(base) ?? 0;
+      counts.set(base, n + 1);
+      slugs.add(n === 0 ? base : `${base}-${n}`);
+    }
+    headingSlugCache.set(mdFile, slugs);
+    return slugs;
+  };
+
+  const checkRelativeLinks = (filePath, label, { filterTarget = null } = {}) => {
     const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
     let inFence = false;
     for (let i = 0; i < lines.length; i++) {
@@ -354,10 +384,20 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       for (const m of lines[i].matchAll(mdLinkRe)) {
         const target = m[2];
         if (/^(?:https?:|mailto:|#|javascript:)/i.test(target)) continue;
-        const clean = target.split("#")[0].split("?")[0];
+        if (filterTarget && !filterTarget(target)) continue;
+        const hashIdx = target.indexOf("#");
+        const clean = (hashIdx >= 0 ? target.slice(0, hashIdx) : target).split("?")[0];
+        const fragment = hashIdx >= 0 ? target.slice(hashIdx + 1).toLowerCase() : null;
         if (!clean || clean.includes("{") || clean.includes("<") || clean.includes("$")) continue;
         const resolved = path.resolve(path.dirname(filePath), clean);
-        check(fs.existsSync(resolved), `Broken relative link in ${label}:${i + 1} -> ${target}`);
+        const exists = fs.existsSync(resolved);
+        check(exists, `Broken relative link in ${label}:${i + 1} -> ${target}`);
+        if (exists && fragment && resolved.endsWith(".md") && fs.statSync(resolved).isFile()) {
+          check(
+            getHeadingSlugs(resolved).has(fragment),
+            `Broken anchor fragment in ${label}:${i + 1} -> ${target}`,
+          );
+        }
       }
     }
   };
@@ -382,8 +422,16 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       const rel = path.relative(coreDir, f).replaceAll("\\", "/");
       const raw = fs.readFileSync(f, "utf8");
       check(!/(?<!apex-)azure-mcp\/[a-z0-9_*-]+/.test(raw), `Skill file ${rel} still contains unprefixed azure-mcp/ reference`);
-      if (rel.endsWith("/SKILL.md") || rel.includes("/references/rules/")) {
+      if (
+        rel.endsWith("/SKILL.md") ||
+        rel.includes("/references/rules/") ||
+        /\/references\/(?:pricing-guidance(?:-advanced)?|billing-applicability-baseline)\.md$/.test(rel)
+      ) {
         checkRelativeLinks(f, rel);
+      } else if (rel.includes("/references/")) {
+        checkRelativeLinks(f, rel, {
+          filterTarget: (t) => /(?:pricing-guidance(?:-advanced)?|billing-applicability-baseline)\.md/i.test(t),
+        });
       }
     }
     // Every folded A-class rule in references/rules/*.instructions.md must be referenced by its owning SKILL.md

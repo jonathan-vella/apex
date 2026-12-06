@@ -33,7 +33,7 @@ provides domain-specific risk dimensions beyond the 7 core categories.
 - **Free-tier production risk**: features or limits that don't scale to production
 - **Missing line items**: services in architecture but absent from cost estimate
 - **Price source verification**: are figures backed by worker-owned MCP or
-	[validated direct-API evidence](pricing-guidance.md#constrained-direct-api-fallback), with truthful provenance?
+	[validated direct-API evidence](pricing-guidance-advanced.md#constrained-direct-api-fallback), with truthful provenance?
 
 ## `deployment-preview`
 

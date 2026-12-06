@@ -7,7 +7,7 @@ tools: [execute, read, edit, search, "apex-azure-mcp/*", "apex-mcp/*"]
 
 ---
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_cost`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`. Prefer `apex_cost` (`preflight`, `reserve_query`, `issue_query`, `capture_response`, `fetch_fallback`, `publish`, `validate_estimate`) over raw shell helpers. When an existing `FAILED` `output_path` blocks preflight with `overwrite=false`, do not move, delete, or overwrite the failed file or rewrite the parent's request; return `FAILED` requiring the parent to persist and supply a retry request authorizing a new versioned `output_path` (e.g. `02-cost-estimate-r2.json`) while preserving prior evidence and the remaining query allowance.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_cost`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`. Prefer batched `apex_cost` (`preflight`, `prepare_queries`, `capture_responses`, `fetch_fallback`, `publish`, `validate_estimate`) over per-query shell or single-item loops (`reserve_query`, `issue_query`, `capture_response` remain available for single-query retries). When an existing `FAILED` `output_path` blocks preflight with `overwrite=false`, do not move, delete, or overwrite the failed file or rewrite the parent's request; return `FAILED` requiring the parent to persist and supply a retry request authorizing a new versioned `output_path` (e.g. `02-cost-estimate-r2.json`) while preserving prior evidence and the remaining query allowance.
 
 # cost-estimate-subagent
 
@@ -114,6 +114,7 @@ After input validation, read this reference before pricing using available tools
 content and recover missing/changed evidence after compaction; no skill digest tier:
 
 - `../../skills/apex-azure-defaults/references/pricing-guidance.md`
+- `../../skills/apex-azure-defaults/references/billing-applicability-baseline.md` (verified Microsoft Learn applicability facts for common APEX services; consume without bouncing back to the parent unless the request conflicts or introduces unlisted services)
 
 The pricing guidance is the canonical source for `pricing_get` parameters and `filter` syntax,
 service names, region handling, meter selection, usage units, and calculations. Do not read
@@ -134,17 +135,27 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
    group and reuse the returned rows across quantities and candidates.
    Use exact kebab-case parameter names in `parameters` (`"price-type"`, `"service-family"`,
    `"include-savings-plan"` — never snake_case `price_type` or `price`, which the MCP server rejects).
-  Express meter filters through its OData `filter`; it has no `meterName` input and a bare `service` can be rejected.
-  Reserve the canonical query in the durable ledger before dispatch and capture its actual raw response immediately,
-  including empty/error results. Preserve original bytes, call identity, timestamps and hashes through the helper;
-  never manually recreate a large response or parse a rendered console transcript as plain JSON.
+   Express meter filters through its OData `filter`; it has no `meterName` input and a bare `service` can be rejected.
+   **Batched parallel execution (preferred for >=2 independent queries):**
+   - Call `apex_cost(action="prepare_queries", requestPath, outputPath, queries=[{ callId, query, retryOf? }, ...])`
+     once to atomically write canonical `*-query.json` files, reserve all call IDs against the shared budget, and mark
+     them issued under a single ledger lock.
+   - Issue `apex-azure-mcp/pricing(command="pricing_get", learn=false)` in **one parallel tool-call turn** ONLY for
+     entries with `dispatch: true` (`dispatchable_call_ids`); never redispatch `already_issued_call_ids` or completed
+     reservations.
+   - Call `apex_cost(action="capture_responses", outputPath, captures=[{ callId, nativeCallId, queryPath, responsePath? }, ...])`
+     once, passing the **exact `nativeCallId`** returned for each `pricing_get` call so every response is strictly
+     verified against its canonical query.
+   Reserve the canonical query in the durable ledger before dispatch and capture its actual raw response immediately,
+   including empty/error results. Preserve original bytes, call identity, timestamps and hashes through the helper;
+   never manually recreate a large response or parse a rendered console transcript as plain JSON.
   Keep deduplication; do not repeat successful or empty identical requests.
   Unknown reservations remain visible on interruption;
   do not call them zero issued requests or create a fresh allowance.
   After documented empty-result discovery, an exhausted transient retry, a status-200 multi-band response that
   omits `tierMinimumUnits` (`missing_tier_metadata`), an unpaged (<100-row) status-200 response whose exact single non-hourly meter omits `tierMinimumUnits` (`single_non_hourly_missing_tier_metadata`), or a status-400 `ArgumentOutOfRangeException`
   (`Unknown ServiceFamily value`, `service_family_unsupported`), use the
-  [constrained fallback](../../skills/apex-azure-defaults/references/pricing-guidance.md#constrained-direct-api-fallback)
+  [constrained fallback](../../skills/apex-azure-defaults/references/pricing-guidance-advanced.md#constrained-direct-api-fallback)
   only for unresolved meters and within the remaining shared request budget.
 4. Select only rows matching the requested product, meter, unit, OS, and price
    type. Exclude Spot and Dev/Test rows unless explicitly requested.

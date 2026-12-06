@@ -13,6 +13,8 @@ import {
   bindCostRequest,
   captureMcpResponse,
   captureMcpResponseFromEvents,
+  captureMcpResponsesBatch,
+  executePricingQueryBatch,
   executePricingQueryLifecycle,
   extractPricingResponseFromEvents,
   isContainedTempOffloadFile,
@@ -391,14 +393,16 @@ export function createApexMcpServer(): McpServer {
     "apex_cost",
     {
       description:
-        "Preflight cost requests, reserve/issue/capture native pricing queries, execute constrained Retail API fallback fetches, publish/validate cost estimates, render/validate sku-manifest.json, or derive SKU allowlist projections in-process.",
+        "Preflight cost requests, reserve/issue/capture native pricing queries (single or batched via prepare_queries/capture_responses), execute constrained Retail API fallback fetches, publish/validate cost estimates, render/validate sku-manifest.json, or derive SKU allowlist projections in-process.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
         action: z.enum([
           "preflight",
+          "prepare_queries",
           "reserve_query",
           "issue_query",
           "capture_response",
+          "capture_responses",
           "fetch_fallback",
           "publish",
           "validate_estimate",
@@ -422,6 +426,26 @@ export function createApexMcpServer(): McpServer {
         overwrite: z.boolean().optional(),
         renderMarkdown: z.boolean().optional(),
         checkOnly: z.boolean().optional(),
+        queries: z
+          .array(
+            z.object({
+              callId: z.string(),
+              query: z.record(z.string(), z.unknown()),
+              queryPath: z.string().optional(),
+              retryOf: z.string().optional(),
+            }),
+          )
+          .optional(),
+        captures: z
+          .array(
+            z.object({
+              callId: z.string(),
+              nativeCallId: z.string(),
+              queryPath: z.string(),
+              responsePath: z.string().optional(),
+            }),
+          )
+          .optional(),
       }),
     },
     async ({
@@ -443,6 +467,8 @@ export function createApexMcpServer(): McpServer {
       overwrite = false,
       renderMarkdown = false,
       checkOnly = false,
+      queries,
+      captures,
     }) => {
       const realRoot = assertWorkspaceRoot(workspace);
       if (action === "preflight") {
@@ -454,6 +480,61 @@ export function createApexMcpServer(): McpServer {
         const result = validateCostRequest(raw, { cwd: realRoot });
         const binding = result.ok ? bindCostRequest(raw, { requestPath: contained.realPath, cwd: realRoot }) : null;
         return jsonResult(binding ? { ...result, ...binding } : result, !result.ok);
+      }
+      if (action === "prepare_queries") {
+        if (!requestPath || !outputPath || !Array.isArray(queries) || queries.length === 0) {
+          return jsonResult(
+            { ok: false, error: "requestPath, outputPath, and non-empty queries[] are required for prepare_queries" },
+            true,
+          );
+        }
+        const containedReq = assertWorkspacePath(realRoot, requestPath);
+        const containedOut = assertWorkspacePath(realRoot, outputPath, { allowMissing: true });
+        const raw = JSON.parse(fs.readFileSync(containedReq.realPath, "utf8"));
+        assertPricingPayloadPathsContained(realRoot, raw);
+        const containedItems = queries.map((item) => ({
+          callId: item.callId,
+          query: item.query,
+          ...(item.queryPath
+            ? { queryPath: assertWorkspacePath(realRoot, item.queryPath, { allowMissing: true }).realPath }
+            : {}),
+          ...(item.retryOf ? { retryOf: item.retryOf } : {}),
+        }));
+        const res = executePricingQueryBatch({
+          requestPath: containedReq.realPath,
+          outputPath: containedOut.realPath,
+          items: containedItems,
+          cwd: realRoot,
+        });
+        return jsonResult({ ok: true, ...res });
+      }
+      if (action === "capture_responses") {
+        if (!outputPath || !Array.isArray(captures) || captures.length === 0) {
+          return jsonResult(
+            { ok: false, error: "outputPath and non-empty captures[] are required for capture_responses" },
+            true,
+          );
+        }
+        const outAbs = assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath;
+        const resolvedItems = captures.map((item) => {
+          const query = JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, item.queryPath).realPath, "utf8"));
+          const resolvedResponsePath = item.responsePath
+            ? (isContainedTempOffloadFile(item.responsePath) ?? assertWorkspacePath(realRoot, item.responsePath).realPath)
+            : undefined;
+          return {
+            call_id: item.callId,
+            native_call_id: item.nativeCallId,
+            query,
+            ...(resolvedResponsePath ? { response_path: resolvedResponsePath } : {}),
+          };
+        });
+        const res = captureMcpResponsesBatch({
+          output: outAbs,
+          items: resolvedItems,
+          events_dir: eventsDir ?? defaultCopilotSessionStateDir(),
+          cwd: realRoot,
+        });
+        return jsonResult(res, !res.ok);
       }
       if (action === "reserve_query" || action === "issue_query") {
         if (!requestPath || !queryPath || !outputPath || !callId) {
