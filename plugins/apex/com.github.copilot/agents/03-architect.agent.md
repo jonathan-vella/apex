@@ -312,6 +312,10 @@ Record the actual invocation outcome separately from recording success under the
 Record only actual attributed results with `record-review.mjs`; require strict `--verify-cache`.
 Never ask for APPROVED/no findings or author/repair the reviewer's result.
 Missing/empty output permits one identical-input retry within existing limits; unavailable capability
+in delegated mode returns `REVIEW_REQUIRED` with both review requests (architecture and cost) and
+attested deterministic check results so the parent can apply the
+[per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract)
+only when both reviews pass cleanly, or return findings to `03-Architect` for repair.
 or invalid recording blocks. Return actual errors for human recovery, not a nested wrapper.
 
 Read `decisions.review_depth`; only `deep` or explicit opt-in replaces the architecture pass

@@ -302,7 +302,10 @@ Load [one-shot review](../../skills/apex-azure-defaults/references/one-shot-revi
 [review protocol](../../skills/apex-azure-defaults/references/adversarial-review-protocol.md).
 Run the independent review automatically; do not ask whether to use manual Challenger as a normal step.
 In delegated mode, if the native child task capability is absent, return `REVIEW_REQUIRED` with
-`step`, project, artifact/type/lens/pass/output path and actual capability reason.
+`step`, project, artifact/type/lens/pass/output path, actual capability reason, and attested
+deterministic check results (H2 order, SKU manifest validation) on the frozen hashes so the parent
+can apply the [per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract)
+on a clean `APPROVED` pass or return findings for repair.
 The interactive Orchestrator then performs the same independent one-shot review as a sibling task.
 No failed child call is required to prove a missing tool; no invented invocation/error or self-review.
 This is an automatic parent execution path, not a change to the reviewer, verdict, schema, budget or authority.

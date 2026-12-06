@@ -219,7 +219,12 @@ If a delegated owner returns `REVIEW_REQUIRED` because nested tasks are unavaila
 native `rubber-duck` automatically from this interactive parent as an independent sibling task.
 Use the owner's artifact/type/lens/pass/output scope, capture current metadata, preserve the existing
 step budget and run the unchanged one-shot recorder with this actual parent's identity.
-Return the real review receipt/results to the owner for findings/disposition and gate presentation.
+Apply the [per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract):
+when all five eligibility conditions hold (all required step reviews `APPROVED` with `0 must_fix` and
+`0 should_fix`, terminal `review_audit` + checkpoint recorded, attested deterministic checks unchanged,
+and evidenced gate approval), close the step directly via atomic `transition`/`complete_step` and update
+only `00-handoff.md`/`README.md` without cold-starting the specialist a second time. Otherwise, return
+the real review receipt/results to the owner for findings/disposition, repair, and gate presentation.
 The parent owns review recording only for this explicit relay; never writes its own findings or self-reviews.
 Do not offer manual Challenger merely because a child cannot delegate; only an actual unavailable
 parent reviewer, failed invocation or invalid evidence blocks automatic review and needs human recovery.

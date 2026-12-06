@@ -291,6 +291,10 @@ actual review evidence and decision sidecar. Keep progress reports about phase c
 Use `apex-recall checkpoint <project> 4 <phase> --json`; significant decisions and actual
 review attempts go through recall, not direct JSON state edits.
 On successful `apex-recall complete-step <project> 4 --json`, update only mutable index/handoff.
+In delegated mode when child `rubber-duck` dispatch is unavailable, return `REVIEW_REQUIRED` with the
+preflighted plan review request and attested contract/policy/AVM/manifest check results so the parent
+can apply the [per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract)
+only when all Step 4 readiness and approval gates are satisfied, or return findings to `05-IaC Planner`.
 Preserve unchanged approval during bookkeeping recovery; index-stale writes need reindex, not repeated mutation.
 
 ## Stop rules

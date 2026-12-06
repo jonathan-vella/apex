@@ -302,6 +302,10 @@ Offer Revise / Refresh governance / Proceed only after current confirmations and
 Refresh goes to live Phase 1 with `--refresh`. Proceed requires resolved blockers and independently
 evidenced human approval, then `apex-recall complete-step <project> 3_5 --json`.
 Only successful completion updates README; `05-IaC Planner` is the later destination, not a recovery shortcut.
+In delegated mode when child `rubber-duck` dispatch is unavailable, return `REVIEW_REQUIRED` with the
+preflighted review request and attested L0/H2 validation results so the parent can apply the
+[per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract)
+on a clean `APPROVED` pass or return findings to `04g-Governance`.
 
 ## Output
 

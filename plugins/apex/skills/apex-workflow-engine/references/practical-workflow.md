@@ -262,3 +262,48 @@ The request maps scenario names to resource-name overrides of `quantity`/`usage_
 New SKU/meter/region/commitment or ambiguous multi-meter usage returns to the pricing owner.
 Output is comparison-only with original provenance and zero new queries. The committed
 SKU manifest and mandatory cost-feasibility review remain authoritative.
+
+## Per-step parent closure contract
+
+When a delegated specialist returns `REVIEW_REQUIRED` because nested child `rubber-duck` tasks are
+unavailable, the interactive parent (`apex`) runs the required independent `rubber-duck` review(s)
+as sibling task(s), records them via `apex_review(action="record")`, and validates them via
+`apex_review(action="validate", verifyCurrent=true)`.
+
+To eliminate unnecessary cold-start specialist re-dispatches on clean passes **without** weakening
+any audit, readiness, or approval gate, the parent may close the step directly **only** when **all
+five** conditions hold:
+
+1. **All required reviews for the step are complete, recorded, and current:**
+
+   | Step | Specialist | Required independent review(s) | Required attested checks / gates before closure |
+   | --- | --- | --- | --- |
+   | `1` | `02-Requirements` | `challenge-findings-requirements.json` | Requirements & README H2 checks, SKU manifest validation, Gate 1 approval |
+   | `2` | `03-Architect` | **Both** `challenge-findings-architecture.json` **and** `challenge-findings-cost-estimate.json` | Architecture/Cost/SKU comparison H2 checks, COMPLETE cost estimate validation, SKU manifest validation, Gate 2 approval |
+   | `3.5` | `04g-Governance` | `challenge-findings-governance.json` (or workflow-graph no-actionable-constraints exception attested by `04g-Governance`) | COMPLETE L0 policy envelope + offline validation + H2 checks, resolved Deny blockers, Gate 2.5 approval |
+   | `4` | `05-IaC Planner` | `challenge-findings-plan.json` | Plan H2 checks, `validate_contract`, `validate_contract_consistency`, `validate_policy_map`, `validate_plan_avm_pins`, `validate_environment_manifest` (as applicable), Gate 4 readiness & approval |
+
+2. **Zero blocking or revision findings:** Every required review returned `overall_assessment: "APPROVED"`
+   with `0 must_fix` and `0 should_fix` (suggestions only, or zero findings).
+3. **Terminal audit, cycle selection, and checkpointing executed:** Parent records terminal
+   `apex_session(action="review_audit")` (`--attempt-kind invocation --attempt-outcome completed --review-result <sidecar>`)
+   for each required review, selects validated cycle results, and runs `apex_session(action="checkpoint")`
+   with `--sync-assessment` as required.
+4. **Attested deterministic checks passed on unchanged hashes:** The specialist's `REVIEW_REQUIRED`
+   handoff explicitly attests that all step-specific deterministic checks passed on the exact hashed
+   artifacts, and none of those artifacts changed during review.
+5. **Independently evidenced gate approval:** The required human gate is obtained via `ask_user`
+   (or already evidenced by explicit owner-delegated / pre-authorized scope per `apex.agent.md` rules)
+   and recorded before completion.
+
+When all five conditions hold, the parent presents the concise findings summary (including any
+suggestions), executes atomic `apex_session(action="transition", args=[<project>, "--from-step", "<s>", "--to-step", "<t>", "--complete", "--json"])`
+(or `complete_step` when pausing/ending), and updates only mutable `00-handoff.md` and `README.md`
+(verifying H2 order). The parent must **never** edit reviewed domain artifacts.
+
+**Mandatory specialist return:** If **any** condition is unmet — `NEEDS_REVISION` or `BLOCKED`,
+any `must_fix` or `should_fix`, a missing companion review (such as Step 2's cost review), unattested
+deterministic checks, or a `complete_step`/`transition` readiness rejection (such as Step 4 gates) —
+the parent **must** return the real review receipt/results to the specialist owner for disposition,
+repair, and closure.
+
