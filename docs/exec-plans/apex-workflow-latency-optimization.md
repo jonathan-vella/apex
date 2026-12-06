@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Planned
+- **State**: Planned (Reviewed by `rubber-duck` on 2026-12-06; all 4 blocking & 4 non-blocking findings incorporated)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-06
 - **Updated**: 2026-12-06
@@ -73,19 +73,31 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
 1. **Batch `apex_cost` query lifecycle**
    - **Files:**
      - [`tools/scripts/cost-estimate.mjs`](../../tools/scripts/cost-estimate.mjs)
+     - [`tools/scripts/_lib/pricing-evidence.mjs`](../../tools/scripts/_lib/pricing-evidence.mjs)
      - [`tools/mcp-servers/apex-mcp/src/server.ts`](../../tools/mcp-servers/apex-mcp/src/server.ts)
      - [`tools/mcp-servers/apex-mcp/src/scripts.d.ts`](../../tools/mcp-servers/apex-mcp/src/scripts.d.ts)
    - **Changes:**
-     - Add `prepare_queries` action accepting an array of inline `{ callId, query, queryPath? }` items: writes each
-       `*-query.json` inside `{dirname(output_path)}/pricing-evidence/`, reserves all call IDs against the shared
-       budget ledger, and marks them issued in **one atomic MCP call** (eliminating `write` + `reserve_query` +
-       `issue_query` per resource).
-     - Add `capture_responses` action accepting an array of `{ callId, nativeCallId?, queryPath, responsePath? }` items
-       and returning per-item capture receipts in **one MCP call** (eliminating `N` sequential `capture_response` turns).
+     - Add `prepare_queries` action accepting an array of inline `{ callId, query, queryPath?, retryOf? }` items:
+       - Acquires the ledger lock **once** for the entire batch (no split reserve/issue lock gap with competing
+         single-item callers), validates all items + total remaining budget + duplicate `callId`s + containment up
+         front, writes `*-query.json` files inside `{dirname(output_path)}/pricing-evidence/`, and commits reservations
+         and issued bindings in a single crash-recoverable transaction.
+       - Never rolls back or erases reservations after dispatch (so spent budget cannot be wiped on crash/timeout);
+         supports idempotent retry of already-prepared identical items and explicit `retryOf` chaining.
+     - Add `capture_responses` action accepting an array of `{ callId, nativeCallId, queryPath, responsePath? }` items
+       and returning per-item capture receipts in **one MCP call** (eliminating `N` sequential `capture_response` turns):
+       - **`nativeCallId` is required** for batch/parallel capture (no heuristic "most recent matching call" fallback).
+       - Strengthen event-to-query matching in [`pricing-evidence.mjs`](../../tools/scripts/_lib/pricing-evidence.mjs)
+         to verify the captured event's arguments (including full OData `filter`, SKU, and meter criteria) against the
+         canonical query so parallel queries for the same service and region can never bind to the wrong response.
    - **Tests:** Unit tests in [`tools/tests/`](../../tools/tests/) and
      [`tools/mcp-servers/apex-mcp/test/apex-mcp.test.mjs`](../../tools/mcp-servers/apex-mcp/test/apex-mcp.test.mjs)
-     covering batch budget enforcement, duplicate `callId` rejection, atomic partial-failure rollback, and
-     workspace-containment checks.
+     covering:
+     - Batch budget enforcement, duplicate `callId` rejection, `retryOf`, and workspace-containment checks.
+     - Concurrent single-item and batch callers, plus crash/interruption recovery at each persistence boundary
+       (preserving unknown post-dispatch reservations).
+     - Out-of-order parallel completions and similar queries (same service/region, different SKU/meter), rejecting
+       missing or mismatched `nativeCallId` / query arguments.
 
 2. **Parallel `pricing_get` fan-out in `cost-estimate-subagent`**
    - **Files:**
@@ -93,37 +105,50 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
    - **Changes:**
      - Instruct the subagent to use `apex_cost(action="prepare_queries")` → **one parallel turn** issuing all
        independent `apex-azure-mcp/pricing(command="pricing_get", learn=false)` calls →
-       `apex_cost(action="capture_responses")` → `publish` + `validate_estimate`.
+       `apex_cost(action="capture_responses")` (passing the exact `nativeCallId` returned for each call) → `publish` +
+       `validate_estimate`.
      - Reduces 6 resources from **30 sequential turns → 3 turns** (plus preflight/publish).
 
 3. **Bundled verified billing-applicability reference**
    - **Files:**
      - New compact reference under `plugins/apex/skills/apex-azure-defaults/references/billing-applicability-baseline.md`
+     - Reconciled with [`pricing-guidance.md`](../../plugins/apex/skills/apex-azure-defaults/references/pricing-guidance.md)
      - Linked from [`03-architect.agent.md`](../../plugins/apex/com.github.copilot/agents/03-architect.agent.md) and
        [`cost-estimate-subagent.agent.md`](../../plugins/apex/com.github.copilot/agents/cost-estimate-subagent.agent.md)
    - **Changes:**
-     - Document verified Microsoft Learn billing semantics (with official URL + verification date) for high-frequency
-       APEX resources:
-       - App Service regional VNet integration ($0 additional feature charge on supported plans including PremiumV4)
-       - Azure Private DNS (billed per hosted zone-month + query volume; no per-record-set charge)
-       - Log Analytics `PerGB2018` (first 31 days interactive retention included in ingestion price)
-       - Private Endpoints (hourly endpoint charge + inbound/outbound processed GB; no charge when `0 GB`)
-       - User-Assigned Managed Identity & Diagnostic Settings ($0 resource fee; destination ingestion billed separately)
-     - Eliminates the `cost-estimate-subagent` `FAILED` bounce-back loop to `03-architect`.
+     - Verify each billing rule against current official Microsoft Learn documentation before authoring (recording
+       exact URL, verification date, applicable tier/SKU conditions, and explicit non-waiver limitations), and reconcile
+       any discrepancies with existing `pricing-guidance.md` recipes:
+       - App Service regional VNet integration (verify `$0` additional feature charge on supported plans incl. PremiumV4;
+         note gateway/egress exclusions)
+       - Azure Private DNS (billed per hosted zone-month + query volume; verify no per-record-set charge)
+       - Log Analytics `PerGB2018` included interactive retention period (**reconcile 30-day vs 31-day** against
+         current Microsoft Learn docs and update `pricing-guidance.md:539` so both references agree)
+       - Private Endpoints (hourly endpoint charge **always applies** while provisioned; inbound/outbound data-processed
+         meter is separate and contributes `$0` only for the data-processed component when `0 GB` is confirmed — never
+         waives the hourly charge)
+       - User-Assigned Managed Identity & Diagnostic Settings (`$0` resource fee; destination ingestion/storage billed
+         separately)
+     - Retain request-specific applicability checks: baseline facts never override conflicting request constraints or
+       exempt unverified services.
 
-4. **Split `pricing-guidance.md` under 20 KB**
+4. **Split `pricing-guidance.md` under 20 KB + reference link validation**
    - **Files:**
      - [`plugins/apex/skills/apex-azure-defaults/references/pricing-guidance.md`](../../plugins/apex/skills/apex-azure-defaults/references/pricing-guidance.md)
      - New overflow reference `plugins/apex/skills/apex-azure-defaults/references/pricing-guidance-advanced.md`
+     - [`tools/scripts/validate-plugins.mjs`](../../tools/scripts/validate-plugins.mjs)
    - **Changes:**
      - Keep core monthly-estimate rules, OData query patterns, and batch workflow in `pricing-guidance.md` (`<18 KB`)
        so it loads in **1 `view` call** without truncation.
      - Move brownfield assessment normalization, portfolio budget tiers, and rare meter recipes into
        `pricing-guidance-advanced.md`, loaded only when triggered.
+     - Update all existing anchor/link consumers pointing into `pricing-guidance.md` and extend
+       [`validate-plugins.mjs`](../../tools/scripts/validate-plugins.mjs) to validate Markdown links and `#fragment`
+       anchors across skill `references/` files (not only agents and top-level `SKILL.md`).
 
 ---
 
-### Phase 2 — Eliminate Double-Dispatch Review Overhead *(Target: ~4–6 min saved per reviewed step)*
+### Phase 2 — Per-Step Closure Contract to Eliminate Double-Dispatch Review Overhead *(Target: ~4–6 min saved per reviewed step)*
 
 - **Files:**
   - [`plugins/apex/com.github.copilot/agents/apex.agent.md`](../../plugins/apex/com.github.copilot/agents/apex.agent.md)
@@ -133,29 +158,48 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
   - [`plugins/apex/com.github.copilot/agents/05-iac-planner.agent.md`](../../plugins/apex/com.github.copilot/agents/05-iac-planner.agent.md)
   - [`plugins/apex/skills/apex-workflow-engine/references/practical-workflow.md`](../../plugins/apex/skills/apex-workflow-engine/references/practical-workflow.md)
 - **Changes:**
-  - When a specialist returns `REVIEW_REQUIRED` and the parent `apex` orchestrator dispatches `rubber-duck`:
-    - If `rubber-duck` returns `APPROVED` with `0 must_fix` and `0 should_fix` (and `apex_review(validate)` passes with
-      `verifyCurrent: true`), allow the **parent `apex` orchestrator** to execute the deterministic closure
-      (`apex_session(complete_step)` + `00-handoff.md` / `README.md` status update) directly — eliminating cold start
-      #2 of the specialist agent on clean passes.
-    - Re-dispatch the specialist only when `overall_assessment` is `NEEDS_REVISION` or `BLOCKED`, or when substantive
-      artifact edits are needed.
+  - Define an explicit **per-step parent closure contract** (never a blanket "clean review closes any step" shortcut):
+    - Parent direct closure is eligible **only** when **all** of the following hold:
+      1. **All required independent reviews for that step** have completed and been recorded via `apex_review(record)`
+         and validated via `apex_review(validate, verifyCurrent=true)` (e.g., Step 2 requires **both** Architecture
+         review and Cost Estimate review).
+      2. Every required review returned `overall_assessment: "APPROVED"` with `0 must_fix` and `0 should_fix`.
+      3. Terminal `review_audit` recording, cycle-result selection, and step checkpointing are executed by the parent
+         using `apex_session` (matching [`practical-workflow.md`](../../plugins/apex/skills/apex-workflow-engine/references/practical-workflow.md)).
+      4. All step-specific deterministic checks (H2 order, manifest/contract/handoff checks) already passed on the
+         current artifact hashes and are attested in the specialist's `REVIEW_REQUIRED` handoff receipt.
+      5. Independent human approval / gate authorization is already evidenced and recorded per gate rules (e.g., Step 4
+         readiness and approval gates in [`05-iac-planner.agent.md`](../../plugins/apex/com.github.copilot/agents/05-iac-planner.agent.md)
+         remain mandatory; use existing atomic transition where applicable).
+    - If **any** condition is unmet — `NEEDS_REVISION`/`BLOCKED`, unresolved `should_fix`, missing second review,
+      unverified step-specific checks, or missing readiness/approval evidence — control **must** return to the
+      specialist agent.
 
 ---
 
 ### Phase 3 — Trim Hot-Path Prompt Bloat & Batch `apex_session` Calls *(Target: ~3–5 min saved per step)*
 
-1. **Keep hot-path agent prompts under 20 KB**
+1. **Keep hot-path agent prompts under 20 KB & avoid unsafe validation caching**
    - Extract standalone brownfield assessment, multi-subscription intake, and rare recovery procedures from
      [`02-requirements.agent.md`](../../plugins/apex/com.github.copilot/agents/02-requirements.agent.md) (`28.9 KB`) and
      [`03-architect.agent.md`](../../plugins/apex/com.github.copilot/agents/03-architect.agent.md) (`28.4 KB`) into
      on-demand skill references loaded only when those modes are active.
-   - Avoid redundant `validate_sku_manifest` calls when the manifest SHA-256 has not changed since the last validation.
+   - Eliminate redundant mid-step `validate_sku_manifest` calls within a single turn, **without** caching validation
+     results by manifest SHA-256 alone (since [`validate-sku-manifest.mjs`](../../tools/scripts/validate-sku-manifest.mjs)
+     also depends on companion Markdown, session state, VNet references, schema, and time-dependent freshness). Always
+     rerun `validate_sku_manifest` at step gates (or key any future cache on all dependent file hashes + freshness
+     inputs).
 
-2. **Compound `apex_session` batching**
-   - Add a batch helper in [`tools/mcp-servers/apex-mcp/src/server.ts`](../../tools/mcp-servers/apex-mcp/src/server.ts)
-     (or `apex-recall`) so recording multiple material inputs + granting phase scope + syncing assessment views +
+2. **Compound `apex_session` batching with explicit failure semantics**
+   - Add a compound batch action in [`tools/mcp-servers/apex-mcp/src/server.ts`](../../tools/mcp-servers/apex-mcp/src/server.ts)
+     (backed by `apex-recall`) so recording multiple material inputs + granting phase scope + syncing assessment views +
      checkpointing can execute in **1–2 MCP calls** instead of 6–10 sequential turns.
+   - **Failure & provenance semantics:**
+     - Define strict execution ordering and pre-validation before state mutation; either commit atomically in a single
+       `write_state` transaction or return explicit per-operation receipts with resumable partial-failure status so
+       authority and projections can never drift silently.
+     - Never infer human approval or gate authorization from a successful batch call (`permission_granted: false`
+       invariant preserved on every record).
 
 ---
 
@@ -168,9 +212,18 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
   - Replace the single 40-minute monolithic `copilot -p` invocation in `--agent-driven` mode with **step-scoped
     invocations** (`Step 1` → `Step 2` → `Step 3.5` → `Step 4` → `Step 5`) sharing the same `workspace`,
     `isolatedHome`, and `apex_session` state.
-  - Apply per-step timeouts (e.g., 10–12m per step) and at most 1 bounded retry on transient single-turn API stalls
-    (`ETIMEDOUT`), recording per-step duration, turn counts, and token totals in `run-<runId>.json`.
+  - **Reconciliation & step-completion receipts (prevents duplicate consequential work):**
+    - Never treat process exit `0` alone as proof that a step completed. Require a validated step-specific completion
+      receipt verified against persisted `00-session-state.json` (step status `complete`, required artifacts/hashes
+      present) before advancing to the next step.
+    - Before retrying after a per-step timeout (`ETIMEDOUT`, cap: 1 retry per step), reconcile persisted session state,
+      `events.jsonl` review records, and `request-ledger.json` outstanding pricing reservations so retries resume from
+      actual persisted state rather than re-dispatching completed reviews, re-spending pricing budget, or re-crossing a
+      gate.
+  - Record per-step duration, turn counts, reconciliation state, and token totals in `run-<runId>.json`.
   - Keep zero cloud writes in preview mode and preserve all existing static/handoff/tree-hash assertions.
+  - **Tests:** Add unit tests in [`tools/tests/e2e-harness.test.mjs`](../../tools/tests/e2e-harness.test.mjs) covering
+    timeout-after-dispatch reconciliation and timeout-after-completion recognition.
 
 ---
 
