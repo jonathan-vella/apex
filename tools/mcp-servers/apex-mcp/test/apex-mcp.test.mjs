@@ -141,6 +141,56 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.notEqual(handoffRes.isError, true);
   assert.equal(handoffRes.structuredContent.result.project, "demo");
 
+  // 3b. apex_session batch (success + stop-on-error partial-failure receipts + permission_granted: false)
+  const batchOk = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: {
+      workspace,
+      action: "batch",
+      operations: [
+        { action: "checkpoint", args: ["demo", "1", "phase_1_batch_test"] },
+        { action: "show", args: ["demo"] },
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(batchOk.isError, true, JSON.stringify(batchOk));
+  assert.equal(batchOk.structuredContent.ok, true);
+  assert.equal(batchOk.structuredContent.permission_granted, false);
+  assert.equal(batchOk.structuredContent.completedCount, 2);
+  assert.equal(batchOk.structuredContent.committedCount, 2);
+  assert.equal(batchOk.structuredContent.failedIndex, null);
+  assert.equal(batchOk.structuredContent.resumeFromIndex, null);
+  assert.equal(batchOk.structuredContent.reconciliationRequired, false);
+  assert.equal(batchOk.structuredContent.reindexRequired, false);
+  assert.equal(batchOk.structuredContent.receipts.length, 2);
+
+  const batchPartial = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: {
+      workspace,
+      action: "batch",
+      operations: [
+        { action: "show", args: ["demo"] },
+        { action: "checkpoint", args: ["nonexistent-project-xyz", "1", "p"] },
+        { action: "handoff", args: ["demo"] },
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(batchPartial.isError, true);
+  assert.equal(batchPartial.structuredContent.ok, false);
+  assert.equal(batchPartial.structuredContent.permission_granted, false);
+  assert.equal(batchPartial.structuredContent.completedCount, 1);
+  assert.equal(batchPartial.structuredContent.committedCount, 1);
+  assert.equal(batchPartial.structuredContent.failedIndex, 1);
+  assert.equal(batchPartial.structuredContent.resumeFromIndex, 1);
+  assert.equal(batchPartial.structuredContent.remainingCount, 2);
+  assert.equal(batchPartial.structuredContent.reconciliationRequired, false);
+  assert.equal(batchPartial.structuredContent.reindexRequired, false);
+  assert.equal(batchPartial.structuredContent.receipts.length, 2);
+  assert.equal(batchPartial.structuredContent.receipts[1].outcome, "failed");
+
   // 4. apex_requirements (TS port of validate_question_batching.py + discovery_form)
   const validForm = await server.request("tools/call", {
     name: "apex_requirements",

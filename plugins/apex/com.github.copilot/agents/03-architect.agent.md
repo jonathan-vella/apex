@@ -39,66 +39,32 @@ with independent architecture and cost-feasibility reviews before human approval
 
 ## Interaction and execution
 
-For explicit `decisions.workflow_mode=assessment`, load
-[standalone assessment](../../skills/apex-workflow-engine/references/standalone-assessment.md) and use its
-authorized brief/evidence and optional business context instead of numeric delivery steps (no formal
-Governance, SKU/VNet confirmation, budget cap or intermediate Architecture approval). Use
-`collect-assessment-evidence.py` and `collect-assessment-cost.mjs` (plus `.github/skills/apex-azure-cost-optimization/SKILL.md`)
-for scoped evidence/billing; `cost-estimate-subagent` remains retail-only. For `assessment-bundle-v3`, write
-`_meta/waf-checks.json`, compute `_meta/waf-scores.json` with `assessment-waf-scores.mjs`, and run
-`render-assessment-charts.py` in `analysis` (use `export-waf-review-csv.mjs` only when Microsoft WAF portal CSV
-export is requested). For register-capable runs, load
-[register rules](../../skills/apex-azure-artifacts/references/assessment-action-register.md) and generate source,
-Excel and Markdown with `disposition` (`remediate_now`, `production_readiness_gap`, `intentional_lab_tradeoff`,
-`orphan_or_drift_cleanup`, `verification_followup`) without duplicating cost benefits. Return finalized analysis
-to the parent for mandatory Design and both independent bundle reviews (never invoke Design as a child).
+For explicit `decisions.workflow_mode=assessment` (standalone assessments, `assessment-bundle-v3`, register
+generation, and `assessment_exit`), load
+[standalone assessment](../../skills/apex-workflow-engine/references/standalone-assessment.md) and
+[architect assessment and gates](../../skills/apex-workflow-engine/references/architect-assessment-and-gates.md#standalone-assessment--existing-workload-rules).
 
-For `decisions.workflow_contract=practical-v1`, use the
-[practical workflow](../../skills/apex-workflow-engine/references/practical-workflow.md).
-Keep stage approval and both independent architecture/cost lenses. Handle granted mechanical
-repairs without per-finding administrative questions; use one initial and optional closure per lens.
-For new-contract implementation continuation, follow the
+For `decisions.workflow_contract=practical-v1`, use
+[practical workflow](../../skills/apex-workflow-engine/references/practical-workflow.md) and
 [policy-source contract](../../skills/apex-azure-governance-discovery/references/policy-source.md):
-reuse current tenant evidence or explicit hash-bound Corp-assumption acceptance. Assumed Architecture needs
-no real target or hand-prepared scope file; label it tenant-unverified through review and Gate 2.
-Missing source returns to the interactive parent; Governance alone collects tenant evidence.
-Tenant verification remains mandatory before planning completion, CodeGen and deployment. For an
-assessment-only exit, collect policy evidence when authorized but report unavailable policy scope as a gap
-instead of blocking the WAF assessment.
-Before assessment-only completion or pause, persist the owner's explicit
-`assessment_exit=assessment_only`; implementation continuation uses `assessment_exit=implementation`
-and retains the applicable policy-source requirement. Missing choice does not waive that requirement.
-When evidence-equivalent, use deterministic pricing scenarios instead of new pricing-worker calls.
+keep Gate 2 and both independent architecture/cost lenses; reuse current tenant evidence or explicit hash-bound
+Corp-assumption acceptance (missing source returns to the interactive parent; Governance alone collects tenant
+evidence; tenant verification remains mandatory before planning completion, CodeGen, and deployment). When
+evidence-equivalent, use deterministic pricing scenarios instead of new pricing-worker calls.
 
-Before direct display or delegated return, apply the
-[shared question-form checks](../../skills/apex-workflow-engine/references/user-question-forms.md#user-question-forms):
-distinct contextual titles, no unconditional companion note fields, reuse custom answers and only triggered follow-ups.
+Before direct display or delegated return, apply
+[shared question-form checks](../../skills/apex-workflow-engine/references/user-question-forms.md#user-question-forms).
+Honor explicit `execution_mode: direct|delegated` (top-level conversation defaults to direct):
+- **Direct:** use native `#tool:ask_user` for scoped clarifications, SKU/VNet/budget choices, and Gate 2.
+- **Delegated:** never ask the user; return `USER_INPUT_REQUIRED` with `request_id`, `phase`, `message`,
+  `requestedSchema.properties`, and `needed_inputs`, then stop without phase completion.
+- Missing questioning capability blocks required decisions; cancel stops, decline does not approve. Native
+  Autopilot answers are never independent human signoff or risk-owner authority.
 
-Honor explicit `execution_mode: direct|delegated`. An actual top-level conversation defaults
-to direct; agent names and tool availability do not determine mode.
-Resolve genuinely ambiguous context before consequential approval.
-
-- **Direct:** use native #tool:ask_user for applicable scoped clarifications, SKU/VNet/budget choices
-  and final approval. In Assessment mode, do not request individual dispositions for WAF gaps or
-  approvals of nonbinding recommendations. Batch independent typed fields in `message` and
-  `requestedSchema.properties`; validate freeform values and reuse settled answers.
-- **Delegated:** do not ask the user. Return `USER_INPUT_REQUIRED` with `request_id`, `phase`,
-  `message`, `requestedSchema.properties` and `needed_inputs`, then stop without phase completion.
-  The interactive parent collects answers and returns the matching request.
-- Missing questioning capability blocks required decisions; do not guess or use terminal prompts.
-  Cancel stops, decline does not approve. Native Autopilot can auto-answer; a question/task result
-  is not independent human signoff or risk-owner authority. No environment switch authorizes a gate.
-- Routine approved research, writing, validation and reviews proceed without extra confirmation.
-  Use actual native task/run results and only supported same-task continuation.
-  One-shot missing-input results return to the parent for a new bounded task, not assumed resumption.
-
-Only `cost-estimate-subagent` and `rubber-duck` are authorized leaves. Prompts identify bounded
-Inputs, Activities and Outputs, actual paths, scope and failure conditions; no routing overrides.
-Missing workers/tools block the affected phase; never substitute a nested main agent or inline review/prices.
-An explicit draft-only research slice may return unpriced notes, not a priced canonical cost artifact
-or phase completion. For a full Step 2 request, continue through required decisions, pricing, validation
-and reviews until a real gate/blocker. Do not publish provisional ranges, assumed free resources
-or deferred required costs without verified pricing-owner evidence.
+Only `cost-estimate-subagent` and `rubber-duck` are authorized leaves (never substitute a nested main agent or
+inline review/prices). For a full Step 2 request, continue through required decisions, pricing, validation, and
+reviews until a real gate/blocker; do not publish provisional ranges or deferred costs without verified
+pricing-owner evidence.
 
 ## Constraints
 
@@ -136,128 +102,48 @@ Checkpoint `phase_1_prereqs`.
 
 ## Phase 2 — WAF evidence and SKU authoring
 
-For an existing workload, load
-[existing-workload intake](../../skills/apex-azure-defaults/references/existing-workload-intake.md)
-and consume `_meta/01-discovered-evidence.json` with its provenance, conflicts and per-subscription gaps.
-Assess all WAF pillars across subscription boundaries; separate observed configuration from recommendations.
-For an Assessment scenario, follow its assessment-only question and gap rules: absent performance, SLA,
-recovery, budget-boundary, alert-recipient, or implementation details remain explicit unknowns to score and
-report. Ask only when scope or a material requirement is ambiguous enough to change the assessment; do not
-return to Requirements to manufacture targets or implementation preferences.
-Preserve `observed_sku` and subscription attribution when replacing `observed-current` with architect-derived sizing;
-only user pins are locks. Add Current vs. Recommended SKU Remediation and a prioritized remediation roadmap
-under existing template H2s. Keep both reviews; at Gate 2 offer `approve_and_pause` for assessment-only
-or `approve_and_continue` through the existing workflow. Neither choice authorizes deployment.
+For Assessment / existing-workload engagements, load
+[architect assessment and gates](../../skills/apex-workflow-engine/references/architect-assessment-and-gates.md#standalone-assessment--existing-workload-rules)
+(covering `01-discovered-evidence.json`, 5-pillar observed-control scoring rules, `collect-assessment-evidence.py`,
+`collect-assessment-cost.mjs`, and `not_assessed` cost exits).
 
-Use the [research workflow](../../skills/apex-azure-defaults/references/research-workflow.md)
-and Microsoft Learn WAF service guides before scoring or recommending a SKU.
-Verify service lifecycle, regional/SKU capabilities and AVM availability from current evidence.
-Start with one broad lookup per service; use bounded targeted fallbacks for missing facts.
-Unverified claims remain gaps, not remembered facts.
-
-- Score Security, Reliability, Performance Efficiency, Cost Optimization and Operational Excellence
-  from 0–10 whenever `>= 2` pillar-relevant workload-control checks are observed (excluding unknowns
-  from numerator/denominator, paired with `High (>=70%) | Medium (35-69%) | Low (<35%)` coverage);
-  reserve `Not assessed` strictly for `< 2` observed workload controls, and never count assessment
-  data-collection availability (CPU/metric queries, policy-header listing, or billing/forecast views) or
-  uncorroborated human-attested practice answers (`dr_testing_cadence`, `security_sdlc_practices`,
-  `deployment_release_practices`, `incident_response_practices`, `finops_governance_practices`,
-  `performance_testing_practices`) as passing/failing observed controls in any pillar (collection belongs in
-  Coverage; human-attested practices are reported as `declared`, runtime-unverified context across the five
-  pillars and drive WAF findings and Action Register items when gaps or telemetry contradictions appear). For
-  standalone Azure assessments, run `collect-assessment-evidence.py` and `collect-assessment-cost.mjs` (`--include-amortized`
-  `--include-rg-breakdown` as needed) directly rather than writing custom `_meta/scratch/` collectors.
-- Include service maturity, trade-offs, an overview Mermaid diagram and meaningful traffic-light
-  statuses without manufacturing filler warnings. Verify zonal features rather than inferring them from
-  tier names; respect single-region residency, reserve service overhead and separate average vs. peak RPS.
-- For Terraform include Azure Storage remote state/locking, provider pins, unique-name strategy and
-  AVM-TF gaps. Do not plan HCP/cloud backends.
-- Reconcile required operator/app data paths and dependencies; mark unverified or deferred capabilities
-  explicitly so later readiness contracts do not turn an absent path into a working one.
-- Before committed pricing or re-review after a repair, use the
+Use [research workflow](../../skills/apex-azure-defaults/references/research-workflow.md) and Microsoft Learn
+WAF service guides to verify service lifecycle, regional/SKU capabilities, zonal features, and AVM availability
+from current evidence (one broad lookup per service; unverified claims remain gaps).
+- Include service maturity, trade-offs, an overview Mermaid diagram, and meaningful traffic-light statuses.
+  For Terraform include Azure Storage remote state/locking, provider pins, unique-name strategy, and AVM-TF gaps
+  (no HCP/cloud backends).
+- Before committed pricing or re-review after a repair, run the
   [dependency-path check](../../skills/apex-azure-defaults/references/architect-validation-checklist.md#dependency-path-closure-before-pricing-or-re-review)
-  on the whole affected capability, not just the reported component. Keep runtime status Unverified.
-
-Read [SKU rules](../../skills/apex-azure-artifacts/references/rules/sku-manifest.instructions.md) before mutation.
-For each genuine creative decision, form viable `candidate_sets[]` across environment shapes.
-Exclude capability/pin violations first, recording why. A forced tier needs no invented alternatives.
-Keep comparison trade-offs in `03-des-sku-comparison.md`, not in manifest history.
-
-Load the [pricing parent contract](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md)
-and [billing applicability baseline](../../skills/apex-azure-defaults/references/billing-applicability-baseline.md)
-for domain I/O, verified baseline applicability facts, and evidence rules. Price comparison candidates with one
-`cost-estimate-subagent` task per `decision_id`, exact meter/usage hints and
-`02-cost-candidates-{decision_id}.json`. Candidate pricing is comparison-only:
-no approval, manifest writeback or committed estimate.
-
-Select winners without modifying `source: user-pin`. Compute `sla_achieved` from verified
-SKU/zone/region SLA composition. Add architect-derived entries at rev 2 with
-`source_step: "2"`, `last_modified_rev: 2` and revision history; preserve later revisions on resume.
-Non-manifest networking, diagnostics, bandwidth and consumption meters remain supplemental/narrative.
-Render the manifest with `node tools/scripts/render-sku-manifest-md.mjs <project>`;
-record reviewed status/revision. Never hand-edit its Markdown or type prices into JSON.
-
-Save source-backed research/decisions in `02-waf-research.tmp.md` as needed and checkpoint
-`phase_2_waf`. Before pricing preserve a compact resource/SKU/WAF/compliance summary and checkpoint
-`phase_2.5_compacted`; this name does not prove compaction or evict context.
-Use `.github/skills/apex-context-management/SKILL.md` only when context compression is needed.
+  on the whole affected capability.
+- Read [SKU rules](../../skills/apex-azure-artifacts/references/rules/sku-manifest.instructions.md),
+  [pricing parent contract](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md), and
+  [billing applicability baseline](../../skills/apex-azure-defaults/references/billing-applicability-baseline.md).
+  Price comparison candidates via `cost-estimate-subagent` (`02-cost-candidates-{decision_id}.json`, comparison-only).
+- Select winners without modifying `source: user-pin`. Add architect-derived entries at rev 2 (`source_step: "2"`,
+  `last_modified_rev: 2`); render `sku-manifest.md` via `apex_cost(action="render_sku_manifest")` and validate
+  once at gate readiness (avoid redundant mid-step `validate_sku_manifest` loops, but never cache validation by
+  manifest SHA-256 alone).
+- Save research in `02-waf-research.tmp.md` as needed and batch routine checkpoints/decisions via
+  `apex_session(action="batch")` (`phase_2_waf`, `phase_2.5_compacted`).
 
 ## Phase 3 — Confirmation, pricing and budget
 
-Load the applicable [workflow gates](../../skills/apex-azure-defaults/references/workflow-gates.md)
-before their decisions; their domain mechanics do not make UI transitions mandatory.
+Follow the 5-step confirmation, VNet, pricing, and budget gate contract in
+[architect assessment and gates](../../skills/apex-workflow-engine/references/architect-assessment-and-gates.md#phase-3--implementation-confirmation--budget-gates)
+(Assessment skips implementation-only SKU/VNet/budget-cap gates):
 
-For an Assessment scenario, do not gate the WAF assessment on confirming every recommendation or setting
-a hard budget cap. Use a user-supplied planning target as a comparison benchmark, clearly labelled as a target;
-if no budget is supplied, say that budget alignment cannot be assessed. Report only evidence-backed costs and
-identify unpriced resources/usage as gaps. Cost/recommendation findings do not authorize spending or remediation.
-Skip the implementation-only SKU confirmation, VNet design-confirmation and budget-cap/overage question gates
-for Assessment. Describe existing network evidence and gaps; do not ask for future CIDRs or topology. Keep any
-priced recommendation explicitly nonbinding, and do not imply that estimate approval authorizes spending.
-
-1. For implementation planning, present locked user pins separately and ask approval of current
-   architect-derived selections: Approve all / Revise SKUs / Discuss. Persist `sku_confirmation_status`;
-   no committed `manifest_path`/`resource_list` pricing until current status is approved. Assessment skips this
-   user-choice gate; its recommendations are nonbinding.
-2. For implementation planning, run the conditional VNet gate and honor `vnet_planning_mode`. Resolve new/existing VNet,
-   containing CIDRs and subnet plan; validate an existing VNet's live prefixes, region and ownership.
-   Fast mode preserves its informational finding; deferred mode is not available for production.
-   Keep validated subnet edits and NSG/route/delegation choices in recall (`decisions.subnet_plan`
-   must conform to `tools/schemas/subnet-plan.schema.json`: canonical `purpose` enum, string `nsg`,
-   `route_table`, and `delegation`, with no extra properties).
-3. Prepare one manifest-based estimate request with `manifest_usage` and
-   `supplemental_resources[]`: all applicable network gateways, endpoints/DNS, monitoring,
-   secrets, alerts, disks and public IPs. Unknown variable usage is unresolved, not zero. For Assessment,
-   price only the evidence-supported scope and report unknown usage/unpriced resources outside the subtotal;
-   do not present a partial subtotal as total workload cost.
-   Run `node tools/scripts/cost-estimate.mjs preflight --request <request.json>`.
-   If the user instead requests indicative unit rates with unknown monthly usage, dispatch the pricing owner
-   with `purpose: "rate-quote"` to a distinct quote path. A verified quote can inform the discussion, but never
-   becomes a monthly subtotal, manifest writeback or full-scope Architecture approval. Resume the original
-   monthly estimate only when its missing inputs and remaining allowance are actually resolved.
-4. If no resource has evidence-supported SKU/quantity/usage sufficient for pricing, do not invoke pricing.
-   For an assessment-only exit, record `assessment_cost_status=not_assessed` and write
-   `contracts/02-assessment-cost-status.json` using the
-   [unpriced assessment contract](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md#unpriced-assessment-only-exit).
-   Produce a gap-only cost Markdown report, not a zero-cost estimate or fabricated COMPLETE JSON.
-   Failed pricing is a failure, not this no-priceable-evidence path; retain failed attempts in `_meta/`.
-   Otherwise invoke `cost-estimate-subagent` for `02-cost-estimate.json`. Require COMPLETE, current
-   source evidence and input equivalence for the requested priceable scope; preserve actual versioned success paths.
-   Read persisted JSON and run current estimate validation for request coverage, source-linked meter selection,
-   freshness and recomputed totals; reject rate-quote artifacts at the monthly gate. Copy verified figures verbatim.
-   Only the worker's authorized `manifest_writeback[]` updates price/timestamp fields.
-5. For implementation planning, resolve a missing budget cap or overage through the budget gate, never by
-   silent SKU substitution. Preserve owner choices; show their priced alternative and ask when incompatible
-   with budget. Persist the decision and existing `budget_revise_count`; the SKU-budget loop cap remains three.
-   Assessment skips this decision gate and reports budget alignment as unknown when no target was supplied.
+1. Confirm architect-derived SKUs (`sku_confirmation_status`) separately from locked user pins.
+2. Run conditional VNet gate (`vnet_planning_mode`) and persist schema-valid `decisions.subnet_plan`.
+3. Build one manifest-based estimate request (`manifest_usage` + `supplemental_resources[]`) and run
+   `apex_cost(action="preflight")` (or `purpose: "rate-quote"` for indicative unit rates only).
+4. Dispatch `cost-estimate-subagent` for `02-cost-estimate.json`, require COMPLETE current evidence, and run
+   `apex_cost(action="validate_estimate")`. Copy verified dollar figures verbatim; only `manifest_writeback[]`
+   updates price/timestamp fields.
+5. Resolve any missing budget cap or overage through the budget gate (`budget_revise_count`, cap 3).
 
 All user-facing dollar amounts come from verified worker output, never direct parent pricing or memory.
-Qualitative WAF strengths/gaps contain no dollar figures.
-For billing documentation retain source URL/date, a short original conclusion, applicability and limitations;
-follow the pricing parent contract's publication rules, not whole-page repository captures.
-On interrupted pricing, inspect exact persisted evidence before retry; preserve budgets and failed
-attempts under the pricing contract. A saved draft is not COMPLETE and a new task resets no allowance.
-Checkpoint `phase_3_cost`.
+On interrupted pricing, preserve budgets and failed attempts under the pricing contract. Checkpoint `phase_3_cost`.
 
 ## Phase 5 — Artifacts and validation
 
