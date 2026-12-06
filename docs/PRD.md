@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD): APEX Agent Plugins 1.0.0
 
-**Date**: 2026-11-27 *(Updated 2026-12-04 for v1.1.1)*
-**Status**: Shipped (`apex@apex-plugins` v1.1.1)
+**Date**: 2026-11-27 *(Updated 2026-12-06 for v1.2.0 + latency optimization roadmap)*
+**Status**: Shipped (`apex@apex-plugins` v1.2.0) — Latency optimization planned
 **Owner**: Jonathan Vella (`@jonathan-vella`)
-**Execution Plan**: [apex-agent-plugins-migration.md](./exec-plans/apex-agent-plugins-migration.md)
+**Execution Plans**: [apex-agent-plugins-migration.md](./exec-plans/apex-agent-plugins-migration.md) · [apex-repo-onboarding.md](./exec-plans/apex-repo-onboarding.md) · [apex-workflow-latency-optimization.md](./exec-plans/apex-workflow-latency-optimization.md)
 **Backlog**: [BACKLOG.md](./BACKLOG.md)
 **Architecture**: [ARCHITECTURE.md](./ARCHITECTURE.md)
 
@@ -89,3 +89,7 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
   approved deployment routing).
 - **Zero collisions** when installed alongside `microsoft/azure-skills`.
 - **Clean brownfield adoption** in a repo with zero APEX files.
+- **Responsive multi-agent execution** (planned in [apex-workflow-latency-optimization.md](./exec-plans/apex-workflow-latency-optimization.md)):
+  batched `apex_cost` / `apex_session` operations, parallel `pricing_get` fan-out, `<20 KB` hot-path agent/reference
+  prompts, single-pass parent closure on clean `APPROVED` reviews, and step-scoped agent-driven E2E canaries completing
+  Steps 1→5 without weakening any provenance, review, or approval gate.
