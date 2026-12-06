@@ -36,6 +36,7 @@ import {
   assertLiveDeployBudget,
 } from "./e2e-bicep-canary.mjs";
 import { validateIacHandoffs } from "./validate-iac-handoff.mjs";
+import { runAgentDrivenStepPipeline, runProcessTreeSafe } from "./_lib/e2e-step-runner.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const BUILT_PLUGINS_DIR = path.join(REPO_ROOT, "dist", "plugins");
@@ -640,59 +641,68 @@ export async function runTerraformCanary({
       });
 
       const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
-      const prompt = buildTerraformAgentDrivenPrompt({
+      const basePrompt = buildTerraformAgentDrivenPrompt({
         projectName: TERRAFORM_CANARY_PROJECT,
         region,
         rgName,
         statePath: localStatePath,
         pluginSkillsRoot,
       });
-      const copilotArgs = [
-        "-p",
-        prompt,
-        "--agent",
-        "apex:apex",
-        "--add-dir",
-        builtPluginsReal,
-        "--add-dir",
+      const invokeStep = ({ prompt, timeoutMs }) => {
+        const copilotArgs = [
+          "-p",
+          prompt,
+          "--agent",
+          "apex:apex",
+          "--add-dir",
+          builtPluginsReal,
+          "--add-dir",
+          isolatedHome,
+          "--trust-folder",
+          "--no-ask-user",
+          "--allow-tool",
+          "read",
+          "--allow-tool",
+          "write",
+          "--allow-tool",
+          "apex-mcp",
+          "--allow-tool",
+          "apex-azure-mcp",
+        ];
+        return runProcessTreeSafe("copilot", copilotArgs, {
+          cwd: workspace,
+          env: agentEnv,
+          timeoutMs,
+        });
+      };
+
+      const pipelineRes = await runAgentDrivenStepPipeline({
+        workspace,
+        projectName: TERRAFORM_CANARY_PROJECT,
+        track: "terraform",
         isolatedHome,
-        "--trust-folder",
-        "--no-ask-user",
-        "--allow-tool",
-        "read",
-        "--allow-tool",
-        "write",
-        "--allow-tool",
-        "apex-mcp",
-        "--allow-tool",
-        "apex-azure-mcp",
-      ];
-      const agentStart = Date.now();
-      const agentRes = runCmd("copilot", copilotArgs, {
-        cwd: workspace,
-        env: agentEnv,
-        timeoutMs: 2_400_000,
-        allowFail: true,
+        basePrompt,
+        invokeStep,
+        onStepUpdate: (stepReports) => {
+          state.steps.agentDriven = {
+            agent: "apex:apex",
+            stepScoped: true,
+            steps: stepReports,
+            workspaceFiles: listFilesRelative(workspace),
+          };
+          saveRunState(stateFile, state);
+        },
       });
       state.steps.agentDriven = {
-        ok: agentRes.ok,
-        exitCode: agentRes.status,
-        error: agentRes.error?.message ?? null,
-        durationMs: Date.now() - agentStart,
+        ok: pipelineRes.ok,
         agent: "apex:apex",
-        stdoutTail: agentRes.stdout.slice(-20_000),
-        stderrTail: agentRes.stderr.slice(-10_000),
+        stepScoped: true,
+        durationMs: pipelineRes.durationMs,
+        totals: pipelineRes.totals,
+        steps: pipelineRes.steps,
         workspaceFiles: listFilesRelative(workspace),
       };
       saveRunState(stateFile, state);
-
-      if (/USER_INPUT_REQUIRED/i.test(`${agentRes.stdout}\n${agentRes.stderr}`)) {
-        throw new Error("Agent-driven Terraform canary blocked on USER_INPUT_REQUIRED.");
-      }
-      if (!agentRes.ok) {
-        const errSuffix = agentRes.error?.message ? `\n${agentRes.error.message}` : "";
-        throw new Error(`Agent-driven copilot -p failed (exit ${agentRes.status}):\n${agentRes.stderr || agentRes.stdout}${errSuffix}`);
-      }
       mainPath = path.join(tfDir, "main.tf");
       if (!fs.existsSync(mainPath)) {
         throw new Error(

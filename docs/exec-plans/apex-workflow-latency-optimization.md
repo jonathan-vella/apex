@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Planned (Reviewed by `rubber-duck` on 2026-12-06; all 4 blocking & 4 non-blocking findings incorporated)
+- **State**: Implemented (Phases 1–3 merged in `#629`, `#630`, `#631`; Phase 4 in PR)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-06
 - **Updated**: 2026-12-06
