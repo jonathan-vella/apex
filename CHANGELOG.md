@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-07
+
+### Fixed
+
+- Unblocked direct Retail API fallback (`fetch-retail-price-evidence.mjs`) for captured MCP attempts carrying conjunctive OData `filter` predicates across `missing_tier_metadata`, `single_non_hourly_missing_tier_metadata`, `empty_result`, and `transient_exhausted` while keeping outbound Retail API URLs filterless and rejecting disjunctive/contradictory/mismatched predicates (#635).
+- Added missing `SERVICE_QUERY_GROUP_ALIASES` (`App Service`, `Azure Container Registry`, `Azure Application Gateway`, `Azure Virtual Machines`), separated NAT Gateway catalog discovery (`Virtual Network`) from strict line-level NAT meter matching, and emitted field-specific `assertQueryAppliesToPreflight` diagnostics (#635).
+- Enabled verified same-request versioned retry evidence reuse (e.g. `02-cost-estimate-r2.json` reusing completed captures from `02-cost-estimate.json`) without resetting `request-ledger.json` (#635).
+- Documented canonical `queries[].query` keys in `apex_cost`, accepted `outputPath` fallback in `validate_estimate`, and supported `manifestPath` + `outputPath` in `render_sku_manifest` while rejecting identical resolved paths (#635).
+- Updated `cost-estimate-subagent.agent.md` to serialize `pricing_get` in small bounded cycles (mitigating `@azure/mcp@3.0.0`'s non-concurrent collection crash) and invoke `apex_cost(action="publish", ...)` instead of a repo-relative CLI path (#635).
+
 ## [1.2.2] - 2026-12-07
 
 ### Added
