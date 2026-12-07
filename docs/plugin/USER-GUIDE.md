@@ -128,27 +128,73 @@ copilot plugin list
 
 ### Repository Onboarding (`/apex-onboard` or Standalone CLI)
 
-After installing `apex@apex-plugins`, onboard any Azure IaC repository interactively with **`/apex-onboard`** (or via the standalone CLI bundled at `scripts/apex-onboard.mjs` in `jonathan-vella/apex-plugins`):
+Onboarding prepares an Azure IaC repository for APEX with your team's defaults, local guardrails, and (optionally) automated Azure Policy baseline collection. Everything is **opt-in**, **previews changes before writing**, and is **safe to re-run** without overwriting your existing `.gitignore` or `lefthook.yml` entries.
 
-```bash
-# Preview onboarding changes (dry-run, zero files written)
-node ~/.copilot/installed-plugins/apex-plugins/apex/server/scripts/apex-onboard.mjs \
-  --workspace . --modules governance-baseline,git-hooks,repo-hygiene,copilot-hooks,ci-iac-validation \
-  --mg-id <management-group-id> --iac bicep --region swedencentral --dry-run
+#### Option A — Guided Setup in Copilot *(Recommended)*
 
-# Apply selected modules
-node ~/.copilot/installed-plugins/apex-plugins/apex/server/scripts/apex-onboard.mjs \
-  --workspace . --modules governance-baseline,git-hooks,repo-hygiene,copilot-hooks,ci-iac-validation \
-  --mg-id <management-group-id> --iac bicep --region swedencentral
+1. Open your target repository in **VS Code**, **Copilot CLI**, or **Copilot App** and select **`APEX`**.
+2. Run:
+   ```text
+   /apex-onboard
+   ```
+3. Choose which modules to enable from the interactive checklist:
+
+| Module | What it adds to your repo | Best for |
+|---|---|---|
+| **Repo Hygiene & Defaults** (`repo-hygiene`) | Managed `.gitignore` rules + `.apex/defaults.json` (preferred IaC tool, default Azure region, naming prefix, mandatory tags) | Every repo — `/apex-start` reads these defaults automatically so you aren't re-asked per project |
+| **Git Hooks** (`git-hooks`) | `lefthook.yml` + pre-commit checks for Bicep/Terraform lint and accidental secret/private-state commits | Catching issues before `git push` |
+| **Repo Copilot Hooks** (`copilot-hooks`) | `.github/hooks/apex-repo-hooks.json` (blocks agent writes to `.env`, keys, or raw private policy snapshots) | Extra safety layered on top of APEX's built-in guardrail |
+| **PR CI IaC Validation** (`ci-iac-validation`) | `.github/workflows/apex-iac-validate.yml` (read-only PR checks for Bicep build / Terraform validate; no Azure login needed) | Fast PR checks on `infra/` and `agent-output/` |
+| **MG Governance Baseline** (`governance-baseline`) | Least-privilege Entra OIDC bootstrap script + `.github/workflows/apex-governance-baseline.yml` (refreshes `.github/data/governance-policy-baseline.json.gz` via PR every 3 days) | **Private repos** that want cached Management Group Azure Policy baselines |
+
+4. Review the dry-run file list and confirm to write the files.
+
+#### One-Time Activation Steps *(Only for Modules You Enabled)*
+
+- **If you enabled `git-hooks`**: install the hooks locally once:
+  ```bash
+  lefthook install
+  ```
+- **If you enabled `governance-baseline`** *(private repos only)*: run the generated OIDC bootstrap script once (creates an Entra app with OIDC — no client secrets — and a read-only 7-action custom RBAC role at your Management Group), then run the workflow:
+  - **Windows (PowerShell):**
+    ```powershell
+    .\scripts\setup-apex-governance-oidc.ps1 -ManagementGroupId <your-mg-id>
+    ```
+  - **macOS / Linux / WSL2 (Bash):**
+    ```bash
+    bash scripts/setup-apex-governance-oidc.sh <your-mg-id>
+    ```
+  - Then trigger **Actions → APEX Governance Policy Baseline → Run workflow** to open the initial baseline PR.
+
+> **Security note:** `governance-baseline` fails closed on public repositories because policy baselines contain subscription IDs and policy assignments. Committed baselines speed up pre-Architecture awareness and Phase 0.45 cached runs, while formal `corp-policy-v1` IaC/Deploy gates still require authorized private rule evidence.
+
+#### Option B — Standalone CLI *(For Scripting & Platform Teams)*
+
+Use the bundled `apex-onboard.mjs` script directly to automate onboarding across multiple repositories. Always run with `--dry-run` first to preview changes.
+
+**Windows (PowerShell):**
+```powershell
+$onboard = "$HOME\.copilot\installed-plugins\apex-plugins\apex\server\scripts\apex-onboard.mjs"
+
+# 1. Preview changes (writes nothing)
+node $onboard --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation --iac bicep --region swedencentral --dry-run
+
+# 2. Apply changes
+node $onboard --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation --iac bicep --region swedencentral
 ```
 
-Onboarding is **modular and idempotent** — choose any combination of:
+**macOS / Linux / WSL2 (Bash):**
+```bash
+ONBOARD="$HOME/.copilot/installed-plugins/apex-plugins/apex/server/scripts/apex-onboard.mjs"
 
-- **MG Governance Baseline (`governance-baseline`)**: Generates least-privilege Entra ID OIDC bootstrap scripts (`scripts/setup-apex-governance-oidc.{ps1,sh}`, custom 7-action `APEX Policy Baseline Reader` role, protected `apex-governance` GitHub Environment, zero client secrets) and `.github/workflows/apex-governance-baseline.yml` calling `jonathan-vella/apex-plugins/actions/governance-baseline@<tag>`.
-- **Git Hooks (`git-hooks`)**: Windows-safe `lefthook.yml` with staged-content secret/private-state scanning and Bicep/Terraform lint.
-- **Repo Hygiene & Org Defaults (`repo-hygiene`)**: Managed `.gitignore` block + `.apex/defaults.json` (`repo-defaults-v1`, automatically read by `/apex-start` and `02-requirements`).
-- **Repo Copilot Hooks (`copilot-hooks`)**: Advisory `.github/hooks/apex-repo-hooks.json` layered on top of the plugin's built-in `preToolUse` guardrail.
-- **PR CI IaC Validation (`ci-iac-validation`)**: Read-only `.github/workflows/apex-iac-validate.yml` (`permissions: {}`).
+# 1. Preview changes (writes nothing)
+node "$ONBOARD" --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation --iac bicep --region swedencentral --dry-run
+
+# 2. Apply changes
+node "$ONBOARD" --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation --iac bicep --region swedencentral
+```
+
+Add `governance-baseline` (with `--mg-id <your-mg-id>`) and/or `copilot-hooks` to `--modules` as needed. Run `node "$ONBOARD" --help` to see all flags (`--naming-prefix`, `--policy-source`, `--oidc-trust-mode`, `--json`).
 
 ---
 
