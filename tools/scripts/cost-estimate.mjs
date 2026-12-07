@@ -205,6 +205,17 @@ const SERVICE_QUERY_GROUP_ALIASES = new Map([
   ["storage account", "Storage"],
   ["managed disks", "Storage"],
   ["azure managed disks", "Storage"],
+  ["app service", "Azure App Service"],
+  ["azure app service", "Azure App Service"],
+  ["container registry", "Container Registry"],
+  ["azure container registry", "Container Registry"],
+  ["application gateway", "Application Gateway"],
+  ["azure application gateway", "Application Gateway"],
+  ["virtual machines", "Virtual Machines"],
+  ["azure virtual machines", "Virtual Machines"],
+  ["nat gateway", "NAT Gateway"],
+  ["azure nat gateway", "NAT Gateway"],
+  ["virtual network nat", "NAT Gateway"],
   ["site recovery", "Azure Site Recovery"],
   ["azure site recovery", "Azure Site Recovery"],
   ["cloud hsm", "Azure Cloud HSM"],
@@ -246,6 +257,18 @@ function normalizeQueryGroupService(serviceName) {
     .trim()
     .toLowerCase();
   return SERVICE_QUERY_GROUP_ALIASES.get(key) ?? String(serviceName ?? "").trim();
+}
+
+function serviceMatchesLine(row, lineServiceName) {
+  const lineGroup = normalizeQueryGroupService(lineServiceName);
+  const rowGroup = normalizeQueryGroupService(row?.serviceName);
+  if (rowGroup === lineGroup) return true;
+  // Azure Retail Prices API places NAT Gateway meters under serviceName "Virtual Network".
+  // Require explicit NAT product/meter identity so Private Link or other VNet meters can never match NAT Gateway lines.
+  if (lineGroup === "NAT Gateway" && rowGroup === "Virtual Network") {
+    return /\bnat\b/i.test(`${row?.productName ?? ""} ${row?.meterName ?? ""}`);
+  }
+  return false;
 }
 
 function hasEgressUsage(line) {
@@ -1233,10 +1256,29 @@ function validateOriginalRequest(estimate, catalogs, options, errors) {
       } else if (
         capture.request_binding_sha256 !== currentSnapshot.sha256 ||
         bindingSnapshot.path !== currentSnapshot.path
-      )
-        throw new Error(
-          "Original request/preflight binding differs; existing evidence cannot be rebound without an explicit historical import",
-        );
+      ) {
+        // Allow same-request versioned retry reuse (e.g. 02-cost-estimate-r2.json reusing completed
+        // evidence from 02-cost-estimate.json in the same evidence directory) ONLY when normalized
+        // billing inputs are identical and the prior binding's source archive verifies cleanly.
+        const sameEvidenceDir = path.dirname(bindingSnapshot.path) === path.dirname(currentSnapshot.path);
+        const sameNormalizedRequest =
+          binding.request_sha256 === current.request_sha256 &&
+          stableJson(binding.request_snapshot) === stableJson(current.request_snapshot);
+        let priorSourceVerified = false;
+        if (sameEvidenceDir && sameNormalizedRequest) {
+          const priorBytes = binding.request_source_base64
+            ? Buffer.from(binding.request_source_base64, "base64")
+            : readSource(binding.request_path).bytes;
+          priorSourceVerified =
+            sha256(priorBytes) === binding.request_source_sha256 &&
+            digestObject(normalizedArchive(JSON.parse(priorBytes), binding)) === binding.request_sha256;
+        }
+        if (!priorSourceVerified) {
+          throw new Error(
+            "Original request/preflight binding differs; existing evidence cannot be rebound without an explicit historical import",
+          );
+        }
+      }
     }
     const attemptIds =
       evidence.source === "mcp" ? [evidence.call_id] : evidence.attempts.map((attempt) => attempt.call_id);
@@ -1683,7 +1725,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
           (row) =>
             (companionBandwidth
               ? normalizeQueryGroupService(row.serviceName) === "Bandwidth"
-              : normalizeQueryGroupService(row.serviceName) === normalizeQueryGroupService(input.service_name) &&
+              : serviceMatchesLine(row, input.service_name) &&
                 skuMatchesNative(input.sku, row, input.service_name)) &&
             row.type === expectedPriceType &&
             (!expectedReservationTerm || row.reservationTerm === expectedReservationTerm) &&
@@ -1710,7 +1752,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         }
         if (
           (!companionBandwidth &&
-            (normalizeQueryGroupService(first.serviceName) !== normalizeQueryGroupService(input.service_name) ||
+            (!serviceMatchesLine(first, input.service_name) ||
               !skuMatchesNative(input.sku, first, input.service_name))) ||
           first.currencyCode !== estimate.currency ||
           first.type !== expectedPriceType ||
@@ -2724,16 +2766,40 @@ export function calculateScenarios(estimate, scenarios, options = {}) {
 }
 
 function assertQueryAppliesToPreflight(preflight, query) {
+  const expectedServices = [...new Set(preflight.normalized.lines.map((line) => normalizeQueryGroupService(line.service_name)))];
+  if (!query || typeof query !== "object" || !String(query.serviceName ?? "").trim()) {
+    throw new Error(
+      `Query must apply to the preflight request: missing canonical 'serviceName' (expected canonical keys: serviceName, armRegionName, currencyCode, priceType; preflight services: ${expectedServices.join(", ")})`,
+    );
+  }
   const queryGroup = normalizeQueryGroupService(query.serviceName);
-  const matchingLines = preflight.normalized.lines.filter((line) => {
+  const serviceMatches = preflight.normalized.lines.filter((line) => {
     const lineGroup = normalizeQueryGroupService(line.service_name);
-    const serviceOk = lineGroup === queryGroup || (queryGroup === "Bandwidth" && hasEgressUsage(line));
-    if (!serviceOk) return false;
-    const regionOk =
+    return (
+      lineGroup === queryGroup ||
+      (queryGroup === "Virtual Network" && lineGroup === "NAT Gateway") ||
+      (queryGroup === "Bandwidth" && hasEgressUsage(line))
+    );
+  });
+  if (serviceMatches.length === 0) {
+    throw new Error(
+      `Query must apply to the preflight request: serviceName '${query.serviceName}' (group '${queryGroup}') does not match any preflight line (expected one of: ${expectedServices.join(", ")})`,
+    );
+  }
+  const regionMatches = serviceMatches.filter(
+    (line) =>
       !query.armRegionName ||
       query.armRegionName === (line.billing_region ?? line.region) ||
-      query.armRegionName === "Global";
-    if (!regionOk) return false;
+      query.armRegionName === "Global",
+  );
+  if (regionMatches.length === 0) {
+    const expectedRegions = [...new Set(serviceMatches.map((line) => line.billing_region ?? line.region))];
+    throw new Error(
+      `Query must apply to the preflight request: armRegionName '${query.armRegionName}' does not match preflight regions (${expectedRegions.join(", ")}) for '${query.serviceName}'`,
+    );
+  }
+  const matchingLines = regionMatches.filter((line) => {
+    const lineGroup = normalizeQueryGroupService(line.service_name);
     if (query.armSkuName && lineGroup === queryGroup) {
       return (
         query.armSkuName === line.sku ||
@@ -2742,16 +2808,25 @@ function assertQueryAppliesToPreflight(preflight, query) {
     }
     return true;
   });
+  if (matchingLines.length === 0) {
+    const expectedSkus = [...new Set(regionMatches.map((line) => line.sku))];
+    throw new Error(
+      `Query must apply to the preflight request: armSkuName '${query.armSkuName}' does not match preflight SKUs (${expectedSkus.join(", ")}) for '${query.serviceName}'`,
+    );
+  }
+  if (query.currencyCode !== preflight.normalized.currency) {
+    throw new Error(
+      `Query must apply to the preflight request: currencyCode '${query.currencyCode ?? ""}' does not match preflight currency '${preflight.normalized.currency}' (use canonical key 'currencyCode')`,
+    );
+  }
   const expectedPriceTypes = new Set(
     matchingLines.map((line) => (line.commitment?.type === "reservation" ? "Reservation" : "Consumption")),
   );
-  if (
-    matchingLines.length === 0 ||
-    query.currencyCode !== preflight.normalized.currency ||
-    !["Consumption", "Reservation"].includes(query.priceType) ||
-    !expectedPriceTypes.has(query.priceType)
-  )
-    throw new Error("Query must apply to the preflight request");
+  if (!["Consumption", "Reservation"].includes(query.priceType) || !expectedPriceTypes.has(query.priceType)) {
+    throw new Error(
+      `Query must apply to the preflight request: priceType '${query.priceType ?? ""}' is not allowed for '${query.serviceName}' (expected canonical 'priceType': ${[...expectedPriceTypes].join(" or ")})`,
+    );
+  }
 }
 
 export function executePricingQueryBatch({

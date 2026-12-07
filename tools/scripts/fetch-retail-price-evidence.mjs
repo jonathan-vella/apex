@@ -44,6 +44,54 @@ function isServiceFamilyParserError(attempt) {
   );
 }
 
+function parseStrictOdataFilter(filter) {
+  if (typeof filter !== "string" || !filter.trim() || filter.length > 500 || [...filter].some((c) => c.charCodeAt(0) < 32)) {
+    throw new Error("Invalid query field: filter");
+  }
+  // Reject disjunctive predicates, grouping, or function calls; only conjunctive `field eq 'value'` clauses are valid.
+  const clauses = filter.split(/\s+and\s+/i);
+  const parsed = {};
+  for (const rawClause of clauses) {
+    const clause = rawClause.trim();
+    const match = clause.match(/^([A-Za-z][A-Za-z0-9]*)\s+eq\s+'((?:''|[^'])*)'$/i);
+    if (!match) {
+      throw new Error(`Unsupported or unsafe OData filter clause: ${clause}`);
+    }
+    const [, field, rawVal] = match;
+    if (!FILTERS.includes(field)) {
+      throw new Error(`Unsupported OData filter field: ${field}`);
+    }
+    const value = rawVal.replaceAll("''", "'");
+    if (Object.hasOwn(parsed, field) && parsed[field] !== value) {
+      throw new Error(`Contradictory OData filter field: ${field}`);
+    }
+    parsed[field] = value;
+  }
+  return parsed;
+}
+
+export function normalizeCapturedAttemptQuery(attemptQuery, options = {}) {
+  if (!attemptQuery || typeof attemptQuery !== "object" || Array.isArray(attemptQuery)) {
+    throw new Error("query must be an object");
+  }
+  const effective = {};
+  for (const [key, value] of Object.entries(attemptQuery)) {
+    if (key === "filter") continue;
+    effective[key] = value;
+  }
+  if (Object.hasOwn(attemptQuery, "filter")) {
+    const filterFields = parseStrictOdataFilter(attemptQuery.filter);
+    for (const [field, value] of Object.entries(filterFields)) {
+      if (Object.hasOwn(effective, field) && effective[field] !== value) {
+        throw new Error(`Captured query field '${field}' contradicts filter clause`);
+      }
+      effective[field] = value;
+    }
+  }
+  validateQuery(effective, options);
+  return effective;
+}
+
 function validateQuery(query, options = {}) {
   if (!query || typeof query !== "object" || Array.isArray(query)) throw new Error("query must be an object");
   for (const [key, value] of Object.entries(query)) {
@@ -152,16 +200,16 @@ export function validateFailure(request, options = {}) {
         throw new Error("MCP failure attempt must include query or parameters");
       }
       if (attempt.query) {
-        validateQuery(attempt.query, queryOpts);
+        const effectiveAttemptQuery = normalizeCapturedAttemptQuery(attempt.query, queryOpts);
         if (
-          attempt.query.serviceName !== request.query.serviceName ||
-          attempt.query.currencyCode !== request.query.currencyCode ||
-          attempt.query.priceType !== expectedPriceType
+          effectiveAttemptQuery.serviceName !== request.query.serviceName ||
+          effectiveAttemptQuery.currencyCode !== request.query.currencyCode ||
+          effectiveAttemptQuery.priceType !== expectedPriceType
         ) {
           throw new Error(`MCP evidence must target the same service, ${expectedPriceType} priceType, and currency`);
         }
         for (const key of ["armRegionName", "armSkuName", "productName", "skuName", "meterName"]) {
-          if (attempt.query[key] && request.query[key] && attempt.query[key] !== request.query[key]) {
+          if (effectiveAttemptQuery[key] && effectiveAttemptQuery[key] !== request.query[key]) {
             throw new Error(`MCP evidence query field '${key}' does not match request.query`);
           }
         }
@@ -226,15 +274,15 @@ export function validateFailure(request, options = {}) {
       matching = true;
       continue;
     }
-    validateQuery(attempt.query, queryOpts);
+    const effectiveAttemptQuery = normalizeCapturedAttemptQuery(attempt.query, queryOpts);
     if (
-      attempt.query.serviceName !== request.query.serviceName ||
-      attempt.query.currencyCode !== request.query.currencyCode ||
-      attempt.query.priceType !== expectedPriceType
+      effectiveAttemptQuery.serviceName !== request.query.serviceName ||
+      effectiveAttemptQuery.currencyCode !== request.query.currencyCode ||
+      effectiveAttemptQuery.priceType !== expectedPriceType
     ) {
       throw new Error(`MCP evidence must target the same service, ${expectedPriceType} priceType, and currency`);
     }
-    if (retailQueryUrl(attempt.query, queryOpts).href === retailQueryUrl(request.query, queryOpts).href)
+    if (retailQueryUrl(effectiveAttemptQuery, queryOpts).href === retailQueryUrl(request.query, queryOpts).href)
       matching = true;
     const response = attempt.response?.result ?? attempt.response;
     if (failure.kind === "empty_result") {

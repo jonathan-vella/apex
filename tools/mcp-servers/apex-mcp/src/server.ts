@@ -561,7 +561,11 @@ export function createApexMcpServer(): McpServer {
           .array(
             z.object({
               callId: z.string(),
-              query: z.record(z.string(), z.unknown()),
+              query: z
+                .record(z.string(), z.unknown())
+                .describe(
+                  "Canonical pricing query object using keys: serviceName, armRegionName, currencyCode, priceType ('Consumption'|'Reservation'), plus optional armSkuName, productName, skuName, meterName, filter.",
+                ),
               queryPath: z.string().optional(),
               retryOf: z.string().optional(),
             }),
@@ -771,9 +775,19 @@ export function createApexMcpServer(): McpServer {
         return jsonResult({ ok: true, result: res });
       }
       if (action === "render_sku_manifest") {
+        const rawInPath = targetPath ?? manifestPath ?? null;
+        const resolvedIn = rawInPath ? assertWorkspacePath(realRoot, rawInPath).realPath : null;
+        const resolvedOut = outputPath ? assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath : null;
+        if (resolvedIn && resolvedOut && path.resolve(resolvedIn) === path.resolve(resolvedOut)) {
+          return jsonResult(
+            { ok: false, error: "outputPath cannot resolve to the same file as manifestPath/targetPath" },
+            true,
+          );
+        }
         const res = renderSkuManifestFile({
           project: project ?? null,
-          inPath: targetPath ? assertWorkspacePath(realRoot, targetPath).realPath : null,
+          inPath: resolvedIn,
+          outPath: resolvedOut,
           root: realRoot,
         });
         return jsonResult({ ok: true, ...res });
@@ -802,8 +816,9 @@ export function createApexMcpServer(): McpServer {
         });
         return jsonResult({ ok: true, ...res });
       }
-      if (!targetPath) return jsonResult({ ok: false, error: "targetPath is required for validate_estimate" }, true);
-      const contained = assertWorkspacePath(realRoot, targetPath);
+      const estimatePath = targetPath ?? outputPath;
+      if (!estimatePath) return jsonResult({ ok: false, error: "targetPath (or outputPath) is required for validate_estimate" }, true);
+      const contained = assertWorkspacePath(realRoot, estimatePath);
       const estimate = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
       const result = validateEstimate(estimate, {
         cwd: realRoot,

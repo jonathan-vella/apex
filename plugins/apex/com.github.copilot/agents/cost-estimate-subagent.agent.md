@@ -136,16 +136,16 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
    Use exact kebab-case parameter names in `parameters` (`"price-type"`, `"service-family"`,
    `"include-savings-plan"` — never snake_case `price_type` or `price`, which the MCP server rejects).
    Express meter filters through its OData `filter`; it has no `meterName` input and a bare `service` can be rejected.
-   **Batched parallel execution (preferred for >=2 independent queries):**
-   - Call `apex_cost(action="prepare_queries", requestPath, outputPath, queries=[{ callId, query, retryOf? }, ...])`
-     once to atomically write canonical `*-query.json` files, reserve all call IDs against the shared budget, and mark
-     them issued under a single ledger lock.
-   - Issue `apex-azure-mcp/pricing(command="pricing_get", learn=false)` in **one parallel tool-call turn** ONLY for
-     entries with `dispatch: true` (`dispatchable_call_ids`); never redispatch `already_issued_call_ids` or completed
-     reservations.
-   - Call `apex_cost(action="capture_responses", outputPath, captures=[{ callId, nativeCallId, queryPath, responsePath? }, ...])`
-     once, passing the **exact `nativeCallId`** returned for each `pricing_get` call so every response is strictly
-     verified against its canonical query.
+   **Query execution (serialize `pricing_get` calls to avoid `@azure/mcp@3.0.0` concurrency errors):**
+   - `@azure/mcp@3.0.0` uses a non-concurrent collection internally and can fail under parallel `pricing_get` fan-out.
+     To prevent both concurrency failures and stranded ledger reservations on interruption, run small bounded cycles
+     (1–2 queries per `prepare_queries` call, dispatching `apex-azure-mcp/pricing(command="pricing_get", learn=false)`
+     sequentially only for entries with `dispatch: true`, then immediately calling `capture_responses` with the exact
+     `nativeCallId`).
+   - Use canonical query keys in `prepare_queries`: `serviceName`, `armRegionName`, `currencyCode`, `priceType`
+     (`"Consumption"` or `"Reservation"`), plus optional `armSkuName`, `productName`, `skuName`, `meterName`, `filter`.
+   - Never redispatch `already_issued_call_ids` or completed reservations; completed captures in `request-ledger.json`
+     from a prior same-request attempt can be reused directly on a versioned retry (`02-cost-estimate-r2.json`).
    Reserve the canonical query in the durable ledger before dispatch and capture its actual raw response immediately,
    including empty/error results. Preserve original bytes, call identity, timestamps and hashes through the helper;
    never manually recreate a large response or parse a rendered console transcript as plain JSON.
@@ -167,10 +167,8 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
 7. If `include_ri_savings` is requested, use `include-savings-plan` or the `Reservation` price type.
    Region comparison means repeating the same retail query for the requested regions;
    do not recommend a region that violates requirements.
-8. Write the JSON draft to `{output_path}.tmp` using editing tools, then run
-   `node tools/scripts/cost-estimate.mjs publish` with
-   `--draft <output_path>.tmp --output <output_path> --request <request_path>`
-   and optional `--manifest <manifest_path>`
+8. Write the JSON draft to `{output_path}.tmp` using editing tools, then call
+   `apex_cost(action="publish", workspace, draftPath, outputPath, requestPath, manifestPath?)`
    to normalize totals, validate JSON syntax and schema/evidence rules, atomically rename to `output_path`,
    and print the compact summary. If an existing temporary sibling is not owned
    by this invocation, return FAILED rather than overwrite it or unrelated user work.

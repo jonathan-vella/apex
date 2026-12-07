@@ -343,6 +343,32 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
     _meta: MODERN_META,
   });
   assert.notEqual(renderRes.isError, true);
+
+  // render_sku_manifest accepts manifestPath + outputPath and rejects identical in/out paths
+  const renderByPath = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace,
+      action: "render_sku_manifest",
+      manifestPath: "agent-output/demo/contracts/sku-manifest.json",
+      outputPath: "agent-output/demo/sku-manifest.md",
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(renderByPath.isError, true, JSON.stringify(renderByPath));
+
+  const renderSamePath = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: {
+      workspace,
+      action: "render_sku_manifest",
+      manifestPath: "agent-output/demo/contracts/sku-manifest.json",
+      outputPath: "agent-output/demo/contracts/sku-manifest.json",
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(renderSamePath.isError, true);
+  assert.match(renderSamePath.structuredContent.error, /cannot resolve to the same file/i);
   const goodManifestRes = await server.request("tools/call", {
     name: "apex_cost",
     arguments: { workspace, action: "validate_sku_manifest", project: "demo" },
