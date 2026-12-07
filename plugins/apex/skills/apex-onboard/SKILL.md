@@ -21,7 +21,7 @@ Guided, idempotent repository onboarding backed by the bundled deterministic eng
      3. `repo-hygiene` — Managed `.gitignore` block + `.apex/defaults.json` (`repo-defaults-v1`).
      4. `copilot-hooks` — Advisory repo-level `.github/hooks/apex-repo-hooks.json` (layered on top of the plugin's built-in `preToolUse` guardrail).
      5. `ci-iac-validation` — Read-only PR CI workflow (`permissions: {}`) for Bicep / Terraform validation.
-   - Collect only inputs needed for selected modules (e.g. Management Group ID, preferred IaC tool, default Azure region, naming prefix, policy source preference).
+   - Collect only inputs needed for selected modules (e.g. Management Group ID, preferred IaC tool, default Azure region, policy source preference). Do **not** prompt for `naming_prefix` or a resource suffix — CAF prefixes and deterministic unique suffixes are automated by `apex-azure-defaults` at IaC generation time (`naming_prefix` remains an optional manual override in `.apex/defaults.json` or via `--naming-prefix`).
    - **Public-repo privacy guard**: If repository visibility is `public` and `governance-baseline` is selected, stop and warn that `.github/data/governance-policy-baseline.json.gz` contains subscription IDs and policy assignments. Require explicit confirmation before passing `--allow-public-repo`.
 3. **Preview with `--dry-run`**
    - Run `node "${PLUGIN_ROOT}/server/scripts/apex-onboard.mjs" --workspace <absWorkspace> --modules <csv> ... --dry-run --json` (adding `--init-git` if the user confirmed converting a plain folder to a Git repo).
