@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD): APEX Agent Plugins 1.0.0
 
-**Date**: 2026-11-27 *(Updated 2026-12-06 for v1.2.0 + latency optimization roadmap)*
-**Status**: Shipped (`apex@apex-plugins` v1.2.0) — Latency optimization planned
+**Date**: 2026-11-27 *(Updated 2026-12-06 for v1.2.1 staged)*
+**Status**: Shipped (`apex@apex-plugins` v1.2.0; v1.2.1 staged)
 **Owner**: Jonathan Vella (`@jonathan-vella`)
 **Execution Plans**: [apex-agent-plugins-migration.md](./exec-plans/apex-agent-plugins-migration.md) · [apex-repo-onboarding.md](./exec-plans/apex-repo-onboarding.md) · [apex-workflow-latency-optimization.md](./exec-plans/apex-workflow-latency-optimization.md)
 **Backlog**: [BACKLOG.md](./BACKLOG.md)

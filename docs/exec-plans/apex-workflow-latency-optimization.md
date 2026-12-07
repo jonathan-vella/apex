@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Implemented (Phases 1–3 merged in `#629`, `#630`, `#631`; Phase 4 in PR)
+- **State**: Completed (Merged in `#629`, `#630`, `#631`, `#632`; staged for `apex@apex-plugins` **v1.2.1**)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-06
 - **Updated**: 2026-12-06
@@ -236,3 +236,13 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
 | Interactive Step 2 (`03-architect` + pricing) | ~15–27 minutes (3 dispatches) | **≤5–7 minutes** (1 architect pass + 1 pricing pass) |
 | Full Steps 1→5 `--agent-driven` preview (Bicep & Terraform) | Timed out at 40m in Step 2 | **Completes Steps 1→5** with valid `05-iac-handoff.json` |
 | Deterministic & parity suites | `npm run test:all`, `pytest`, `test:e2e-unit` green | **100% green**, zero weakened gates or tests |
+
+### Measured Post-Optimization Benchmark (`v1.2.1`, 2026-12-06)
+
+Ran step-scoped `--mode preview --agent-driven --keep-workspace` on `main` (`dd56f71e`) after merging all 4 phases:
+
+| Track / Run ID | Step 1 (`Requirements`) | Step 2 (`Architect`) | Key Improvements Verified |
+| --- | --- | --- | --- |
+| **Bicep** (`run-mxc8amak-99a84c`) | **PASS** — `512.0s`, `66` turns (`2.75M` in / `28.4k` out, `450.3s` LLM) | Stopped cleanly at `322.2s` (`46` turns) on no-shell `python` chart permission denial (`phase_1_execution_blocked`) | Zero 40m timeouts, zero orphaned processes; Step 2 receipt validator caught the no-shell chart blocker immediately in `5.4m` instead of looping for 40m |
+| **Terraform** (`run-mxc8tdh7-114b18`) | **PASS** — `16` LLM turns (`76.0s` LLM time, `745.8k` in / `3.3k` out; `817.2s` wall incl. upstream stall) | Stopped cleanly at `720.3s` (`69` turns) on `USER_INPUT_REQUIRED` (`private_delivery_and_client_path` dependency check) | **85% reduction in Step 1 LLM turns** (`109 → 16`) and **85% reduction in Step 1 input tokens** (`4.92M → 0.75M`); single-pass parent review closure eliminated cold-start specialist #2 |
+

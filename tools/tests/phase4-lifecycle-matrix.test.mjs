@@ -1016,7 +1016,7 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     arguments: { workspace: wsA },
     _meta: MODERN_META,
   });
-  assert.equal(healthRes.structuredContent.pluginVersion, "1.2.0");
+  assert.equal(healthRes.structuredContent.pluginVersion, "1.2.1");
 
   // Regression (v1.1.0): apex_review annotations are non-readonly and record validates mutual exclusion / requestId
   const toolsList = await server.request("tools/list", { _meta: MODERN_META });
