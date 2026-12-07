@@ -12,6 +12,7 @@ MIN_COPILOT_CLI="1.0.115"
 MIN_AZURE_CLI="2.55.0"
 MIN_BICEP="0.21.0"
 MIN_TERRAFORM="1.11.0"
+MIN_LEFTHOOK="2.2.4"
 MARKETPLACE="jonathan-vella/apex-plugins"
 PLUGIN="apex@apex-plugins"
 
@@ -43,7 +44,7 @@ if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/prereqs.json" ]] && command -v python3
   eval "$(python3 -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
-for k, v in [("MIN_NODE","node"),("MIN_PYTHON","python"),("MIN_COPILOT_CLI","copilotCli"),("MIN_AZURE_CLI","azureCli"),("MIN_BICEP","bicep"),("MIN_TERRAFORM","terraform"),("MARKETPLACE","marketplace"),("PLUGIN","plugin")]:
+for k, v in [("MIN_NODE","node"),("MIN_PYTHON","python"),("MIN_COPILOT_CLI","copilotCli"),("MIN_AZURE_CLI","azureCli"),("MIN_BICEP","bicep"),("MIN_TERRAFORM","terraform"),("MIN_LEFTHOOK","lefthook"),("MARKETPLACE","marketplace"),("PLUGIN","plugin")]:
     if v in d: print(f"{k}=\"{d[v]}\"")
 ' "$SCRIPT_DIR/prereqs.json")"
 fi
@@ -107,6 +108,15 @@ install_copilot_cli() {
   curl -fsSL https://gh.io/copilot-install | bash
 }
 
+install_lefthook() {
+  if command -v npm >/dev/null 2>&1; then
+    npm install -g lefthook
+  else
+    echo "npm is required to install lefthook automatically. Install lefthook >= $MIN_LEFTHOOK from https://lefthook.dev/installation/." >&2
+    return 1
+  fi
+}
+
 install_azure_tools() {
   if ! check_tool "Azure CLI" "az" "version" "$MIN_AZURE_CLI"; then
     curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash || echo "[WARN] Install Azure CLI manually: https://learn.microsoft.com/cli/azure/install-azure-cli-linux"
@@ -168,6 +178,10 @@ fi
 
 if ! check_tool "GitHub Copilot CLI" "copilot" "--version" "$MIN_COPILOT_CLI"; then
   if $VERIFY_ONLY; then ALL_OK=false; else install_copilot_cli || ALL_OK=false; fi
+fi
+
+if ! check_tool "Lefthook" "lefthook" "version" "$MIN_LEFTHOOK"; then
+  if $VERIFY_ONLY; then ALL_OK=false; else install_lefthook || ALL_OK=false; fi
 fi
 
 if $WITH_AZURE_TOOLS; then

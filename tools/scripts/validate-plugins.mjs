@@ -315,6 +315,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       ["MinAzureCli", "azureCli"],
       ["MinBicep", "bicep"],
       ["MinTerraform", "terraform"],
+      ["MinLefthook", "lefthook"],
     ]) {
       check(
         new RegExp(`\\$${varName}\\s*=\\s*"${prereqs[key].replaceAll(".", "\\.")}"`).test(ps1),
@@ -332,6 +333,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         ["MIN_AZURE_CLI", "azureCli"],
         ["MIN_BICEP", "bicep"],
         ["MIN_TERRAFORM", "terraform"],
+        ["MIN_LEFTHOOK", "lefthook"],
       ]) {
         check(
           new RegExp(`^${varName}="${prereqs[key].replaceAll(".", "\\.")}"$`, "m").test(sh),

@@ -12,6 +12,7 @@ MIN_COPILOT_CLI="1.0.115"
 MIN_AZURE_CLI="2.55.0"
 MIN_BICEP="0.21.0"
 MIN_TERRAFORM="1.11.0"
+MIN_LEFTHOOK="2.2.4"
 MARKETPLACE="jonathan-vella/apex-plugins"
 PLUGIN="apex@apex-plugins"
 
@@ -43,7 +44,7 @@ if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/prereqs.json" ]] && command -v python3
   eval "$(python3 -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
-for k, v in [("MIN_NODE","node"),("MIN_PYTHON","python"),("MIN_COPILOT_CLI","copilotCli"),("MIN_AZURE_CLI","azureCli"),("MIN_BICEP","bicep"),("MIN_TERRAFORM","terraform"),("MARKETPLACE","marketplace"),("PLUGIN","plugin")]:
+for k, v in [("MIN_NODE","node"),("MIN_PYTHON","python"),("MIN_COPILOT_CLI","copilotCli"),("MIN_AZURE_CLI","azureCli"),("MIN_BICEP","bicep"),("MIN_TERRAFORM","terraform"),("MIN_LEFTHOOK","lefthook"),("MARKETPLACE","marketplace"),("PLUGIN","plugin")]:
     if v in d: print(f"{k}=\"{d[v]}\"")
 ' "$SCRIPT_DIR/prereqs.json")"
 fi
@@ -111,7 +112,8 @@ ALL_OK=true
 
 ensure_tool "Node.js"            "node"    "--version" "$MIN_NODE"        "node@26"        || ALL_OK=false
 ensure_tool "Python"             "python3" "--version" "$MIN_PYTHON"      "python@3.15"    || ALL_OK=false
-ensure_tool "GitHub Copilot CLI" "copilot" "--version" "$MIN_COPILOT_CLI" "copilot-cli"    || ALL_OK=false
+ensure_tool "GitHub Copilot CLI" "copilot"  "--version" "$MIN_COPILOT_CLI" "copilot-cli"    || ALL_OK=false
+ensure_tool "Lefthook"           "lefthook" "version"   "$MIN_LEFTHOOK"    "lefthook"       || ALL_OK=false
 
 if command -v python3 >/dev/null 2>&1 && check_fts5 python3; then
   echo "[OK]   Python sqlite3 FTS5"

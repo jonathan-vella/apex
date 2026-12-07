@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Included `lefthook` (`>=2.2.4`) in `scripts/prereqs.json` and the Windows/macOS/Linux setup scripts, and auto-run `lefthook install` during `/apex-onboard` apply when `lefthook` is available (with OS-specific install prompt when missing).
+
 ### Changed
 
 - Removed the interactive `naming_prefix` prompt from `/apex-onboard` — CAF resource prefixes and deterministic unique suffixes are automated at IaC generation time (`naming_prefix` remains an optional manual override in `.apex/defaults.json` and `--naming-prefix`).

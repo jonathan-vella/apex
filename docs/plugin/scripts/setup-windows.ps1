@@ -38,6 +38,7 @@ $MinCopilotCli = "1.0.115"
 $MinAzureCli   = "2.55.0"
 $MinBicep      = "0.21.0"
 $MinTerraform  = "1.11.0"
+$MinLefthook   = "2.2.4"
 $Marketplace   = "jonathan-vella/apex-plugins"
 $Plugin        = "apex@apex-plugins"
 
@@ -51,6 +52,7 @@ if ($PrereqsPath -and (Test-Path $PrereqsPath)) {
   if ($cfg.azureCli)    { $MinAzureCli   = $cfg.azureCli }
   if ($cfg.bicep)       { $MinBicep      = $cfg.bicep }
   if ($cfg.terraform)   { $MinTerraform  = $cfg.terraform }
+  if ($cfg.lefthook)    { $MinLefthook   = $cfg.lefthook }
   if ($cfg.marketplace) { $Marketplace   = $cfg.marketplace }
   if ($cfg.plugin)      { $Plugin        = $cfg.plugin }
 }
@@ -148,7 +150,8 @@ Write-Host "=== APEX Windows Setup ($Plugin) ===" -ForegroundColor Cyan
 $ok = $true
 $ok = (Ensure-Tool "Node.js"            "node"    @("--version") $MinNode       "OpenJS.NodeJS.LTS") -and $ok
 $ok = (Ensure-Tool "Python"             "python"  @("--version") $MinPython     "Python.Python.3.15") -and $ok
-$ok = (Ensure-Tool "GitHub Copilot CLI" "copilot" @("--version") $MinCopilotCli "GitHub.Copilot") -and $ok
+$ok = (Ensure-Tool "GitHub Copilot CLI" "copilot"  @("--version") $MinCopilotCli "GitHub.Copilot") -and $ok
+$ok = (Ensure-Tool "Lefthook"           "lefthook" @("version")   $MinLefthook   "evilmartians.lefthook") -and $ok
 
 if (Test-PythonFts5) {
   Write-Host "[OK]   Python sqlite3 FTS5" -ForegroundColor Green

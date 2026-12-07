@@ -25,8 +25,10 @@ Guided, idempotent repository onboarding backed by the bundled deterministic eng
    - **Public-repo privacy guard**: If repository visibility is `public` and `governance-baseline` is selected, stop and warn that `.github/data/governance-policy-baseline.json.gz` contains subscription IDs and policy assignments. Require explicit confirmation before passing `--allow-public-repo`.
 3. **Preview with `--dry-run`**
    - Run `node "${PLUGIN_ROOT}/server/scripts/apex-onboard.mjs" --workspace <absWorkspace> --modules <csv> ... --dry-run --json` (adding `--init-git` if the user confirmed converting a plain folder to a Git repo).
-   - Present the exact list of files to create/update (plus whether `git init` will run), any warnings (e.g. `lefthook` not installed, Actions PR creation disabled), and any blockers.
+   - Present the exact list of files to create/update (plus whether `git init` and `lefthook install` will run), any warnings (e.g. `lefthook` not installed, Actions PR creation disabled), and any blockers.
+   - **Missing `lefthook` with `git-hooks` selected**: If `lefthook` is not installed on PATH, offer to install it via `ask_user` (`winget install --id evilmartians.lefthook --exact` on Windows, `brew install lefthook` on macOS, or `npm install -g lefthook` on Linux/WSL) so `apex-onboard.mjs` can automatically run `lefthook install` during apply.
 4. **Apply on explicit user confirmation**
+   - If the user confirmed installing `lefthook`, install it first so `apex-onboard.mjs` detects it and runs `lefthook install` automatically during apply.
    - Re-run without `--dry-run`.
    - If the repo was newly initialized from a plain folder and has no GitHub remote yet, remind the user they can create a **private** GitHub repo when ready (e.g. `gh repo create --private --source=. --push`) before running `scripts/setup-apex-governance-oidc.{ps1,sh}` — never create a remote repository without explicit confirmation.
    - Never run the generated OIDC bootstrap script (`scripts/setup-apex-governance-oidc.{ps1,sh}`) without explicit user confirmation — it creates Entra ID and Azure RBAC resources using one-time human admin privileges. See [OIDC Bootstrap Guide](references/oidc-bootstrap-guide.md).

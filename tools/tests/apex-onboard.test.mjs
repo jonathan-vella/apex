@@ -467,3 +467,58 @@ test("converts a plain non-git folder into a Git repo with --init-git and stays 
     fs.rmSync(plainDir, { recursive: true, force: true });
   }
 });
+
+test("plans lefthook install when available and warns with install hint when missing", () => {
+  const dir = makeTempRepo();
+  try {
+    const missingPlan = planOnboarding({
+      workspace: dir,
+      modules: ["git-hooks"],
+      probeGh: false,
+      inspection: {
+        workspace: dir,
+        isGitRepo: true,
+        defaultBranch: "main",
+        visibility: "private",
+        detectedIac: "bicep",
+        lefthookInstalled: false,
+        lefthookCommand: null,
+        existing: {},
+      },
+    });
+    assert.equal(missingPlan.lefthookInstall.planned, false);
+    assert.ok(missingPlan.warnings.some((w) => /winget|brew|npm install -g lefthook/i.test(w)));
+
+    const localLefthook = path.resolve("node_modules/.bin", process.platform === "win32" ? "lefthook.cmd" : "lefthook");
+    const hasLocal = fs.existsSync(localLefthook);
+    const availablePlan = planOnboarding({
+      workspace: dir,
+      modules: ["git-hooks"],
+      probeGh: false,
+      inspection: {
+        workspace: dir,
+        isGitRepo: true,
+        defaultBranch: "main",
+        visibility: "private",
+        detectedIac: "bicep",
+        lefthookInstalled: true,
+        lefthookCommand: hasLocal ? localLefthook : "lefthook",
+        existing: {},
+      },
+    });
+    assert.equal(availablePlan.lefthookInstall.planned, true);
+    const dryRes = applyOnboarding(availablePlan, { dryRun: true });
+    assert.equal(dryRes.lefthookInstallPlanned, true);
+    assert.equal(dryRes.lefthookInstalledHooks, false);
+
+    if (hasLocal) {
+      const applyRes = applyOnboarding(availablePlan, { dryRun: false });
+      assert.equal(applyRes.ok, true);
+      assert.equal(applyRes.lefthookInstalledHooks, true);
+      assert.equal(fs.existsSync(path.join(dir, ".git/hooks/pre-commit")), true);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
