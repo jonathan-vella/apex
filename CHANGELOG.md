@@ -6,17 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-07
+
 ### Added
 
 - Included `lefthook` (`>=2.2.4`) in `scripts/prereqs.json` and the Windows/macOS/Linux setup scripts, and auto-run `lefthook install` during `/apex-onboard` apply when `lefthook` is available (with OS-specific install prompt when missing).
 - Added GitHub repository creation (`--create-github-repo --repo-visibility <private|public>`, defaulting to `private`) to `/apex-onboard` and `apex-onboard.mjs` when onboarding a local folder without an `origin` remote.
+- Added post-build bundled-reference validation in `build-plugins.mjs` and bundled `tools/apex-recall/docs/` under `server/docs/` (#634).
 
 ### Changed
 
 - Removed the interactive `naming_prefix` prompt from `/apex-onboard` — CAF resource prefixes and deterministic unique suffixes are automated at IaC generation time (`naming_prefix` remains an optional manual override in `.apex/defaults.json` and `--naming-prefix`).
+- Updated `one-shot-review.md` and `02-requirements.agent.md` with MCP `apex_review` / `apex_session` call shapes, mutable `sku-manifest.json` exclusion, and `rubber-duck` required top-level keys (`schema_version`, `risk_level`) (#634).
 
 ### Fixed
 
+- Unblocked multi-pass review cycles in `apex-recall` by keying `cycle_identity` on `(step, artifact_path, review_focus)` with legacy cycle-ID fallback, fail-closed legacy split-cycle resolution in `cycle_paths()`, and attributed closure-pass acceptance in `complete_step.py` (#634).
+- Fixed `apex_iac(action="check_h2_order")` to accept `targetPath` directly and improved `validateQuestionPayload` type diagnostics while preserving unknown-key validation (#634).
+- Fixed 26 broken repo-relative schema/doc/script links across `plugins/apex/` to point to bundled `server/` assets (#634).
 - Added an explicit `modules` multi-select JSON Schema example in `/apex-onboard` (`SKILL.md`) to prevent malformed `items` arrays in `ask_user` calls on GitHub Copilot App.
 
 ## [1.2.1] - 2026-12-07
