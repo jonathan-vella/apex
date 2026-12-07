@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-07
+
+### Added
+
+- Returned deterministic `dispatch_parameters` (`currency` + canonical conjunctive OData `filter` with `priceType eq '<query.priceType>'`) from `prepare_queries` while preserving stored query hashes and accepting both original and canonical filters during capture (#636).
+- Added a compact valid `publish` draft JSON skeleton and verbatim `dispatch_parameters` instructions to `cost-estimate-subagent.agent.md` (#636).
+
+### Fixed
+
+- Rebuilt MCP capture meters from hashed raw bytes in `loadExactEvidence` while skipping demonstrably unrelated `Reservation`/missing-tier non-hourly rows and failing closed on any skipped row that shares identity or potential applicability with a selected component (#636).
+- Aligned `preflight` and `validateNativeConversion` for Application Gateway v2 (`hours` + `cu_hours`, rejecting `processed_gb` and average `capacity_units`, excluding `cu_hours` from elapsed-hours checks, preserving v1) and fixed-size flat-monthly Managed Disk SKUs (`E*`/`P*`/`S*`, preserving Ultra Disk and Premium SSD v2) (#636).
+- Aggregated all component- and resource-indexed `calculateLineCost` errors alongside structural `validateEstimate` errors in `publishLocked` with null/non-array `resources` guards (#636).
+- Inherited `portfolio` (`60`) budget ceilings in `fetch-retail-price-evidence.mjs` from verified `request-ledger.json` files while rejecting `standard` → `portfolio` escalation (#636).
+
 ## [1.2.3] - 2026-12-07
 
 ### Fixed
