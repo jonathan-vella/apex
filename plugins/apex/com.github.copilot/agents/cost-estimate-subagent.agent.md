@@ -142,6 +142,9 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
      (1–2 queries per `prepare_queries` call, dispatching `apex-azure-mcp/pricing(command="pricing_get", learn=false)`
      sequentially only for entries with `dispatch: true`, then immediately calling `capture_responses` with the exact
      `nativeCallId`).
+   - Pass each prepared entry's returned `dispatch_parameters` **verbatim** as `parameters` to `pricing_get`
+     (it already includes `currency` and a canonical OData `filter` with `priceType eq '<priceType>'` and avoids bare
+     `service` without `--sku` HTTP 400s).
    - Use canonical query keys in `prepare_queries`: `serviceName`, `armRegionName`, `currencyCode`, `priceType`
      (`"Consumption"` or `"Reservation"`), plus optional `armSkuName`, `productName`, `skuName`, `meterName`, `filter`.
    - Never redispatch `already_issued_call_ids` or completed reservations; completed captures in `request-ledger.json`
@@ -172,6 +175,55 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
    to normalize totals, validate JSON syntax and schema/evidence rules, atomically rename to `output_path`,
    and print the compact summary. If an existing temporary sibling is not owned
    by this invocation, return FAILED rather than overwrite it or unrelated user work.
+   Minimal valid draft shape (copy `request_snapshot` / `request_sha256` from `preflight` and `row_sha256` from `meter_rows`):
+   ```json
+   {
+     "schema_version": "cost-estimate-v2",
+     "purpose": "monthly-estimate",
+     "status": "COMPLETE",
+     "project_name": "<project>",
+     "region": "<region>",
+     "currency": "USD",
+     "request_snapshot": "<from preflight>",
+     "request_sha256": "<from preflight>",
+     "evidence": [{ "source": "mcp", "evidence_path": "<rel>", "response_sha256": "<sha>", "queried_at": "<iso>" }],
+     "queried_at": "<iso>",
+     "data_source": "Azure MCP pricing_get",
+     "confidence": "High",
+     "savings_status": "NOT_APPLICABLE",
+     "savings_reason": "<reason>",
+     "eligible_strategies": [],
+     "unresolved_items": [],
+     "optimization_notes": [],
+     "mcp_calls_used": 1,
+     "direct_api_calls_used": 0,
+     "budget_exceeded": false,
+     "resources": [{
+       "name": "<exact preflight line.name>",
+       "service_name": "<line.service_name>",
+       "sku": "<line.sku>",
+       "region": "<line.region>",
+       "quantity": 1,
+       "notes": "<basis>",
+       "request_line_sha256": "<sha256 of request_snapshot.lines[i]>",
+       "components": [{
+         "evidence_ref": { "evidence_path": "<rel>", "row_sha256": ["<meter_rows[].row_sha256>"] },
+         "product_name": "<meter.productName>",
+         "meter_name": "<meter.meterName>",
+         "meter_id": "<meter.meterId>",
+         "billing_region": "<meter.armRegionName>",
+         "unit_of_measure": "<meter.unitOfMeasure>",
+         "retail_price": 0.045,
+         "effective_start_date": "<meter.effectiveStartDate>",
+         "usage_index": 0,
+         "usage_dimension": "hours",
+         "usage_scope": "per-instance",
+         "usage_amount": 730,
+         "unit_conversion": { "native_unit": "1 Hour", "usage_unit": "hours", "units_per_native_unit": 1, "reason": "1:1" }
+       }]
+     }]
+   }
+   ```
 9. In manifest mode with `manifest_writeback: true`, `cost-estimate.mjs publish --manifest <manifest_path>`
    atomically updates only `cost_estimate_monthly_usd` and `cost_estimated_at` for manifest-owned `services[]`
    when status is COMPLETE (excluding `supplemental_resources[]` and comparison-only candidates).

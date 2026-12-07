@@ -383,6 +383,69 @@ function resolveBatchQueryPath(directory, callId, rawQueryPath, cwd) {
   return safePath(path.join(directory, `${safeId}-query.json`));
 }
 
+const DISPATCH_FILTER_FIELDS = [
+  "serviceName",
+  "armRegionName",
+  "armSkuName",
+  "productName",
+  "skuName",
+  "meterName",
+  "priceType",
+];
+
+function parseConjunctiveFilterClauses(filter) {
+  if (typeof filter !== "string" || !filter.trim() || filter.length > 500 || [...filter].some((c) => c.charCodeAt(0) < 32)) {
+    throw new Error("Invalid query field: filter");
+  }
+  const parsed = {};
+  for (const rawClause of filter.split(/\s+and\s+/i)) {
+    const clause = rawClause.trim();
+    const match = clause.match(/^([A-Za-z][A-Za-z0-9]*)\s+eq\s+'((?:''|[^'])*)'$/i);
+    if (!match) {
+      throw new Error(`Unsupported or unsafe OData filter clause: ${clause}`);
+    }
+    const [, field, rawVal] = match;
+    if (!DISPATCH_FILTER_FIELDS.includes(field)) {
+      throw new Error(`Unsupported OData filter field: ${field}`);
+    }
+    const value = rawVal.replaceAll("''", "'");
+    if (Object.hasOwn(parsed, field) && parsed[field] !== value) {
+      throw new Error(`Contradictory OData filter field: ${field}`);
+    }
+    parsed[field] = value;
+  }
+  return parsed;
+}
+
+export function buildCanonicalDispatchParameters(query) {
+  if (!query || typeof query !== "object" || Array.isArray(query)) {
+    throw new Error("query must be an object");
+  }
+  const effective = {};
+  for (const field of DISPATCH_FILTER_FIELDS) {
+    if (typeof query[field] === "string" && query[field].trim()) {
+      effective[field] = query[field].trim();
+    }
+  }
+  if (Object.hasOwn(query, "filter") && query.filter !== undefined) {
+    const parsedFilter = parseConjunctiveFilterClauses(query.filter);
+    for (const [field, value] of Object.entries(parsedFilter)) {
+      if (Object.hasOwn(effective, field) && effective[field] !== value) {
+        throw new Error(`Query field '${field}' contradicts filter clause`);
+      }
+      effective[field] = value;
+    }
+  }
+  const filter = DISPATCH_FILTER_FIELDS.filter((field) => Object.hasOwn(effective, field))
+    .map((field) => `${field} eq '${effective[field].replaceAll("'", "''")}'`)
+    .join(" and ");
+  const currency = typeof query.currencyCode === "string" && query.currencyCode.trim() ? query.currencyCode.trim() : "USD";
+  return {
+    canonicalFilter: filter,
+    dispatchParameters: { currency, filter },
+  };
+}
+
 export function prepareQueriesBatch({
   output,
   items,
@@ -395,14 +458,18 @@ export function prepareQueriesBatch({
     throw new Error("prepare_queries requires a non-empty queries array");
   if (!["mcp", "direct"].includes(source))
     throw new Error("Unsupported pricing query source");
-  const seenCallIds = new Set();
-  const seenQueryHashes = new Set();
-  for (const item of items) {
+  const normalizedBatchItems = items.map((item) => {
     if (!item || typeof item !== "object") throw new Error("Each batch query entry must be an object");
     if (!item.call_id || typeof item.call_id !== "string" || !item.call_id.trim())
       throw new Error("Each batch query entry requires a non-empty call_id");
     if (!item.query || typeof item.query !== "object" || Array.isArray(item.query))
       throw new Error(`Batch query '${item.call_id}' requires a query object`);
+    const { dispatchParameters } = buildCanonicalDispatchParameters(item.query);
+    return { ...item, dispatch_parameters: dispatchParameters };
+  });
+  const seenCallIds = new Set();
+  const seenQueryHashes = new Set();
+  for (const item of normalizedBatchItems) {
     if (seenCallIds.has(item.call_id)) throw new Error(`Duplicate call_id in batch: '${item.call_id}'`);
     seenCallIds.add(item.call_id);
     const qh = digestObject(item.query);
@@ -435,7 +502,7 @@ export function prepareQueriesBatch({
     const seenQueryPaths = new Set();
     const normPath = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
     let newReservations = 0;
-    for (const item of items) {
+    for (const item of normalizedBatchItems) {
       const query_hash = digestObject(item.query);
       const query_path = resolveBatchQueryPath(directory, item.call_id, item.query_path ?? null, cwd);
       const pathKey = normPath(query_path);
@@ -536,6 +603,7 @@ export function prepareQueriesBatch({
         call_id: attempt.call_id,
         query_path: portablePath(entry.query_path),
         dispatch,
+        dispatch_parameters: entry.item.dispatch_parameters,
         attempt: structuredClone(attempt),
       });
     }
@@ -757,7 +825,14 @@ function matchesPricingQuery(content, toolArgs, query, { requireArgs = false } =
   if (query.filter) {
     const normFilter = (s) => String(s).trim().replace(/\s+/g, " ").toLowerCase();
     if (filterLower) {
-      if (normFilter(filterStr) !== normFilter(query.filter)) return false;
+      let canonicalFilterLower = null;
+      try {
+        canonicalFilterLower = normFilter(buildCanonicalDispatchParameters(query).canonicalFilter);
+      } catch {
+        canonicalFilterLower = null;
+      }
+      const actualLower = normFilter(filterStr);
+      if (actualLower !== normFilter(query.filter) && actualLower !== canonicalFilterLower) return false;
     } else if (requireArgs) {
       return false;
     }

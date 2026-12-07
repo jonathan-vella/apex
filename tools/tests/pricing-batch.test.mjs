@@ -14,8 +14,8 @@ import {
   publishEstimate,
   validateCostRequest,
 } from "../scripts/cost-estimate.mjs";
-import { validateFailure, normalizeCapturedAttemptQuery } from "../scripts/fetch-retail-price-evidence.mjs";
-import { digestObject } from "../scripts/_lib/pricing-evidence.mjs";
+import { validateFailure, normalizeCapturedAttemptQuery, fetchRetailEvidence } from "../scripts/fetch-retail-price-evidence.mjs";
+import { digestObject, buildCanonicalDispatchParameters } from "../scripts/_lib/pricing-evidence.mjs";
 
 function makeTempWorkspace(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-pricing-batch-")));
@@ -987,4 +987,661 @@ test("NAT Gateway rejects non-NAT Virtual Network meters and versioned retry reu
   assert.equal(pub.estimate.status, "COMPLETE");
   assert.equal(pub.estimate.mcp_calls_used, 1);
   assert.equal(pub.estimate.monthly_total, 32.85);
+});
+
+test("prepare_queries emits canonical dispatch_parameters (Consumption & Reservation) and rejects contradictory filter", () => {
+  const c = buildCanonicalDispatchParameters({
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    currencyCode: "USD",
+    priceType: "Consumption",
+  });
+  assert.equal(c.dispatchParameters.currency, "USD");
+  assert.equal(
+    c.dispatchParameters.filter,
+    "serviceName eq 'Azure App Service' and armRegionName eq 'swedencentral' and priceType eq 'Consumption'",
+  );
+
+  const r = buildCanonicalDispatchParameters({
+    serviceName: "Virtual Machines",
+    armRegionName: "swedencentral",
+    armSkuName: "Standard_B2s",
+    currencyCode: "USD",
+    priceType: "Reservation",
+  });
+  assert.match(r.dispatchParameters.filter, /priceType eq 'Reservation'/);
+  assert.match(r.dispatchParameters.filter, /armSkuName eq 'Standard_B2s'/);
+
+  assert.throws(
+    () =>
+      buildCanonicalDispatchParameters({
+        serviceName: "Storage",
+        armRegionName: "swedencentral",
+        currencyCode: "USD",
+        priceType: "Consumption",
+        filter: "serviceName eq 'Storage' and priceType eq 'Reservation'",
+      }),
+    /contradicts filter clause/i,
+  );
+});
+
+test("preflight enforces V2 App Gateway cu_hours/no-processed_gb, preserves V1, and scopes fixed-monthly Managed Disks", (t) => {
+  const { dir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const { reqPath } = writeRequest(metaDir, contractsDir, {
+    resource_list: [
+      {
+        name: "agw-v2-bad",
+        service_name: "Application Gateway",
+        sku: "WAF_v2",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+          { dimension: "processed_gb", amount: 50, unit: "GB", scope: "aggregate" },
+          { dimension: "capacity_units", amount: 1.5, unit: "capacity_units", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "disk-e4-bad",
+        service_name: "Managed Disks",
+        sku: "E4 LRS",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [{ dimension: "capacity_gb", amount: 32, unit: "GB", scope: "per-instance" }],
+      },
+    ],
+  });
+  const badRes = validateCostRequest(JSON.parse(fs.readFileSync(reqPath, "utf8")), { cwd: dir });
+  assert.equal(badRes.ok, false);
+  assert.ok(badRes.unresolved_items.some((e) => /Application Gateway v2.*processed_gb/i.test(e)));
+  assert.ok(badRes.unresolved_items.some((e) => /replace average 'capacity_units' with explicit 'cu_hours'/i.test(e)));
+  assert.ok(badRes.unresolved_items.some((e) => /fixed-size Managed Disk SKU 'E4 LRS'/i.test(e)));
+
+  const { reqPath: okReqPath } = writeRequest(metaDir, contractsDir, {
+    resource_list: [
+      {
+        name: "agw-v2-ok",
+        service_name: "Application Gateway",
+        sku: "WAF_v2",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+          { dimension: "cu_hours", amount: 1095, unit: "cu_hours", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "agw-v1-ok",
+        service_name: "Application Gateway",
+        sku: "WAF_Medium",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+          { dimension: "processed_gb", amount: 50, unit: "GB", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "disk-ultra-ok",
+        service_name: "Managed Disks",
+        sku: "Ultra Disk",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [{ dimension: "capacity_gb", amount: 128, unit: "GB", scope: "per-instance" }],
+      },
+    ],
+  });
+  const okRes = validateCostRequest(JSON.parse(fs.readFileSync(okReqPath, "utf8")), { cwd: dir });
+  assert.equal(okRes.ok, true, JSON.stringify(okRes.unresolved_items));
+});
+
+test("loadExactEvidence ignores unrelated Reservation/missing-tier MCP rows, fails closed on hidden tier of selected meter, and publish aggregates component errors", (t) => {
+  const { dir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const { reqPath, outPath } = writeRequest(metaDir, contractsDir, {
+    resource_list: [
+      {
+        name: "app",
+        service_name: "Azure App Service",
+        sku: "P0v3",
+        region: "swedencentral",
+        quantity: 1,
+        usage: { scope: "per-instance", hours: 730 },
+      },
+    ],
+  });
+
+  const qApp = {
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    currencyCode: "USD",
+    priceType: "Consumption",
+  };
+  const prep = executePricingQueryBatch({
+    requestPath: reqPath,
+    outputPath: outPath,
+    items: [{ callId: "q-app-mixed", query: qApp }],
+    cwd: dir,
+  });
+  assert.ok(prep.prepared[0].dispatch_parameters.filter.includes("priceType eq 'Consumption'"));
+
+  const now = new Date().toISOString();
+  const eventsDir = path.join(dir, "session-events");
+  const mixedResp = JSON.stringify({
+    status: 200,
+    message: "Success",
+    results: {
+      prices: [
+        // Unrelated Reservation row
+        {
+          serviceName: "Azure App Service",
+          region: "swedencentral",
+          armSkuName: "P0v3",
+          skuName: "P0v3",
+          productName: "Azure App Service Premium v3 Plan - Linux",
+          meterName: "P0 v3 App",
+          meterId: "meter-p0-ri",
+          unitOfMeasure: "1 Hour",
+          retailPrice: 400,
+          currencyCode: "USD",
+          type: "Reservation",
+          reservationTerm: "1 Year",
+          effectiveStartDate: "2024-01-01T00:00:00Z",
+        },
+        // Unrelated non-hourly row omitting tierMinimumUnits
+        {
+          serviceName: "Azure App Service",
+          region: "swedencentral",
+          armSkuName: "",
+          skuName: "SSL",
+          productName: "Azure App Service Certificates",
+          meterName: "Standard SSL",
+          meterId: "meter-ssl",
+          unitOfMeasure: "1/Year",
+          retailPrice: 69.99,
+          currencyCode: "USD",
+          type: "Consumption",
+          effectiveStartDate: "2024-01-01T00:00:00Z",
+        },
+        // Valid Consumption hourly row we select
+        {
+          serviceName: "Azure App Service",
+          region: "swedencentral",
+          armSkuName: "P0v3",
+          skuName: "P0v3",
+          productName: "Azure App Service Premium v3 Plan - Linux",
+          meterName: "P0 v3 App",
+          meterId: "meter-p0-cons",
+          unitOfMeasure: "1 Hour",
+          retailPrice: 0.08,
+          tierMinimumUnits: 0,
+          currencyCode: "USD",
+          type: "Consumption",
+          effectiveStartDate: "2024-01-01T00:00:00Z",
+        },
+      ],
+    },
+  });
+  writeEventsJsonl(eventsDir, [
+    {
+      type: "tool.execution_start",
+      timestamp: now,
+      data: {
+        toolCallId: "nat-app-mixed",
+        toolName: "apex-azure-mcp-pricing",
+        arguments: { command: "pricing_get", parameters: prep.prepared[0].dispatch_parameters },
+      },
+    },
+    { type: "tool.execution_complete", timestamp: now, data: { toolCallId: "nat-app-mixed", result: { content: mixedResp } } },
+  ]);
+
+  const cap = captureMcpResponsesBatch({
+    output: outPath,
+    events_dir: eventsDir,
+    items: [{ call_id: "q-app-mixed", native_call_id: "nat-app-mixed", query: qApp }],
+    cwd: dir,
+  });
+  assert.equal(cap.ok, true, JSON.stringify(cap));
+
+  const evRel = (cap.captured[0].evidence_path ?? cap.captured[0].evidence?.evidence_path).replaceAll("\\", "/");
+  const evObj = JSON.parse(fs.readFileSync(path.resolve(dir, evRel), "utf8"));
+  const p0RowSha = evObj.meter_rows.find((r) => r.meter.meterId === "meter-p0-cons").row_sha256;
+  const reqRaw = JSON.parse(fs.readFileSync(reqPath, "utf8"));
+  const pre = validateCostRequest(reqRaw, { cwd: dir });
+  const bind = bindCostRequest(reqRaw, { requestPath: reqPath, cwd: dir });
+  const snap = pricingRequestSnapshot(pre.normalized);
+  const appLineSha = digestObject(snap.lines[0]);
+
+  // 1. Multi-component publish error aggregation: 2 bad components reported in one error
+  const badDraft = path.join(contractsDir, "02-cost-estimate-multierr.json.tmp");
+  fs.writeFileSync(
+    badDraft,
+    JSON.stringify({
+      schema_version: "cost-estimate-v2",
+      purpose: "monthly-estimate",
+      status: "COMPLETE",
+      project_name: "demo",
+      region: "swedencentral",
+      currency: "USD",
+      resources: [
+        {
+          name: "app",
+          service_name: "Azure App Service",
+          sku: "P0v3",
+          region: "swedencentral",
+          quantity: 1,
+          notes: "bad",
+          components: [
+            { unit_of_measure: "1 Hour", retail_price: -5 },
+            { unit_of_measure: "1M", retail_price: 0.25 },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+  assert.throws(
+    () => publishEstimate({ draftPath: badDraft, outputPath: outPath, requestPath: reqPath, cwd: dir }),
+    (err) =>
+      /app\.components\[0\]:.*nonnegative/i.test(err.message) &&
+      /app\.components\[1\]:.*usage_amount/i.test(err.message) &&
+      /Missing required field: optimization_notes/i.test(err.message),
+  );
+
+  // 2. Valid draft publishes cleanly despite unrelated Reservation & non-hourly rows in raw capture
+  const goodDraft = path.join(contractsDir, "02-cost-estimate.json.tmp");
+  fs.writeFileSync(
+    goodDraft,
+    JSON.stringify({
+      schema_version: "cost-estimate-v2",
+      purpose: "monthly-estimate",
+      status: "COMPLETE",
+      project_name: "demo",
+      region: "swedencentral",
+      currency: "USD",
+      request_snapshot: snap,
+      request_sha256: bind.request_sha256,
+      evidence: [
+        { source: "mcp", evidence_path: evRel, response_sha256: evObj.response_sha256, queried_at: evObj.queried_at },
+      ],
+      queried_at: evObj.queried_at,
+      data_source: "Azure MCP pricing_get",
+      confidence: "High",
+      savings_status: "NOT_APPLICABLE",
+      savings_reason: "dev",
+      eligible_strategies: [],
+      unresolved_items: [],
+      optimization_notes: [],
+      mcp_calls_used: 1,
+      direct_api_calls_used: 0,
+      budget_exceeded: false,
+      resources: [
+        {
+          name: "app",
+          service_name: "Azure App Service",
+          sku: "P0v3",
+          region: "swedencentral",
+          quantity: 1,
+          notes: "Linux P0v3",
+          request_line_sha256: appLineSha,
+          components: [
+            {
+              evidence_ref: { evidence_path: evRel, row_sha256: [p0RowSha] },
+              product_name: "Azure App Service Premium v3 Plan - Linux",
+              meter_name: "P0 v3 App",
+              meter_id: "meter-p0-cons",
+              billing_region: "swedencentral",
+              unit_of_measure: "1 Hour",
+              retail_price: 0.08,
+              effective_start_date: "2024-01-01T00:00:00Z",
+              usage_dimension: "hours",
+              usage_scope: "per-instance",
+              usage_amount: 730,
+              unit_conversion: { native_unit: "1 Hour", usage_unit: "hours", units_per_native_unit: 1, reason: "1:1" },
+            },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const pub = publishEstimate({ draftPath: goodDraft, outputPath: outPath, requestPath: reqPath, cwd: dir });
+  assert.equal(pub.estimate.status, "COMPLETE");
+  assert.equal(pub.estimate.monthly_total, 58.4);
+});
+
+test("fetchRetailEvidence inherits portfolio budget ceiling from verified ledger and rejects standard-to-portfolio escalation", async (t) => {
+  const { dir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const { reqPath, outPath } = writeRequest(metaDir, contractsDir, {
+    budget_tier: "standard",
+    resource_list: [
+      { name: "app", service_name: "Azure App Service", sku: "P0v3", region: "swedencentral", quantity: 1 },
+    ],
+  });
+  const qApp = {
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    currencyCode: "USD",
+    priceType: "Consumption",
+  };
+  const prep = executePricingQueryBatch({
+    requestPath: reqPath,
+    outputPath: outPath,
+    items: [{ callId: "q-std", query: qApp }],
+    cwd: dir,
+  });
+  const now = new Date().toISOString();
+  const eventsDir = path.join(dir, "session-events");
+  writeEventsJsonl(eventsDir, [
+    {
+      type: "tool.execution_start",
+      timestamp: now,
+      data: {
+        toolCallId: "nat-empty",
+        toolName: "apex-azure-mcp-pricing",
+        arguments: { command: "pricing_get", parameters: prep.prepared[0].dispatch_parameters },
+      },
+    },
+    {
+      type: "tool.execution_complete",
+      timestamp: now,
+      data: { toolCallId: "nat-empty", result: { content: JSON.stringify({ status: 200, results: { prices: [] } }) } },
+    },
+  ]);
+  const cap = captureMcpResponsesBatch({
+    output: outPath,
+    events_dir: eventsDir,
+    items: [{ call_id: "q-std", native_call_id: "nat-empty", query: qApp }],
+    cwd: dir,
+  });
+  assert.equal(cap.ok, true);
+  const evRel = (cap.captured[0].evidence_path ?? cap.captured[0].evidence?.evidence_path).replaceAll("\\", "/");
+  const fbOut = path.join(contractsDir, "pricing-evidence", "fb-std.json");
+
+  // Escalating a standard ledger to portfolio must fail
+  await assert.rejects(
+    () =>
+      fetchRetailEvidence(
+        {
+          query: qApp,
+          budget_tier: "portfolio",
+          remaining_requests: 30,
+          output_path: fbOut,
+          mcp_failure: {
+            kind: "empty_result",
+            recorded_at: now,
+            attempts: [{ evidence_path: evRel }],
+          },
+        },
+        async () => {
+          throw new Error("should not fetch");
+        },
+        { cwd: dir },
+      ),
+    /cannot escalate a standard ledger to portfolio/i,
+  );
+});
+
+test("PR #636 review regressions: partial-filter hash preservation, WAF_v2 cu_hours with hours_per_month, null resources, and skipped-row ambiguity", (t) => {
+  const { dir, contractsDir, metaDir } = makeTempWorkspace(t);
+
+  // 1. Thread 2: partial query.filter preserves query hash across single-query reservation -> prepare_queries -> capture
+  const { reqPath: pfReq, outPath: pfOut } = writeRequest(metaDir, contractsDir, {
+    resource_list: [
+    { name: "app", service_name: "Azure App Service", sku: "P0v3", region: "swedencentral", quantity: 1 },
+    ],
+  });
+  const partialQuery = {
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    currencyCode: "USD",
+    priceType: "Consumption",
+    filter: "serviceName eq 'Azure App Service' and armRegionName eq 'swedencentral'",
+  };
+  const evDir = path.join(contractsDir, "pricing-evidence");
+  fs.mkdirSync(evDir, { recursive: true });
+  const qPath = path.join(evDir, "q-partial-query.json");
+  fs.writeFileSync(qPath, `${JSON.stringify(partialQuery, null, 2)}\n`, "utf8");
+  executePricingQueryLifecycle({
+    mode: "reserve-query",
+    requestPath: pfReq,
+    queryPath: qPath,
+    outputPath: pfOut,
+    callId: "q-partial",
+    cwd: dir,
+  });
+  const prepPartial = executePricingQueryBatch({
+    requestPath: pfReq,
+    outputPath: pfOut,
+    items: [{ callId: "q-partial", query: partialQuery }],
+    cwd: dir,
+  });
+  assert.equal(prepPartial.prepared[0].attempt.query_hash, digestObject(partialQuery));
+  assert.match(prepPartial.prepared[0].dispatch_parameters.filter, /priceType eq 'Consumption'/);
+
+  const now = new Date().toISOString();
+  const eventsDir = path.join(dir, "session-events-pr636");
+  const p0Content = priceEnvelope({
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    armSkuName: "P0v3",
+    skuName: "P0v3",
+    meterName: "P0 v3 App",
+    retailPrice: 0.08,
+  });
+  writeEventsJsonl(eventsDir, [
+    {
+    type: "tool.execution_start",
+    timestamp: now,
+    data: {
+      toolCallId: "nat-partial-1",
+      toolName: "apex-azure-mcp-pricing",
+      arguments: { command: "pricing_get", parameters: prepPartial.prepared[0].dispatch_parameters },
+    },
+    },
+    { type: "tool.execution_complete", timestamp: now, data: { toolCallId: "nat-partial-1", result: { content: p0Content } } },
+  ]);
+  const capPartial = captureMcpResponsesBatch({
+    output: pfOut,
+    events_dir: eventsDir,
+    items: [{ call_id: "q-partial", native_call_id: "nat-partial-1", query: partialQuery }],
+    cwd: dir,
+  });
+  assert.equal(capPartial.ok, true, JSON.stringify(capPartial));
+
+  // 2. Thread 4: COMPLETE draft with null resource and missing resources returns aggregated validation errors without TypeError
+  const nullDraft = path.join(contractsDir, "02-cost-estimate-nullres.json.tmp");
+  fs.writeFileSync(
+    nullDraft,
+    JSON.stringify({
+    schema_version: "cost-estimate-v2",
+    purpose: "monthly-estimate",
+    status: "COMPLETE",
+    project_name: "demo",
+    region: "swedencentral",
+    currency: "USD",
+    resources: [null],
+    }),
+    "utf8",
+  );
+  assert.throws(
+    () => publishEstimate({ draftPath: nullDraft, outputPath: pfOut, requestPath: pfReq, cwd: dir }),
+    (err) =>
+    err.name === "Error" &&
+    /resources\[0\]: resource entry must be an object/i.test(err.message) &&
+    /Missing required field: optimization_notes/i.test(err.message),
+  );
+
+  // 3. Thread 3 & Thread 1: WAF_v2 with hours_per_month=730, hours=730, cu_hours=1095 publishes cleanly;
+  //    and skipped missing-tier row for same service/SKU/region/unit with different product/meter fails closed.
+  const { dir: dir2, contractsDir: c2, metaDir: m2 } = makeTempWorkspace(t);
+  const { reqPath: agwReq, outPath: agwOut } = writeRequest(m2, c2, {
+    resource_list: [
+    {
+      name: "agw",
+      service_name: "Application Gateway",
+      sku: "WAF_v2",
+      region: "swedencentral",
+      quantity: 1,
+      hours_per_month: 730,
+      usage: [
+        { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance", meter_name: "Fixed Cost" },
+        { dimension: "cu_hours", amount: 1095, unit: "cu_hours", scope: "aggregate", meter_name: "Capacity Units" },
+      ],
+    },
+    ],
+  });
+  const qAgw = {
+    serviceName: "Application Gateway",
+    armRegionName: "swedencentral",
+    currencyCode: "USD",
+    priceType: "Consumption",
+  };
+  const prepAgw = executePricingQueryBatch({
+    requestPath: agwReq,
+    outputPath: agwOut,
+    items: [{ callId: "q-agw", query: qAgw }],
+    cwd: dir2,
+  });
+  const agwResp = JSON.stringify({
+    status: 200,
+    results: {
+    prices: [
+      {
+        serviceName: "Application Gateway",
+        region: "swedencentral",
+        armSkuName: "WAF_v2",
+        skuName: "WAF_v2",
+        productName: "Application Gateway WAF v2",
+        meterName: "Fixed Cost",
+        meterId: "meter-agw-fixed",
+        unitOfMeasure: "1 Hour",
+        retailPrice: 0.443,
+        tierMinimumUnits: 0,
+        currencyCode: "USD",
+        type: "Consumption",
+        effectiveStartDate: "2024-01-01T00:00:00Z",
+      },
+      {
+        serviceName: "Application Gateway",
+        region: "swedencentral",
+        armSkuName: "WAF_v2",
+        skuName: "WAF_v2",
+        productName: "Application Gateway WAF v2",
+        meterName: "Capacity Units",
+        meterId: "meter-agw-cu",
+        unitOfMeasure: "1 Hour",
+        retailPrice: 0.0144,
+        tierMinimumUnits: 0,
+        currencyCode: "USD",
+        type: "Consumption",
+        effectiveStartDate: "2024-01-01T00:00:00Z",
+      },
+    ],
+    },
+  });
+  const evDir2 = path.join(dir2, "events-agw");
+  writeEventsJsonl(evDir2, [
+    {
+    type: "tool.execution_start",
+    timestamp: now,
+    data: {
+      toolCallId: "nat-agw-1",
+      toolName: "apex-azure-mcp-pricing",
+      arguments: { command: "pricing_get", parameters: prepAgw.prepared[0].dispatch_parameters },
+    },
+    },
+    { type: "tool.execution_complete", timestamp: now, data: { toolCallId: "nat-agw-1", result: { content: agwResp } } },
+  ]);
+  const capAgw = captureMcpResponsesBatch({
+    output: agwOut,
+    events_dir: evDir2,
+    items: [{ call_id: "q-agw", native_call_id: "nat-agw-1", query: qAgw }],
+    cwd: dir2,
+  });
+  assert.equal(capAgw.ok, true, JSON.stringify(capAgw));
+  const agwEvRel = (capAgw.captured[0].evidence_path ?? capAgw.captured[0].evidence?.evidence_path).replaceAll("\\", "/");
+  const agwEvObj = JSON.parse(fs.readFileSync(path.resolve(dir2, agwEvRel), "utf8"));
+  const fixedSha = agwEvObj.meter_rows.find((r) => r.meter.meterId === "meter-agw-fixed").row_sha256;
+  const cuSha = agwEvObj.meter_rows.find((r) => r.meter.meterId === "meter-agw-cu").row_sha256;
+  const agwRaw = JSON.parse(fs.readFileSync(agwReq, "utf8"));
+  const preAgw = validateCostRequest(agwRaw, { cwd: dir2 });
+  const bindAgw = bindCostRequest(agwRaw, { requestPath: agwReq, cwd: dir2 });
+  const snapAgw = pricingRequestSnapshot(preAgw.normalized);
+  const agwLineSha = digestObject(snapAgw.lines[0]);
+
+  const agwDraft = path.join(c2, "02-cost-estimate.json.tmp");
+  fs.writeFileSync(
+    agwDraft,
+    JSON.stringify({
+    schema_version: "cost-estimate-v2",
+    purpose: "monthly-estimate",
+    status: "COMPLETE",
+    project_name: "demo",
+    region: "swedencentral",
+    currency: "USD",
+    request_snapshot: snapAgw,
+    request_sha256: bindAgw.request_sha256,
+    evidence: [
+      { source: "mcp", evidence_path: agwEvRel, response_sha256: agwEvObj.response_sha256, queried_at: agwEvObj.queried_at },
+    ],
+    queried_at: agwEvObj.queried_at,
+    data_source: "Azure MCP pricing_get",
+    confidence: "High",
+    savings_status: "NOT_APPLICABLE",
+    savings_reason: "dev",
+    eligible_strategies: [],
+    unresolved_items: [],
+    optimization_notes: [],
+    mcp_calls_used: 1,
+    direct_api_calls_used: 0,
+    budget_exceeded: false,
+    resources: [
+      {
+        name: "agw",
+        service_name: "Application Gateway",
+        sku: "WAF_v2",
+        region: "swedencentral",
+        quantity: 1,
+        notes: "WAF v2 with explicit hours_per_month and cu_hours",
+        request_line_sha256: agwLineSha,
+        components: [
+          {
+            evidence_ref: { evidence_path: agwEvRel, row_sha256: [fixedSha] },
+            product_name: "Application Gateway WAF v2",
+            meter_name: "Fixed Cost",
+            meter_id: "meter-agw-fixed",
+            billing_region: "swedencentral",
+            unit_of_measure: "1 Hour",
+            retail_price: 0.443,
+            effective_start_date: "2024-01-01T00:00:00Z",
+            usage_index: 0,
+            usage_dimension: "hours",
+            usage_scope: "per-instance",
+            usage_amount: 730,
+            unit_conversion: { native_unit: "1 Hour", usage_unit: "hours", units_per_native_unit: 1, reason: "1:1" },
+          },
+          {
+            evidence_ref: { evidence_path: agwEvRel, row_sha256: [cuSha] },
+            product_name: "Application Gateway WAF v2",
+            meter_name: "Capacity Units",
+            meter_id: "meter-agw-cu",
+            billing_region: "swedencentral",
+            unit_of_measure: "1 Hour",
+            retail_price: 0.0144,
+            effective_start_date: "2024-01-01T00:00:00Z",
+            usage_index: 1,
+            usage_dimension: "cu_hours",
+            usage_scope: "aggregate",
+            usage_amount: 1095,
+            unit_conversion: { native_unit: "1 Hour", usage_unit: "cu_hours", units_per_native_unit: 1, reason: "1:1 CU-hours" },
+          },
+        ],
+      },
+    ],
+    }),
+    "utf8",
+  );
+  const agwPub = publishEstimate({ draftPath: agwDraft, outputPath: agwOut, requestPath: agwReq, cwd: dir2 });
+  assert.equal(agwPub.estimate.status, "COMPLETE");
+  assert.equal(agwPub.estimate.monthly_total, 339.158);
 });

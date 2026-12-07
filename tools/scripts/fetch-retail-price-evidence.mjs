@@ -380,17 +380,8 @@ export function validateNextPageLink(link, query, previous, options = {}) {
 export async function fetchRetailEvidence(request, fetcher = fetch, options = {}) {
   const allowReservation = Boolean(request.allow_reservation);
   const queryOpts = { allowReservation };
-  const maxBudget = request.budget_tier === "portfolio" ? 60 : 20;
   const minDelayMs = Number(options.minDelayMs ?? (fetcher === fetch ? 400 : 0));
   const initial = retailQueryUrl(request.query, queryOpts);
-  if (
-    !Number.isInteger(request.remaining_requests) ||
-    request.remaining_requests < 1 ||
-    request.remaining_requests > maxBudget
-  ) {
-    throw new Error(`remaining_requests must reflect 1-${maxBudget} unused requests in the shared pricing budget`);
-  }
-  const limit = Math.min(4, request.remaining_requests);
   const cwd = options.cwd ?? process.cwd();
   const output = options.outputPath ?? request.output_path;
   if (!output) throw new Error("Durable output_path is required before issuing a direct request");
@@ -416,7 +407,19 @@ export async function fetchRetailEvidence(request, fetcher = fetch, options = {}
     { now: failureReferenceTime, allowReservation },
   );
   const sharedLedger = JSON.parse(readSnapshot(ledgerPath).bytes);
-  const ledgerCap = sharedLedger.budget_tier === "portfolio" ? 60 : maxBudget;
+  const ledgerTier = sharedLedger.budget_tier === "portfolio" ? "portfolio" : "standard";
+  if (request.budget_tier === "portfolio" && ledgerTier !== "portfolio") {
+    throw new Error("Fallback request cannot escalate a standard ledger to portfolio budget_tier");
+  }
+  const ledgerCap = ledgerTier === "portfolio" ? 60 : 20;
+  if (
+    !Number.isInteger(request.remaining_requests) ||
+    request.remaining_requests < 1 ||
+    request.remaining_requests > ledgerCap
+  ) {
+    throw new Error(`remaining_requests must reflect 1-${ledgerCap} unused requests in the shared pricing budget`);
+  }
+  const limit = Math.min(4, request.remaining_requests);
   if (
     !Number.isInteger(sharedLedger.external_requests_used ?? 0) ||
     (sharedLedger.external_requests_used ?? 0) < 0 ||
