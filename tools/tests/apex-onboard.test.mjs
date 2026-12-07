@@ -414,3 +414,56 @@ test("committed governance baseline never bypasses corp-policy-v1 private-eviden
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("converts a plain non-git folder into a Git repo with --init-git and stays idempotent", () => {
+  const plainDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-onboard-plain-"));
+  try {
+    // Without initGit, warns and does not create .git
+    const warnPlan = planOnboarding({
+      workspace: plainDir,
+      modules: ["repo-hygiene"],
+      probeGh: false,
+    });
+    assert.equal(warnPlan.ok, true);
+    assert.equal(warnPlan.gitInit.needed, false);
+    assert.ok(warnPlan.warnings.some((w) => /not a Git repository/i.test(w)));
+
+    // With initGit + dryRun: plans git init without creating .git
+    const initPlan = planOnboarding({
+      workspace: plainDir,
+      modules: ["repo-hygiene", "git-hooks"],
+      initGit: true,
+      defaultBranch: "main",
+      probeGh: false,
+    });
+    assert.equal(initPlan.gitInit.needed, true);
+    const dryRes = applyOnboarding(initPlan, { dryRun: true });
+    assert.equal(dryRes.ok, true);
+    assert.equal(dryRes.gitInitPlanned, true);
+    assert.equal(dryRes.gitInitialized, false);
+    assert.equal(fs.existsSync(path.join(plainDir, ".git")), false);
+
+    // Apply: creates .git on branch 'main' and writes files
+    const applyRes = applyOnboarding(initPlan, { dryRun: false });
+    assert.equal(applyRes.ok, true);
+    assert.equal(applyRes.gitInitialized, true);
+    assert.equal(fs.existsSync(path.join(plainDir, ".git")), true);
+    const headBranch = spawnSync("git", ["symbolic-ref", "--short", "HEAD"], { cwd: plainDir, encoding: "utf8" }).stdout.trim();
+    assert.equal(headBranch, "main");
+
+    // Re-running with initGit on the now-initialized repo is a pure no-op
+    const rerunPlan = planOnboarding({
+      workspace: plainDir,
+      modules: ["repo-hygiene", "git-hooks"],
+      initGit: true,
+      defaultBranch: "main",
+      probeGh: false,
+    });
+    assert.equal(rerunPlan.gitInit.needed, false);
+    const rerunRes = applyOnboarding(rerunPlan);
+    assert.equal(rerunRes.gitInitialized, false);
+    assert.equal(rerunRes.written.length, 0);
+  } finally {
+    fs.rmSync(plainDir, { recursive: true, force: true });
+  }
+});

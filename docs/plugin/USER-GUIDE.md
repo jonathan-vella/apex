@@ -128,7 +128,7 @@ copilot plugin list
 
 ### Repository Onboarding (`/apex-onboard` or Standalone CLI)
 
-Onboarding prepares an Azure IaC repository for APEX with your team's defaults, local guardrails, and (optionally) automated Azure Policy baseline collection. Everything is **opt-in**, **previews changes before writing**, and is **safe to re-run** without overwriting your existing `.gitignore` or `lefthook.yml` entries.
+Onboarding prepares any folder or existing Git repository for APEX with your team's defaults, local guardrails, and (optionally) automated Azure Policy baseline collection. If you open a **plain folder** (not yet a Git repo), `/apex-onboard` offers to initialize it as a Git repository (`git init -b main`) automatically. Everything is **opt-in**, **previews changes before writing**, and is **safe to re-run** without overwriting your existing `.gitignore` or `lefthook.yml` entries.
 
 #### Option A — Guided Setup in Copilot *(Recommended)*
 
@@ -194,7 +194,7 @@ node "$ONBOARD" --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation
 node "$ONBOARD" --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation --iac bicep --region swedencentral
 ```
 
-Add `governance-baseline` (with `--mg-id <your-mg-id>`) and/or `copilot-hooks` to `--modules` as needed. Run `node "$ONBOARD" --help` to see all flags (`--naming-prefix`, `--policy-source`, `--oidc-trust-mode`, `--json`).
+Add `--init-git` if starting from a plain folder (not yet a Git repo), and add `governance-baseline` (with `--mg-id <your-mg-id>`) and/or `copilot-hooks` to `--modules` as needed. Run `node "$ONBOARD" --help` to see all flags (`--default-branch`, `--naming-prefix`, `--policy-source`, `--oidc-trust-mode`, `--json`).
 
 ---
 

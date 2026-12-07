@@ -12,8 +12,9 @@ Guided, idempotent repository onboarding backed by the bundled deterministic eng
 
 1. **Preflight & inspect**
    - Call `apex_health(workspace=<absWorkspace>, checkAz=true)` to verify Node 26 LTS, Python 3.15 + FTS5, and Azure CLI readiness.
-   - Check repository state (Git root, visibility via `gh repo view --json visibility`, existing IaC files, hooks, workflows).
+   - Check repository state (whether `.git` exists, visibility via `gh repo view --json visibility` if a remote exists, existing IaC files, hooks, workflows).
 2. **Collect opt-in modules via `ask_user`**
+   - **Plain folder (not yet a Git repo)**: If the workspace does not have `.git`, include a boolean question (default `true`) offering to convert the folder into a Git repository (`git init -b main`) as part of onboarding — pass `--init-git` (and optional `--default-branch`) when confirmed.
    - Offer the 5 modular opt-in components in a single multi-select form:
      1. `governance-baseline` — Least-privilege Entra OIDC bootstrap + scheduled MG Azure Policy baseline workflow (every 3 days, PR mode).
      2. `git-hooks` — Windows-safe `lefthook.yml` + staged-content secret/private-state guard + IaC lint.
@@ -23,10 +24,11 @@ Guided, idempotent repository onboarding backed by the bundled deterministic eng
    - Collect only inputs needed for selected modules (e.g. Management Group ID, preferred IaC tool, default Azure region, naming prefix, policy source preference).
    - **Public-repo privacy guard**: If repository visibility is `public` and `governance-baseline` is selected, stop and warn that `.github/data/governance-policy-baseline.json.gz` contains subscription IDs and policy assignments. Require explicit confirmation before passing `--allow-public-repo`.
 3. **Preview with `--dry-run`**
-   - Run `node "${PLUGIN_ROOT}/server/scripts/apex-onboard.mjs" --workspace <absWorkspace> --modules <csv> ... --dry-run --json`.
-   - Present the exact list of files to create/update, any warnings (e.g. `lefthook` not installed, Actions PR creation disabled), and any blockers.
+   - Run `node "${PLUGIN_ROOT}/server/scripts/apex-onboard.mjs" --workspace <absWorkspace> --modules <csv> ... --dry-run --json` (adding `--init-git` if the user confirmed converting a plain folder to a Git repo).
+   - Present the exact list of files to create/update (plus whether `git init` will run), any warnings (e.g. `lefthook` not installed, Actions PR creation disabled), and any blockers.
 4. **Apply on explicit user confirmation**
    - Re-run without `--dry-run`.
+   - If the repo was newly initialized from a plain folder and has no GitHub remote yet, remind the user they can create a **private** GitHub repo when ready (e.g. `gh repo create --private --source=. --push`) before running `scripts/setup-apex-governance-oidc.{ps1,sh}` — never create a remote repository without explicit confirmation.
    - Never run the generated OIDC bootstrap script (`scripts/setup-apex-governance-oidc.{ps1,sh}`) without explicit user confirmation — it creates Entra ID and Azure RBAC resources using one-time human admin privileges. See [OIDC Bootstrap Guide](references/oidc-bootstrap-guide.md).
 
 ## Contract & Security Boundaries
