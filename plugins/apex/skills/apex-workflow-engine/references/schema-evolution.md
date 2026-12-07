@@ -5,7 +5,7 @@
 > Policy governing changes to
 > [`templates/workflow-graph.json`](../templates/workflow-graph.json)
 > and its schema at
-> [`tools/schemas/workflow-graph.schema.json`](../../../../tools/schemas/workflow-graph.schema.json).
+> [`tools/schemas/workflow-graph.schema.json`](../../../server/schemas/workflow-graph.schema.json).
 > Single source of truth for the version: `metadata.version`
 > (defect D-A0 — no parallel `schema_version` field).
 

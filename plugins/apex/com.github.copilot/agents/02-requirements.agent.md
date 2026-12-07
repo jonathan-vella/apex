@@ -196,10 +196,15 @@ Deliver `01-requirements.md`, `README.md`, `sku-manifest.{json,md}`, recorded
 `challenge-findings-requirements.json` and applicable decision sidecar under the project folder.
 Use template-derived length, not filler. Progress updates name only phase changes or blockers.
 
-Persist significant decisions with `apex-recall decide` (use `--key <k> --value <v>` only for
-canonical keys in `tools/apex-recall/docs/decision-keys.md`; record free-form phase notes via
-`--decision "<text>" --rationale "<why>" --step 1`); checkpoint each completed phase using
-`apex-recall checkpoint <project> 1 <phase> --json`.
+Persist significant decisions with `apex_session(action="decide")` (use `--key <k> --value <v>` only for
+canonical keys in [decision-keys.md](../../server/docs/decision-keys.md); record free-form phase notes via
+`--decision "<text>" --rationale "<why>" --step 1`). Before the first practical review attempt, record
+the scoped material input and phase scope in order:
+`decide <project> --input-record <file> --json` → `decide <project> --step 1 --phase-scope <file> --json` →
+`checkpoint <project> 1 phase_5_artifact --sync-assessment --json` →
+`review_audit <project> 1 --attempt-id <id> --attempt-kind invocation --attempt-outcome started --review-request <file-path> --json`
+(always pass a file path to `--review-request`, never inline JSON; omit mutable `sku-manifest.json` from
+`supporting_inputs` and quote its `current_revision` in the review prompt instead).
 On resume, reuse current answers and revisions; recover missing sections through recall or targeted
 source reads. A checkpoint alone proves neither captured answers nor approval.
 Budget-only refinement must not rewrite unaffected SKU rows or reset the manifest revision.

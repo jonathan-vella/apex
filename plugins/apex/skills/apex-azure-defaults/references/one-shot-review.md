@@ -45,24 +45,45 @@ No manual Challenger selection or leading approval prompt replaces this path.
    and finally record each `record-review.mjs` and `review-audit ... --attempt-outcome completed`
    sequentially so state writes never contend on `00-session-state.json.lock`.
 3. Before invoking the reviewer, save the proposed JSON request in invocation-owned storage
-   and validate it without launching or recording a worker:
+   (for example `agent-output/<project>/_meta/review-request-step1-pass1.json`) and validate it
+   without launching or recording a worker via `apex_review`:
 
-   ```bash
-   node tools/scripts/record-review.mjs --preflight --request <review-request.json>
+   ```json
+   apex_review({
+     "workspace": "<absWorkspace>",
+     "action": "preflight",
+     "targetPath": "agent-output/<project>/_meta/review-request-step1-pass1.json"
+   })
    ```
 
    Preflight validates the original metadata, immutable supporting inputs, request identity,
    lens/pass and output/overwrite intent. `prior_findings` is null initially and an array on revision,
    never an object containing a findings array. Existing output requires explicit `overwrite: true`.
+   Never include mutable parent-owned files such as `contracts/sku-manifest.json` in `supporting_inputs`
+   (quote `current_revision` in the prompt instead).
    It returns exact `attempt_inputs`, not approval or permission to exceed a budget.
    Preserve that exact request for dispatch; input changes require a new preflight before the attempt starts.
 
-   Record `started` before native dispatch using the request ID, owning step and every returned
-   `attempt_inputs` path as a repeated `--attempt-input`. Retain the emitted `input_digest`:
+   For `practical-v1` workflows, ensure scoped inputs, phase scope, and synced assessment views are
+   recorded in order before the first `review_audit` start:
+   `decide --input-record <file>` → `decide --step <step> --phase-scope <file>` →
+   `checkpoint <project> <step> <phase> --sync-assessment`.
+   Then record `started` before native dispatch using the request ID, owning step, and the saved
+   request **file path** (never inline JSON) as `--review-request`:
 
-   ```bash
-   apex-recall review-audit <project> <step> --attempt-id <request-id> \
-     --attempt-kind invocation --attempt-input <frozen-primary-path> --attempt-outcome started --json
+   ```json
+   apex_session({
+     "workspace": "<absWorkspace>",
+     "action": "review_audit",
+     "args": [
+       "<project>", "<step>",
+       "--attempt-id", "<request-id>",
+       "--attempt-kind", "invocation",
+       "--attempt-outcome", "started",
+       "--review-request", "agent-output/<project>/_meta/review-request-step1-pass1.json",
+       "--json"
+     ]
+   })
    ```
 
    A failed start blocks dispatch. Propagate each consequential command's failure before any later
@@ -126,14 +147,16 @@ No manual Challenger selection or leading approval prompt replaces this path.
    completed tool-reading turns may precede the sole final JSON response within
    the same attributed interaction. No parent continuation is authorized.
 4. On completion, record the independently returned payload from the exact
-   native session log (or via `--events-dir ~/.copilot/session-state` resolved by exact `--request-id`),
+   native session log via `apex_review(action="record")` (resolved by exact `requestId`),
    not a parent-authored reconstruction:
 
-   ```bash
-   node tools/scripts/record-review.mjs \
-     --events-dir ~/.copilot/session-state \
-     --request-id example-requirements-review-1 \
-     --output agent-output/example/challenge-findings-requirements.json
+   ```json
+   apex_review({
+     "workspace": "<absWorkspace>",
+     "action": "record",
+     "requestId": "example-requirements-review-1",
+     "outputPath": "agent-output/example/reviews/challenge-findings-requirements.json"
+   })
    ```
 
    A delegated step supplies its own worker ID as parent, not `root`.
@@ -222,6 +245,22 @@ An avoidable failed read is still an observed execution error.
 Return exactly one raw JSON object using the existing findings schema's substantive fields:
 `schema_version: "1.0"`, `challenged_artifact`, `artifact_type`, `review_focus`,
 `pass_number`, `overall_assessment`, `risk_level`, `findings` and captured `cache_inputs`.
+Every pass (including Pass 2 closure) **must** include top-level `"schema_version": "1.0"` and
+`"risk_level": "low" | "medium" | "high"`:
+
+```json
+{
+  "schema_version": "1.0",
+  "challenged_artifact": "<artifact_path>",
+  "artifact_type": "<artifact_type>",
+  "review_focus": "<review_focus>",
+  "pass_number": 1,
+  "overall_assessment": "APPROVED | NEEDS_REVISION | BLOCKED",
+  "risk_level": "low | medium | high",
+  "findings": []
+}
+```
+
 Copy supplied `supporting_inputs` unchanged. Do not include `review_execution`;
 the recorder derives it from actual runtime evidence.
 

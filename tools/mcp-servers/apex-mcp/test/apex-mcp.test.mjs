@@ -221,6 +221,38 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.equal(invalidForm.isError, true);
   assert.equal(invalidForm.structuredContent.ok, false);
 
+  const arraySchemaForm = await server.request("tools/call", {
+    name: "apex_requirements",
+    arguments: {
+      action: "validate_question_form",
+      form: { message: "Select region", requestedSchema: ["properties"] },
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(arraySchemaForm.isError, true);
+  assert.equal(arraySchemaForm.structuredContent.ok, false);
+  assert.match(arraySchemaForm.structuredContent.failures[0], /requestedSchema must be an object.*got array/);
+
+  const unknownKeyForm = await server.request("tools/call", {
+    name: "apex_requirements",
+    arguments: {
+      action: "validate_question_form",
+      form: {
+        message: "Select target region",
+        requestedSchema: {
+          properties: {
+            region: { type: "string", title: "Azure region", enum: ["swedencentral"] },
+          },
+        },
+        extraKey: true,
+      },
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(unknownKeyForm.isError, true);
+  assert.equal(unknownKeyForm.structuredContent.ok, false);
+  assert.match(unknownKeyForm.structuredContent.failures[0], /supports only message and requestedSchema/);
+
   const discForm = await server.request("tools/call", {
     name: "apex_requirements",
     arguments: { action: "discovery_form", stage: "business", answers: {} },
@@ -502,6 +534,44 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   });
   assert.notEqual(previewRes.isError, true, JSON.stringify(previewRes));
   assert.equal(previewRes.structuredContent.summary.counts.creates, 1);
+
+  const reqMdPath = path.join(workspace, "agent-output", "demo", "01-requirements.md");
+  fs.writeFileSync(
+    reqMdPath,
+    [
+      "# Requirements — demo",
+      "## 🎯 Project Overview",
+      "## 🚀 Functional Requirements",
+      "## ⚡ Non-Functional Requirements (NFRs)",
+      "## 🔒 Compliance & Security Requirements",
+      "## 💰 Budget",
+      "## 🔧 Operational Requirements",
+      "## 🌍 Regional Preferences",
+      "## 📊 Complexity Classification",
+      "## 📋 Summary for Architecture Assessment",
+    ].join("\n\n") + "\n",
+    "utf8",
+  );
+  const h2ByTargetPath = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: { workspace, action: "check_h2_order", targetPath: "agent-output/demo/01-requirements.md" },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(h2ByTargetPath.isError, true, JSON.stringify(h2ByTargetPath));
+  assert.equal(h2ByTargetPath.structuredContent.exitCode, 0);
+
+  const h2ByTargetAndArtifact = await server.request("tools/call", {
+    name: "apex_iac",
+    arguments: {
+      workspace,
+      action: "check_h2_order",
+      artifact: "requirements",
+      targetPath: "agent-output/demo/01-requirements.md",
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(h2ByTargetAndArtifact.isError, true, JSON.stringify(h2ByTargetAndArtifact));
+  assert.equal(h2ByTargetAndArtifact.structuredContent.exitCode, 0);
 
   // 7. Workspace containment rejects escaping paths
   const escapeRes = await server.request("tools/call", {

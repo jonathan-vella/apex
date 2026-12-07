@@ -49,8 +49,16 @@ function validateExample(example: unknown, checkCompanions: boolean): void {
   }
   const message = example.message;
   const schema = example.requestedSchema;
-  if (typeof message !== "string" || message.trim() === "" || !isPlainObject(schema)) {
+  if (typeof message !== "string" || message.trim() === "") {
     throw new Error("message and requestedSchema are required");
+  }
+  if (!isPlainObject(schema)) {
+    if (schema === undefined || schema === null) {
+      throw new Error("message and requestedSchema are required");
+    }
+    throw new Error(
+      `requestedSchema must be an object { properties: { ... } }, got ${Array.isArray(schema) ? "array" : typeof schema}`,
+    );
   }
   if (!sameKeys(schema, ["properties"])) {
     throw new Error("native requestedSchema supports only properties; validate additional constraints separately");

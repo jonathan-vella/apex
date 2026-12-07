@@ -14,7 +14,7 @@ An explicit standalone Challenger request remains separate from the deployment g
 ## Explicit Lab Risk Entry
 
 If upstream findings were risk-accepted, kit approval is insufficient. Require a separate adopter/risk-owner
-authorization under the [lab contract](../../../../tools/apex-recall/docs/risk-authorizations.md), with exact actual
+authorization under the [lab contract](../../../server/docs/risk-authorizations.md), with exact actual
 tenant, subscription, event, operation, tree, inputs and phase. Reconcile the deployment context with real account and
 handoff/runtime evidence, then run `apex-recall check-gate <project> --action deploy --deployment-context <path> --json`
 before entry/resume and again immediately before any write. Ordinary chat consent and historical completion cannot

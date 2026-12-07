@@ -145,7 +145,7 @@ Only services with non-empty `environment_overrides` appear below.
 
 ## References
 
-- Schema: [`tools/schemas/sku-manifest.schema.json`](../../tools/schemas/sku-manifest.schema.json)
+- Schema: [`server/schemas/sku-manifest.schema.json`](../../../server/schemas/sku-manifest.schema.json)
 - Authoring rules: [`.github/instructions/sku-manifest.instructions.md`](../../.github/instructions/sku-manifest.instructions.md)
 - Validators: `npm run validate:sku-manifest` + `npm run validate:sku-iac-coverage`
 - Lifecycle: `01-Orchestrator` → Step 1 user pins / observed-current inventory → Step 2 Architect authoring →

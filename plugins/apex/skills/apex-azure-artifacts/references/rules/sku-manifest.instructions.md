@@ -9,7 +9,7 @@ description: "Authoring rules for the SKU Manifest artifact (sku-manifest-v1)"
 truth for creative SKU decisions across environments and regions. The
 JSON is canonical; the markdown is a rendering for human review.
 
-Schema: `tools/schemas/sku-manifest.schema.json`
+Schema: `server/schemas/sku-manifest.schema.json`
 Validators: `npm run validate:sku-manifest` + `npm run validate:sku-iac-coverage`
 Templates: `templates/sku-manifest.template.{md,json}` (under `apex-azure-artifacts`)
 Tooling details (coverage rules, legacy opt-out, governance allowlist projection, pricing TTLs,

@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../tools/schemas/policy-property-map.schema.json",
+  "$schema": "../../../server/schemas/policy-property-map.schema.json",
   "schema_version": "policy-property-map-v1",
   "project": "{project-name}",
   "generated_at": "{ISO-8601 timestamp}",

@@ -90,4 +90,4 @@ This MUST run on BOTH the live `discover.py` path and the cached
 `render_cached_governance.py` path. The `05-IaC Planner` reads and
 re-asserts the same key idempotently on entry; both writers are
 registered in
-[`tools/apex-recall/docs/decision-keys.md`](../../../../tools/apex-recall/docs/decision-keys.md).
+[`server/docs/decision-keys.md`](../../../server/docs/decision-keys.md).

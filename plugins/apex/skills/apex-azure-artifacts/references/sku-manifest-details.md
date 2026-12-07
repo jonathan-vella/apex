@@ -74,7 +74,7 @@ The validator checks `id` uniqueness, environment subset, and that
 
 ## MD ↔ JSON Sync Enforcement
 
-[`tools/scripts/render-sku-manifest-md.mjs`](../../../../tools/scripts/render-sku-manifest-md.mjs)
+[`tools/scripts/render-sku-manifest-md.mjs`](../../../server/scripts/render-sku-manifest-md.mjs)
 is idempotent: running it twice on the same JSON yields byte-equal output.
 The lefthook pre-commit hook re-renders and auto-stages the MD.
 `validate:sku-manifest` hard-fails when the MD is missing, its "Current revision" Overview

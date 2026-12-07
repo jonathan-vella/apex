@@ -202,7 +202,7 @@ when offering the opt-down.
 
 ## Cross-references
 
-- Decision keys: `tools/apex-recall/docs/decision-keys.md`
+- Decision keys: `server/docs/decision-keys.md`
   (`cost_monitoring_scope`, `cost_action_group_mode`,
   `existing_action_group_id`, `action_group_short_name`,
   `cost_alert_emails`, `cost_monitoring_mode`,

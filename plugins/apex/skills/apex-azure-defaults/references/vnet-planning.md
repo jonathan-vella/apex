@@ -200,7 +200,7 @@ apex-recall decide <project> --key vnet_plan_decision --value <confirmed|edited|
 ```
 
 `subnet_plan` MUST conform to
-[`tools/schemas/subnet-plan.schema.json`](../../../../tools/schemas/subnet-plan.schema.json)
+[`tools/schemas/subnet-plan.schema.json`](../../../server/schemas/subnet-plan.schema.json)
 (v1). `validate:decision-keys` parses it and emits a soft warning
 when the value is absent but the trigger contract holds.
 

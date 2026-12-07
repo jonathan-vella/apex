@@ -137,7 +137,7 @@ Use `templates/04-assessment-action-register.template.md` for the exact Markdown
 ## Offline interface
 
 The canonical schema is
-[`assessment-action-register.schema.json`](../../../../tools/schemas/assessment-action-register.schema.json),
+[`assessment-action-register.schema.json`](../../../server/schemas/assessment-action-register.schema.json),
 version `action-register-v1`. Supply explicit immutable `as_of`/`generated_at`, scope, evidence references
 and JSON pointers, WAF findings, resources, comparable financial bases, actions, proposed scenarios,
 coverage and assumptions. Evidence files retain their original bytes and SHA256.

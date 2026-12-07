@@ -26,7 +26,7 @@ required lenses, human gates and existing repair caps remain authoritative; this
   as a supporting input; its edit makes the review fail strict freshness. `validate-challenger-findings.mjs` rejects them.
   A current hash alone is not semantic approval. An accepted mitigation is not verified closure. Missing/stale
   evidence or unresolved current must-fix findings block advancement, regardless of historical step completion.
-  The only supported residual-risk route is the explicit [lab authorization contract](../../../../tools/apex-recall/docs/risk-authorizations.md).
+  The only supported residual-risk route is the explicit [lab authorization contract](../../../server/docs/risk-authorizations.md).
   Validate authorization separately from review integrity; never change findings, severity, verdicts or review hashes.
   A current `exception-authorized` action retains NEEDS_REVISION and unresolved findings, and still needs separate
   human gate approval. Kit permission cannot authorize adopter deployment; unknown authority/eligibility fails closed.

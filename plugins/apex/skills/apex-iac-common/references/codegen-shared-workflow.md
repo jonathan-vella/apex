@@ -38,7 +38,7 @@ Step 4` handoff. Do not patch the plan in place.
   For explicit lab risk acceptance, run `apex-recall check-gate <project> --action codegen --json` before every entry
   or resume. Only a current action-specific exception and separate human approval permit its listed unresolved
   findings; retain NEEDS_REVISION, frozen inputs and all contract/security checks. Kit authorization grants no
-  deployment permission. Follow the [lab risk contract](../../../../tools/apex-recall/docs/risk-authorizations.md).
+  deployment permission. Follow the [lab risk contract](../../../server/docs/risk-authorizations.md).
 
 ## Phase 1: Preflight Check
 

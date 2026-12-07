@@ -163,7 +163,7 @@ a compact summary (≤15 lines) to the parent agent. JSON shape:
 revision may set `status=DRIFT`. Treat `DRIFT` as `INFORMATIONAL` unless
 `policies_that_will_block_deploy` is non-empty, in which case treat as
 `BLOCKED`. The validator
-[`validate-policy-precheck.mjs`](../../../../tools/scripts/validate-policy-precheck.mjs)
+[`validate-policy-precheck.mjs`](../../../server/scripts/validate-policy-precheck.mjs)
 flags `DRIFT` with no `deploy_gate` field as legacy and recommends a
 re-run.
 

@@ -929,20 +929,15 @@ def adoption_links(project: str, data: dict, request: dict, graph: dict) -> tupl
         if chosen not in dict(relevant):
             raise ValueError("Unknown adoption cycle identity")
         cycle = cycles[chosen]
-        from .practical import cycle_identity
+        from .practical import cycle_identity, legacy_cycle_identity
 
-        if (
-            chosen
-            != cycle_identity(
-                {
-                    "step": cycle["step"],
-                    "artifact_path": cycle["artifact"],
-                    "review_focus": cycle["lens"],
-                    "pass_number": cycle.get("pass_number"),
-                }
-            )
-            or cycle.get("pass_number") != 1
-        ):
+        cycle_req = {
+            "step": cycle["step"],
+            "artifact_path": cycle["artifact"],
+            "review_focus": cycle["lens"],
+            "pass_number": cycle.get("pass_number"),
+        }
+        if chosen not in (cycle_identity(cycle_req), legacy_cycle_identity(cycle_req)) or cycle.get("pass_number") != 1:
             raise ValueError("Adoption linkage conflicts with the original recorded cycle identity/pass")
         artifact = graph["reviews"][lens]["artifact"]
         safe_path(project_dir(project), artifact)

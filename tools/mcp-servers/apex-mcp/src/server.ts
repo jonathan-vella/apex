@@ -472,7 +472,12 @@ export function createApexMcpServer(): McpServer {
       inputSchema: z.object({
         action: z.enum(["discovery_form", "validate_question_form", "repo_defaults"]),
         workspace: z.string().optional().describe("Optional absolute workspace path (required for action='repo_defaults'; attaches repo defaults to discovery_form when present)."),
-        form: z.unknown().optional().describe("ask_user payload ({ message, requestedSchema }) to validate."),
+        form: z
+          .unknown()
+          .optional()
+          .describe(
+            "ask_user payload object: { message: string, requestedSchema: { properties: { <fieldName>: { type, title, ... } } } }.",
+          ),
         context: z.unknown().optional().describe("Optional applicability context ({ answers, fields })."),
         requireContext: z.boolean().optional(),
         stage: z.string().optional().describe("Discovery stage for discovery_form (e.g. business, migration, workload, access)."),
@@ -876,11 +881,12 @@ export function createApexMcpServer(): McpServer {
     }) => {
       const realRoot = assertWorkspaceRoot(workspace);
       if (action === "check_h2_order") {
-        const isPathLike = Boolean(artifact && (artifact.includes("/") || artifact.includes("\\")));
-        const res =
-          artifact && (!project || isPathLike)
-            ? checkH2Order({ filePath: assertWorkspacePath(realRoot, artifact).realPath, root: realRoot })
-            : checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });
+        const pathArg =
+          targetPath ??
+          (artifact && (artifact.includes("/") || artifact.includes("\\") || !project) ? artifact : null);
+        const res = pathArg
+          ? checkH2Order({ filePath: assertWorkspacePath(realRoot, pathArg).realPath, root: realRoot })
+          : checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });
         return jsonResult(res, res.exitCode !== 0);
       }
       if (action === "format_bicep") {

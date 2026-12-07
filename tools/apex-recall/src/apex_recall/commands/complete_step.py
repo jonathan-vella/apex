@@ -177,20 +177,46 @@ def _challenger_findings_invalid(
                         allowed_focuses = {"security-governance", "comprehensive"}
             if document.get("artifact_type") != expected_type or document.get("review_focus") not in allowed_focuses:
                 return f"{sidecar}: review type/focus does not match the required gate"
-            if type(document.get("pass_number")) is not int or document["pass_number"] != expected_pass:
+            from ..practical import _has_completed_cycle_attempt, enabled
+
+            state_data = read_state(session_state_path(project))
+            doc_pass = document.get("pass_number")
+            doc_request_id = (
+                document.get("review_execution", {}).get("request_id")
+                if isinstance(document.get("review_execution"), dict)
+                else None
+            )
+            review_cycles = state_data.get("decisions", {}).get("review_cycles") or {}
+            review_attempts = state_data.get("review_attempts") or []
+            is_attributed_closure_pass = (
+                enabled(state_data)
+                and type(doc_pass) is int
+                and doc_pass >= expected_pass
+                and isinstance(doc_request_id, str)
+                and bool(doc_request_id.strip())
+                and any(
+                    isinstance(cycle, dict)
+                    and cycle.get("step") == step
+                    and cycle.get("current_path") == sidecar.name
+                    and cycle.get("artifact") == challenged
+                    and cycle.get("lens") == document.get("review_focus")
+                    and (cycle.get("current_pass_number", cycle.get("pass_number")) == doc_pass)
+                    and (cycle.get("current_request_id") in (None, doc_request_id))
+                    and _has_completed_cycle_attempt(review_attempts, cid, doc_request_id)
+                    for cid, cycle in review_cycles.items()
+                )
+            )
+            if type(doc_pass) is not int or (doc_pass != expected_pass and not is_attributed_closure_pass):
                 return f"{sidecar}: required pass-{expected_pass} review is invalid"
             if document.get("overall_assessment") in ("BLOCKED", "FAILED"):
                 return f"{sidecar}: reviewer reported blocked/failed"
-            from ..practical import enabled
-
-            state_data = read_state(session_state_path(project))
             is_closure_receipt = any(
                 isinstance(cycle, dict)
                 and cycle.get("step") == step
                 and cycle.get("current_path") == sidecar.name
                 and Path(cycle.get("canonical_path", "")).name != sidecar.name
                 and int(cycle.get("calls", 0)) >= 2
-                for cycle in (state_data.get("decisions", {}).get("review_cycles") or {}).values()
+                for cycle in review_cycles.values()
             )
             if (
                 not allow_unresolved

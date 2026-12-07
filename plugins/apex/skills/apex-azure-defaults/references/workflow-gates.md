@@ -321,6 +321,6 @@ re-stages when JSON is staged; CI runs the renderer + `git diff
 
 Every `apex-recall decide --key <name>` reference in an agent file
 MUST appear in
-[`tools/apex-recall/docs/decision-keys.md`](../../../../tools/apex-recall/docs/decision-keys.md).
+[`server/docs/decision-keys.md`](../../../server/docs/decision-keys.md).
 Validator: `node tools/scripts/validate-decision-keys.mjs`. Add new
 keys to the registry before using them in an agent file.

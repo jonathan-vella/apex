@@ -43,7 +43,7 @@ apex-recall show <project> --json \
 ```
 
 Full schema reference:
-[`tools/apex-recall/docs/show-schema.md`](../../../../tools/apex-recall/docs/show-schema.md).
+[`tools/apex-recall/docs/show-schema.md`](../../../server/docs/show-schema.md).
 
 ## L3 precheck routing matrix (Step 5.6)
 

@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../tools/schemas/sku-manifest.schema.json",
+  "$schema": "../../../server/schemas/sku-manifest.schema.json",
   "schema_version": "sku-manifest-v1",
   "project": "{project-name}",
   "default_region": "swedencentral",

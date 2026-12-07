@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../tools/schemas/iac-handoff.schema.json",
+  "$schema": "../../../server/schemas/iac-handoff.schema.json",
   "schema_version": "iac-handoff-v1",
   "project": "{project-name}",
   "iac_tool": "Bicep",

@@ -12,7 +12,7 @@ before the step-specific stages below. Verify proposed mitigations; automatic mu
 
 Default: repair every must-fix within the existing authorization and iteration cap. Do not assume every recommendation
 is a mandatory rule. If remediation is infeasible, stop for explicit per-finding owner authorization under the
-[lab risk contract](../../../../tools/apex-recall/docs/risk-authorizations.md). Ordinary consent is not authority.
+[lab risk contract](../../../server/docs/risk-authorizations.md). Ordinary consent is not authority.
 Applicable law, technical impossibility and mandatory requirements without a valid rule-authority exception remain
 non-waivable. Unresolved eligibility/authority blocks. Do not automatically select all findings or rewrite review evidence.
 Only a current evaluator result permits skipping repair of its explicitly covered findings for its exact lab action.

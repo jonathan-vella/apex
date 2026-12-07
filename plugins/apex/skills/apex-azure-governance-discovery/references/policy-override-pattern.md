@@ -47,6 +47,6 @@ Findings without an `override` field continue to hard-gate as before.
 ## Schema
 
 The full shape of `04-governance-constraints.json` is defined in
-[`tools/schemas/governance-constraints.schema.json`](../../../../tools/schemas/governance-constraints.schema.json)
+[`tools/schemas/governance-constraints.schema.json`](../../../server/schemas/governance-constraints.schema.json)
 (`schema_version: governance-constraints-v1`). Future validator
 upgrades will enforce this contract via AJV.

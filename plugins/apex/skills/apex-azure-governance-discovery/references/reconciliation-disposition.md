@@ -141,7 +141,7 @@ latest review path and prior finding IDs, including any successor ID and its unc
    Never probe an invented file and suppress errors with `|| true`. Missing/truncated context remains unresolved;
    recover the required fields, and distinguish absent fields from values selected at the wrong JSON level.
    Decisions, open findings and per-step status live under `.session`, not at the root. Use the
-   [canonical show schema](../../../../tools/apex-recall/docs/show-schema.md), not fallback chains guessing field locations.
+   [canonical show schema](../../../server/docs/show-schema.md), not fallback chains guessing field locations.
    Prior recall confirmations are historical assertions, not policy evidence. If a current reviewed correction
    supersedes them, label the stale entries explicitly in the approval summary and return their reconciliation to
    the owning agent through `apex-recall`; preserve decision history and human approvals. Do not reintroduce a

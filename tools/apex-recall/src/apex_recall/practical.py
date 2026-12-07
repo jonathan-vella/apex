@@ -97,6 +97,14 @@ def validate_state(data: dict) -> None:
             Path(cycle["current_path"]).name != cycle["current_path"] or not cycle["current_path"].endswith(".json")
         ):
             raise ValueError("Current review path must be project-local JSON")
+        if "current_pass_number" in cycle and (
+            type(cycle["current_pass_number"]) is not int or cycle["current_pass_number"] < 1
+        ):
+            raise ValueError("Current review pass number must be a positive integer")
+        if "current_request_id" in cycle and (
+            not isinstance(cycle["current_request_id"], str) or not cycle["current_request_id"].strip()
+        ):
+            raise ValueError("Current review request identity must be a nonempty string")
 
 
 def material_inputs(data: dict) -> dict:
@@ -467,8 +475,55 @@ def adoption_report(data: dict) -> dict:
     }
 
 
-def cycle_identity(request: dict) -> str:
+def legacy_cycle_identity(request: dict) -> str:
     return digest({key: request[key] for key in ("step", "artifact_path", "review_focus", "pass_number")})
+
+
+def cycle_identity(request: dict) -> str:
+    return digest({key: request[key] for key in ("step", "artifact_path", "review_focus")})
+
+
+def resolve_cycle_key(
+    cycles: dict,
+    request: dict,
+    *,
+    history: list[dict] | None = None,
+    attempt_id: str | None = None,
+    parent_id: str | None = None,
+) -> str:
+    new_key = cycle_identity(request)
+    if new_key in cycles:
+        return new_key
+    legacy_key = legacy_cycle_identity(request)
+    if legacy_key in cycles:
+        return legacy_key
+    # Fall back to an existing legacy-hashed cycle for the same (step, artifact, lens)
+    # so follow-up passes / closures preserve the original cycle budget and provenance.
+    matching_keys = [
+        key
+        for key, cycle in cycles.items()
+        if isinstance(cycle, dict)
+        and cycle.get("step") == request.get("step")
+        and cycle.get("artifact") == request.get("artifact_path")
+        and cycle.get("lens") == request.get("review_focus")
+    ]
+    if len(matching_keys) == 1:
+        return matching_keys[0]
+    if len(matching_keys) > 1:
+        if parent_id:
+            by_parent = [key for key in matching_keys if cycles[key].get("initial_id") == parent_id]
+            if len(by_parent) == 1:
+                return by_parent[0]
+        if attempt_id and history:
+            prior_cycle_ids = {
+                item.get("cycle_id")
+                for item in history
+                if item.get("id") == attempt_id and item.get("cycle_id") in matching_keys
+            }
+            if len(prior_cycle_ids) == 1:
+                return next(iter(prior_cycle_ids))
+        raise ValueError("Ambiguous current review cycle")
+    return new_key
 
 
 def extend_cycle(data: dict, extension: dict) -> None:
@@ -536,10 +591,15 @@ def prepare_cycle(project: str, data: dict, args: object) -> dict | None:
             request["artifact_path"],
             *[item["path"] for item in request.get("supporting_inputs", [])],
         ]
-    key = review_key(data, request) if assessing else cycle_identity(request)
     history = data.get("review_attempts", [])
     previous = [item for item in history if item["id"] == args.attempt_id]
     cycles = data.setdefault("decisions", {}).setdefault("review_cycles", {})
+    parent_ref = getattr(args, "closure_of", None) or getattr(args, "retry_of", None)
+    key = (
+        review_key(data, request)
+        if assessing
+        else resolve_cycle_key(cycles, request, history=history, attempt_id=args.attempt_id, parent_id=parent_ref)
+    )
     cycle = cycles.get(key)
     if args.attempt_outcome == "started" and not previous:
         binding = data["decisions"].get("assessment_views", {}).get(step)
@@ -737,20 +797,75 @@ def select_cycle_result(project: str, data: dict, args: object, prepared: dict |
     if validation.returncode:
         raise ValueError(f"Current review result invalid: {validation.stdout} {validation.stderr}")
     data.input_revisions[target] = file_revision(target)
-    data["decisions"]["review_cycles"][prepared["key"]]["current_path"] = target.name
-    data["decisions"]["review_cycles"][prepared["key"]]["current_artifact"] = request["artifact_path"]
+    cycle = data["decisions"]["review_cycles"][prepared["key"]]
+    cycle["current_path"] = target.name
+    cycle["current_artifact"] = request["artifact_path"]
+    cycle["current_pass_number"] = request["pass_number"]
+    cycle["current_request_id"] = args.attempt_id
+
+
+def _has_completed_cycle_attempt(history: list[dict], cycle_id: str, request_id: str | None = None) -> bool:
+    for item in history:
+        if (
+            isinstance(item, dict)
+            and item.get("cycle_id") == cycle_id
+            and item.get("kind") in ("invocation", "empty-output-retry", "publication-retry")
+            and item.get("outcome") == "completed"
+            and item.get("review_output") == "nonempty"
+            and (request_id is None or item.get("id") == request_id)
+        ):
+            return True
+    return False
+
+
+def _select_unique_cycle(
+    matches: list[tuple[str, dict]], history: list[dict]
+) -> tuple[str, dict]:
+    if len(matches) == 1:
+        return matches[0]
+    # Legacy split-cycle compatibility: allow resolution ONLY when all matched cycles
+    # share the exact same (step, artifact, lens, canonical_path), have distinct positive
+    # pass numbers, and exactly one cycle holds a completed attributed current_path at the
+    # highest pass number (preventing fallback to stale/abandoned passes).
+    identities = {
+        (c.get("step"), c.get("artifact"), c.get("lens"), c.get("canonical_path"))
+        for _, c in matches
+    }
+    pass_numbers = [c.get("pass_number") for _, c in matches]
+    if (
+        len(identities) != 1
+        or any(type(p) is not int or p < 1 for p in pass_numbers)
+        or len(set(pass_numbers)) != len(pass_numbers)
+    ):
+        raise ValueError("Ambiguous current review cycle")
+    selected = [(cid, c) for cid, c in matches if c.get("current_path")]
+    if len(selected) != 1:
+        raise ValueError("Ambiguous current review cycle")
+    chosen_id, chosen_cycle = selected[0]
+    if chosen_cycle.get("pass_number") != max(pass_numbers):
+        raise ValueError("Ambiguous current review cycle")
+    if not _has_completed_cycle_attempt(history, chosen_id, chosen_cycle.get("current_request_id")):
+        raise ValueError("Ambiguous current review cycle")
+    return chosen_id, chosen_cycle
 
 
 def cycle_paths(data: dict, step: str, gates: list[tuple[str, str]]) -> list[tuple[str, str]]:
     if not enabled(data):
         return gates
-    cycles = data.get("decisions", {}).get("review_cycles", {}).values()
+    cycles = data.get("decisions", {}).get("review_cycles", {})
+    history = data.get("review_attempts", [])
     result = []
     for artifact, sidecar in gates:
-        matches = [cycle for cycle in cycles if cycle["step"] == step and Path(cycle["canonical_path"]).name == sidecar]
-        if len(matches) > 1:
-            raise ValueError("Ambiguous current review cycle")
-        result.append((artifact, matches[0].get("current_path", sidecar) if matches else sidecar))
+        matches = [
+            (cid, cycle)
+            for cid, cycle in cycles.items()
+            if cycle["step"] == step and Path(cycle["canonical_path"]).name == sidecar
+        ]
+        if matches:
+            _, chosen = _select_unique_cycle(matches, history)
+            result.append((artifact, chosen.get("current_path", sidecar)))
+        else:
+            result.append((artifact, sidecar))
     return result
 
 

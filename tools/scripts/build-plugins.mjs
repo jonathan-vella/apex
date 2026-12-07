@@ -191,11 +191,13 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     path.join(outRoot, "scripts/apex-onboard.mjs"),
   );
 
-  copyFileNormalized(
-    path.join(PLUGIN_SRC, "skills/apex-workflow-engine/templates/workflow-graph.json"),
-    path.join(pluginOut, "server/data/workflow-graph.json"),
-  );
+  const wfGraphContent = fs
+    .readFileSync(path.join(PLUGIN_SRC, "skills/apex-workflow-engine/templates/workflow-graph.json"), "utf8")
+    .replace('"../../../server/schemas/workflow-graph.schema.json"', '"../schemas/workflow-graph.schema.json"');
+  fs.mkdirSync(path.join(pluginOut, "server/data"), { recursive: true });
+  fs.writeFileSync(path.join(pluginOut, "server/data/workflow-graph.json"), wfGraphContent.replace(/\r\n/g, "\n"), "utf8");
   copyDirNormalized(path.join(REPO_ROOT, "tools/schemas"), path.join(pluginOut, "server/schemas"));
+  copyDirNormalized(path.join(REPO_ROOT, "tools/apex-recall/docs"), path.join(pluginOut, "server/docs"));
   copyDirNormalized(path.join(REPO_ROOT, "tools/apex-recall/src/apex_recall"), path.join(pluginOut, "server/python/apex_recall"));
   for (const pyScript of [
     "discover.py",
@@ -247,6 +249,66 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
       path.join(REPO_ROOT, "tools/schemas", schemaFile),
       path.join(actionOut, "schemas", schemaFile),
     );
+  }
+
+  // 3c. Validate that actionable relative links and JSON $schema references stay within the built plugin
+  const brokenRefs = [];
+  const resolvedPluginRoot = path.resolve(pluginOut);
+  function walkBuilt(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === "node_modules" || entry.name === "__pycache__") continue;
+        walkBuilt(full);
+        continue;
+      }
+      if (entry.name.endsWith(".json")) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(full, "utf8"));
+          if (typeof parsed?.$schema === "string" && !/^https?:\/\//i.test(parsed.$schema)) {
+            const target = path.resolve(path.dirname(full), parsed.$schema);
+            if (!target.startsWith(resolvedPluginRoot + path.sep) || !fs.existsSync(target)) {
+              brokenRefs.push(`${path.relative(pluginOut, full)}: $schema -> ${parsed.$schema}`);
+            }
+          }
+        } catch {
+          // ignore non-strict JSON templates
+        }
+      } else if (entry.name.endsWith(".md")) {
+        const relFile = path.relative(pluginOut, full).replace(/\\/g, "/");
+        if (relFile.startsWith("server/")) continue;
+        const lines = fs.readFileSync(full, "utf8").split(/\r?\n/);
+        let inFence = false;
+        for (const line of lines) {
+          if (/^\s*```/.test(line)) {
+            inFence = !inFence;
+            continue;
+          }
+          if (inFence) continue;
+          const matches = line.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g);
+          for (const m of matches) {
+            const raw = m[1].split("#")[0];
+            if (!raw || /^(https?:|mailto:|#|<)/i.test(raw) || raw.includes("{") || raw.includes("$")) continue;
+            if (!raw.startsWith("./") && !raw.startsWith("../")) continue;
+            // Validate all bundled server/ references and reject unbundled tools/schemas or tools/apex-recall/docs links
+            const checksBundled =
+              raw.includes("server/") ||
+              raw.includes("tools/schemas/") ||
+              raw.includes("tools/apex-recall/docs/") ||
+              (relFile.startsWith("com.github.copilot/agents/") && raw.includes("skills/"));
+            if (!checksBundled) continue;
+            const target = path.resolve(path.dirname(full), raw);
+            if (!target.startsWith(resolvedPluginRoot + path.sep) || !fs.existsSync(target)) {
+              brokenRefs.push(`${relFile}: link -> ${raw}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  walkBuilt(pluginOut);
+  if (brokenRefs.length > 0) {
+    throw new Error(`Built plugin contains unresolved or escaping relative references:\n${brokenRefs.join("\n")}`);
   }
 
   // 4. Write deterministic SHA-256 sidecar
