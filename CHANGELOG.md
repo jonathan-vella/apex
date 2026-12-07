@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Removed the interactive `naming_prefix` prompt from `/apex-onboard` — CAF resource prefixes and deterministic unique suffixes are automated at IaC generation time (`naming_prefix` remains an optional manual override in `.apex/defaults.json` and `--naming-prefix`).
 
+### Fixed
+
+- Added an explicit `modules` multi-select JSON Schema example in `/apex-onboard` (`SKILL.md`) to prevent malformed `items` arrays in `ask_user` calls on GitHub Copilot App.
+
 ## [1.2.1] - 2026-12-07
 
 ### Added
