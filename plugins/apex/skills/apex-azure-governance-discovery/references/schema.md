@@ -70,7 +70,7 @@ Authoring rules:
 - `accepted_by` records who authorised the proceed (a user principal,
   not the agent).
 - The L3 subagent reads this block but never writes it. Updates flow
-  through `04g-Governance` or hand-edit the constraints JSON; record
+  through `Governance` or hand-edit the constraints JSON; record
   the same decision with `apex-recall decide` for audit.
 
 ## Per-Finding Fields

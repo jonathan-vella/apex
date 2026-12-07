@@ -569,7 +569,7 @@ def test_audited_missing_review_completion_stays_explicit_in_show_and_handoff(
             "import fs from 'node:fs';import {pathToFileURL} from 'node:url';const modulePath=process.argv[1];process.argv[1]='isolated-probe';"
             "const {renderHandoff}=await import(pathToFileURL(modulePath).href);"
             "console.log(renderHandoff(JSON.parse(fs.readFileSync(0,'utf8')),"
-            "{owner:'03-Architect',operation:'orientation'}));",
+            "{owner:'Architect',operation:'orientation'}));",
             str(renderer),
         ],
         input=json.dumps(shown),

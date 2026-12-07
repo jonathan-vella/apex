@@ -339,12 +339,12 @@ def test_handoff_cli_plain_and_json_for_active_and_terminal(assessment_project, 
     if as_json:
         payload = json.loads(output)
         assert payload["status"] == ("TERMINAL" if terminal else "READY")
-        assert payload["next_owner"] == (None if terminal else "03-Architect")
+        assert payload["next_owner"] == (None if terminal else "Architect")
         assert payload["auto_selected"] is automatic
     else:
         assert (
             output.strip()
-            == f"Assessment synthetic: {'terminal · TERMINAL' if terminal else 'evidence · 03-Architect'}"
+            == f"Assessment synthetic: {'terminal · TERMINAL' if terminal else 'evidence · Architect'}"
         )
     assert all(step["status"] == "pending" for step in state(writer)["steps"].values())
 

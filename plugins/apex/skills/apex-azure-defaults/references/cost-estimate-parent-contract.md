@@ -5,8 +5,8 @@
 Caller-side delegation rules every parent agent that emits dollar
 figures MUST follow when invoking
 [`cost-estimate-subagent`](../../../agents/_subagents/cost-estimate-subagent.agent.md).
-Applies today to [`03-architect`](../../../agents/03-architect.agent.md)
-(planned costs) and [`08-as-built`](../../../agents/08-as-built.agent.md)
+Applies today to [`architect`](../../../agents/architect.agent.md)
+(planned costs) and [`as-built`](../../../agents/as-built.agent.md)
 (as-built costs). Any future agent that surfaces Azure pricing in a
 user-facing artifact MUST read this file before invocation.
 

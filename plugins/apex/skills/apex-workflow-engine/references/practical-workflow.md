@@ -278,10 +278,10 @@ five** conditions hold:
 
    | Step | Specialist | Required independent review(s) | Required attested checks / gates before closure |
    | --- | --- | --- | --- |
-   | `1` | `02-Requirements` | `challenge-findings-requirements.json` | Requirements & README H2 checks, SKU manifest validation, Gate 1 approval |
-   | `2` | `03-Architect` | **Both** `challenge-findings-architecture.json` **and** `challenge-findings-cost-estimate.json` | Architecture/Cost/SKU comparison H2 checks, COMPLETE cost estimate validation, SKU manifest validation, Gate 2 approval |
-   | `3.5` | `04g-Governance` | `challenge-findings-governance.json` (or workflow-graph no-actionable-constraints exception attested by `04g-Governance`) | COMPLETE L0 policy envelope + offline validation + H2 checks, resolved Deny blockers, Gate 2.5 approval |
-   | `4` | `05-IaC Planner` | `challenge-findings-plan.json` | Plan H2 checks, `validate_contract`, `validate_contract_consistency`, `validate_policy_map`, `validate_plan_avm_pins`, `validate_environment_manifest` (as applicable), Gate 4 readiness & approval |
+   | `1` | `Requirements` | `challenge-findings-requirements.json` | Requirements & README H2 checks, SKU manifest validation, Gate 1 approval |
+   | `2` | `Architect` | **Both** `challenge-findings-architecture.json` **and** `challenge-findings-cost-estimate.json` | Architecture/Cost/SKU comparison H2 checks, COMPLETE cost estimate validation, SKU manifest validation, Gate 2 approval |
+   | `3.5` | `Governance` | `challenge-findings-governance.json` (or workflow-graph no-actionable-constraints exception attested by `Governance`) | COMPLETE L0 policy envelope + offline validation + H2 checks, resolved Deny blockers, Gate 2.5 approval |
+   | `4` | `IaC Planner` | `challenge-findings-plan.json` | Plan H2 checks, `validate_contract`, `validate_contract_consistency`, `validate_policy_map`, `validate_plan_avm_pins`, `validate_environment_manifest` (as applicable), Gate 4 readiness & approval |
 
 2. **Zero blocking or revision findings:** Every required review returned `overall_assessment: "APPROVED"`
    with `0 must_fix` and `0 should_fix` (suggestions only, or zero findings).

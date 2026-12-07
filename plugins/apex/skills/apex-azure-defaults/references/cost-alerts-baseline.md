@@ -42,7 +42,7 @@ other scope today). RG-scope anomaly is deferred.
 ## AVM-first Lookup (Mandatory)
 
 There is **no blanket carve-out** for budgets or Action Groups. At
-plan time (05-IaC Planner Phase 2), perform a live registry lookup:
+plan time (IaC Planner Phase 2), perform a live registry lookup:
 
 - **Bicep — Consumption Budget** (use the variant for
   `cost_monitoring_scope`: `rg-scope`, `sub-scope` or `mg-scope`):

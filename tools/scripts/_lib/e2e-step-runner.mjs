@@ -9,11 +9,11 @@ export const DEFAULT_STEP_TIMEOUT_MS = 720_000; // 12 minutes per step
 export const DEFAULT_MAX_TIMEOUT_RETRIES = 1;
 
 export const CANARY_STEPS = [
-  { id: "1", label: "Requirements", owner: "apex:02-requirements" },
-  { id: "2", label: "Architect", owner: "apex:03-architect" },
-  { id: "3_5", label: "Governance", owner: "apex:04g-governance" },
-  { id: "4", label: "IaC Planner", owner: "apex:05-iac-planner" },
-  { id: "5", label: "CodeGen", owner: "apex:06-codegen" },
+  { id: "1", label: "Requirements", owner: "apex:requirements" },
+  { id: "2", label: "Architect", owner: "apex:architect" },
+  { id: "3_5", label: "Governance", owner: "apex:governance" },
+  { id: "4", label: "IaC Planner", owner: "apex:iac-planner" },
+  { id: "5", label: "CodeGen", owner: "apex:codegen" },
 ];
 
 function isPidAlive(pid) {

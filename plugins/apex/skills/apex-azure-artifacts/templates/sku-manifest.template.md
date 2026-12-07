@@ -111,7 +111,7 @@ Only services with non-empty `environment_overrides` appear below.
 
 ### As-built actual SKUs
 
-> Populated by `08-As-Built` from deployed Azure state. Empty cells
+> Populated by `As-Built` from deployed Azure state. Empty cells
 > indicate drift or undeployed environments.
 
 | `id`   | Env     | Region     | Planned `size` | `actual_sku`   | Drift               |
@@ -125,9 +125,9 @@ Only services with non-empty `environment_overrides` appear below.
 
 | `rev` | Step | Agent             | Created (UTC) | Summary                                | Changed `id`s | Commit  | Checkpoint |
 | ----- | ---- | ----------------- | ------------- | -------------------------------------- | ------------- | ------- | ---------- |
-| `1`   | `1`  | `02-Requirements` | `{ts}`        | User pins / observed-current inventory (if any) | `{ids}` | `{sha}` | `{ckpt}` |
-| `2`   | `2`  | `03-Architect`    | `{ts}`        | Full SKU authoring from candidate sets | `{ids}`       | `{sha}` | `{ckpt}`   |
-| `3`   | `4`  | `05-IaC Planner`  | `{ts}`        | Reconciled with governance findings    | `{ids}`       | `{sha}` | `{ckpt}`   |
+| `1`   | `1`  | `Requirements` | `{ts}`        | User pins / observed-current inventory (if any) | `{ids}` | `{sha}` | `{ckpt}` |
+| `2`   | `2`  | `Architect`    | `{ts}`        | Full SKU authoring from candidate sets | `{ids}`       | `{sha}` | `{ckpt}`   |
+| `3`   | `4`  | `IaC Planner`  | `{ts}`        | Reconciled with governance findings    | `{ids}`       | `{sha}` | `{ckpt}`   |
 
 ## Open Substitutions
 

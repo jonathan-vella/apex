@@ -3,7 +3,7 @@
 # VNet Planning Gate (Architect Phase 6b)
 
 Canonical contract for the interactive VNet planning gate that
-03-Architect runs **after Phase 6a (SKU confirmation)** and **before
+Architect runs **after Phase 6a (SKU confirmation)** and **before
 Step 7 (pricing)**. The gate captures (a) new-or-existing VNet
 decision, (b) IP address space, and (c) a SKU-aware subnet plan.
 Subnet counts and reserved-subnet network resources (Bastion /
@@ -249,7 +249,7 @@ When a `network_constraints` block declares allowed address ranges,
 required subnet names, mandatory NSG/UDR attachment, or
 no-public-IP, every plan element must conform. If governance is
 loaded **post-Step 2** and conflicts with the captured plan,
-04g-Governance emits a `must_fix` reconciliation finding referencing
+Governance emits a `must_fix` reconciliation finding referencing
 **D-V5** in [`adversarial-checklists.md`](adversarial-checklists.md).
 
 ## Cross-references

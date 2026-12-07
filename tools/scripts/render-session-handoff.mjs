@@ -30,7 +30,7 @@ export function renderHandoff(view, { owner, operation }) {
     ? "codegen"
     : /Deploy$/.test(owner)
       ? "deploy"
-      : owner === "08-As-Built"
+      : owner === "As-Built" || owner === "08-As-Built"
         ? "deployment-complete"
         : "plan-complete";
   const readiness = session.gate_readiness?.[action];

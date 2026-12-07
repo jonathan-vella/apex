@@ -1297,10 +1297,10 @@ test("built release candidate is collision-free with microsoft/azure-skills and 
     false,
   );
   const architect = fs.readFileSync(
-    path.join(BUILT_CORE, "com.github.copilot", "agents", "03-architect.agent.md"),
+    path.join(BUILT_CORE, "com.github.copilot", "agents", "architect.agent.md"),
     "utf8",
   );
-  assert.ok(architect.includes("rubber-duck"), "03-architect should delegate reviews to rubber-duck");
+  assert.ok(architect.includes("rubber-duck"), "architect should delegate reviews to rubber-duck");
   assert.equal(architect.includes("challenger-review-subagent"), false);
 
   // Single user-invocable entry point: `apex.agent.md` (name: APEX), all other 12 agents hidden, 09-diagnose retired

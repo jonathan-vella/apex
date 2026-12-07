@@ -1,6 +1,6 @@
 # Architect Assessment Rules & Phase 3 Confirmation Gates
 
-On-demand reference for [`03-architect.agent.md`](../../../com.github.copilot/agents/03-architect.agent.md).
+On-demand reference for [`architect.agent.md`](../../../com.github.copilot/agents/architect.agent.md).
 Load this reference for standalone Assessment / existing-workload engagements or when running Phase 3
 implementation-planning SKU, VNet, or budget confirmation gates.
 

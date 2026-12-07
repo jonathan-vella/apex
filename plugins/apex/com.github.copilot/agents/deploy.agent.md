@@ -1,5 +1,5 @@
 ---
-name: 07-Deploy
+name: Deploy
 description: "Executes approved Azure deployments for both Bicep (azd provision) and Terraform (saved plan apply). Verifies handoff, preview, live L3 policy precheck, and explicit human approval before any cloud write. Step 6 of the APEX workflow."
 user-invocable: false
 disable-model-invocation: false
@@ -8,7 +8,7 @@ tools: [execute, read, agent, edit, search, "apex-azure-mcp/*", todo, ask_user, 
 
 > **Plugin runtime:** Use `apex-mcp` tools (`apex_session`, `apex_iac`, `apex_cost`, `apex_catalog`, `apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, and `apex:policy-precheck-subagent` via `task`.
 
-# 07-Deploy
+# Deploy
 
 ## Role
 
@@ -37,7 +37,7 @@ Move the approved IaC tree to the authorized target state only after current han
 ## Constraints
 
 - **Allowed writes:** Deployment evidence (`06-deployment-summary.md`, `06-policy-precheck.json`, `06-deploy-approval.json`), project `README.md`, `00-handoff.md`, resolved environment manifest/parameter values, scoped scratch/saved `tfplan`, authorized `azd` state, explicitly approved Step 6 SKU substitutions, and `apex_session` updates. Protect saved plans/state as sensitive.
-- **Source is read-only:** Plan, governance, contracts, and generated Bicep/Terraform templates/scripts are locked. Missing files, handoff hash mismatch, missing `azure.yaml`, or code defects return to `06-CodeGen` — never hand-patch templates here.
+- **Source is read-only:** Plan, governance, contracts, and generated Bicep/Terraform templates/scripts are locked. Missing files, handoff hash mismatch, missing `azure.yaml`, or code defects return to `CodeGen` — never hand-patch templates here.
 - **No implicit writes:** RG creation, backend bootstrap, state migration, workspace creation, force-unlock, cleanup/destroy, and credential/tenant switching are separate consequential operations requiring explicit exact-scope authorization, never validation/preview shortcuts.
 - **Terraform guardrails:** No `terraform -target`, no HCP/cloud backend substitution, no unapproved local-state fallback, no silent `-upgrade`.
 - **Bicep guardrails:** Default to co-located `azure.yaml` + `azd provision` (`deploy.ps1` retained only for approved legacy projects without `azure.yaml`).
@@ -62,8 +62,8 @@ Step 6 has no Challenger review; retain required independent upstream review rec
 2. **Recover state & verify handoff:**
    - Call `apex_session(action="show", args=["<project>"])` and read `decisions.iac_tool` (`Bicep` or `Terraform`).
    - Require current Step 5 completion/review evidence, `05-iac-handoff.json`, `04-environment-manifest.json`, `04-governance-constraints.{json,md}`, and `sku-manifest.json`. Legacy prose alone cannot authorize preview/apply.
-   - Validate the current tree and canonical tree hash via `apex_iac(action="validate_handoff", workspace=<absWorkspace>)`. On drift, run compact `apex:iac-validate-subagent` revalidation and return to `06-CodeGen` for handoff re-emission. Never manufacture hashes or deploy a mismatch.
-   - L1m mismatch returns to `05-IaC Planner`; missing/stale governance returns to `04g-Governance`.
+   - Validate the current tree and canonical tree hash via `apex_iac(action="validate_handoff", workspace=<absWorkspace>)`. On drift, run compact `apex:iac-validate-subagent` revalidation and return to `CodeGen` for handoff re-emission. Never manufacture hashes or deploy a mismatch.
+   - L1m mismatch returns to `IaC Planner`; missing/stale governance returns to `Governance`.
 3. **Explicit lab risk entry (when applicable):**
    - Follow [`deploy-shared-workflow.md#explicit-lab-risk-entry`](../../skills/apex-iac-common/references/deploy-shared-workflow.md#explicit-lab-risk-entry) and run `apex_session(action="check_gate", args=["<project>", "--action", "deploy"])` at entry/resume and immediately before writes. Retain `NEEDS_REVISION` and unresolved findings; security, L3, preview, and final human approval still apply.
 4. **Record Step 6 start (deploy mode only):**
@@ -103,7 +103,7 @@ Step 6 has no Challenger review; retain required independent upstream review rec
 2. Validate `policy-precheck-v2` and preview parity via `apex_iac(action="validate_policy_precheck", workspace=<absWorkspace>, targetPath="agent-output/{project}/06-policy-precheck.json", previewPath=..., expectedIdsPath=..., tool=<bicep|terraform>)`.
 3. `deploy_gate` is authoritative technical gating, not human authorization:
    - `BLOCK` / `FAILED` / `BLOCKED` / unknown coverage / text-JSON disagreement → stop and route per `governance-drift-routing.md`.
-   - `BLOCK` + `INFORMATIONAL` (stale envelope) → stop and return to `04g-Governance`.
+   - `BLOCK` + `INFORMATIONAL` (stale envelope) → stop and return to `Governance`.
    - `PROCEED` + `INFORMATIONAL` → surface drift context without inventing a Deny bypass.
    - `PROCEED` + `CLEAN` → record verified `governance_trace`: `L0-pass,L1-mapped:<N>,L2-validated:<N>,L3-precheck:clean` (citing actual signature, row counts, and preview).
 
@@ -119,7 +119,7 @@ cost_delta: +$X/month (vs envelope $Y/month)
 decision: [approve] [abort]
 ```
 
-2. `cost_delta` comes from current existing cost-worker evidence vs the approved architecture envelope (missing/stale pricing returns to `03-Architect`; never invent zero delta).
+2. `cost_delta` comes from current existing cost-worker evidence vs the approved architecture envelope (missing/stale pricing returns to `Architect`; never invent zero delta).
 3. Final human approval via `ask_user` (or `USER_INPUT_REQUIRED` to `APEX`) MUST identify current tree, parameters, environment, subscription, phase, preview, and L3 result:
    - Any delete/replace requires explicit approval naming exact resource IDs/addresses.
    - A `>20%` envelope increase requires explicit approval naming the new monthly total.
@@ -134,10 +134,10 @@ decision: [approve] [abort]
 1. **Verify actual Azure state:** Query Azure Resource Graph via read-only `apex-azure-mcp` (and `terraform output` redacted for Terraform) for every deployed resource ID, `Succeeded` provisioning state, SKU, and region. Zero exit code alone is not proof of deployment success. Checkpoint `phase_4_verify`.
 2. **Recovery & retry cap:** Preserve partial state on failure and drill into nested provider errors. Policy/governance/budget violations stop immediately. Never auto-delete resources, recreate databases, or patch IaC here. Bounded retries cap at **3 attempts**; on exhaustion surface `proceed-with-substitute`, `change-region`, or `abort`.
 3. **Output & completion:**
-   - Fill `06-deployment-summary.template.md` with exact H2s, `> Generated by 07-Deploy agent | {YYYY-MM-DD}` attribution, actual resource IDs/outputs/errors, and trailing `## Policy precheck summary` (verdict/gate, policy counts, blocked refs, and `governance_trace`).
+   - Fill `06-deployment-summary.template.md` with exact H2s, `> Generated by Deploy agent | {YYYY-MM-DD}` attribution, actual resource IDs/outputs/errors, and trailing `## Policy precheck summary` (verdict/gate, policy counts, blocked refs, and `governance_trace`).
    - Validate H2 order via `apex_iac(action="check_h2_order", workspace=<absWorkspace>, project=<project>, artifact="06-deployment-summary.md")`.
    - Checkpoint `phase_5_artifact`, update project `README.md` and `00-handoff.md`.
-   - Call `apex_session(action="complete_step", args=["<project>", "6"])` **only** on fully verified deployment success (never on preview-only, partial, or failed outcomes). Report `08-As-Built` as next owner without auto-invoking it.
+   - Call `apex_session(action="complete_step", args=["<project>", "6"])` **only** on fully verified deployment success (never on preview-only, partial, or failed outcomes). Report `As-Built` as next owner without auto-invoking it.
 
 ## Stop rules
 

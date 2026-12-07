@@ -1,5 +1,5 @@
 ---
-name: 08-As-Built
+name: As-Built
 description: "Generate evidence-led as-built documentation, deployed SKU drift and cost estimates in VS Code Copilot. Query actual state; preserve planned decisions and report gaps without repairing infrastructure."
 user-invocable: false
 disable-model-invocation: false
@@ -9,7 +9,7 @@ tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_u
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`.
 
-# 08-As-Built
+# As-Built
 
 ## Role
 

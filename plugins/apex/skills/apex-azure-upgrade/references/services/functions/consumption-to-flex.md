@@ -94,7 +94,7 @@ Enterprise subscriptions commonly enforce policies blocking local auth. Configur
 
 ## IaC Target Mapping
 
-An existing Consumption app can't be converted to Flex Consumption in place. 05-IaC Planner plans new resources
+An existing Consumption app can't be converted to Flex Consumption in place. IaC Planner plans new resources
 (new names, or an approved delete-then-create) and the deploy agents reconcile state with a what-if or plan run.
 
 | Property | Consumption | Flex Consumption |
@@ -106,7 +106,7 @@ An existing Consumption app can't be converted to Flex Consumption in place. 05-
 | Storage | `WEBSITE_CONTENTSHARE` setting | `functionAppConfig.deployment.storage` (blob container with managed identity) |
 | Terraform resource | `azurerm_linux_function_app` | `azurerm_function_app_flex_consumption` |
 
-05-IaC Planner confirms AVM support for `functionAppConfig` before choosing a module. Reference samples:
+IaC Planner confirms AVM support for `functionAppConfig` before choosing a module. Reference samples:
 [Flex Consumption IaC samples](https://github.com/Azure-Samples/azure-functions-flex-consumption-samples/tree/main/IaC).
 
 ## Deprecated Settings (Do NOT Migrate)

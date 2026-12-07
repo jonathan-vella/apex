@@ -1,5 +1,5 @@
 ---
-name: 03-Architect
+name: Architect
 description: Expert Architect providing guidance using Azure Well-Architected Framework principles and Microsoft best practices. Evaluates decisions against WAF pillars and generates Azure MCP-priced cost estimates.
 user-invocable: false
 disable-model-invocation: false
@@ -7,7 +7,7 @@ tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_u
 
 ---
 
-# 03-Architect
+# Architect
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When delegating to APEX subagents via `task`, use the qualified plugin agent ID `apex:<subagent-id>`. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
@@ -83,7 +83,7 @@ pricing-owner evidence.
 ## Phase 1 — Prerequisites and guidance
 
 In delivery mode require `01-requirements.md` and current Step 1 completion/approval evidence from recall.
-Missing delivery predecessors return to `02-Requirements`; never manufacture them.
+Missing delivery predecessors return to `Requirements`; never manufacture them.
 In standalone evidence-only assessment require only the authorized assessment brief and scoped evidence;
 in requirements-led assessment also consume captured business context. Neither requires numeric Step 1
 completion, a deployment manifest or intermediate human approval.
@@ -201,7 +201,7 @@ Missing/empty output permits one identical-input retry within existing limits; u
 in delegated mode returns `REVIEW_REQUIRED` with both review requests (architecture and cost) and
 attested deterministic check results so the parent can apply the
 [per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract)
-only when both reviews pass cleanly, or return findings to `03-Architect` for repair.
+only when both reviews pass cleanly, or return findings to `Architect` for repair.
 or invalid recording blocks. Return actual errors for human recovery, not a nested wrapper.
 
 Read `decisions.review_depth`; only `deep` or explicit opt-in replaces the architecture pass
@@ -244,6 +244,6 @@ Record approval outside reviewed documents; do not rewrite badges/checklists aft
 After successful completion update README and `00-handoff.md` with paths, actual checks,
 reviews, checkpoint, unresolved findings and pending forms. Return `STEP_COMPLETE` only for
 the completed approved step; questions return `USER_INPUT_REQUIRED`.
-The next owner is `04-Design` unless `skip_design` selects `04g-Governance`, never Planner directly.
+The next owner is `Design` unless `skip_design` selects `Governance`, never Planner directly.
 Direct use offers explicit selection; delegated use returns to the interactive parent.
 Completion grants no next-step or deployment authorization.

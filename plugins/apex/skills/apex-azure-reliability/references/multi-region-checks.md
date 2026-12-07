@@ -122,7 +122,7 @@ Users → Azure Front Door → Region A (weight 50)
 
 ## Target Design For The IaC Owner
 
-When the user wants multi-region, record this target design as a finding for 05-IaC Planner. This skill doesn't
+When the user wants multi-region, record this target design as a finding for IaC Planner. This skill doesn't
 generate or deploy the IaC.
 
 1. **Secondary region compute** — Same service type as primary, in the failover region (`germanywestcentral` by default)

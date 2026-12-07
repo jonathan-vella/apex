@@ -33,7 +33,7 @@ only; leave caller routing overrides unset.
 > Return missing-input diagnostics to the parent; never fabricate defaults.
 
 `APEX` remains human-selected and dispatches approved internal
-specialist agents (`apex:02-requirements` through `apex:08-as-built`) through the [native task lifecycle](worker-readiness.md).
+specialist agents (`apex:requirements` through `apex:as-built`) through the [native task lifecycle](worker-readiness.md).
 Delegated steps return `USER_INPUT_REQUIRED` forms to the interactive parent, which owns `ask_user`;
 cancel stops and decline never approves. Steps call only their authorized leaves.
 An allowlist or invocation flag is not runtime routing or approval evidence.

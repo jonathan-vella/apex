@@ -15,7 +15,7 @@ metadata:
 Adapted from upstream `azure-upgrade`. This skill assesses moving an existing
 Azure workload to another plan, tier or service within Azure, and maps the
 result to IaC targets. It never creates, stops or deletes resources: the new
-resources ship through the APEX workflow (03-Architect decision, 05-IaC Planner,
+resources ship through the APEX workflow (Architect decision, IaC Planner,
 06b/06t code, 07b/07t deployment).
 
 The upstream automation scripts, progress file and Java SDK modernization flow
@@ -36,7 +36,7 @@ No matching scenario? Research the path with `mcp_azure-mcp_documentation` and
 
 1. Follow the [global rules](references/global-rules.md); this skill never performs destructive actions.
 2. Assess before recommending any change. Every assessment command is read-only.
-3. Confirm the source and target plan or SKU with the user. 03-Architect records target SKUs in `sku-manifest.json`.
+3. Confirm the source and target plan or SKU with the user. Architect records target SKUs in `sku-manifest.json`.
 4. Never plan to stop, delete or reconfigure the original resource without explicit approval; cutover and cleanup
    are separate approved changes.
 5. Inventory app setting names only; never copy values.
@@ -58,8 +58,8 @@ No matching scenario? Research the path with `mcp_azure-mcp_documentation` and
 1. **Identify** — Determine the source and target plans or SKUs and confirm them with the user.
 2. **Assess** — Load the scenario reference. For Functions, write the report defined in
    [assessment.md](references/services/functions/assessment.md) to `agent-output/{project}/upgrade-assessment-report.md`.
-3. **Map** — Record the IaC target mapping from the scenario reference for 05-IaC Planner.
-4. **Hand off** — 03-Architect records the decision; 05-IaC Planner plans new resources (no in-place conversion);
+3. **Map** — Record the IaC target mapping from the scenario reference for IaC Planner.
+4. **Hand off** — Architect records the decision; IaC Planner plans new resources (no in-place conversion);
    the deploy agents run the cutover with the rollback steps documented first.
 
 ## Reference Index

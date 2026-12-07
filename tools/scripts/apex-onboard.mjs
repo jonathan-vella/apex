@@ -60,15 +60,7 @@ function normalizeLf(text) {
 }
 
 function runCmd(cmd, args, cwd) {
-  const isWinBatch = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(cmd);
-  const res = isWinBatch
-    ? spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", cmd, ...args], {
-        cwd,
-        encoding: "utf8",
-        shell: false,
-        windowsHide: true,
-      })
-    : spawnSync(cmd, args, { cwd, encoding: "utf8", shell: false, windowsHide: true });
+  const res = spawnSync(cmd, args, { cwd, encoding: "utf8", shell: false, windowsHide: true });
   return {
     ok: !res.error && res.status === 0,
     status: res.status ?? 1,
@@ -78,9 +70,11 @@ function runCmd(cmd, args, cwd) {
 }
 
 function findLefthookCommand(root) {
-  if (runCmd("lefthook", ["version"], root).ok) return "lefthook";
-  const localBin = path.join(root, "node_modules", ".bin", process.platform === "win32" ? "lefthook.cmd" : "lefthook");
-  if (fs.existsSync(localBin) && runCmd(localBin, ["version"], root).ok) return localBin;
+  if (runCmd("lefthook", ["version"], root).ok) return { cmd: "lefthook", prefixArgs: [] };
+  const localEntry = path.join(root, "node_modules", "lefthook", "bin", "index.js");
+  if (fs.existsSync(localEntry) && runCmd(process.execPath, [localEntry, "version"], root).ok) {
+    return { cmd: process.execPath, prefixArgs: [localEntry] };
+  }
   return null;
 }
 
@@ -1011,7 +1005,7 @@ export function planOnboarding(options) {
   }
   const lefthookInstall = {
     planned: modules.includes("git-hooks") && (inspection.isGitRepo || initGit) && Boolean(inspection.lefthookInstalled),
-    command: inspection.lefthookCommand || "lefthook",
+    command: inspection.lefthookCommand || { cmd: "lefthook", prefixArgs: [] },
   };
   if (modules.includes("git-hooks") && !inspection.lefthookInstalled) {
     warnings.push(
@@ -1194,13 +1188,15 @@ export function applyOnboarding(plan, { dryRun = false } = {}) {
   const lefthookInstallPlanned = Boolean(plan.lefthookInstall?.planned);
   let lefthookInstalledHooks = false;
   if (lefthookInstallPlanned && !dryRun) {
-    const lhCmd = plan.lefthookInstall.command || "lefthook";
-    const lhRes = runCmd(lhCmd, ["install"], plan.workspace);
+    const rawCmd = plan.lefthookInstall.command || { cmd: "lefthook", prefixArgs: [] };
+    const lhCmd = typeof rawCmd === "string" ? rawCmd : rawCmd.cmd || "lefthook";
+    const lhPrefix = typeof rawCmd === "string" ? [] : Array.isArray(rawCmd.prefixArgs) ? rawCmd.prefixArgs : [];
+    const lhRes = runCmd(lhCmd, [...lhPrefix, "install"], plan.workspace);
     if (lhRes.ok) {
       lefthookInstalledHooks = true;
     } else {
       warnings.push(
-        `Failed to run \`${lhCmd} install\` automatically (${lhRes.stderr || lhRes.stdout || "command failed"}). Run \`lefthook install\` manually to activate Git hooks.`,
+        `Failed to run \`lefthook install\` automatically (${lhRes.stderr || lhRes.stdout || "command failed"}). Run \`lefthook install\` manually to activate Git hooks.`,
       );
     }
   }

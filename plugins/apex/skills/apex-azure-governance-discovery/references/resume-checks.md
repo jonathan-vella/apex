@@ -9,7 +9,7 @@ unchanged preferences are not a new question. New scope, changed policy conseque
 unresolved extraction still require the appropriate evidence/decision. The legacy policy-bound
 confirmation rules below remain the compatibility behavior for non-adopted projects.
 
-Phase 0.4 of `04g-Governance` checks whether Step 3.5 is already complete
+Phase 0.4 of `Governance` checks whether Step 3.5 is already complete
 before starting any discovery. Guards against cold-boot re-entry from
 subagent dispatch, resumed sessions, or challenger re-invocation where the
 current turn does not know prior work exists.

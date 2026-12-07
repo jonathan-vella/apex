@@ -1,7 +1,7 @@
 # Billing Applicability Baseline
 
 Verified Microsoft Learn billing-applicability facts for high-frequency APEX services (verified `2026-12-06`).
-Use these facts to avoid unnecessary bounce-backs between `03-Architect` and `cost-estimate-subagent` when
+Use these facts to avoid unnecessary bounce-backs between `Architect` and `cost-estimate-subagent` when
 evaluating whether a feature or sub-resource carries a separate billable meter.
 
 > **Non-waiver rule:** These facts describe *whether a meter applies*, never unit prices or quantities.

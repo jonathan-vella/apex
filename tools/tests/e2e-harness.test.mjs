@@ -115,11 +115,12 @@ test("fail-closed protected-path gate catches staged, unstaged, untracked, and r
     "M  tools/scripts/check-e2e.mjs\0" +
     "?? tools/tests/injected.test.mjs\0" +
     "R  tools/scripts/moved.mjs\0tools/scripts/validate-plugins.mjs\0" +
-    " M plugins/apex/com.github.copilot/agents/07-deploy.agent.md\0";
+    " M plugins/apex/com.github.copilot/agents/07-deploy.agent.md\0" +
+    " M plugins/apex/com.github.copilot/agents/deploy.agent.md\0";
   const entries = parsePorcelainZ(raw);
   const check = validateProtectedPaths(entries);
   assert.equal(check.ok, false);
-  assert.equal(check.violations.length, 3);
+  assert.equal(check.violations.length, 4);
 
   const safeOnly = validateProtectedPaths(parsePorcelainZ(" M tools/scripts/check-e2e.mjs\0"));
   assert.equal(safeOnly.ok, true);
@@ -595,7 +596,7 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
           track: "bicep",
           isolatedHome,
           basePrompt: "base",
-          steps: [{ id: "1", label: "Requirements", owner: "apex:02-requirements" }],
+          steps: [{ id: "1", label: "Requirements", owner: "apex:requirements" }],
           invokeStep: async () => ({ ok: true, status: 0, stdout: "done", stderr: "", error: null }),
         }),
       /without valid completion receipt/i,
@@ -618,7 +619,7 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
           track: "bicep",
           isolatedHome,
           basePrompt: "base",
-          steps: [{ id: "1", label: "Requirements", owner: "apex:02-requirements" }],
+          steps: [{ id: "1", label: "Requirements", owner: "apex:requirements" }],
           invokeStep: async () => {
             fs.writeFileSync(path.join(ws, "agent-output", project, "01-requirements.md"), "# Requirements\n", "utf8");
             fs.writeFileSync(path.join(contractsDir, "sku-manifest.json"), '{"schema_version":"sku-manifest-v1"}\n', "utf8");
@@ -644,7 +645,7 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
           track: "bicep",
           isolatedHome,
           basePrompt: "base",
-          steps: [{ id: "1", label: "Requirements", owner: "apex:02-requirements" }],
+          steps: [{ id: "1", label: "Requirements", owner: "apex:requirements" }],
           maxTimeoutRetries: 1,
           invokeStep: async () => {
             cleanupCalls += 1;
@@ -671,7 +672,7 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
       track: "bicep",
       isolatedHome,
       basePrompt: "base",
-      steps: [{ id: "1", label: "Requirements", owner: "apex:02-requirements" }],
+      steps: [{ id: "1", label: "Requirements", owner: "apex:requirements" }],
       invokeStep: async () => {
         callCount += 1;
         fs.writeFileSync(path.join(ws, "agent-output", project, "01-requirements.md"), "# Requirements\n", "utf8");
@@ -733,7 +734,7 @@ test("step-scoped canary runner reconciles step-scoped reviews, pricing ledger, 
           track: "bicep",
           isolatedHome,
           basePrompt: "base",
-          steps: [{ id: "2", label: "Architect", owner: "apex:03-architect" }],
+          steps: [{ id: "2", label: "Architect", owner: "apex:architect" }],
           maxTimeoutRetries: 1,
           invokeStep: async ({ attempt, prompt }) => {
             seenPrompts.push(prompt);

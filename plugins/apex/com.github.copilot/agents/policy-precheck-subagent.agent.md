@@ -1,6 +1,6 @@
 ---
 name: policy-precheck-subagent
-description: "Live Azure Policy precheck subagent (L3). Cross-checks live policy state vs governance constraints, runs what-if/plan validation, returns deterministic deploy_gate (PROCEED|BLOCK) + status (CLEAN|INFORMATIONAL|BLOCKED|FAILED) for 07-Deploy."
+description: "Live Azure Policy precheck subagent (L3). Cross-checks live policy state vs governance constraints, runs what-if/plan validation, returns deterministic deploy_gate (PROCEED|BLOCK) + status (CLEAN|INFORMATIONAL|BLOCKED|FAILED) for Deploy."
 user-invocable: false
 disable-model-invocation: false
 tools: [execute, read, edit, search, "apex-mcp/*"]
@@ -16,7 +16,7 @@ Live Azure Policy precheck subagent — the L3 attestation in the four-layer
 governance stack. Reads rendered ARM (Bicep build) or Terraform plan,
 queries live policy state via `az policy state list`, cross-checks against
 `04-governance-constraints.json`, and runs what-if policy validation. Returns
-a structured CLEAN|INFORMATIONAL|BLOCKED|FAILED status and PROCEED|BLOCK gate so `07-Deploy`
+a structured CLEAN|INFORMATIONAL|BLOCKED|FAILED status and PROCEED|BLOCK gate so `Deploy`
 can route via `apex-iac-common/references/governance-drift-routing.md` before
 `az deployment ... create` or `terraform apply`.
 The parent defines task scope, not authority to waive policy/security or result validity.
@@ -120,7 +120,7 @@ Recommendation: {specific next action}
    `Policy violations in what-if > 0` →
    `deploy_gate=BLOCK`, `status=BLOCKED`.
 3. Envelope `STALE` → `deploy_gate=BLOCK`, `status=INFORMATIONAL`,
-   route to `04g-Governance` to refresh the governance snapshot.
+   route to `Governance` to refresh the governance snapshot.
 4. `Drift signal.Severity == INFORMATIONAL` AND
    `Accepted by residual_drift_acceptance policy == true` →
    `deploy_gate=PROCEED`, `status=CLEAN`.

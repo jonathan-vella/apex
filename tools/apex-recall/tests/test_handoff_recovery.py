@@ -84,9 +84,9 @@ def test_stale_completed_prerequisite_is_not_ready_and_orientation_is_read_only(
     protocol.write_text(protocol.read_text() + "\nChanged review guidance\n")
     result = handoff(cli, capsys)
     assert result["status"] == "BLOCKED"
-    assert result["next_owner"] == "03-Architect"
+    assert result["next_owner"] == "Architect"
     assert result["next_action"]["kind"] == "recover_prerequisites"
-    assert result["next_action"]["owner"] == "02-Requirements"
+    assert result["next_action"]["owner"] == "Requirements"
     assert result["permission_granted"] is False
     assert "protocol_sha" in json.dumps(result["blocked_prerequisites"])
     assert "complete the full Step" not in result["delegation_prompt"]
@@ -105,7 +105,7 @@ def test_exhausted_stale_lenses_request_one_managed_recovery_without_reset(tmp_p
     assert result["status"] == "BLOCKED"
     assert result["active_step"] == "3_5"
     assert result["next_action"]["kind"] == "authorize_recovery_work_package"
-    assert result["next_action"]["owner"] == "01-Orchestrator"
+    assert result["next_action"]["owner"] == "APEX"
     assert len(result["review_cycles"]) == 2
     assert all(cycle["extension_required_if_review_needed"] for cycle in result["review_cycles"])
     assert all(cycle["calls"] == cycle["max_calls"] == 2 for cycle in result["review_cycles"])
@@ -304,7 +304,7 @@ def test_blocked_plain_handoff_names_the_action_instead_of_repeating_resume(tmp_
     text = capsys.readouterr().out
     assert "Prerequisite recovery required" in text
     assert "scope-matching recovery authority" in text
-    assert "01-Orchestrator" in text
+    assert "APEX" in text
     assert "02-architecture-assessment.md" in text
     assert "Synthetic current-input drift" in text
     assert "/apex-workflow-start resume" not in text
@@ -348,6 +348,6 @@ def test_plan_exception_does_not_hide_changed_supporting_inputs(tmp_path, monkey
     supporting.write_text(supporting.read_text() + "\n")
     result = handoff(cli, capsys)
     assert result["status"] == "BLOCKED"
-    assert result["next_action"]["owner"] == "05-IaC Planner"
+    assert result["next_action"]["owner"] == "IaC Planner"
     assert result["blocked_prerequisites"][0]["errors"]
     assert state.read_bytes() == before

@@ -136,6 +136,14 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     check(agentFiles.length === 13, `Expected 13 consolidated agents (1 visible apex + 12 hidden internal), found ${agentFiles.length}`);
     for (const retired of [
       "01-orchestrator.agent.md",
+      "02-requirements.agent.md",
+      "03-architect.agent.md",
+      "04-design.agent.md",
+      "04g-governance.agent.md",
+      "05-iac-planner.agent.md",
+      "06-codegen.agent.md",
+      "07-deploy.agent.md",
+      "08-as-built.agent.md",
       "09-diagnose.agent.md",
       "challenger-review-subagent.agent.md",
       "10-challenger.agent.md",
@@ -151,7 +159,21 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     ]) {
       check(!agentFiles.includes(retired), `Retired agent ${retired} must not be shipped`);
     }
-    for (const required of ["apex.agent.md", "06-codegen.agent.md", "07-deploy.agent.md", "iac-validate-subagent.agent.md", "iac-preview-subagent.agent.md"]) {
+    for (const required of [
+      "apex.agent.md",
+      "requirements.agent.md",
+      "architect.agent.md",
+      "design.agent.md",
+      "governance.agent.md",
+      "iac-planner.agent.md",
+      "codegen.agent.md",
+      "deploy.agent.md",
+      "as-built.agent.md",
+      "cost-estimate-subagent.agent.md",
+      "iac-validate-subagent.agent.md",
+      "iac-preview-subagent.agent.md",
+      "policy-precheck-subagent.agent.md",
+    ]) {
       check(agentFiles.includes(required), `Missing required agent ${required}`);
     }
     for (const f of agentFiles) {
@@ -179,6 +201,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(!/(?:bicep|terraform)-(?:validate|whatif|plan)-subagent/.test(raw), `Agent ${f} still references retired track-specific validate/preview subagent`);
         check(!/06[bt]-(?:bicep|terraform)-codegen/.test(raw), `Agent ${f} still references retired 06b/06t codegen agent`);
         check(!/07[bt]-(?:bicep|terraform)-deploy/.test(raw), `Agent ${f} still references retired 07b/07t deploy agent`);
+        check(!/apex:(?:0[2-8]|04g)-/i.test(raw), `Agent ${f} still references retired numbered apex: agent ID`);
       }
     }
   }

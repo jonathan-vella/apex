@@ -7,7 +7,7 @@ deployer object IDs, existing app registrations, system-assigned vs.
 user-assigned managed identities — without baking environment-specific
 GUIDs into the committed IaC tree.
 
-> Loaded on demand by `05-IaC Planner`, `06b-Bicep CodeGen`,
+> Loaded on demand by `IaC Planner`, `06b-Bicep CodeGen`,
 > `06t-Terraform CodeGen`, `07b-Bicep Deploy`, and `07t-Terraform Deploy`
 > when they touch identity. Source: workflow simplification plan, Workstream E.
 

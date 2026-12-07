@@ -77,33 +77,46 @@ CANONICAL_STEP_ARTIFACTS = {
 }
 
 
+_LEGACY_AGENT_ALIASES: dict[str, str] = {
+    "01-Orchestrator": "APEX",
+    "02-Requirements": "Requirements",
+    "03-Architect": "Architect",
+    "04-Design": "Design",
+    "04g-Governance": "Governance",
+    "05-IaC Planner": "IaC Planner",
+    "06-CodeGen": "CodeGen",
+    "06b-Bicep CodeGen": "CodeGen",
+    "06t-Terraform CodeGen": "CodeGen",
+    "07-Deploy": "Deploy",
+    "07b-Bicep Deploy": "Deploy",
+    "07t-Terraform Deploy": "Deploy",
+    "08-As-Built": "As-Built",
+}
+
+
+def normalize_agent_label(label: str | None) -> str:
+    raw = (label or "").strip()
+    return _LEGACY_AGENT_ALIASES.get(raw, raw)
+
+
 def _resolve_owner(step: str, iac_tool: str, step_entry: dict) -> str:
-    tool = (iac_tool or "").strip().lower()
     if step == "1":
-        return "02-Requirements"
+        return "Requirements"
     if step == "2":
-        return "03-Architect"
+        return "Architect"
     if step == "3":
-        return "04-Design"
+        return "Design"
     if step == "3_5":
-        return "04g-Governance"
+        return "Governance"
     if step == "4":
-        return "05-IaC Planner"
+        return "IaC Planner"
     if step == "5":
-        if tool == "terraform":
-            return "06t-Terraform CodeGen"
-        if tool == "bicep":
-            return "06b-Bicep CodeGen"
-        return step_entry.get("agent") or "06b-Bicep CodeGen / 06t-Terraform CodeGen"
+        return "CodeGen"
     if step == "6":
-        if tool == "terraform":
-            return "07t-Terraform Deploy"
-        if tool == "bicep":
-            return "07b-Bicep Deploy"
-        return step_entry.get("agent") or "07b-Bicep Deploy / 07t-Terraform Deploy"
+        return "Deploy"
     if step == "7":
-        return "08-As-Built"
-    return step_entry.get("agent") or "01-Orchestrator"
+        return "As-Built"
+    return normalize_agent_label(step_entry.get("agent")) or "APEX"
 
 
 def _discover_projects() -> list[tuple[str, Path, dict]]:
@@ -295,7 +308,7 @@ def _prerequisite_recovery(project: str, data: dict, active_step: str) -> dict:
                 if blocked
                 else "continue_stage"
             ),
-            "owner": "01-Orchestrator" if needs_extension else blocked[0]["owner"] if blocked else None,
+            "owner": "APEX" if needs_extension else blocked[0]["owner"] if blocked else None,
             "summary": (
                 "Use already-granted, scope-matching recovery authority; ask once only for missing owned-repair scope or bounded review extensions."
                 if needs_extension

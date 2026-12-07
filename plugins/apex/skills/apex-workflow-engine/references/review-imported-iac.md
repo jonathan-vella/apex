@@ -245,7 +245,7 @@ Append these findings to `agent-output/{project}/05-iac-static-review.md`.
 
 If the user supplied subscription or resource-group context, perform policy-aware review.
 
-1. Stop and request manual selection of `04g-Governance` with its configured
+1. Stop and request manual selection of `Governance` with its configured
   model and tools, passing the confirmed scope and imported-IaC paths.
 2. If that owner is unavailable, record governance as blocked. Do not substitute
   inline discovery or an unnamed subagent.
@@ -264,7 +264,7 @@ perform the architecture review.
 
 Preferred path:
 
-1. Stop and request manual selection of `03-Architect` with its required tools
+1. Stop and request manual selection of `Architect` with its required tools
   to generate (never run the specialist step inline or as a nested main agent):
    - `agent-output/{project}/02-architecture-assessment.md`
    - `agent-output/{project}/03-des-cost-estimate.md`

@@ -2,7 +2,7 @@
 
 # Inline Resolution Gate (Phase 2.7)
 
-Mandatory protocol the 04g-Governance agent runs before challenger review
+Mandatory protocol the Governance agent runs before challenger review
 and the Approval Gate. Resolve RG tag keys/casing, allowed locations, and
 RG/resource same-region requirements from policy evidence and user confirmation.
 Reuse proven-current answers; ask unresolved topics together. Display names
@@ -31,7 +31,7 @@ time. Bind confirmations to complete, current policy and architecture inputs.
 
 ## When the gate runs
 
-- **Every invocation** of 04g-Governance — live, cached baseline, and
+- **Every invocation** of Governance — live, cached baseline, and
   `▶ Refresh Governance`.
 - **Always before Phase 2.5** challenger review so it covers resolved artifacts.
 - **Always before Phase 3** Approval Gate.

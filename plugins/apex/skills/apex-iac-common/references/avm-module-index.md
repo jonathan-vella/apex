@@ -2,7 +2,7 @@
 
 # AVM Module Index (`.github/data/avm-module-index.json`)
 
-This reference is loaded on demand by `05-iac-planner.agent.md` during
+This reference is loaded on demand by `iac-planner.agent.md` during
 Phase 2 (resource inventory + AVM selection) and by Bicep/Terraform
 CodeGen agents (06b/06t) when they need to confirm a module exists
 before pinning it.

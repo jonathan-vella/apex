@@ -9,7 +9,7 @@ tools: [execute, read, edit, search, agent, web, "apex-azure-mcp/*", todo, ask_u
 
 # APEX
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_requirements`, `apex-mcp/apex_catalog`, `apex-mcp/apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to internal specialist agents via `task` using their qualified plugin IDs (`apex:02-requirements`, `apex:03-architect`, `apex:04-design`, `apex:04g-governance`, `apex:05-iac-planner`, `apex:06-codegen`, `apex:07-deploy`, `apex:08-as-built`, `apex:cost-estimate-subagent`, `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, `apex:policy-precheck-subagent`). When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (read-only calibration, closure-pass anti-drift, and raw JSON output), format the `task` prompt as inline `APEX_REVIEW` followed by the single preflighted JSON object (avoid `APEX_REVIEW_FILE` unless you already have the exact computed 64-hex `request_sha256` of the saved request file), require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_requirements`, `apex-mcp/apex_catalog`, `apex-mcp/apex_health`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. Delegate to internal specialist agents via `task` using their qualified plugin IDs (`apex:requirements`, `apex:architect`, `apex:design`, `apex:governance`, `apex:iac-planner`, `apex:codegen`, `apex:deploy`, `apex:as-built`, `apex:cost-estimate-subagent`, `apex:iac-validate-subagent`, `apex:iac-preview-subagent`, `apex:policy-precheck-subagent`). When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (read-only calibration, closure-pass anti-drift, and raw JSON output), format the `task` prompt as inline `APEX_REVIEW` followed by the single preflighted JSON object (avoid `APEX_REVIEW_FILE` unless you already have the exact computed 64-hex `request_sha256` of the saved request file), require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
 ## Role
 
@@ -131,7 +131,7 @@ Requirements owns `decisions.iac_tool`; do not infer it from the requested agent
 
 Initialization is not the end of an explicit start/new-project request. When already selected as
 `APEX`, continue in this session: after recovering or creating the record, dispatch
-`02-Requirements` through native `task` with the supplied project, brief and current answers.
+`Requirements` through native `task` with the supplied project, brief and current answers.
 If the brief is missing, let Requirements return its discovery form and collect it with `ask_user`.
 Do not ask the user to select this same role again or require a new chat simply to begin Step 1.
 Only an explicit initialization-only request stops after creating/verifying the session record.
@@ -146,7 +146,7 @@ For practical projects after Gate 1, resolve the
 reuse current tenant evidence or ask once for explicit standard Corp-assumption acceptance.
 The assumed route requires no target identifiers or manually prepared JSON; record it through `policy-source`.
 Only the selected tenant route captures missing native target/read inputs and dispatches authorized
-preliminary collection to `04g-Governance`. Use managed private scope capture for anonymous artifacts;
+preliminary collection to `Governance`. Use managed private scope capture for anonymous artifacts;
 never invent an external-file preparation task or repeat settled authorization.
 Collection does not complete Step 3.5 or grant Azure writes. Assumed Architecture remains tenant-unverified;
 new-contract planning completion, CodeGen and deployment require current target evidence.
@@ -158,7 +158,7 @@ Do not use project metadata or generic session tools to attest this role, or del
 Preserve actual tool/role restrictions and human gates; absent telemetry is not evidence of a different active owner.
 Resolve the next domain owner from current `session.steps`, decisions and the
 [workflow graph](../../skills/apex-workflow-engine/templates/workflow-graph.json),
-dispatching the matching internal plugin agent (`apex:02-requirements` through `apex:08-as-built`).
+dispatching the matching internal plugin agent (`apex:requirements` through `apex:as-built`).
 The graph defines domain prerequisites and artifacts, not UI controls or runtime attestation.
 Do not increment a step number or silently skip optional Design.
 

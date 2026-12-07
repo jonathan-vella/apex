@@ -122,14 +122,14 @@ from `handoffs[]`):
 - Current `challenger-review-subagent` and historical built-in review fixtures require an artifact-producing source
   (workflow node `produces[]` non-empty, or `handoffs[]` references
   `agent-output/`, or in `CHALLENGER_DISPATCHER_ALLOWLIST`).
-- `cost-estimate-subagent` requires source ∈ {`03-Architect`,
-  `08-As-Built`} (per pricing-authority guard in
+- `cost-estimate-subagent` requires source ∈ {`Architect`,
+  `As-Built`} (per pricing-authority guard in
   `orchestrator-handoff-guide.md`).
 
 ## CI gating (Phase C4 outcome)
 
 Live-repo baseline at the time of rule introduction: **0 errors,
-5 warns** (4 drift in `04-Design`/`03-Architect` skip-paths and
+5 warns** (4 drift in `Design`/`Architect` skip-paths and
 `07x` track parity, 1 artifact-sync drift). Cross-track jumps fire
 at `error`; the live repo has zero, so the rule shipped at full
 severity. Drift surfacing is tracked as Phase E1 follow-up.

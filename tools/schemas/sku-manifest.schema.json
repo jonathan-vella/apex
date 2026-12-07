@@ -71,7 +71,7 @@
           "created_at": { "type": "string", "format": "date-time" },
           "agent": {
             "type": "string",
-            "description": "Agent that authored this revision (e.g. 02-Requirements, 03-Architect, 05-IaC Planner)."
+            "description": "Agent that authored this revision (e.g. Requirements, Architect, IaC Planner)."
           },
           "step": {
             "type": "string",
@@ -115,7 +115,7 @@
     },
     "sku_allowlist_snapshot": {
       "type": "object",
-      "description": "Normalized SKU allowlist projection derived from 04-governance-constraints.json. Written by 04g-Governance after Phase 2 discovery; cross-checked by validate-sku-manifest.mjs against services[].size at Step 4 (Planner) and later. Empty / absent → no governance-side SKU restrictions applied to this project.",
+      "description": "Normalized SKU allowlist projection derived from 04-governance-constraints.json. Written by Governance after Phase 2 discovery; cross-checked by validate-sku-manifest.mjs against services[].size at Step 4 (Planner) and later. Empty / absent → no governance-side SKU restrictions applied to this project.",
       "required": ["discovered_at", "source", "allowed_skus"],
       "additionalProperties": false,
       "properties": {
@@ -274,7 +274,7 @@
     },
     "actualSku": {
       "type": "object",
-      "description": "Populated by 08-As-Built from deployed resource state. Keyed by environment, then region.",
+      "description": "Populated by As-Built from deployed resource state. Keyed by environment, then region.",
       "patternProperties": {
         "^(dev|test|stage|prod)$": {
           "type": "object",

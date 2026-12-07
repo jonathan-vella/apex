@@ -3,7 +3,7 @@ name: apex-azure-governance-discovery
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "project, subscription scope and discovery or refresh"
-description: "**ANALYSIS SKILL** — Azure Policy discovery: effective assignments (incl. MG-inherited), definitions/exemptions, effect classification, emits governance-constraints JSON. WHEN: 'Azure policy discovery', 'effective policy assignments', 'governance constraints', '04g-Governance Phase 1', 'refresh governance JSON'. DO NOT USE FOR: artifact writing, architecture mapping."
+description: "**ANALYSIS SKILL** — Azure Policy discovery: effective assignments (incl. MG-inherited), definitions/exemptions, effect classification, emits governance-constraints JSON. WHEN: 'Azure policy discovery', 'effective policy assignments', 'governance constraints', 'Governance Phase 1', 'refresh governance JSON'. DO NOT USE FOR: artifact writing, architecture mapping."
 compatibility: Requires Python 3.15, Azure CLI on PATH, read access to the target subscription.
 ---
 
@@ -12,7 +12,7 @@ compatibility: Requires Python 3.15, Azure CLI on PATH, read access to the targe
 Replaces the legacy `governance-discovery-subagent` with a deterministic script.
 The skill exposes `scripts/discover.py` — a single batched REST traversal that
 emits the schema-compliant `04-governance-constraints.json` envelope. The parent
-agent (`04g-Governance`) invokes it via `run_in_terminal`, reads a compact
+agent (`Governance`) invokes it via `run_in_terminal`, reads a compact
 one-line JSON status from stdout, and proceeds to artifact writing without ever
 pulling raw Azure REST responses into LLM context.
 
@@ -27,7 +27,7 @@ pulling raw Azure REST responses into LLM context.
 - Writing `04-governance-constraints.md` — that stays in the parent agent
 - Cross-referencing architecture resources — parent-side LLM work
 - Challenger review orchestration — parent-side LLM work
-- Any workflow that is not 04g-Governance
+- Any workflow that is not Governance
 
 ## Rules
 

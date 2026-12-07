@@ -50,11 +50,11 @@
       "properties": {
         "issue_id": {
           "type": "string",
-          "description": "Finding ID alias 1 (legacy: 02-Requirements, 03-Architect)."
+          "description": "Finding ID alias 1 (legacy: Requirements, Architect)."
         },
         "finding_id": {
           "type": "string",
-          "description": "Finding ID alias 2 (legacy: 04g-Governance, schema_version 1.0)."
+          "description": "Finding ID alias 2 (legacy: Governance, schema_version 1.0)."
         },
         "severity": {
           "type": "string",

@@ -559,7 +559,7 @@ def test_replacement_action_authorization_agrees_with_show_handoff_and_ci(tmp_pa
             "node",
             "--input-type=module",
             "-e",
-            "import fs from 'node:fs'; import {pathToFileURL} from 'node:url'; const modulePath=process.argv[1]; process.argv[1]='isolated-probe'; const module = await import(pathToFileURL(modulePath).href);console.log(module.renderHandoff(JSON.parse(fs.readFileSync(0,'utf8')), {owner:'06-CodeGen', operation:'codegen only'}));",
+            "import fs from 'node:fs'; import {pathToFileURL} from 'node:url'; const modulePath=process.argv[1]; process.argv[1]='isolated-probe'; const module = await import(pathToFileURL(modulePath).href);console.log(module.renderHandoff(JSON.parse(fs.readFileSync(0,'utf8')), {owner:'CodeGen', operation:'codegen only'}));",
             str(repo / "tools/scripts/render-session-handoff.mjs"),
         ],
         input=json.dumps(shown),

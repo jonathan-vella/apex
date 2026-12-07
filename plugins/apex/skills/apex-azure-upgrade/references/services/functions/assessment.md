@@ -113,7 +113,7 @@ connection strings and keys move to managed identity connections or Key Vault re
 
 - [ ] Review and approve this assessment
 - [ ] Address any blockers listed above
-- [ ] Record the target plan decision with 03-Architect and hand the IaC target mapping to 05-IaC Planner
+- [ ] Record the target plan decision with Architect and hand the IaC target mapping to IaC Planner
 ```
 
 > 💡 **Tip:** Use `mcp_azure-mcp_get_azure_bestpractices` to get the latest recommendations for the target hosting plan.

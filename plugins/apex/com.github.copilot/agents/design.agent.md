@@ -1,5 +1,5 @@
 ---
-name: 04-Design
+name: Design
 description: "Step 3 — Design Artifacts. Generates code-based Python architecture diagrams and Architecture Decision Records for approved Azure designs. Optional in delivery mode; existing-state diagram is mandatory in standalone assessment mode."
 user-invocable: false
 disable-model-invocation: false
@@ -7,7 +7,7 @@ tools: [execute, read, agent, edit, search, web, todo, ask_user, "apex-mcp/*"]
 
 ---
 
-# 04-Design
+# Design
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
@@ -80,7 +80,7 @@ Record the actual invocation outcome separately from successful publication usin
   Independent findings are persisted only by `record-review.mjs`, never authored or repaired here.
   Cost Markdown needs an explicit request and existing verified Architect pricing.
 - No IaC, Azure mutations, upstream requirements/architecture edits or speculative components.
-  An ADR proposing a new decision returns to `03-Architect` for review and separate human
+  An ADR proposing a new decision returns to `Architect` for review and separate human
   approval; writing an ADR alone changes no approved architecture.
 - Missing approved architecture blocks delivery-mode generation; standalone assessment instead requires
   validated analysis and an authorized evidence boundary. Scope clarifications can resolve omissions,
@@ -162,7 +162,7 @@ Match length to the decision; do not add filler or duplicate the whole architect
 
 ## Optional cost document
 
-New pricing belongs to `03-Architect`; return that scoped request to the interactive parent
+New pricing belongs to `Architect`; return that scoped request to the interactive parent
 or name the owner for explicit selection. Do not invoke an unauthorized main agent as a leaf.
 Only when explicitly requested, write `03-des-cost-estimate.md` using its canonical artifact
 template and verified Architect pricing. Never invent dollar figures or silently reprice approved scope.
@@ -220,5 +220,5 @@ Update README and `00-handoff.md` with artifact paths, actual checks, checkpoint
 review outcomes and unresolved findings. Return `STEP_COMPLETE` only for completed scope;
 pending questions use `USER_INPUT_REQUIRED`.
 Skipping design does not skip Governance. The interactive parent or explicitly selected
-next owner must resolve missing/stale `04g-Governance` evidence and approvals before planning.
+next owner must resolve missing/stale `Governance` evidence and approvals before planning.
 Do not auto-advance; Step 3 completion is not next-step authorization.

@@ -2,7 +2,7 @@
 
 # `discover.py` Output Handling
 
-`04g-Governance` Phase 1 calls
+`Governance` Phase 1 calls
 `.github/skills/apex-azure-governance-discovery/scripts/discover.py` via
 `run_in_terminal`. The script is pure ETL — never wrap it in a subagent.
 This reference documents stdout shape, exit codes, anti-patterns, and
@@ -87,7 +87,7 @@ apex-recall decide {project} --key discovery_signature --value "$SIG" --json
 ```
 
 This MUST run on BOTH the live `discover.py` path and the cached
-`render_cached_governance.py` path. The `05-IaC Planner` reads and
+`render_cached_governance.py` path. The `IaC Planner` reads and
 re-asserts the same key idempotently on entry; both writers are
 registered in
 [`server/docs/decision-keys.md`](../../../server/docs/decision-keys.md).

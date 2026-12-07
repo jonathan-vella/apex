@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ruff: noqa: E501
-"""Deterministic Azure Policy discovery for 04g-Governance.
+"""Deterministic Azure Policy discovery for Governance.
 
 Replaces the legacy governance-discovery-subagent. Lists effective policy
 assignments at subscription scope (including MG-inherited), pulls definitions,
@@ -1738,7 +1738,7 @@ def _cache_is_fresh(cached: dict[str, Any], now: datetime | None = None) -> bool
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="discover",
-        description="Deterministic Azure Policy discovery for 04g-Governance.",
+        description="Deterministic Azure Policy discovery for Governance.",
     )
     parser.add_argument("--project", required=True)
     parser.add_argument("--out", required=True)

@@ -3,7 +3,7 @@ name: apex-azure-kubernetes
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "workload requirements, environment type, region and constraints"
-description: '**ANALYSIS SKILL** — Day-0 AKS design advice: Automatic vs Standard, networking, identity, observability, upgrades, node pools, autoscaling and Spot. WHEN: "design AKS", "AKS Automatic or Standard", "AKS networking", "AKS node pools", "rightsize AKS pods", "AKS spot nodes". DO NOT USE FOR: AKS troubleshooting (apex-azure-diagnostics), provisioning or IaC (05-IaC Planner, 06b/06t).'
+description: '**ANALYSIS SKILL** — Day-0 AKS design advice: Automatic vs Standard, networking, identity, observability, upgrades, node pools, autoscaling and Spot. WHEN: "design AKS", "AKS Automatic or Standard", "AKS networking", "AKS node pools", "rightsize AKS pods", "AKS spot nodes". DO NOT USE FOR: AKS troubleshooting (apex-azure-diagnostics), provisioning or IaC (IaC Planner, 06b/06t).'
 license: MIT
 metadata:
   author: Microsoft
@@ -38,7 +38,7 @@ after creation. It advises; it never creates or changes a cluster.
    the default region from `apex-azure-defaults` with availability zones.
 5. Confirm node VM sizes with the `apex-azure-quotas` [SKU availability](../apex-azure-quotas/references/sku-availability.md)
    check. Price only through `cost-estimate-subagent`; don't quote discounts or savings percentages.
-6. Never run `az aks` or `kubectl` commands that change state. Hand the configuration to 05-IaC Planner and
+6. Never run `az aks` or `kubectl` commands that change state. Hand the configuration to IaC Planner and
    06b/06t; existing-cluster changes need an approved change owner.
 
 ## Required Inputs

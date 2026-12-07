@@ -1,6 +1,6 @@
 # Requirements Discovery Details & Assessment Exceptions
 
-On-demand reference for [`02-requirements.agent.md`](../../../com.github.copilot/agents/02-requirements.agent.md).
+On-demand reference for [`requirements.agent.md`](../../../com.github.copilot/agents/requirements.agent.md).
 Load this reference when building interactive discovery forms, running an Assessment / existing-workload intake,
 or handling cost-monitoring / Phase 1–4 field-level rules.
 
@@ -8,7 +8,7 @@ or handling cost-monitoring / Phase 1–4 field-level rules.
 
 For explicit `decisions.workflow_mode=assessment`, use
 [standalone assessment](standalone-assessment.md).
-Evidence-only mode does not dispatch `02-Requirements` or synthesize requirements. In requirements-led mode,
+Evidence-only mode does not dispatch `Requirements` or synthesize requirements. In requirements-led mode,
 capture known objectives/flows/targets (`--stage business`) and human-attested operational/security practices
 (`--stage practices`) with `requirements-discovery.mjs --assessment-mode requirements_led`,
 accept Unknown, and return business and practice context to the parent without Gate 1, SKU elicitation,

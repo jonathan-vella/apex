@@ -2,7 +2,7 @@
 
 # Governance Reconciliation Disposition Rule
 
-Anti-ambiguity rule for 04g-Governance **Phase 3 Revise handling**
+Anti-ambiguity rule for Governance **Phase 3 Revise handling**
 when the user has `Accept`ed (via the Per-Finding Decision Protocol
 `ask_user` panel) a `governance-reconciliation` `must_fix` finding
 that conflicts with an approved architecture decision.
@@ -80,7 +80,7 @@ this three-step escalation:
      --json
    ```
 
-2. **Emit a typed handoff** to `03-Architect` with:
+2. **Emit a typed handoff** to `Architect` with:
    - The constraint citation (policy display name + scope).
    - The `must_fix` finding ID (so apex-recall traceability matches).
    - The required architecture revision (which decision the conflict
@@ -110,7 +110,7 @@ approved architecture decision (i.e. the fix is contained in
    waive blockers. Custom guidance must satisfy the actual finding; managed identity does not replace anonymous-access controls.
 - Before completion, require current review evidence with no unresolved `must_fix`. Derive the Governance handoff's
    open findings from the Governance review, not copied Architecture status. After closure and approval, resolve the
-   Planner destination from the registry: `05-IaC Planner`. While the review allowance is exhausted, the immediate
+   Planner destination from the registry: `IaC Planner`. While the review allowance is exhausted, the immediate
    recovery owner is the interactive parent; `10-Challenger` is optional manual recovery.
    Downstream ownership/cost reconciliation is not evidence of completed remediation.
 
@@ -131,8 +131,8 @@ latest review path and prior finding IDs, including any successor ID and its unc
 - **Blocker closure**: compare every Governance must-fix ID with current independent review evidence. Retain IDs
    as awaiting verification until closure is verified. Accepted dispositions alone cannot remove them.
 - **Routing**: the immediate owner must match the current blocker. An exhausted review budget requires human
-   `10-Challenger` selection; `05-IaC Planner` is only the later destination after closure and approval.
-   When corrections remain, return to `04g-Governance` first to finalize them against evidence; only then request
+   `10-Challenger` selection; `IaC Planner` is only the later destination after closure and approval.
+   When corrections remain, return to `Governance` first to finalize them against evidence; only then request
    explicitly authorized verification of frozen bytes. Do not alternate owners merely to rediscover known corrections.
 - **Consistency**: do not emit "None" in open findings when Governance still has unverified must-fix findings.
    Do not copy Architecture's review outcome into Governance's open-findings section.
@@ -176,7 +176,7 @@ Report `Structure: PASS/FAIL`, `Review freshness: CURRENT/STALE/UNAVAILABLE`, an
 
 ### Completing with a later authorized review
 
-Once current independent evidence verifies closure, return to `04g-Governance` for the separate human approval gate.
+Once current independent evidence verifies closure, return to `Governance` for the separate human approval gate.
 Do not request another review merely because the default Pass 1 is historical. Preserve reviewed bytes, earlier
 passes and decisions. Record approval outside the reviewed artifact; a status-badge edit would invalidate the review.
 
@@ -201,6 +201,6 @@ again; the audit entry does not silently replace default review resolution.
 
 ## Pointer back to agent
 
-The 04g-Governance agent references this file from its Phase 3 Revise
+The Governance agent references this file from its Phase 3 Revise
 handling — the body of the agent does not re-derive the rule. Phase 2.5
 only records findings; it never applies dispositions.

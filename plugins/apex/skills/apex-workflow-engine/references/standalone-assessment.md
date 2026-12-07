@@ -76,7 +76,7 @@ In the show response, `.session.assessment_run` is the authoritative route/check
 Graph 3.2 and 3.3 starts persist `assessment_run.bundle_contract: "assessment-bundle-v2"` by default
 (or `"assessment-bundle-v3"` under graph 3.3 when the scope request sets `"visual_charts": true`) and
 `assessment_run.action_register`: true for Azure/combined, false for IaC unless the actual request
-contains `"action_register": true`. For `assessment-bundle-v3`, `03-Architect` writes `_meta/waf-checks.json`
+contains `"action_register": true`. For `assessment-bundle-v3`, `Architect` writes `_meta/waf-checks.json`
 (`tools/schemas/assessment-waf-checks.schema.json`), computes `_meta/waf-scores.json` deterministically via
 `node tools/scripts/assessment-waf-scores.mjs compute --checks agent-output/<project>/_meta/waf-checks.json --out agent-output/<project>/_meta/waf-scores.json`,
 and runs `python3 tools/scripts/render-assessment-charts.py --project-dir agent-output/<project>` during

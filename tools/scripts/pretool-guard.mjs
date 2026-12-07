@@ -171,14 +171,14 @@ export function evaluatePreToolGuard(payload) {
   if (target.kind === "single") {
     if (target.project.step6Active) return null;
     return deny(
-      `APEX advisory guardrail blocked '${matchedRule}' for project '${target.project.name}': Step 6 (07-deploy) is not in_progress. Complete Gate 5 approval and start Step 6 via APEX before running mutating cloud commands.`,
+      `APEX advisory guardrail blocked '${matchedRule}' for project '${target.project.name}': Step 6 (deploy) is not in_progress. Complete Gate 5 approval and start Step 6 via APEX before running mutating cloud commands.`,
     );
   }
 
   const activeNames = target.projects.filter((p) => p.step6Active).map((p) => p.name);
   if (activeNames.length === 0) {
     return deny(
-      `APEX advisory guardrail blocked '${matchedRule}': none of the workspace APEX projects (${target.projects.map((p) => p.name).join(", ")}) have Step 6 (07-deploy) in_progress.`,
+      `APEX advisory guardrail blocked '${matchedRule}': none of the workspace APEX projects (${target.projects.map((p) => p.name).join(", ")}) have Step 6 (deploy) in_progress.`,
     );
   }
   return deny(

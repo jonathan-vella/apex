@@ -15,13 +15,13 @@ metadata:
 Adapted from upstream `azure-reliability`. This skill assesses the reliability
 posture of deployed **App Service** and **Azure Functions** resources and returns
 findings. It never changes resources, patches IaC or deploys: fixes flow through
-05-IaC Planner and 06b/06t.
+IaC Planner and 06b/06t.
 
 ## Quick Reference
 
 | Property           | Details                                                                        |
 | ------------------ | ------------------------------------------------------------------------------ |
-| Best for           | Reliability findings for 08-As-Built and 09-Diagnose                           |
+| Best for           | Reliability findings for As-Built and 09-Diagnose                           |
 | Supported services | Azure Functions, App Service (Container Apps: noted, not assessed)             |
 | Query method       | Azure Resource Graph (`az graph query`, needs the `resource-graph` extension)  |
 | Permissions        | Reader on the target scope                                                     |
@@ -110,12 +110,12 @@ Return findings to the calling agent; never write a standalone reliability artif
 
 | Caller      | Artifact                     | Sections that receive findings                                                                                              |
 | ----------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 08-As-Built | `07-backup-dr-plan.md`       | Executive Summary availability row; 1. Recovery Objectives; 2. Backup Strategy; 3. Disaster Recovery Procedures; 4. Testing Schedule |
-| 08-As-Built | `07-design-document.md`      | 8. Backup & Disaster Recovery                                                                                               |
+| As-Built | `07-backup-dr-plan.md`       | Executive Summary availability row; 1. Recovery Objectives; 2. Backup Strategy; 3. Disaster Recovery Procedures; 4. Testing Schedule |
+| As-Built | `07-design-document.md`      | 8. Backup & Disaster Recovery                                                                                               |
 | 09-Diagnose | `08-resource-health-report.md` | Issues Identified (by severity); Prevention Recommendations; Next Steps                                                   |
 
 Each finding states the resource, the current state, the target setting and its priority. Multi-region designs
-go to 05-IaC Planner as a recommendation; don't start multi-region work without explicit user consent.
+go to IaC Planner as a recommendation; don't start multi-region work without explicit user consent.
 
 ## Error Handling
 

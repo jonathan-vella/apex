@@ -67,7 +67,7 @@ Brief description of what will be implemented.
 - ➖ `not-applicable` — the Deny targets a resource type absent from the plan; state the reason in the
   row and keep the row so a later plan change is caught
 - ❌ `unsatisfiable` — no plan shape satisfies this Deny; **return to
-  04g-Governance** via `▶ Refresh Governance` per
+  Governance** via `▶ Refresh Governance` per
   [governance-drift-routing.md](../../.github/skills/apex-iac-common/references/governance-drift-routing.md)
 
 Mirror each row in `04-policy-property-map.json`: `status` carries the legend value (`not-applicable` also needs

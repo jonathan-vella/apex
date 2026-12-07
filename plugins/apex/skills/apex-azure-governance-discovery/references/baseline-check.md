@@ -1,9 +1,9 @@
 <!-- ref:baseline-check-v1 -->
 
-# 04g-Governance Phase 0.45 — Committed-Baseline Check
+# Governance Phase 0.45 — Committed-Baseline Check
 
 Detailed procedure for the cached-governance baseline short-circuit. The
-04g-Governance agent references this file from its Phase 0.45 section.
+Governance agent references this file from its Phase 0.45 section.
 
 This phase runs only if Phase 0.4 (Resume-Complete Short-Circuit) did
 NOT short-circuit.

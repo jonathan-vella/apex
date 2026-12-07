@@ -36,8 +36,8 @@ export const PROTECTED_PATH_RULES = [
   { label: "tools/schemas/**", re: /^tools\/schemas\// },
   { label: "tools/scripts/validate-plugins.mjs", re: /^tools\/scripts\/validate-plugins\.mjs$/ },
   {
-    label: "plugins/apex/com.github.copilot/agents/07-deploy.agent.md",
-    re: /^plugins\/apex\/com\.github\.copilot\/agents\/07-deploy\.agent\.md$/,
+    label: "plugins/apex/com.github.copilot/agents/deploy.agent.md",
+    re: /^plugins\/apex\/com\.github\.copilot\/agents\/(?:07-)?deploy\.agent\.md$/,
   },
 ];
 
@@ -308,7 +308,7 @@ export function runSelfHeal({
         `Output tail:\n${failedStep?.outputTail || ""}`,
         `Rules:`,
         `- Make a minimal, surgical root-cause fix.`,
-        `- NEVER modify tools/tests/**, tools/apex-recall/tests/**, tools/schemas/**, tools/scripts/validate-plugins.mjs, or plugins/apex/com.github.copilot/agents/07-deploy.agent.md.`,
+        `- NEVER modify tools/tests/**, tools/apex-recall/tests/**, tools/schemas/**, tools/scripts/validate-plugins.mjs, or plugins/apex/com.github.copilot/agents/deploy.agent.md.`,
         `- Do not run git commit, git push, or any cloud/Azure write commands.`,
       ].join("\n\n");
 
@@ -426,7 +426,7 @@ export function runSelfHeal({
           `- **Run ID:** \`${runId}\``,
           `- **Failed step:** \`${initialReport.failedStepId}\``,
           `- **Verification:** \`check-e2e.mjs${bicepPreview ? " --bicep-preview" : ""}\` passed in isolated worktree.`,
-          `- **Protected-path gate:** Verified zero edits to tests, schemas, \`validate-plugins.mjs\`, or \`07-deploy.agent.md\`.`,
+          `- **Protected-path gate:** Verified zero edits to tests, schemas, \`validate-plugins.mjs\`, or \`deploy.agent.md\`.`,
           ``,
           `> Draft PR — review and cross-OS CI required before merging.`,
         ].join("\n");

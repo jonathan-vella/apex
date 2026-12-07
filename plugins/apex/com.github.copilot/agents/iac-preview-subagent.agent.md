@@ -10,7 +10,7 @@ tools: [execute, read, search, "apex-mcp/*"]
 
 ## Role
 
-Run read-only deployment previews for either **Bicep** (`az deployment group/sub what-if --no-pretty-print --out json`) or **Terraform** (`terraform plan -out=...` + `terraform show -json`), parse structured output via `apex_iac(action="summarize_preview")`, classify every resource change verbatim, surface destructive operations and policy violations, and return a structured summary for `07-Deploy`.
+Run read-only deployment previews for either **Bicep** (`az deployment group/sub what-if --no-pretty-print --out json`) or **Terraform** (`terraform plan -out=...` + `terraform show -json`), parse structured output via `apex_iac(action="summarize_preview")`, classify every resource change verbatim, surface destructive operations and policy violations, and return a structured summary for `Deploy`.
 
 ## Inputs
 

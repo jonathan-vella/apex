@@ -375,7 +375,7 @@ def test_combined_interrupted_resume_scope_and_numeric_guards(assessment_project
     assert cli.main(["decide", "synthetic", "--key", "workflow_mode", "--value", "delivery", "--json"]) != 0
     assert writer.session_state_path("synthetic").read_bytes() == before
     payload = module.handoff("synthetic", state(writer))
-    assert payload["phase"] == "evidence" and payload["next_owner"] == "03-Architect"
+    assert payload["phase"] == "evidence" and payload["next_owner"] == "Architect"
     assert not (directory / "01-requirements.md").exists()
 
 
@@ -566,7 +566,7 @@ def test_malformed_assessment_state_never_falls_back_to_numeric_requirements(ass
 def test_delivery_handoff_unchanged(assessment_project):
     _, writer, _, cli = assessment_project
     payload = importlib.import_module("apex_recall.commands.handoff").build_handoff_payload("synthetic", state(writer))
-    assert payload["next_owner"] == "02-Requirements"
+    assert payload["next_owner"] == "Requirements"
     assert payload["active_step"] == "1"
     assert cli.main(["start-step", "synthetic", "1", "--json"]) == 0
 

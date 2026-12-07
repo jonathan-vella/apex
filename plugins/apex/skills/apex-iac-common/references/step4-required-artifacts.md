@@ -2,7 +2,7 @@
 
 # Step 4 Required-Artifacts Presence Check
 
-**Owner**: `05-IaC Planner` (Phase 5 attestation block)
+**Owner**: `IaC Planner` (Phase 5 attestation block)
 **Enforced by**: planner agent body + (advisory) per-artifact validators
 **Failure mode**: Step 5 (CodeGen) consumes stale or missing inputs; downstream `validate-iac-handoff`, `validate-policy-property-map`, and `validate-governance-trace` fall over.
 
@@ -21,8 +21,8 @@ Before `apex-recall complete-step <project> 4 --json`, every file below MUST exi
 | `04-implementation-plan.md`       | Phase 4       | Re-run plan generation                                                   |
 | `04-iac-contract.json`            | Phase 4       | Re-run contract emission                                                 |
 | `04-policy-property-map.json`     | Phase 4       | Re-run L1m emission                                                      |
-| `04-governance-constraints.json`  | Step 3.5      | Traverse `▶ Refresh Governance` handoff to `04g-Governance`              |
-| `04-governance-constraints.md`    | Step 3.5      | Traverse `▶ Refresh Governance` handoff to `04g-Governance`              |
+| `04-governance-constraints.json`  | Step 3.5      | Traverse `▶ Refresh Governance` handoff to `Governance`              |
+| `04-governance-constraints.md`    | Step 3.5      | Traverse `▶ Refresh Governance` handoff to `Governance`              |
 | `04-dependency-diagram.png`       | Phase 4       | `python3 agent-output/<project>/04-dependency-diagram.py` (renders PNG)  |
 | `04-runtime-diagram.png`          | Phase 4       | `python3 agent-output/<project>/04-runtime-diagram.py` (renders PNG)     |
 

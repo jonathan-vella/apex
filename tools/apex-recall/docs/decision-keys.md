@@ -39,25 +39,25 @@ Specifically:
 
 | Key             | Valid values                                                                                    | Default behaviour if absent     | Set by          | Read by                                             |
 | --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------- | --------------- | --------------------------------------------------- |
-| `iac_tool`          | `Bicep` \| `Terraform`                                                                          | Orchestrator prompts the user   | 01-Orchestrator                      | 05-IaC Planner, 06b/06t CodeGen, 07b/07t Deploy     |
+| `iac_tool`          | `Bicep` \| `Terraform`                                                                          | Orchestrator prompts the user   | 01-Orchestrator                      | IaC Planner, 06b/06t CodeGen, 07b/07t Deploy     |
 | `workflow_contract` | `practical-v1` \| `legacy`                                                                      | `legacy` (existing projects)    | `apex-recall init`, 01-Orchestrator  | All workflow agents                                 |
 | `policy_evidence_contract` | `corp-policy-v1` | Legacy evidence rules until explicit source choice | New delivery init; `policy-source` | Architecture and implementation gates |
 | `workflow_mode` | `assessment` | Existing numeric delivery workflow | Recall assessment start/adopt from explicit scope approval | Profile routing, terminal handoff and assessment readiness |
-| `region`            | Azure region ID (e.g. `swedencentral`)                                                          | `swedencentral`                 | 02-Requirements                      | All Azure-resource-emitting agents                  |
-| `complexity`        | `simple` \| `standard` \| `complex`                                                             | `standard`                      | 01-Orchestrator, 02-Requirements     | Challenger lens selection                           |
+| `region`            | Azure region ID (e.g. `swedencentral`)                                                          | `swedencentral`                 | Requirements                      | All Azure-resource-emitting agents                  |
+| `complexity`        | `simple` \| `standard` \| `complex`                                                             | `standard`                      | 01-Orchestrator, Requirements     | Challenger lens selection                           |
 | `review_depth`      | `default` \| `deep`                                                                             | `default` (single-pass reviews) | 01-Orchestrator                      | All adversarial review invocations                  |
-| `assessment_exit` | `assessment_only` \| `implementation` | Strict implementation prerequisites; no implicit assessment-only waiver | 03-Architect, 01-Orchestrator from actual owner choice | Recall completion; policy feasibility |
-| `assessment_cost_status` | `not_assessed` | Normal pricing gate applies | 03-Architect when no evidence is priceable | Recall validates the NOT_ASSESSED contract; both independent reviews remain |
-| `governance_depth`  | `light` \| `full`                                                                               | `light`                         | 01-Orchestrator                      | 04g-Governance, 05-IaC Planner                      |
-| `identity_resolution` | `auto` \| `manual`                                                                            | `auto`                          | 01-Orchestrator                      | 05-IaC Planner, 06b/06t CodeGen                     |
+| `assessment_exit` | `assessment_only` \| `implementation` | Strict implementation prerequisites; no implicit assessment-only waiver | Architect, 01-Orchestrator from actual owner choice | Recall completion; policy feasibility |
+| `assessment_cost_status` | `not_assessed` | Normal pricing gate applies | Architect when no evidence is priceable | Recall validates the NOT_ASSESSED contract; both independent reviews remain |
+| `governance_depth`  | `light` \| `full`                                                                               | `light`                         | 01-Orchestrator                      | Governance, IaC Planner                      |
+| `identity_resolution` | `auto` \| `manual`                                                                            | `auto`                          | 01-Orchestrator                      | IaC Planner, 06b/06t CodeGen                     |
 | `diagnostics_strategy` | `avm` \| `module` \| `auto`                                                                  | `auto`                          | 01-Orchestrator                      | 06b/06t CodeGen                                     |
-| `skip_design`       | `true` \| `false`                                                                               | `false` (Design runs)           | 01-Orchestrator                      | 03-Architect approval gate routing message          |
-| `compliance`        | string (e.g. `GDPR`, `none`, or framework list)                                                 | `""`                            | 02-Requirements                      | 03-Architect, 04g-Governance, 05-IaC Planner        |
-| `budget`            | string (e.g. `1000 USD/month`)                                                                  | `""`                            | 02-Requirements                      | 03-Architect, 05-IaC Planner                        |
-| `architecture_pattern` | string (e.g. `N-Tier`, `Hub-Spoke`)                                                          | `""`                            | 03-Architect                         | 04-Design, 05-IaC Planner                           |
+| `skip_design`       | `true` \| `false`                                                                               | `false` (Design runs)           | 01-Orchestrator                      | Architect approval gate routing message          |
+| `compliance`        | string (e.g. `GDPR`, `none`, or framework list)                                                 | `""`                            | Requirements                      | Architect, Governance, IaC Planner        |
+| `budget`            | string (e.g. `1000 USD/month`)                                                                  | `""`                            | Requirements                      | Architect, IaC Planner                        |
+| `architecture_pattern` | string (e.g. `N-Tier`, `Hub-Spoke`)                                                          | `""`                            | Architect                         | Design, IaC Planner                           |
 | `challenger_skip`   | list of `{step, reason, recorded}`                                                              | n/a (no skips)                  | apex-recall (`--allow-missing-challenger`) | Audit only                                    |
 | `order_overrides`   | list of `{step, problem, reason, recorded}`                                                     | n/a (no overrides)              | apex-recall (`--allow-out-of-order`) | Audit only                                          |
-| `relational_db`     | `azure-sql` \| `postgresql-flex` \| `mysql-flex` \| `sql-managed-instance` \| `none` \| `other` | n/a (Phase 3d question)         | 02-Requirements                      | 03-Architect (SKU), 05-IaC Planner, 06b/06t CodeGen |
+| `relational_db`     | `azure-sql` \| `postgresql-flex` \| `mysql-flex` \| `sql-managed-instance` \| `none` \| `other` | n/a (Phase 3d question)         | Requirements                      | Architect (SKU), IaC Planner, 06b/06t CodeGen |
 
 ### Policy-source material inputs
 
@@ -84,40 +84,40 @@ The `<step>` suffix is the integer step number (`1`, `2`, `3_5`, `4`).
 
 | Key                       | Valid values                                                              | Default behaviour if absent        | Set by          | Read by                                  |
 | ------------------------- | ------------------------------------------------------------------------- | ---------------------------------- | --------------- | ---------------------------------------- |
-| `sku_confirmation_status` | `approved` \| `revising` | 03-Architect raises 6a for implementation planning; Assessment skips | 03-Architect | 03-Architect pricing precondition |
-| `budget_cap_known`        | `true` \| `false` | `false` (Assessment skips; implementation planning applies 9a) | 02-Requirements | 03-Architect step 9a budget gate |
-| `budget_decision`         | `approve_overage` \| `revise_sku` \| `revise_reqs`                        | n/a (only set when 9a fires)       | 03-Architect    | 03-Architect routing                     |
-| `budget_revise_count`     | integer 0..3                                                              | `0`                                | 03-Architect    | 03-Architect 3-iteration cap             |
-| `cost_feasibility_review` | `run` \| `skip`                                                           | n/a (only set after lens decision) | 03-Architect    | 03-Architect challenger invocation       |
+| `sku_confirmation_status` | `approved` \| `revising` | Architect raises 6a for implementation planning; Assessment skips | Architect | Architect pricing precondition |
+| `budget_cap_known`        | `true` \| `false` | `false` (Assessment skips; implementation planning applies 9a) | Requirements | Architect step 9a budget gate |
+| `budget_decision`         | `approve_overage` \| `revise_sku` \| `revise_reqs`                        | n/a (only set when 9a fires)       | Architect    | Architect routing                     |
+| `budget_revise_count`     | integer 0..3                                                              | `0`                                | Architect    | Architect 3-iteration cap             |
+| `cost_feasibility_review` | `run` \| `skip`                                                           | n/a (only set after lens decision) | Architect    | Architect challenger invocation       |
 | `sku_manifest_status`     | `draft` \| `reviewed` \| `locked` \| `deploying` \| `deployed` \| `drift` | n/a                                | various         | 05/06/07 agents                          |
 | `sku_manifest_revision`   | integer ≥ 1                                                               | `1`                                | various         | sku-manifest validators                  |
-| `sku_preferences_captured`| `true` \| `false`                                                         | `false` (elicitation skipped; not required for Assessment) | 02-Requirements | 03-Architect, sku-manifest validators    |
+| `sku_preferences_captured`| `true` \| `false`                                                         | `false` (elicitation skipped; not required for Assessment) | Requirements | Architect, sku-manifest validators    |
 
 ### Step 3 (Design) keys — new in this plan
 
 | Key            | Valid values                   | Default behaviour if absent          | Set by    | Read by                                             |
 | -------------- | ------------------------------ | ------------------------------------ | --------- | --------------------------------------------------- |
-| `design_scope` | `diagrams` \| `adrs` \| `both` | Design Phase 00 gate raises question | 04-Design | 04-Design workflow routing (Phase 0 + Sections 1/2) |
-| `diagram_tool` | `python`                       | Recorded for diagram generation      | 04-Design | 04-Design workflow routing                          |
+| `design_scope` | `diagrams` \| `adrs` \| `both` | Design Phase 00 gate raises question | Design | Design workflow routing (Phase 0 + Sections 1/2) |
+| `diagram_tool` | `python`                       | Recorded for diagram generation      | Design | Design workflow routing                          |
 
 ### Step 3.5 (Governance) keys
 
 | Key                 | Valid values                                       | Default behaviour if absent | Set by         | Read by         |
 | ------------------- | -------------------------------------------------- | --------------------------- | -------------- | --------------- |
-| `governance_status` | `discovered` \| `pending_resolution` \| `complete` | n/a                         | 04g-Governance | 05-IaC Planner  |
-| `tag_strategy`      | `policy` \| `greenfield-lowercase-9tag`            | `policy` (live discovery)   | 04g-Governance | 06b/06t CodeGen |
+| `governance_status` | `discovered` \| `pending_resolution` \| `complete` | n/a                         | Governance | IaC Planner  |
+| `tag_strategy`      | `policy` \| `greenfield-lowercase-9tag`            | `policy` (live discovery)   | Governance | 06b/06t CodeGen |
 
 ### Step 4 (IaC Plan) keys
 
 | Key                    | Valid values                                                                 | Default behaviour if absent | Set by                         | Read by                                |
 | ---------------------- | ---------------------------------------------------------------------------- | --------------------------- | ------------------------------ | -------------------------------------- |
-| `discovery_signature`  | string (commit-sha-like fingerprint of governance JSON)                      | n/a                         | 05-IaC Planner, 04g-Governance | 05-IaC Planner, 04g-Governance         |
-| `deployment_note`      | free-form text (e.g. quota workaround, region rationale)                     | n/a                         | 05-IaC Planner                 | 06b/06t Deploy, 08-As-Built            |
-| `identity_model`       | `managed-identity` \| `service-principal` \| `workload-identity` \| `hybrid` | n/a                         | 05-IaC Planner                 | 06b/06t CodeGen, 07b/07t Deploy        |
-| `public_edge_auth`     | `entra-only` \| `app-gateway-waf` \| `front-door` \| `apim` \| `none`        | n/a                         | 05-IaC Planner                 | 06b/06t CodeGen                        |
-| `script_runtime_image` | container image ref (e.g. `mcr.microsoft.com/azure-cli:2.x`)                 | n/a                         | 05-IaC Planner                 | 06b/06t CodeGen (deployment scripts)   |
-| `az_posture`           | `private-only` \| `hybrid` \| `public-restricted`                            | n/a                         | 05-IaC Planner                 | 06b/06t CodeGen, 04g-Governance review |
-| `plan_status`          | `APPROVED` \| `EXCEPTION_AUTHORIZED` \| `SUPERSEDED`                           | n/a (plan not approved)     | 05-IaC Planner, apex-recall    | 06b/06t CodeGen                        |
+| `discovery_signature`  | string (commit-sha-like fingerprint of governance JSON)                      | n/a                         | IaC Planner, Governance | IaC Planner, Governance         |
+| `deployment_note`      | free-form text (e.g. quota workaround, region rationale)                     | n/a                         | IaC Planner                 | 06b/06t Deploy, As-Built            |
+| `identity_model`       | `managed-identity` \| `service-principal` \| `workload-identity` \| `hybrid` | n/a                         | IaC Planner                 | 06b/06t CodeGen, 07b/07t Deploy        |
+| `public_edge_auth`     | `entra-only` \| `app-gateway-waf` \| `front-door` \| `apim` \| `none`        | n/a                         | IaC Planner                 | 06b/06t CodeGen                        |
+| `script_runtime_image` | container image ref (e.g. `mcr.microsoft.com/azure-cli:2.x`)                 | n/a                         | IaC Planner                 | 06b/06t CodeGen (deployment scripts)   |
+| `az_posture`           | `private-only` \| `hybrid` \| `public-restricted`                            | n/a                         | IaC Planner                 | 06b/06t CodeGen, Governance review |
+| `plan_status`          | `APPROVED` \| `EXCEPTION_AUTHORIZED` \| `SUPERSEDED`                           | n/a (plan not approved)     | IaC Planner, apex-recall    | 06b/06t CodeGen                        |
 
 ### Step 6 (Deploy) keys
 
@@ -125,42 +125,42 @@ The `<step>` suffix is the integer step number (`1`, `2`, `3_5`, `4`).
 | ------------------------- | --------------------------------------------------------------------- | --------------------------- | -------------- | --------------- |
 | `deployment_strategy`     | `single` \| `phased` \| `azd_provision` \| `az_deployment` \| `terraform_apply` | `single`                    | 01-Orchestrator, 07b/07t Deploy | 07b/07t Deploy, Step 7 As-Built |
 | `sku_conflict_resolution` | `revert_to_plan` \| `accept_substitute` \| `change_region` \| `abort` | n/a (per-conflict)          | Orchestrator   | 07b/07t Deploy  |
-| `sku_overrides`           | list of `{service_id, original_sku, substitute_sku, reason, recorded}` | n/a (no overrides)         | 07b/07t Deploy | 08-As-Built, sku-manifest validators |
+| `sku_overrides`           | list of `{service_id, original_sku, substitute_sku, reason, recorded}` | n/a (no overrides)         | 07b/07t Deploy | As-Built, sku-manifest validators |
 | `governance_trace`        | `PASSED` or `FAILED: <reason>` (L0 to L3 attestation result)          | n/a                         | 07b/07t Deploy | validate-governance-trace |
 | `governance_override`     | free-form reason recorded by a human                                  | n/a (no override)           | Human via agent | validate-governance-trace |
 
 ### Cost monitoring baseline keys
 
 Owned by `.github/skills/apex-azure-defaults/references/cost-alerts-baseline.md`.
-All keys are emitted by Planner Phase 4 (or 02-Requirements for the
+All keys are emitted by Planner Phase 4 (or Requirements for the
 two user-facing keys) and consumed by 06b/06t CodeGen Wave 4.
 
 | Key                         | Valid values                                            | Default behaviour if absent                           | Set by                              | Read by                         |
 | --------------------------- | ------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------- | ------------------------------- |
-| `cost_monitoring_scope`     | `rg` \| `sub` \| `mg`                                   | Planner derives from deployment topology              | 05-IaC Planner                      | 06b/06t CodeGen                 |
-| `cost_action_group_mode`    | `create` \| `existing`                                  | Planner runs preflight `az monitor action-group show` | 05-IaC Planner                      | 06b/06t CodeGen                 |
-| `existing_action_group_id`  | Azure resource ID (string)                              | n/a (required only when mode = `existing`)            | 05-IaC Planner                      | 06b/06t CodeGen                 |
-| `action_group_short_name`   | string ≤12 chars                                        | `cost${suffix}`                                       | 02-Requirements (optional override) | 06b/06t CodeGen                 |
-| `cost_alert_emails`         | list of email addresses                                 | `[<git config user.email>]`                           | 02-Requirements                     | 06b/06t CodeGen, 03-Architect   |
-| `cost_monitoring_mode`      | `enforced` \| `minimal` \| `deferred`                   | `enforced` (prod); prompted in non-prod               | 02-Requirements                     | 05-IaC Planner, 06b/06t CodeGen |
-| `cost_monitoring_exception` | object `{ rationale: string, expiry_date: YYYY-MM-DD }` | n/a (required only when mode = `deferred`)            | 02-Requirements / 05-IaC Planner    | 10-Challenger (D-7)             |
+| `cost_monitoring_scope`     | `rg` \| `sub` \| `mg`                                   | Planner derives from deployment topology              | IaC Planner                      | 06b/06t CodeGen                 |
+| `cost_action_group_mode`    | `create` \| `existing`                                  | Planner runs preflight `az monitor action-group show` | IaC Planner                      | 06b/06t CodeGen                 |
+| `existing_action_group_id`  | Azure resource ID (string)                              | n/a (required only when mode = `existing`)            | IaC Planner                      | 06b/06t CodeGen                 |
+| `action_group_short_name`   | string ≤12 chars                                        | `cost${suffix}`                                       | Requirements (optional override) | 06b/06t CodeGen                 |
+| `cost_alert_emails`         | list of email addresses                                 | `[<git config user.email>]`                           | Requirements                     | 06b/06t CodeGen, Architect   |
+| `cost_monitoring_mode`      | `enforced` \| `minimal` \| `deferred`                   | `enforced` (prod); prompted in non-prod               | Requirements                     | IaC Planner, 06b/06t CodeGen |
+| `cost_monitoring_exception` | object `{ rationale: string, expiry_date: YYYY-MM-DD }` | n/a (required only when mode = `deferred`)            | Requirements / IaC Planner    | 10-Challenger (D-7)             |
 
 ### VNet planning keys (Architect Phase 6b)
 
 Owned by [`.github/skills/apex-azure-defaults/references/vnet-planning.md`](../../../.github/skills/apex-azure-defaults/references/vnet-planning.md).
-Emitted by 03-Architect Phase 6b when the trigger contract holds
+Emitted by Architect Phase 6b when the trigger contract holds
 (any `services[].requires[] ∈ {vnet-integration, private-endpoints}`
 OR any `services[].service_name` in the vnet-attached whitelist).
-Consumed by 05-IaC Planner, 06b/06t CodeGen, and 04g-Governance.
+Consumed by IaC Planner, 06b/06t CodeGen, and Governance.
 
 | Key                   | Valid values                                            | Default behaviour if absent                         | Set by         | Read by                                            |
 | --------------------- | ------------------------------------------------------- | --------------------------------------------------- | -------------- | -------------------------------------------------- |
-| `vnet_planning_mode`  | `guided` \| `fast` \| `deferred`                        | `guided`                                            | 03-Architect   | 03-Architect Phase 6b, 04g-Governance, 05/06b/06t  |
-| `vnet_mode`           | `create-new` \| `use-existing`                          | n/a (required when gate fires)                      | 03-Architect   | 05-IaC Planner, 06b/06t CodeGen                    |
-| `existing_vnet_id`    | Azure resource ID (string)                              | n/a (required when `vnet_mode = use-existing`)      | 03-Architect   | 05-IaC Planner, 06b/06t CodeGen                    |
-| `vnet_address_space`  | CIDR string (e.g. `10.0.0.0/16`)                        | `10.0.0.0/16` (greenfield)                          | 03-Architect   | 05-IaC Planner, 06b/06t CodeGen, 04g-Governance    |
-| `subnet_plan`         | JSON array conforming to `tools/schemas/subnet-plan.schema.json` | n/a (gate emits placeholder `[]` in `deferred`)     | 03-Architect   | 05-IaC Planner, 06b/06t CodeGen, 04g-Governance    |
-| `vnet_plan_decision`  | `confirmed` \| `edited` \| `deferred`                   | n/a (only set after gate fires)                     | 03-Architect   | 05-IaC Planner, 04g-Governance, 10-Challenger      |
+| `vnet_planning_mode`  | `guided` \| `fast` \| `deferred`                        | `guided`                                            | Architect   | Architect Phase 6b, Governance, 05/06b/06t  |
+| `vnet_mode`           | `create-new` \| `use-existing`                          | n/a (required when gate fires)                      | Architect   | IaC Planner, 06b/06t CodeGen                    |
+| `existing_vnet_id`    | Azure resource ID (string)                              | n/a (required when `vnet_mode = use-existing`)      | Architect   | IaC Planner, 06b/06t CodeGen                    |
+| `vnet_address_space`  | CIDR string (e.g. `10.0.0.0/16`)                        | `10.0.0.0/16` (greenfield)                          | Architect   | IaC Planner, 06b/06t CodeGen, Governance    |
+| `subnet_plan`         | JSON array conforming to `tools/schemas/subnet-plan.schema.json` | n/a (gate emits placeholder `[]` in `deferred`)     | Architect   | IaC Planner, 06b/06t CodeGen, Governance    |
+| `vnet_plan_decision`  | `confirmed` \| `edited` \| `deferred`                   | n/a (only set after gate fires)                     | Architect   | IaC Planner, Governance, 10-Challenger      |
 
 `validate:decision-keys` loads `subnet-plan.schema.json` and validates
 any project's `decisions.subnet_plan` against it; a soft warning fires

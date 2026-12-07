@@ -2,7 +2,7 @@
 
 # Policy Override Pattern
 
-Structured-override contract emitted by 04g-Governance when a user
+Structured-override contract emitted by Governance when a user
 requests an override of a `deny`-effect policy finding (for example,
 "deploy to a region blocked by `JV - Allowed Locations`"). Consumed
 by `06b-Bicep CodeGen`, `06t-Terraform CodeGen`, and their deploy

@@ -13,7 +13,7 @@ and user-provided context.
 # Goal
 
 Reconstruct a complete `agent-output/{project}/` workspace from a live Azure
-subscription + resource group(s), then hand off to the `08-As-Built` agent
+subscription + resource group(s), then hand off to the `As-Built` agent
 to produce the full Step 7 documentation suite plus a Python diagram.
 
 # Success criteria
@@ -24,7 +24,7 @@ to produce the full Step 7 documentation suite plus a Python diagram.
   in-scope resource group.
 - Phase 5 wrote pseudo-artifacts mimicking Steps 1–6 outputs into
   `agent-output/{project}/`.
-- Phase 6 handed off to selected `08-As-Built` and the `07-*.md` documents plus the
+- Phase 6 handed off to selected `As-Built` and the `07-*.md` documents plus the
   Python architecture diagram source with PNG/SVG renders exist.
 - Project `README.md` updated with the as-built handoff entry.
 
@@ -46,7 +46,7 @@ to produce the full Step 7 documentation suite plus a Python diagram.
 - `agent-output/{project}/01-requirements.md` through `06-deployment-summary.md`
   as pseudo-artifacts derived from discovery
 - `agent-output/{project}/07-*.md` and `07-ab-diagram.{py,png,svg}`
-  via the `08-As-Built` handoff
+  via the `As-Built` handoff
 - Updated project `README.md`
 
 # Stop rules
@@ -55,7 +55,7 @@ to produce the full Step 7 documentation suite plus a Python diagram.
   fails) or lacks Reader on the target subscription.
 - Stop if any in-scope resource group does not exist or is empty — surface
   the gap; do not synthesize resources.
-- Stop if `08-As-Built` cannot be invoked (missing prerequisite artifact);
+- Stop if `As-Built` cannot be invoked (missing prerequisite artifact);
   list the missing pseudo-artifact and exit.
 - Do not write artifacts until interactive discovery (Phases 1–3) is complete.
 
@@ -64,7 +64,7 @@ to produce the full Step 7 documentation suite plus a Python diagram.
 1. Collect Azure environment details and workload requirements interactively (Phases 1-3)
 2. Deep-scan the deployed Azure resources to build a full inventory (Phase 4)
 3. Synthesize pseudo-artifacts that replicate Steps 1-6 outputs (Phase 5)
-4. Hand off to `08-As-Built` agent to generate the complete documentation suite (Phase 6)
+4. Hand off to `As-Built` agent to generate the complete documentation suite (Phase 6)
 
 ## Scope & Preconditions
 
@@ -314,7 +314,7 @@ Use resource discovery data from Phase 4. Score each pillar 1-5 based on observe
 ### 5.4 Governance Constraints (04-governance-constraints.md)
 
 Treat Phase 4.6 as preliminary inventory only. Stop and request the named
-`04g-Governance` owner for authoritative effective-policy discovery, including
+`Governance` owner for authoritative effective-policy discovery, including
 inherited assignments, definitions and exemptions. Produce `.md` and `.json`
 constraints there; if unavailable, leave governance blocked rather than
 labeling a subscription-only assignment list as complete. List:
@@ -346,14 +346,14 @@ evidence from reviewed and approved workflow completion. List missing gates.
 
 ---
 
-## Phase 6: Hand Off to 08-As-Built
+## Phase 6: Hand Off to As-Built
 
 After pseudo-artifacts are saved and required gates are reconciled, stop and
-request manual selection of `08-As-Built` with its exact name and required
+request manual selection of `As-Built` with its exact name and required
 tools. Model selection belongs to the operator and runtime and is not an
 acceptance gate. Do not invoke it as an unnamed worker or force a model:
 
-> **Handoff prompt to `08-As-Built`:**
+> **Handoff prompt to `As-Built`:**
 >
 > Generate the complete Step 7 documentation suite for the `{project}` project.
 > Prior artifacts (Steps 1, 2, 4, 6) have been synthesized from live Azure
@@ -363,7 +363,7 @@ acceptance gate. Do not invoke it as an unnamed worker or force a model:
 > Read all prior artifacts and generate all 7 documentation files plus
 > the Python as-built diagram with PNG and SVG renders.
 
-The `08-As-Built` agent will produce:
+The `As-Built` agent will produce:
 
 - `07-resource-inventory.md`
 - `07-design-document.md`
@@ -391,15 +391,15 @@ All files saved to `agent-output/{project}/`:
 | `04-implementation-plan.md`     | This prompt | Reverse-engineered from resource inventory |
 | `06-deployment-summary.md`      | This prompt | Live resource state snapshot               |
 | `README.md`                     | This prompt | Project dashboard                          |
-| `07-*.md` (7 files)             | 08-As-Built | Full documentation suite                   |
-| `07-ab-diagram.{py,png,svg}`    | 08-As-Built | Reproducible architecture diagram          |
+| `07-*.md` (7 files)             | As-Built | Full documentation suite                   |
+| `07-ab-diagram.{py,png,svg}`    | As-Built | Reproducible architecture diagram          |
 
 ## Quality Assurance
 
 - Pseudo-artifacts must follow the H2 structure from `apex-azure-artifacts` templates
 - All Azure resource data must come from live `az` CLI queries — never fabricated
 - NFR values must come from user answers — never assumed
-- The handoff to `08-As-Built` must include subscription and resource group details
+- The handoff to `As-Built` must include subscription and resource group details
 - Final validation is owned by the lefthook `artifact-validation` pre-commit
   hook and the `10-Challenger` review — do not invoke
   `npm run lint:artifact-templates` or `markdownlint-cli2` directly against

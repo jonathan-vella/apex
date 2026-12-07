@@ -70,8 +70,8 @@ If the user has a **mix of ACR and ACRE** resources, assess each group separatel
 ## APEX Path
 
 1. Determine the source with the disambiguation signals above.
-2. 03-Architect records the target AMR tier and size in `sku-manifest.json`, priced through `cost-estimate-subagent`.
-3. 05-IaC Planner plans the AMR resource (`Microsoft.Cache/redisEnterprise`; AVM `avm/res/cache/redis-enterprise`
+2. Architect records the target AMR tier and size in `sku-manifest.json`, priced through `cost-estimate-subagent`.
+3. IaC Planner plans the AMR resource (`Microsoft.Cache/redisEnterprise`; AVM `avm/res/cache/redis-enterprise`
    for Bicep) with Microsoft Entra ID authentication and private endpoints per the APEX security baseline.
 4. Data migration and client cutover follow the Microsoft Learn guide. Any step that changes or deletes the source
    cache needs explicit approval.

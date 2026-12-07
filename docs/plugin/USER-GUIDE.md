@@ -224,20 +224,20 @@ flowchart TD
 
 | Step | Specialist Agent | What It Does | Primary Outputs (`agent-output/<project>/`) |
 |---|---|---|---|
-| **1 — Requirements** | `02-requirements` | Captures functional, NFR, security, compliance, and region requirements via structured `ask_user` forms | `01-requirements.md` |
-| **2 — Architecture** | `03-architect` + `cost-estimate-subagent` | Evaluates Azure Well-Architected Framework pillars, selects services/SKUs, and builds retail-priced cost estimates | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, `sku-manifest.md` |
-| **3 — Design** *(optional)* | `04-design` | Generates Python/Mermaid architecture diagrams and Architecture Decision Records (ADRs) | `03-des-adr-*.md`, `03-des-diagram-*.png/.svg` |
-| **3.5 — Governance** | `04g-governance` | Queries live Azure Policy assignments (including management-group inherited policies), classifies `deny`/`modify`/`audit` effects | `04-governance-constraints.md`, `04-governance-constraints.json` |
-| **4 — IaC Planning** | `05-iac-planner` | Plans Azure Verified Modules (AVM) for Bicep or Terraform, subnetting, naming, and policy property mapping | `04-implementation-plan.md`, `04-iac-contract.json` |
-| **5 — IaC CodeGen** | `06-codegen` + `iac-validate-subagent` | Generates production-ready Bicep (AVM) or Terraform (AVM-TF), runs lint/validate gates, emits handoff manifest | `infra/` (Bicep or Terraform), `05-iac-handoff.json` |
-| **6 — Deploy** | `07-deploy` + `iac-preview-subagent` + `policy-precheck-subagent` | Runs live policy precheck and `what-if` / `terraform plan`, pauses for **explicit human approval**, then deploys | `06-deployment-summary.md` |
-| **7 — As-Built** | `08-as-built` | Queries live deployed resources, reports SKU drift and actual cost baselines without mutating infrastructure | `07-as-built-*.md` |
+| **1 — Requirements** | `requirements` | Captures functional, NFR, security, compliance, and region requirements via structured `ask_user` forms | `01-requirements.md` |
+| **2 — Architecture** | `architect` + `cost-estimate-subagent` | Evaluates Azure Well-Architected Framework pillars, selects services/SKUs, and builds retail-priced cost estimates | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, `sku-manifest.md` |
+| **3 — Design** *(optional)* | `design` | Generates Python/Mermaid architecture diagrams and Architecture Decision Records (ADRs) | `03-des-adr-*.md`, `03-des-diagram-*.png/.svg` |
+| **3.5 — Governance** | `governance` | Queries live Azure Policy assignments (including management-group inherited policies), classifies `deny`/`modify`/`audit` effects | `04-governance-constraints.md`, `04-governance-constraints.json` |
+| **4 — IaC Planning** | `iac-planner` | Plans Azure Verified Modules (AVM) for Bicep or Terraform, subnetting, naming, and policy property mapping | `04-implementation-plan.md`, `04-iac-contract.json` |
+| **5 — IaC CodeGen** | `codegen` + `iac-validate-subagent` | Generates production-ready Bicep (AVM) or Terraform (AVM-TF), runs lint/validate gates, emits handoff manifest | `infra/` (Bicep or Terraform), `05-iac-handoff.json` |
+| **6 — Deploy** | `deploy` + `iac-preview-subagent` + `policy-precheck-subagent` | Runs live policy precheck and `what-if` / `terraform plan`, pauses for **explicit human approval**, then deploys | `06-deployment-summary.md` |
+| **7 — As-Built** | `as-built` | Queries live deployed resources, reports SKU drift and actual cost baselines without mutating infrastructure | `07-as-built-*.md` |
 
 ### Gates, Checkpoints & Reviews
 
 - **Gated transitions:** `apex_session` (backed by bundled Python 3.15 `apex-recall`) records every step transition, decision, and checkpoint in `agent-output/<project>/_meta/00-session-state.json`.
 - **Adversarial reviews:** Key deliverables are reviewed by the built-in read-only `rubber-duck` reviewer and recorded via `apex_review`. Unresolved `must_fix` findings block forward transitions until resolved or explicitly risk-authorized.
-- **No unapproved cloud writes:** `apex-azure-mcp` runs strictly `--read-only`. Live deployments happen only in Step 6 (`07-deploy`) after preview and explicit human confirmation, reinforced by the advisory `preToolUse` guardrail (`pretool-guard.mjs`).
+- **No unapproved cloud writes:** `apex-azure-mcp` runs strictly `--read-only`. Live deployments happen only in Step 6 (`deploy`) after preview and explicit human confirmation, reinforced by the advisory `preToolUse` guardrail (`pretool-guard.mjs`).
 
 ---
 
@@ -320,7 +320,7 @@ Azure read scope:
 - Guardrails: Read-only access only. Do not read secrets, keys, connection strings, or certificates, and do not modify Azure resources.
 ```
 
-- **Scenarios:** `requirements_led` (guided `02-requirements` forms for business targets & operating practices, with `Unknown` accepted) or `evidence_only` (assesses observed Azure/IaC state directly).
+- **Scenarios:** `requirements_led` (guided `requirements` forms for business targets & operating practices, with `Unknown` accepted) or `evidence_only` (assesses observed Azure/IaC state directly).
 - **Sources:** `azure` (live read-only subscriptions), `iac` (local Bicep/Terraform/`azure.yaml`/diagrams — delete `Azure read scope` and add `IaC and diagrams: - Paths: ...`), or `combined` (both, detecting deployment drift).
 - **Outputs (`agent-output/<project>/`):** Five-pillar WAF report + deterministic `_meta/waf-scores.json`, existing-state architecture diagram, Cost Management report with PNG/SVG visual charts (`02-waf-posture`, `03-cost-trends`, `03-cost-drivers`), prioritized Markdown + Excel Action Register (`04-assessment-action-register.md` / `.xlsx`), and optional Microsoft WAF / WARP CSV export.
 
@@ -377,7 +377,7 @@ APEX never writes inside `${PLUGIN_ROOT}`. State is cleanly separated across thr
 
 ### Advisory `preToolUse` Safety Guardrail
 
-`com.github.copilot/hooks/hooks.json` registers `pretool-guard.mjs` across bash, PowerShell, Windows, macOS, and Linux. In workspaces containing `agent-output/`, it blocks mutating cloud commands (`az deployment create`, `az group create/delete`, `az resource delete`, `az policy create/delete`, `azd up/provision/down/deploy`, `terraform apply/destroy`) unless Step 6 (`07-deploy`) is actively `in_progress`. Read-only and preview commands (`what-if`, `plan`, `validate`, `show`, `list`) are always allowed, and non-APEX workspaces are unaffected.
+`com.github.copilot/hooks/hooks.json` registers `pretool-guard.mjs` across bash, PowerShell, Windows, macOS, and Linux. In workspaces containing `agent-output/`, it blocks mutating cloud commands (`az deployment create`, `az group create/delete`, `az resource delete`, `az policy create/delete`, `azd up/provision/down/deploy`, `terraform apply/destroy`) unless Step 6 (`deploy`) is actively `in_progress`. Read-only and preview commands (`what-if`, `plan`, `validate`, `show`, `list`) are always allowed, and non-APEX workspaces are unaffected.
 
 ---
 

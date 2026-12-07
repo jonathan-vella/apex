@@ -2,7 +2,7 @@
 
 # AVM Version Freeze Gate (Phase 4.4)
 
-This reference is loaded on demand by `05-iac-planner.agent.md` during
+This reference is loaded on demand by `iac-planner.agent.md` during
 Phase 4.4. It documents the AVM module version freeze gate that runs
 before `apex-recall complete-step 4` and protects downstream CodeGen
 (06b/06t) and Deploy (07b/07t) agents from pinning unpublished or stale

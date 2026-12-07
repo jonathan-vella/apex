@@ -2,7 +2,7 @@
 
 # IaC Planner — Approval Gate (Phase 5)
 
-Detailed prose for the 05-IaC Planner Phase 5 approval gate. The agent
+Detailed prose for the IaC Planner Phase 5 approval gate. The agent
 references this file rather than inlining the full text.
 
 Apply the canonical [review lifecycle](../../apex-azure-defaults/references/adversarial-review-protocol.md#review-lifecycle)

@@ -6,7 +6,7 @@ description: Phase 3 service-class question batches for the Requirements agent
 
 # Phase 3: Service Recommendations — runbook
 
-Referenced by [`02-Requirements`](../../../agents/02-requirements.agent.md)
+Referenced by [`Requirements`](../../../agents/requirements.agent.md)
 Phase 3. Externalised from the agent body to keep per-turn system-prompt
 replay small (per `tmp/plan-input-token-reduction-v3.md` Phase 8).
 

@@ -101,7 +101,7 @@ gitignored `.azure/<env>/.env`. That is expected.
 After `azd provision`, the `postprovision` hook runs `postdeploy-tests.ps1` and then `write-deployment-summary.ps1`,
 which writes `agent-output/university/06-deployment-summary.md` from the live deployment record and tries to mark
 Step 6 complete with `apex-recall`, because azd bypasses APEX Deploy (`07b`). The member's next step is
-**As-Built** (agent `08-As-Built`, workflow Step 7).
+**As-Built** (agent `As-Built`, workflow Step 7).
 
 Tell the user this adapts the archetype platform only (App Service, ACR, SQL MI, Storage, Service Bus, Key Vault and
 Application Insights) into the existing spoke. It does not deploy or modernize the Contoso University app (that is

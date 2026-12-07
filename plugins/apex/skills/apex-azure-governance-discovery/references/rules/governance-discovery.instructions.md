@@ -32,7 +32,7 @@ Use REST API (not `az policy assignment list`) to capture all inherited policies
 
 ## Discovery Runs Through discover.py
 
-`04g-Governance` runs the deterministic
+`Governance` runs the deterministic
 [`discover.py`](../../SKILL.md) (live) or
 `render_cached_governance.py` (approved baseline). The script verifies ARM
 connectivity, queries all effective assignments via REST (including

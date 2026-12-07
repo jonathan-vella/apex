@@ -241,7 +241,7 @@ across deploy invocations.
    ```
 
    The acceptance is valid when `expires_at > now`. Operators write
-   this block via `04g-Governance` (recommended) or by hand-editing
+   this block via `Governance` (recommended) or by hand-editing
    the constraints JSON. It is read-only to this subagent.
 
 3. For each live policy:

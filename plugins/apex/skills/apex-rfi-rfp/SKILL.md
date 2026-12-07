@@ -3,7 +3,7 @@ name: apex-rfi-rfp
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "pursuit folder/files, bidder role (1P/partner/ISV), and mode (matrix, ROM, BAFO, audit)"
-description: '**WORKFLOW SKILL** — Build Azure RFI/RFP/BAFO responses, ROM BoQs, and bid packs. WHEN: "answer RFI", "answer RFP", "BAFO response", "compliance matrix", "ROM BoQ", "partner bid advisory", "audit bid workbook". DO NOT USE FOR: IaC code generation or deployment (05-IaC Planner, 06b/06t, apex-azure-deploy) or live tenant WAF assessments (01-Orchestrator assessment mode).'
+description: '**WORKFLOW SKILL** — Build Azure RFI/RFP/BAFO responses, ROM BoQs, and bid packs. WHEN: "answer RFI", "answer RFP", "BAFO response", "compliance matrix", "ROM BoQ", "partner bid advisory", "audit bid workbook". DO NOT USE FOR: IaC code generation or deployment (IaC Planner, 06b/06t, apex-azure-deploy) or live tenant WAF assessments (01-Orchestrator assessment mode).'
 license: MIT
 metadata:
   author: apex
@@ -22,7 +22,7 @@ Deliver source-verified, commercially guarded Azure RFI, RFP, and Best and Final
 - **`bafo_customer_schedule`** — Non-destructive population of mandatory customer `.xlsx` schedules verified with `--compare-template` OOXML preservation checks and a reconciliation bridge.
 - **`draft_audit_remediation`** — Audit and clean rebuild of inherited drafts or prior-round workbooks for cross-scope bloat, retiring SKUs, citation drift, and Excel AST/OOXML defects.
 - **Neutral Bidder Personas** — Supports `microsoft_1p_partner_advisory` (1P Azure Public Retail USD only; `"PARTNER QUOTE REQUIRED"` sentinels), `partner_prime_bidder`, and `isv_solution_provider`.
-- **Anti-Scope** — Do not use this skill for Bicep/Terraform generation or Azure deployment (`05-IaC Planner`, `06b-Bicep CodeGen`, `06t-Terraform CodeGen`, `apex-azure-deploy`), or live tenant Well-Architected assessments (`01-Orchestrator` with `workflow_mode=assessment`).
+- **Anti-Scope** — Do not use this skill for Bicep/Terraform generation or Azure deployment (`IaC Planner`, `06b-Bicep CodeGen`, `06t-Terraform CodeGen`, `apex-azure-deploy`), or live tenant Well-Architected assessments (`01-Orchestrator` with `workflow_mode=assessment`).
 
 ## Prerequisites
 

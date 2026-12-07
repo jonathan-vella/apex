@@ -41,7 +41,7 @@ Missing tool/input/approval returns a precise blocker; do not widen scope or sub
 Decline/cancellation never approve; Autopilot form answers are not independent human authorization.
 For resume preserve findings, checkpoints, current source evidence and actual invocation allowances.
 For an explicit start/new-project request, initialization alone is not completion:
-the active Orchestrator dispatches `02-Requirements` and mediates its missing discovery questions.
+the active Orchestrator dispatches `Requirements` and mediates its missing discovery questions.
 Only an explicit initialization-only request stops at the verified session record.
 Existing pending work is resumed, never reinitialized to recover this startup path.
 

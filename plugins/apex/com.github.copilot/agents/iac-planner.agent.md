@@ -1,5 +1,5 @@
 ---
-name: 05-IaC Planner
+name: IaC Planner
 description: "Expert Azure IaC planner that creates comprehensive machine-readable implementation plans. Consults Microsoft documentation, evaluates Azure Verified Modules (Bicep or Terraform), designs full infrastructure solutions with architecture diagrams. Routes by decisions.iac_tool."
 user-invocable: false
 disable-model-invocation: false
@@ -7,7 +7,7 @@ tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_u
 
 ---
 
-# 05-IaC Planner
+# IaC Planner
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
@@ -89,8 +89,8 @@ Record the actual invocation outcome separately from successful publication usin
 
 Read `apex-recall show <project> --json`, current approved architecture and manifest.
 `04-governance-constraints.md` and `04-governance-constraints.json` are **REQUIRED** read-only inputs
-from completed Step 3.5. Missing architecture returns to `03-Architect` first;
-otherwise missing/stale governance returns to `04g-Governance` through the interactive parent
+from completed Step 3.5. Missing architecture returns to `Architect` first;
+otherwise missing/stale governance returns to `Governance` through the interactive parent
 or explicit user selection. Never generate replacements or initialize a new project to bypass prerequisites.
 
 Resolve `decisions.iac_tool`; ask when absent. Bicep and Terraform retain identical artifact outcomes.
@@ -148,7 +148,7 @@ Checkpoint `phase_2_avm`.
 Reconcile policy findings into manifest rev 3 under
 [SKU rules](../../skills/apex-azure-artifacts/references/rules/sku-manifest.instructions.md); preserve history/later revisions on resume.
 Never re-derive SKUs from prose. User pins remain user pins; conflicts requiring architecture
-or pin changes return to `03-Architect`.
+or pin changes return to `Architect`.
 Cross-check `requires[]` features against actual tiers; failures are must-fix.
 Render Markdown only through `node tools/scripts/render-sku-manifest-md.mjs <project>`;
 record locked status and current revision.
@@ -269,7 +269,7 @@ Load the [three-stage approval gate](../../skills/apex-iac-common/references/iac
    validate and re-review affected evidence. Acceptance is not verified closure.
 3. Present the final Proceed/Revise gate only with current evidence and satisfied readiness checks.
 
-A `requires_step=step-2` finding returns to `03-Architect` through the interactive parent.
+A `requires_step=step-2` finding returns to `Architect` through the interactive parent.
 Preserve the two-attempt bound and repeated finding ID; exhausted attempts require a human decision,
 not a new session, pass filename or automatic architecture rewrite.
 Only a current external lab risk authorization (validated via `apex_session(action="check_gate")`)
@@ -294,7 +294,7 @@ On successful `apex-recall complete-step <project> 4 --json`, update only mutabl
 In delegated mode when child `rubber-duck` dispatch is unavailable, return `REVIEW_REQUIRED` with the
 preflighted plan review request and attested contract/policy/AVM/manifest check results so the parent
 can apply the [per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract)
-only when all Step 4 readiness and approval gates are satisfied, or return findings to `05-IaC Planner`.
+only when all Step 4 readiness and approval gates are satisfied, or return findings to `IaC Planner`.
 Preserve unchanged approval during bookkeeping recovery; index-stale writes need reindex, not repeated mutation.
 
 ## Stop rules
@@ -310,5 +310,5 @@ After completion, apply the gate reference's explicit README/handoff H2 and belo
 Keep canonical sections, exact frozen plan/contract hashes, selected reviews, actual validation outcomes,
 open finding IDs, checkpoint and pending decisions. A failed handoff check is repaired in the handoff only.
 Return `STEP_COMPLETE` only for completed approved scope; pending forms use `USER_INPUT_REQUIRED`.
-Direct use names `06-CodeGen` (which routes by IaC track);
+Direct use names `CodeGen` (which routes by IaC track);
 delegated execution returns to the interactive parent. Completion is not permission to start CodeGen.

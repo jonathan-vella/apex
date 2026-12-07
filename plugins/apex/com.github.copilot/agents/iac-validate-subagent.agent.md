@@ -61,7 +61,7 @@ Consult [`apex-azure-defaults/SKILL.md`](../../skills/apex-azure-defaults/SKILL.
 - **Governance L2 (CRITICAL on failure when `project` supplied):** translate every `Deny` constraint `azurePropertyPath` and every matrix row against actual rendered ARM / HCL properties.
   - Child resources, subresources, role assignments, diagnostic associations, inline VM OS disks, and subscription/global control-plane resources (e.g. `scheduledActions`, `budgets`, `roleAssignments`) without standalone ARM `location` do not match regional location-deny rules → record `verdict=satisfied` (never `avm-gap`).
   - When a matrix row specifies `"omitted"` or `null` for an optional inactive SKU property and the AVM module evaluates to `null()`, treat `null()` and `"omitted"` as equivalent (`verdict=satisfied`).
-  - Record per-row `verdict=[satisfied|mismatch|avm-gap]`. Mechanical mismatch, absent matrix (`matrix-missing`), or missing AVM/schema property (`avm-gap`) is `CRITICAL` and forces `FAILED`. Include L2 drift routing advice per [`governance-drift-routing.md`](../../skills/apex-iac-common/references/governance-drift-routing.md): `mismatch` → `06-CodeGen`; `matrix-missing` → `05-IaC Planner`; `avm-gap` → `05-IaC Planner` + `04g-Governance`.
+  - Record per-row `verdict=[satisfied|mismatch|avm-gap]`. Mechanical mismatch, absent matrix (`matrix-missing`), or missing AVM/schema property (`avm-gap`) is `CRITICAL` and forces `FAILED`. Include L2 drift routing advice per [`governance-drift-routing.md`](../../skills/apex-iac-common/references/governance-drift-routing.md): `mismatch` → `CodeGen`; `matrix-missing` → `IaC Planner`; `avm-gap` → `IaC Planner` + `Governance`.
 
 ## Output Contract
 

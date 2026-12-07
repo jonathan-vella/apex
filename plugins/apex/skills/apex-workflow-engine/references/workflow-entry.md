@@ -78,16 +78,16 @@ SKU manifest authority, required templates, bounded retries, and approval gates.
 | Operation | Exact Owner | Required Inputs | Outputs |
 | --- | --- | --- | --- |
 | fresh or resume | `01-Orchestrator` | Project required for fresh; optional project/candidates for resume; existing handoff/state evidence | Status and applicable approval gate or exact human handoff |
-| requirements | `02-Requirements` | Workload and project; current partial discovery when resuming | `01-requirements.md`, `sku-manifest.{json,md}` revision 1, review evidence |
-| architecture | `03-Architect` | Approved `01-requirements.md`, SKU manifest, budget and non-functional targets | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, updated SKU manifest, separate comprehensive and cost-feasibility reviews |
-| design | `04-Design` | Approved architecture and explicit optional-step choice | `03-des-diagram.{py,png,svg}`, cost chart, `03-des-adr-*.md`, or recorded skip |
-| governance | `04g-Governance` | Subscription, architecture, current SKU manifest | `04-governance-constraints.{md,json}`, governance-reconciliation evidence when applicable |
-| plan | `05-IaC Planner` | Approved architecture, governance constraints, SKU manifest, IaC choice | `04-implementation-plan.md`, dependency/runtime diagrams, reconciled SKU manifest, mandatory review |
+| requirements | `Requirements` | Workload and project; current partial discovery when resuming | `01-requirements.md`, `sku-manifest.{json,md}` revision 1, review evidence |
+| architecture | `Architect` | Approved `01-requirements.md`, SKU manifest, budget and non-functional targets | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, updated SKU manifest, separate comprehensive and cost-feasibility reviews |
+| design | `Design` | Approved architecture and explicit optional-step choice | `03-des-diagram.{py,png,svg}`, cost chart, `03-des-adr-*.md`, or recorded skip |
+| governance | `Governance` | Subscription, architecture, current SKU manifest | `04-governance-constraints.{md,json}`, governance-reconciliation evidence when applicable |
+| plan | `IaC Planner` | Approved architecture, governance constraints, SKU manifest, IaC choice | `04-implementation-plan.md`, dependency/runtime diagrams, reconciled SKU manifest, mandatory review |
 | bicep-codegen | `06b-Bicep CodeGen` | Approved plan and readiness evidence; Bicep track | `infra/bicep/{project}/`, `05-implementation-reference.md`, required `05-iac-handoff.json` |
 | terraform-codegen | `06t-Terraform CodeGen` | Approved plan and readiness evidence; Terraform track | `infra/terraform/{project}/`, `05-implementation-reference.md`, required `05-iac-handoff.json` |
 | bicep-deploy | `07b-Bicep Deploy` | Validated Bicep, target/authentication, preview and explicit apply approval | Preview evidence, deployed-state verification, `06-deployment-summary.md` |
 | terraform-deploy | `07t-Terraform Deploy` | Validated Terraform/backend, target/authentication, saved plan and explicit apply approval | Applied plan evidence, deployed-state verification, `06-deployment-summary.md` |
-| as-built | `08-As-Built` | Deployment summary and required predecessor artifacts; observed deployment state | Full `07-*.md` suite and project README |
+| as-built | `As-Built` | Deployment summary and required predecessor artifacts; observed deployment state | Full `07-*.md` suite and project README |
 | diagnose | `09-Diagnose` | Confirmed target, symptom, subscription, per-command approval | `08-resource-health-report.md`, severity-tagged findings and proposed remediation |
 | challenge | `10-Challenger` | Existing artifact path, explicit/detected type, current review context | Canonically resolved `findings_path`, `decisions_path`, user-authorized accepted fixes, and apply summary |
 
@@ -100,7 +100,7 @@ Update state only through `apex-recall`; a start command never marks a step done
 Distinguish initialization-only from start/new-project intent.
 An initialization-only request may return after creating/verifying the session record.
 An explicit start/new-project request in the selected Orchestrator continues into a bounded native
-`02-Requirements` task, then parent-mediated discovery questions, without another role-selection gate.
+`Requirements` task, then parent-mediated discovery questions, without another role-selection gate.
 An existing record with Step 1 pending is resumed, not reinitialized or force-overwritten.
 Missing workload details require discovery, not a synthetic completed requirements document.
 Report the actual session-state write; template defaults are proposals, not confirmed user decisions.

@@ -134,3 +134,27 @@ test("record-review tolerates trailing instructions after APEX_REVIEW_FILE JSON 
   normalizeReviewDoc(badDoc, { artifact_path: "agent-output/demo/01-requirements.md" }, process.cwd());
   assert.equal(badDoc.cache_inputs.artifact_sha, "not a sha");
 });
+
+test("renderHandoff selects deployment-complete gate for unnumbered As-Built owner (blocked and authorized)", async () => {
+  const { renderHandoff } = await import("../scripts/render-session-handoff.mjs");
+  const baseView = {
+    project: "demo",
+    session: {
+      steps: { 1: { status: "complete" }, 6: { status: "complete" }, 7: { status: "pending" } },
+      effective_reviews: {},
+      risk_authorizations: {},
+      gate_readiness: {
+        "plan-complete": { status: "ready" },
+        "deployment-complete": { status: "blocked", error: "Deployment not verified" },
+      },
+    },
+  };
+  assert.throws(
+    () => renderHandoff(baseView, { owner: "As-Built", operation: "generate as-built docs" }),
+    /Requested deployment-complete gate is blocked/i,
+  );
+  const readyView = structuredClone(baseView);
+  readyView.session.gate_readiness["deployment-complete"] = { status: "ready" };
+  const rendered = renderHandoff(readyView, { owner: "As-Built", operation: "generate as-built docs" });
+  assert.match(rendered, /Next owner: As-Built/);
+});

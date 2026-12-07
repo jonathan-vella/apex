@@ -77,7 +77,7 @@ checkpoints — **not** a free-form changelog.
   Never auto-change the lock. If a planner/deploy step
   needs to alter a user-pin SKU, escalate to Architect via the
   `step-N → step-2` return edge.
-- `architect-derived` — Step 2 (Architecture). Chosen by `03-Architect`
+- `architect-derived` — Step 2 (Architecture). Chosen by `Architect`
   from priced `candidate_sets[]`. May be revised at Step 4 (Planner)
   for governance reconciliation; revision keeps `source: architect-derived`.
 - `observed-current` — Step 1 existing-workload intake, with `source_step: "1"`
@@ -120,16 +120,16 @@ distinct from Step 7 `actual_sku`.
 | Status      | Set by            | Meaning                                                                                                |
 | ----------- | ----------------- | ------------------------------------------------------------------------------------------------------ |
 | (empty)     | —                 | Manifest not yet created                                                                               |
-| `draft`     | `02-Requirements` | Rev 1 records user pins / observed-current inventory. Phase 3j complete for implementation planning, or assessment-only observed evidence recorded. |
-| `reviewed`  | `03-Architect`    | Rev 2 written with architect-derived entries                                                           |
-| `locked`    | `05-IaC Planner`  | Rev 3 reconciled with governance findings                                                              |
+| `draft`     | `Requirements` | Rev 1 records user pins / observed-current inventory. Phase 3j complete for implementation planning, or assessment-only observed evidence recorded. |
+| `reviewed`  | `Architect`    | Rev 2 written with architect-derived entries                                                           |
+| `locked`    | `IaC Planner`  | Rev 3 reconciled with governance findings                                                              |
 | `deploying` | `07b`/`07t`       | Pre-flight quota/region check started                                                                  |
 | `deployed`  | `07b`/`07t`       | Deployment succeeded                                                                                   |
-| `drift`     | `08-As-Built`     | `actual_sku` differs from planned `size`                                                               |
+| `drift`     | `As-Built`     | `actual_sku` differs from planned `size`                                                               |
 
 ## Mandatory Elicitation at Step 1
 
-`02-Requirements` MUST elicit SKU and sizing preferences from the user
+`Requirements` MUST elicit SKU and sizing preferences from the user
 for implementation-planning projects, regardless of complexity, workload pattern, or whether
 the user has any pins. Existing-workload Assessment scenarios skip future SKU/commitment elicitation:
 the manifest records evidence-backed current SKUs as `observed-current`, and the Architect assesses or
@@ -182,7 +182,7 @@ status contract):
 ## Feature Requirements (`requires[]`)
 
 `services[].requires[]` lists feature dependencies the SKU must
-support. Cross-checked at Step 4 by `05-IaC Planner`. Common entries:
+support. Cross-checked at Step 4 by `IaC Planner`. Common entries:
 
 - `vnet-integration` — App Service ≥ Standard (S1+); not on Basic.
 - `private-endpoints` — Storage Account GPv2 (not v1); SQL DB ≥ Standard.
@@ -211,7 +211,7 @@ overlays) follow the multi-stamp rules in the tooling reference.
 ## Derived Fields and Coverage
 
 - `sku_allowlist_snapshot` is written by `node tools/scripts/derive-sku-allowlist.mjs <project>`
-  (run by `04g-Governance`); never hand-edit it. `services[].size` must satisfy it.
+  (run by `Governance`); never hand-edit it. `services[].size` must satisfy it.
 - Pricing fields (`cost_estimate_monthly_usd`, `cost_estimated_at`) are written by
   `cost-estimate-subagent`; stale pricing or manifests produce validator warnings.
 - `validate:sku-iac-coverage` is hard-fail in both directions (manifest ↔ IaC, including

@@ -75,9 +75,9 @@ cached paths per the F2 decision in plan-optimiseGovernanceAgent):
 3. Concatenate with `\n` separators.
 4. `sha256` the result. Emit as `sha256:<hex>`.
 
-This signature is the value 04g-Governance records via
+This signature is the value Governance records via
 `apex-recall decide --key discovery_signature` after every successful
-envelope write (live or cached). 05-IaC Planner reads it on entry and
+envelope write (live or cached). IaC Planner reads it on entry and
 re-asserts the same value idempotently. CodeGen and Deploy agents
 cross-check this signature against the envelope on disk and STOP on
 mismatch.
@@ -126,7 +126,7 @@ also produce `PARTIAL`; resolved findings and assignment inventory are retained.
 ## Refresh handoff is non-skippable
 
 When invoked via `▶ Refresh Governance` from any downstream consumer,
-04g-Governance MUST run a full re-discovery (`--refresh`), not a cache
+Governance MUST run a full re-discovery (`--refresh`), not a cache
 hit. Stale-cache returns are the failure mode this rule prevents.
 
 ## Consumer protocol (Planner / CodeGen / Deploy)
@@ -147,7 +147,7 @@ Existing `04-governance-constraints.json` files without
 `discovery_metadata` are accepted as `discovery_status: "PARTIAL"` by
 consumer agents (warning only) for 30 days after rollout. After 30 days,
 absence is a hard stop. Migration is non-destructive: re-run
-04g-Governance with `--refresh`.
+Governance with `--refresh`.
 
 The cached renderer (`render_cached_governance.py`) can synthesise metadata
 for historical baselines only when an original, timezone-aware discovery

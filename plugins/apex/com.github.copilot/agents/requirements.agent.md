@@ -1,5 +1,5 @@
 ---
-name: 02-Requirements
+name: Requirements
 description: Researches and captures Azure platform engineering project requirements
 user-invocable: false
 disable-model-invocation: false
@@ -7,7 +7,7 @@ tools: [execute, read, agent, edit, search, todo, ask_user, "apex-mcp/*"]
 
 ---
 
-# 02-Requirements
+# Requirements
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_requirements`, `apex-mcp/apex_cost` incl. `render_sku_manifest`/`validate_sku_manifest`, `apex-mcp/apex_review`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
@@ -227,5 +227,5 @@ and re-review affected inputs. Proceed needs evidenced human approval, then
 Update `00-handoff.md` with paths, actual validation outcomes, review evidence, checkpoint,
 unresolved findings and pending decisions. Return `STEP_COMPLETE` only after required checks,
 review and gate completion; pending questions return `USER_INPUT_REQUIRED`.
-Direct selection may name `03-Architect` as the next owner; delegated execution returns to its
+Direct selection may name `Architect` as the next owner; delegated execution returns to its
 interactive parent. Completion is not approval to start the next step.

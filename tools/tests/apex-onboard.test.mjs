@@ -489,8 +489,8 @@ test("plans lefthook install when available and warns with install hint when mis
     assert.equal(missingPlan.lefthookInstall.planned, false);
     assert.ok(missingPlan.warnings.some((w) => /winget|brew|npm install -g lefthook/i.test(w)));
 
-    const localLefthook = path.resolve("node_modules/.bin", process.platform === "win32" ? "lefthook.cmd" : "lefthook");
-    const hasLocal = fs.existsSync(localLefthook);
+    const localLefthookEntry = path.resolve("node_modules/lefthook/bin/index.js");
+    const hasLocal = fs.existsSync(localLefthookEntry);
     const availablePlan = planOnboarding({
       workspace: dir,
       modules: ["git-hooks"],
@@ -502,7 +502,7 @@ test("plans lefthook install when available and warns with install hint when mis
         visibility: "private",
         detectedIac: "bicep",
         lefthookInstalled: true,
-        lefthookCommand: hasLocal ? localLefthook : "lefthook",
+        lefthookCommand: hasLocal ? { cmd: process.execPath, prefixArgs: [localLefthookEntry] } : { cmd: "lefthook", prefixArgs: [] },
         existing: {},
       },
     });

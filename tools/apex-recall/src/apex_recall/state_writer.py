@@ -84,7 +84,7 @@ def step_to_int(step: str) -> int:
 _STEP_TEMPLATE = {
     "1": {
         "name": "Requirements",
-        "agent": "02-Requirements",
+        "agent": "Requirements",
         "status": "pending",
         "sub_step": None,
         "started": None,
@@ -94,7 +94,7 @@ _STEP_TEMPLATE = {
     },
     "2": {
         "name": "Architecture",
-        "agent": "03-Architect",
+        "agent": "Architect",
         "status": "pending",
         "sub_step": None,
         "started": None,
@@ -104,7 +104,7 @@ _STEP_TEMPLATE = {
     },
     "3": {
         "name": "Design",
-        "agent": "04-Design",
+        "agent": "Design",
         "status": "pending",
         "sub_step": None,
         "started": None,
@@ -114,7 +114,7 @@ _STEP_TEMPLATE = {
     },
     "3_5": {
         "name": "Governance",
-        "agent": "04g-Governance",
+        "agent": "Governance",
         "status": "pending",
         "sub_step": None,
         "started": None,
@@ -154,7 +154,7 @@ _STEP_TEMPLATE = {
     },
     "7": {
         "name": "As-Built",
-        "agent": "08-As-Built",
+        "agent": "As-Built",
         "status": "pending",
         "sub_step": None,
         "started": None,

@@ -75,8 +75,8 @@ continue.
 1. `Approve overage` — record and continue to charts/artifact write.
 2. `Revise SKUs (loop to 6a)` — record, increment
    `decisions.budget_revise_count`, loop back to candidate-set authoring.
-3. `Revise requirements (return to 02-Requirements)` — record, emit a
-   handoff to 02-Requirements and stop.
+3. `Revise requirements (return to Requirements)` — record, emit a
+   handoff to Requirements and stop.
 
 Record via `apex-recall decide --key budget_decision --value <approve_overage|revise_sku|revise_reqs> --step 2 --json`.
 
@@ -120,7 +120,7 @@ will be delivered for this project:
   they name.
 
 This is the **only** place the routing prose appears in agent output —
-do **not** duplicate it in 02-Requirements. Source contract:
+do **not** duplicate it in Requirements. Source contract:
 [`cost-alerts-baseline.md`](cost-alerts-baseline.md).
 
 ## Architect (Step 2) — Per-finding askMe (Approval Gate)
@@ -239,9 +239,9 @@ On Proceed, emit one of these two templates verbatim, routed by
 
 - `skip_design == true`: "Reply **approve** and I'll run
   `apex-recall complete-step <project> 2` and hand off to
-  **04g-Governance Discovery (Step 3.5)**."
+  **Governance Discovery (Step 3.5)**."
 - `skip_design == false` (default): "Reply **approve** and I'll run
-  `apex-recall complete-step <project> 2` and hand off to **04-Design
+  `apex-recall complete-step <project> 2` and hand off to **Design
   (Step 3)** for diagrams/ADRs, then continue to Governance Discovery
   (Step 3.5)."
 

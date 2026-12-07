@@ -14,14 +14,14 @@
           "id": "scope",
           "type": "gate",
           "name": "Authorize assessment scope",
-          "agent": "01-Orchestrator",
+          "agent": "APEX",
           "requires": []
         },
         "requirements": {
           "id": "requirements",
           "type": "agent-step",
           "name": "Optional business context",
-          "agent": "02-Requirements",
+          "agent": "Requirements",
           "requires": ["scope"],
           "produces": ["01-requirements.md"]
         },
@@ -29,7 +29,7 @@
           "id": "evidence",
           "type": "agent-step",
           "name": "Scoped assessment evidence",
-          "agent": "03-Architect",
+          "agent": "Architect",
           "requires": ["scope"],
           "produces": ["01-assessment-brief.md", "contracts/assessment-evidence.json"]
         },
@@ -37,7 +37,7 @@
           "id": "analysis",
           "type": "agent-step",
           "name": "WAF and cost analysis",
-          "agent": "03-Architect",
+          "agent": "Architect",
           "requires": ["evidence"],
           "produces": [
             "02-architecture-assessment.md",
@@ -81,7 +81,7 @@
           "id": "diagram",
           "type": "agent-step",
           "name": "Required existing-state diagram",
-          "agent": "04-Design",
+          "agent": "Design",
           "requires": ["analysis"],
           "produces": ["assets/03-des-diagram.py", "assets/03-des-diagram.png", "assets/03-des-diagram.svg"]
         },
@@ -89,7 +89,7 @@
           "id": "review",
           "type": "validation",
           "name": "Independent WAF and cost-quality review",
-          "agent": "03-Architect",
+          "agent": "Architect",
           "requires": ["analysis", "diagram"],
           "review_subagent": "challenger-review-subagent"
         },
@@ -97,7 +97,7 @@
           "id": "acceptance",
           "type": "gate",
           "name": "Final assessment bundle acceptance",
-          "agent": "01-Orchestrator",
+          "agent": "APEX",
           "requires": ["diagram", "review"]
         },
         "terminal": {
@@ -145,7 +145,7 @@
       "id": "policy-feasibility",
       "type": "validation",
       "name": "Preliminary policy feasibility",
-      "agent": "04g-Governance",
+      "agent": "Governance",
       "requires": ["gate-1"],
       "condition": { "field": "decisions.workflow_contract", "equals": "practical-v1" },
       "produces": ["04-policy-feasibility.json"],
@@ -156,7 +156,7 @@
       "id": "step-1",
       "type": "agent-step",
       "name": "Requirements",
-      "agent": "02-Requirements",
+      "agent": "Requirements",
       "requires": [],
       "produces": ["01-requirements.md", "sku-manifest.json", "sku-manifest.md"],
       "gate": "approval",
@@ -173,7 +173,7 @@
       "id": "step-2",
       "type": "agent-step",
       "name": "Architecture",
-      "agent": "03-Architect",
+      "agent": "Architect",
       "requires": ["gate-1"],
       "produces": ["02-architecture-assessment.md", "03-des-cost-estimate.md", "03-des-sku-comparison.md"],
       "mutates": ["sku-manifest.json", "sku-manifest.md"],
@@ -215,7 +215,7 @@
       "id": "step-3",
       "type": "agent-step",
       "name": "Design (optional)",
-      "agent": "04-Design",
+      "agent": "Design",
       "requires": ["gate-2"],
       "produces": ["03-des-diagram.py", "03-des-diagram.png", "03-des-diagram.svg", "03-des-adr-*.md"],
       "gate": null,
@@ -231,7 +231,7 @@
       "id": "step-3_5",
       "type": "agent-step",
       "name": "Governance",
-      "agent": "04g-Governance",
+      "agent": "Governance",
       "requires": ["gate-2"],
       "produces": ["04-governance-constraints.md", "04-governance-constraints.json"],
       "gate": "approval",
@@ -260,7 +260,7 @@
       "id": "step-4",
       "type": "agent-step",
       "name": "IaC Plan",
-      "agent": "05-IaC Planner",
+      "agent": "IaC Planner",
       "requires": ["gate-2_5"],
       "produces": [
         "04-implementation-plan.md",
@@ -310,7 +310,7 @@
         },
         {
           "id": "plan-architecture-escalation",
-          "description": "Anti-livelock: gate-3 may re-open when any step-4 finding has requires_step == 'step-2'. Control returns to 03-Architect via the step-4 → step-2 return_edge.",
+          "description": "Anti-livelock: gate-3 may re-open when any step-4 finding has requires_step == 'step-2'. Control returns to Architect via the step-4 → step-2 return_edge.",
           "check": "no unresolved requires_step == 'step-2' finding lacks explicit current lab authorization coverage",
           "on_fail": "stay-at-step-4"
         }
@@ -320,7 +320,7 @@
       "id": "step-5b",
       "type": "agent-step",
       "name": "Bicep Code",
-      "agent": "06b-Bicep CodeGen",
+      "agent": "CodeGen",
       "requires": ["gate-3"],
       "condition": { "field": "decisions.iac_tool", "equals": "Bicep" },
       "produces": ["infra/bicep/{project}/", "05-iac-handoff.json"],
@@ -355,7 +355,7 @@
       "id": "step-5t",
       "type": "agent-step",
       "name": "Terraform Code",
-      "agent": "06t-Terraform CodeGen",
+      "agent": "CodeGen",
       "requires": ["gate-3"],
       "condition": { "field": "decisions.iac_tool", "equals": "Terraform" },
       "produces": ["infra/terraform/{project}/", "05-iac-handoff.json"],
@@ -398,7 +398,7 @@
       "id": "step-6b",
       "type": "agent-step",
       "name": "Bicep Deploy",
-      "agent": "07b-Bicep Deploy",
+      "agent": "Deploy",
       "requires": ["gate-4"],
       "condition": { "field": "decisions.iac_tool", "equals": "Bicep" },
       "produces": ["06-deployment-summary.md", "06-policy-precheck.json"],
@@ -418,7 +418,7 @@
       "id": "step-6t",
       "type": "agent-step",
       "name": "Terraform Deploy",
-      "agent": "07t-Terraform Deploy",
+      "agent": "Deploy",
       "requires": ["gate-4"],
       "condition": { "field": "decisions.iac_tool", "equals": "Terraform" },
       "produces": ["06-deployment-summary.md", "06-policy-precheck.json"],
@@ -446,7 +446,7 @@
       "id": "step-7",
       "type": "subagent-fan-out",
       "name": "As-Built Documentation",
-      "agent": "08-As-Built",
+      "agent": "As-Built",
       "requires": ["gate-5"],
       "produces": [
         "07-design-document.md",
@@ -526,7 +526,7 @@
       "from": "step-3_5",
       "to": "step-2",
       "condition": "on_must_fix_governance_conflict",
-      "reason": "Reconciliation review finds an approved-architecture-vs-newly-discovered-constraint conflict; 04g-Governance never self-edits 02-architecture-assessment.md.",
+      "reason": "Reconciliation review finds an approved-architecture-vs-newly-discovered-constraint conflict; Governance never self-edits 02-architecture-assessment.md.",
       "ui_label_pattern": "^↩ Reconcile with Architect$"
     },
     {
@@ -611,7 +611,7 @@
     "wrapper_agent": "10-Challenger",
     "review_subagent": "challenger-review-subagent"
   },
-  "orchestrator_targets": ["01-Orchestrator"],
+  "orchestrator_targets": ["APEX"],
   "ui_pseudo_targets": ["agent"],
   "metadata": {
     "runtime_contract": {
@@ -658,8 +658,8 @@
         "✅ ## 📤 Code-Generation Contract (frozen inputs for Step 5)"
       ],
       "attestation_chain": {
-        "L0": "discovery_metadata envelope in 04-governance-constraints.json (owner: 04g-Governance)",
-        "L1": "Governance Compliance Matrix H2 in 04-implementation-plan.md (owner: 05-IaC Planner)",
+        "L0": "discovery_metadata envelope in 04-governance-constraints.json (owner: Governance)",
+        "L1": "Governance Compliance Matrix H2 in 04-implementation-plan.md (owner: IaC Planner)",
         "L2": "Per-row property attestation in *-validate-subagent output (owner: 06b/06t)",
         "L3": "policy-precheck-subagent live policy check (owner: 07b/07t)"
       }
@@ -679,31 +679,31 @@
       }
     },
     "decision_toggles": {
-      "description": "Project-scoped toggles set by 01-Orchestrator at session init. Each toggle has a default chosen to minimize latency/token cost; agents must honor session-state values when present. Read via `apex-recall show --json`; write via `apex-recall decide --key <toggle> --value <enum>`.",
+      "description": "Project-scoped toggles set by APEX at session init. Each toggle has a default chosen to minimize latency/token cost; agents must honor session-state values when present. Read via `apex-recall show --json`; write via `apex-recall decide --key <toggle> --value <enum>`.",
       "toggles": {
         "governance_depth": {
           "enum": ["light", "full"],
           "default": "light",
           "description": "Controls policy-property-map and governance prose detail. Both modes MUST emit 04-policy-property-map.json covering every Deny policy; `light` omits non-Deny rationale prose only.",
-          "owners": ["04g-Governance", "05-IaC Planner"]
+          "owners": ["Governance", "IaC Planner"]
         },
         "review_depth": {
           "enum": ["default", "deep"],
           "default": "default",
           "description": "`default` runs single-pass comprehensive at mandatory gates. `deep` opts into multi-pass rotating lenses and enables Phase 4.5 challenger at step-5b/5t.",
-          "owners": ["01-Orchestrator", "all challenger-invoking agents"]
+          "owners": ["APEX", "all challenger-invoking agents"]
         },
         "deployment_strategy": {
           "enum": ["single", "phased"],
           "default": "single",
           "description": "`single` is one `az deployment ... create` / `terraform apply`. `phased` splits into platform → workload → consumers with stop gates per `apex-iac-common/references/deploy-shared-workflow.md`.",
-          "owners": ["07b-Bicep Deploy", "07t-Terraform Deploy"]
+          "owners": ["Deploy", "Deploy"]
         },
         "identity_resolution": {
           "enum": ["auto", "manual"],
           "default": "auto",
           "description": "`auto` resolves UAMIs and app registrations from session decisions + manifest. `manual` requires user to fill 04-environment-manifest.json fields before deploy. See apex-azure-defaults/references/identity-resolution.md.",
-          "owners": ["05-IaC Planner", "06b/06t CodeGen"]
+          "owners": ["IaC Planner", "06b/06t CodeGen"]
         },
         "diagnostics_strategy": {
           "enum": ["avm", "module", "auto"],
@@ -715,7 +715,7 @@
           "enum": ["existing", "create"],
           "default": "existing",
           "description": "`existing` consumes pre-created app registrations from 04-environment-manifest.json (Graph blast radius zero). `create` requires Graph preflight (Application.ReadWrite.All) and lifecycle.prevent_destroy on the Terraform resource. See apex-terraform-patterns/references/azuread-pattern.md.",
-          "owners": ["05-IaC Planner", "06t Terraform CodeGen"]
+          "owners": ["IaC Planner", "06t Terraform CodeGen"]
         }
       }
     }

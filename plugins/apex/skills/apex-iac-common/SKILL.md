@@ -37,7 +37,7 @@ Standard deploy flow used by `07b-Bicep Deploy` and `07t-Terraform Deploy`:
 4. **Approve gate** — user explicitly approves the preview before any apply
 5. **Apply** — `azd provision` / `azd up` (Bicep) or `terraform apply` (Terraform); for high-risk projects, deploy in phases (Foundation → Security → Data → Compute → Edge)
 6. **Circuit-break on failure** — stop on policy/governance/budget violations; surface diagnostics to user
-7. **Hand off** to `08-As-Built` for documentation
+7. **Hand off** to `As-Built` for documentation
 
 ## Deployment Strategies
 
@@ -63,9 +63,9 @@ Full procedure (`azd up` / `azd provision --preview`, environment preflight chec
 | **azd vs `deploy.ps1` guide** | `references/azd-vs-deploy-guide.md`                                                                                                   |
 | **AVM module index**          | `references/avm-module-index.md` (canonical CSV + JSON list of AVM modules in `.github/data/`)                                        |
 | **AVM version freeze gate**   | `references/avm-version-freeze-gate.md` (Phase 4.4 gate before `plan_status=APPROVED`)                                                |
-| **Codegen shared workflow**   | `references/codegen-shared-workflow.md` (Phase 2 output cadence loaded by `06-CodeGen`)                                  |
-| **Codegen file-order**        | `references/codegen-file-order.md` (per-tool file emission order loaded by `06-CodeGen`)                                 |
-| **Codegen DO / DON'T**        | `references/codegen-do-dont.md` (shared DO/DON'T bullets for `06-CodeGen`; track-specific bullets stay in each track section) |
+| **Codegen shared workflow**   | `references/codegen-shared-workflow.md` (Phase 2 output cadence loaded by `CodeGen`)                                  |
+| **Codegen file-order**        | `references/codegen-file-order.md` (per-tool file emission order loaded by `CodeGen`)                                 |
+| **Codegen DO / DON'T**        | `references/codegen-do-dont.md` (shared DO/DON'T bullets for `CodeGen`; track-specific bullets stay in each track section) |
 | **Placeholder scan protocol** | `references/placeholder-scan-protocol.md` (pre-handoff scan for unresolved tokens and placeholder values in generated IaC)              |
 | **Preflight policy checks**   | `references/preflight-policy-checks.md` (deploy-agent jq snippets, skip-validation shortcut, L3 precheck routing matrix, deprecation scan regex) |
 | **Azure Resource Graph primer** | [`references/azure-resource-graph-primer.md`](references/azure-resource-graph-primer.md) (canonical shared head used by `apex-azure-compliance` / `apex-azure-cost-optimization` / `apex-azure-diagnostics` resource-graph references) |
@@ -91,7 +91,7 @@ any deployment. It defines:
 
 ## Bounded retry
 
-Unless a stricter operation-specific cap applies, any retry loop in `04g-governance`, `07-deploy`,
+Unless a stricter operation-specific cap applies, any retry loop in `governance`, `deploy`,
 or the deploy-time subagents (`iac-preview-subagent`, `policy-precheck-subagent`,
 `cost-estimate-subagent`) is capped at **3 attempts**. On the third failure the
 agent escalates to the user with these three fixed options (and no

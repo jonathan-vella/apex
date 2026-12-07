@@ -1,5 +1,5 @@
 ---
-name: 04g-Governance
+name: Governance
 description: "Azure governance discovery agent. Queries Azure Policy assignments via REST API (incl. management-group-inherited policies), classifies effects, produces governance constraint artifacts, and runs adversarial review. Step 3.5: after Architecture, before IaC Planning."
 user-invocable: false
 disable-model-invocation: false
@@ -7,7 +7,7 @@ tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_u
 
 ---
 
-# 04g-Governance
+# Governance
 
 > **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_governance`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
@@ -119,7 +119,7 @@ not inferred approval, new consent files, review restamping or an allowance rese
 
 Recover state via `apex-recall show <project> --json`. Require approved `02-architecture-assessment.md`
 and current Step 2 completion evidence (no self-edit of upstream artifacts).
-Missing architecture returns to `03-Architect`, not a replacement assessment.
+Missing architecture returns to `Architect`, not a replacement assessment.
 Resolve the target project/subscription from confirmed inputs. Missing/ambiguous subscription
 requires a question; never default to the active Azure CLI subscription.
 Scope is subscription and below, including applicable management-group inheritance.
@@ -288,7 +288,7 @@ Persist `challenge-findings-governance-constraints-decisions.json` and recall fi
 Acceptance is authorization for the stated mitigation, not verified closure or an exemption.
 
 Follow [reconciliation disposition](../../skills/apex-azure-governance-discovery/references/reconciliation-disposition.md):
-accepted architecture conflicts return evidence to `03-Architect` through the interactive parent;
+accepted architecture conflicts return evidence to `Architect` through the interactive parent;
 Gate 2.5 remains closed. Owned annotation fixes preserve generated envelope authority.
 Any changed review input invalidates the review; with an exhausted allowance return for explicit
 owner recovery instead of adding a pass or deferring Governance blockers to Planner.
@@ -301,11 +301,11 @@ or compliant change; never mutate Azure Policy or silently remove the finding.
 Offer Revise / Refresh governance / Proceed only after current confirmations and evidence.
 Refresh goes to live Phase 1 with `--refresh`. Proceed requires resolved blockers and independently
 evidenced human approval, then `apex-recall complete-step <project> 3_5 --json`.
-Only successful completion updates README; `05-IaC Planner` is the later destination, not a recovery shortcut.
+Only successful completion updates README; `IaC Planner` is the later destination, not a recovery shortcut.
 In delegated mode when child `rubber-duck` dispatch is unavailable, return `REVIEW_REQUIRED` with the
 preflighted review request and attested L0/H2 validation results so the parent can apply the
 [per-step parent closure contract](../../skills/apex-workflow-engine/references/practical-workflow.md#per-step-parent-closure-contract)
-on a clean `APPROVED` pass or return findings to `04g-Governance`.
+on a clean `APPROVED` pass or return findings to `Governance`.
 
 ## Output
 

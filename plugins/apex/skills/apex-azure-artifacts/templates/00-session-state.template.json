@@ -69,7 +69,7 @@
   "steps": {
     "1": {
       "name": "Requirements",
-      "agent": "02-Requirements",
+      "agent": "Requirements",
       "status": "pending",
       "sub_step": null,
       "started": null,
@@ -79,7 +79,7 @@
     },
     "2": {
       "name": "Architecture",
-      "agent": "03-Architect",
+      "agent": "Architect",
       "status": "pending",
       "sub_step": null,
       "started": null,
@@ -89,7 +89,7 @@
     },
     "3": {
       "name": "Design",
-      "agent": "04-Design",
+      "agent": "Design",
       "status": "pending",
       "sub_step": null,
       "started": null,
@@ -99,7 +99,7 @@
     },
     "3_5": {
       "name": "Governance",
-      "agent": "04g-Governance",
+      "agent": "Governance",
       "status": "pending",
       "sub_step": null,
       "started": null,
@@ -139,7 +139,7 @@
     },
     "7": {
       "name": "As-Built",
-      "agent": "08-As-Built",
+      "agent": "As-Built",
       "status": "pending",
       "sub_step": null,
       "started": null,

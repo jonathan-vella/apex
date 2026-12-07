@@ -19,8 +19,8 @@ Read `iac_tool` from `agent-output/{project}/01-requirements.md` before routing 
 
 | `iac_tool` value  | Step 4 Agent     | Step 5 Agent            | Step 6 Agent           |
 | ----------------- | ---------------- | ----------------------- | ---------------------- |
-| `Bicep` (default) | `05-IaC Planner` | `06b-Bicep CodeGen`     | `07b-Bicep Deploy`     |
-| `Terraform`       | `05-IaC Planner` | `06t-Terraform CodeGen` | `07t-Terraform Deploy` |
+| `Bicep` (default) | `IaC Planner` | `06b-Bicep CodeGen`     | `07b-Bicep Deploy`     |
+| `Terraform`       | `IaC Planner` | `06t-Terraform CodeGen` | `07t-Terraform Deploy` |
 
 > If `01-requirements.md` does not exist when the user enters at Step 4 directly, ask once:
 > "Should I use **Bicep** or **Terraform**?" (default: Bicep). This is the ONLY scenario
@@ -163,14 +163,14 @@ inline or choose a fixed-model fallback.
 
 | Step | Named worker | Notes |
 | ---- | --------------------------------------------------------------------------- | ------------------------------------- |
-| 1 | `02-Requirements` | Parent mediates discovery forms |
-| 2 | `03-Architect` | Separate architecture and cost reviews |
-| 3 | `04-Design` | Optional |
-| 3.5 | `04g-Governance` | Effective policy discovery |
-| 4 | `05-IaC Planner` | Shared planner |
+| 1 | `Requirements` | Parent mediates discovery forms |
+| 2 | `Architect` | Separate architecture and cost reviews |
+| 3 | `Design` | Optional |
+| 3.5 | `Governance` | Effective policy discovery |
+| 4 | `IaC Planner` | Shared planner |
 | 5 | `06b-Bicep CodeGen` / `06t-Terraform CodeGen` | `decisions.iac_tool` |
 | 6 | `07b-Bicep Deploy` / `07t-Terraform Deploy` | Separate final apply approval |
-| 7 | `08-As-Built` | Observed deployment state |
+| 7 | `As-Built` | Observed deployment state |
 
 Present the exact owner, scope and pending human gate. Active APEX agents omit UI
 handoff metadata; it is not an SDK execution dependency or permission. Automatic technical
