@@ -522,3 +522,77 @@ test("plans lefthook install when available and warns with install hint when mis
   }
 });
 
+test("plans GitHub repo creation (private by default), implies git init, and enforces public-repo privacy guard", () => {
+  const plainDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-onboard-ghcreate-"));
+  try {
+    // Default visibility is private and implies gitInit on a plain folder
+    const privPlan = planOnboarding({
+      workspace: plainDir,
+      modules: ["repo-hygiene", "governance-baseline"],
+      createGithubRepo: true,
+      probeGh: false,
+    });
+    assert.equal(privPlan.ok, true);
+    assert.equal(privPlan.gitInit.needed, true);
+    assert.equal(privPlan.githubRepoCreate.needed, true);
+    assert.equal(privPlan.githubRepoCreate.visibility, "private");
+    assert.equal(privPlan.githubRepoCreate.name, path.basename(plainDir));
+
+    const dryRes = applyOnboarding(privPlan, { dryRun: true });
+    assert.equal(dryRes.ok, true);
+    assert.equal(dryRes.githubRepoCreatePlanned, true);
+    assert.equal(dryRes.githubRepoCreated, false);
+
+    // Public visibility + governance-baseline must block without allowPublicRepo
+    const pubBlocked = planOnboarding({
+      workspace: plainDir,
+      modules: ["governance-baseline"],
+      createGithubRepo: true,
+      repoVisibility: "public",
+      probeGh: false,
+    });
+    assert.equal(pubBlocked.ok, false);
+    assert.ok(pubBlocked.blockers.some((b) => /PUBLIC/i.test(b)));
+
+    // Public visibility + governance-baseline + allowPublicRepo succeeds
+    const pubAllowed = planOnboarding({
+      workspace: plainDir,
+      modules: ["governance-baseline"],
+      createGithubRepo: true,
+      repoVisibility: "public",
+      allowPublicRepo: true,
+      probeGh: false,
+    });
+    assert.equal(pubAllowed.ok, true);
+    assert.equal(pubAllowed.githubRepoCreate.visibility, "public");
+
+    // Existing remote skips repo creation
+    const existingRemotePlan = planOnboarding({
+      workspace: plainDir,
+      modules: ["repo-hygiene"],
+      createGithubRepo: true,
+      probeGh: false,
+      inspection: {
+        workspace: plainDir,
+        isGitRepo: true,
+        remoteUrl: "https://github.com/org/existing.git",
+        defaultBranch: "main",
+        visibility: "private",
+        detectedIac: "bicep",
+        lefthookInstalled: true,
+        existing: {},
+      },
+    });
+    assert.equal(existingRemotePlan.githubRepoCreate.needed, false);
+
+    // Invalid visibility throws
+    assert.throws(
+      () => planOnboarding({ workspace: plainDir, modules: ["repo-hygiene"], createGithubRepo: true, repoVisibility: "internal", probeGh: false }),
+      /Invalid repoVisibility/,
+    );
+  } finally {
+    fs.rmSync(plainDir, { recursive: true, force: true });
+  }
+});
+
+

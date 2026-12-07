@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Included `lefthook` (`>=2.2.4`) in `scripts/prereqs.json` and the Windows/macOS/Linux setup scripts, and auto-run `lefthook install` during `/apex-onboard` apply when `lefthook` is available (with OS-specific install prompt when missing).
+- Added GitHub repository creation (`--create-github-repo --repo-visibility <private|public>`, defaulting to `private`) to `/apex-onboard` and `apex-onboard.mjs` when onboarding a local folder without an `origin` remote.
 
 ### Changed
 

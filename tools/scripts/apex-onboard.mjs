@@ -966,7 +966,16 @@ export function planOnboarding(options) {
   if (!["environment", "branch"].includes(oidcTrustMode)) {
     throw new Error(`Invalid oidcTrustMode '${oidcTrustMode}'. Expected 'environment' or 'branch'.`);
   }
-  const initGit = Boolean(options.initGit);
+  const createGithubRepo = Boolean(options.createGithubRepo);
+  const repoVisibility = options.repoVisibility ?? "private";
+  if (!["private", "public"].includes(repoVisibility)) {
+    throw new Error(`Invalid repoVisibility '${repoVisibility}'. Expected 'private' or 'public'.`);
+  }
+  const repoName = (options.repoName ?? "").trim() || path.basename(workspace);
+  if (!BRANCH_RE.test(repoName) || repoName.startsWith("-") || repoName.includes("..")) {
+    throw new Error(`Invalid repoName '${repoName}'.`);
+  }
+  const initGit = Boolean(options.initGit) || (createGithubRepo && !inspection.isGitRepo);
   const defaultBranch = options.defaultBranch || inspection.defaultBranch || "main";
   if (!BRANCH_RE.test(defaultBranch) || defaultBranch.startsWith("-") || defaultBranch.includes("..")) {
     throw new Error(`Invalid defaultBranch '${defaultBranch}'.`);
@@ -977,6 +986,11 @@ export function planOnboarding(options) {
   const warnings = [];
   const blockers = [];
   const gitInit = { needed: !inspection.isGitRepo && initGit, branch: defaultBranch };
+  const githubRepoCreate = {
+    needed: createGithubRepo && !inspection.remoteUrl,
+    name: repoName,
+    visibility: repoVisibility,
+  };
 
   if (!inspection.isGitRepo && !initGit) {
     warnings.push(
@@ -984,7 +998,8 @@ export function planOnboarding(options) {
     );
   }
 
-  if (modules.includes("governance-baseline") && inspection.visibility === "public" && !allowPublicRepo) {
+  const effectiveVisibility = githubRepoCreate.needed ? repoVisibility : inspection.visibility;
+  if (modules.includes("governance-baseline") && effectiveVisibility === "public" && !allowPublicRepo) {
     blockers.push(
       "Repository visibility is PUBLIC. Refusing to enable committed governance baseline without explicit --allow-public-repo override (baselines contain subscription IDs and policy assignments).",
     );
@@ -1073,6 +1088,7 @@ export function planOnboarding(options) {
     defaultRegion,
     defaultBranch,
     gitInit,
+    githubRepoCreate,
     lefthookInstall,
     warnings,
     blockers,
@@ -1087,6 +1103,9 @@ export function applyOnboarding(plan, { dryRun = false } = {}) {
       dryRun,
       gitInitialized: false,
       gitInitPlanned: false,
+      githubRepoCreated: false,
+      githubRepoCreatePlanned: false,
+      githubRepoUrl: null,
       lefthookInstalledHooks: false,
       lefthookInstallPlanned: false,
       blockers: plan.blockers,
@@ -1138,6 +1157,40 @@ export function applyOnboarding(plan, { dryRun = false } = {}) {
     written.push({ path: item.path, action: item.action });
   }
   const warnings = [...(plan.warnings || [])];
+  const githubRepoCreatePlanned = Boolean(plan.githubRepoCreate?.needed);
+  let githubRepoCreated = false;
+  let githubRepoUrl = null;
+  if (githubRepoCreatePlanned && !dryRun) {
+    const { name, visibility } = plan.githubRepoCreate;
+    const ghRes = runCmd(
+      "gh",
+      ["repo", "create", name, `--${visibility}`, "--source=.", "--remote=origin"],
+      plan.workspace,
+    );
+    if (!ghRes.ok) {
+      return {
+        ok: false,
+        dryRun,
+        gitInitialized,
+        gitInitPlanned,
+        githubRepoCreated: false,
+        githubRepoCreatePlanned: true,
+        githubRepoUrl: null,
+        lefthookInstalledHooks: false,
+        lefthookInstallPlanned: Boolean(plan.lefthookInstall?.planned),
+        blockers: [
+          `Failed to create GitHub repository '${name}' (${visibility}): ${ghRes.stderr || ghRes.stdout || "gh repo create failed"}`,
+        ],
+        warnings,
+        written,
+        unchanged,
+      };
+    }
+    githubRepoCreated = true;
+    const urlMatch = /https:\/\/github\.com\/[^\s]+/.exec(ghRes.stdout || "");
+    githubRepoUrl = urlMatch ? urlMatch[0] : runCmd("git", ["remote", "get-url", "origin"], plan.workspace).stdout || null;
+  }
+
   const lefthookInstallPlanned = Boolean(plan.lefthookInstall?.planned);
   let lefthookInstalledHooks = false;
   if (lefthookInstallPlanned && !dryRun) {
@@ -1157,6 +1210,9 @@ export function applyOnboarding(plan, { dryRun = false } = {}) {
     dryRun,
     gitInitialized,
     gitInitPlanned,
+    githubRepoCreated,
+    githubRepoCreatePlanned,
+    githubRepoUrl,
     lefthookInstalledHooks,
     lefthookInstallPlanned,
     warnings,
@@ -1188,6 +1244,9 @@ function parseCliArgs(argv) {
     else if (arg === "--oidc-trust-mode") opts.oidcTrustMode = argv[++i];
     else if (arg === "--default-branch") opts.defaultBranch = argv[++i];
     else if (arg === "--init-git") opts.initGit = true;
+    else if (arg === "--create-github-repo") opts.createGithubRepo = true;
+    else if (arg === "--repo-visibility") opts.repoVisibility = argv[++i];
+    else if (arg === "--repo-name") opts.repoName = argv[++i];
     else if (arg === "--plugins-ref") opts.pluginsRef = argv[++i];
     else if (arg === "--allow-public-repo") opts.allowPublicRepo = true;
     else if (arg === "--no-gh-probe") opts.probeGh = false;
@@ -1217,6 +1276,9 @@ if (
   --oidc-trust-mode <mode>  environment | branch (default: environment)
   --init-git                Initialize a Git repository if workspace is a plain folder
   --default-branch <name>   Default branch name when initializing Git (default: main)
+  --create-github-repo      Create a GitHub repository from the local folder via gh CLI
+  --repo-visibility <vis>   private | public for --create-github-repo (default: private)
+  --repo-name <name>        Optional GitHub repository name (default: folder name)
   --plugins-ref <tag|sha>   Pinned jonathan-vella/apex-plugins ref
   --allow-public-repo       Explicitly allow committed baseline in a public repo
   --no-gh-probe             Skip gh CLI visibility/settings probe
@@ -1240,6 +1302,13 @@ if (
         opts.dryRun
           ? `  [git init] initialize Git repository on branch '${plan.defaultBranch}'`
           : `  [git init] initialized Git repository on branch '${plan.defaultBranch}'`,
+      );
+    }
+    if (result.githubRepoCreatePlanned) {
+      console.log(
+        opts.dryRun
+          ? `  [gh repo create] create ${plan.githubRepoCreate.visibility} GitHub repo '${plan.githubRepoCreate.name}' and set origin`
+          : `  [gh repo create] created ${plan.githubRepoCreate.visibility} GitHub repo '${plan.githubRepoCreate.name}'${result.githubRepoUrl ? ` (${result.githubRepoUrl})` : ""}`,
       );
     }
     for (const w of result.written) console.log(`  [${w.action}] ${w.path}`);
