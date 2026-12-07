@@ -1,0 +1,104 @@
+# Changelog
+
+All notable changes to APEX (`apex@apex-plugins`) are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.2.1] - 2026-12-07
+
+### Added
+
+- Batched pricing query preparation and response capture (`prepare_queries` / `capture_responses`) with parallel fan-out in `apex_cost` (#629).
+- Per-step parent closure contract for clean `rubber-duck` reviews, eliminating redundant closeout round-trips (#630).
+- `apex_session(action="batch")` for sequential routine state-recording operations in a single MCP call (#631).
+- Step-scoped agent-driven E2E canaries with reconciliation (#632).
+
+### Changed
+
+- Trimmed hot-path specialist agents under 20 KB and streamlined pricing guidance to reduce workflow latency (#629, #631).
+
+### Fixed
+
+- Restored agent/skill parity gates, `apex_iac` validators, and markdown link checks (#627).
+- Hardened `policy_source` promotion, review dispatch, and E2E canaries (#628).
+
+## [1.2.0] - 2026-12-05
+
+### Added
+
+- APEX repository onboarding: interactive `/apex-onboard` skill, standalone `scripts/apex-onboard.mjs` CLI, and reusable `actions/governance-baseline` composite GitHub Action with least-privilege OIDC RBAC (#626).
+- Synced documentation across 43 portable skills and pinned runtime versions.
+
+## [1.1.6] - 2026-12-05
+
+### Fixed
+
+- Tolerated trailing `APEX_REVIEW` prompt text and whitespace-split hex SHAs during review recording (#624, #625).
+
+## [1.1.5] - 2026-12-05
+
+### Added
+
+- Read-only policy discovery allowance, Terraform local-state override, and `storage_use_azuread` support for E2E canaries (#621, #623).
+
+### Fixed
+
+- Resolved markdownlint warnings in agent and Terraform rule files (#622).
+
+## [1.1.4] - 2026-12-05
+
+### Added
+
+- `validate_sku_manifest` action in `apex_cost` MCP tool (#620).
+- Unified E2E bug-check, Bicep/Terraform agent-driven canaries, and self-healing runner (#618, #619).
+
+## [1.1.3] - 2026-12-04
+
+### Added
+
+- Bundled remaining 10 runtime IaC, Deploy, and SKU CLI scripts plus standalone WAF assessment scripts and `/apex-waf-assess` skill.
+
+### Fixed
+
+- Authorized Bandwidth egress queries for Storage lines, matched deployment-to-native SKUs, and supported semicolon meter lists in retail pricing (#616).
+
+## [1.1.2] - 2026-12-04
+
+### Added
+
+- Per-environment APEX setup scripts (`setup-windows.ps1`, `setup-macos.sh`, `setup-linux.sh`) synced from `prereqs.json`.
+
+### Changed
+
+- Promoted runtime assets into `plugins/apex/`, removed legacy archive paths, and refreshed plugin documentation with `docs/USER-GUIDE.md`.
+
+### Fixed
+
+- Allowed `grant_phase` to bind `policy_source` / `azure_read_scope` recorded under the same approval `request_id` (#615).
+
+## [1.1.1] - 2026-12-04
+
+### Fixed
+
+- Added cross-OS hook keys (`bash`/`powershell`/`windows`/`osx`/`linux`) and handled Copilot App `toolCalls[]` plus Windows extended `cwd` paths in `pretool-guard.mjs` (#614).
+
+## [1.1.0] - 2026-12-04
+
+### Added
+
+- MCP-native review and cost actions, slash-command skills (`/apex-start`, `/apex-resume`, `/apex-health`), and advisory `preToolUse` guardrail (`pretool-guard.mjs`) (#613).
+- Authoring-repo Lefthook pre-commit and pre-push hooks (#612).
+
+## [1.0.1] - 2026-12-04
+
+### Fixed
+
+- Resolved `tmpdir` `realpath` in Phase 4 lifecycle tests and tolerated Windows 8.3 short paths in `discover.py` (#611).
+
+## [1.0.0] - 2026-12-04
+
+### Added
+
+- Initial Agent Plugins 1.0.0 release (`apex@apex-plugins`): consolidated single visible `APEX` entry-point agent orchestrating 12 hidden specialist agents (`user-invocable: false`), built-in `rubber-duck` reviews, bundled offline `apex-mcp` + Python 3.15 `apex-recall`, and collision-free read-only `apex-azure-mcp` (`@azure/mcp@3.0.0`) (#610).

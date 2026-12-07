@@ -11,7 +11,7 @@ APEX ships as a single self-contained plugin across **VS Code**, **GitHub Copilo
 - **Collision-free read-only `apex-azure-mcp`** (pinned `@azure/mcp@3.0.0`, 44 allowlisted namespaces)
 - **Advisory `preToolUse` guardrail** (`pretool-guard.mjs`) blocking unapproved cloud writes outside Step 6 (`07-deploy`)
 
-> **Installing or using APEX?** See the **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)** and **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)**.
+> **Installing or using APEX?** See the **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)**, **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)**, and **[Changelog](./CHANGELOG.md)**.
 
 ## Quick Install (End Users)
 

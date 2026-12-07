@@ -4,7 +4,7 @@ Distribution marketplace (`apex-plugins`) for the **APEX** [Agent Plugins 1.0.0]
 
 APEX brings a complete, gated Azure platform engineering workflow — requirements, Well-Architected architecture, governance, cost estimation, diagrams, IaC (Bicep & Terraform), deployment, as-built documentation, and RFI/RFP pursuits — directly into **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** in any greenfield or brownfield repository.
 
-> **New to APEX?** Start with the **[APEX User Guide](./docs/USER-GUIDE.md)**.
+> **New to APEX?** Start with the **[APEX User Guide](./docs/USER-GUIDE.md)** or review recent releases in **[CHANGELOG.md](./CHANGELOG.md)**.
 
 ## Quick Install
 

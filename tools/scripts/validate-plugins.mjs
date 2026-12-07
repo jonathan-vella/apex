@@ -186,6 +186,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   // 5. Verify folded A-class rules + required bundled server closure + marketplace docs & setup scripts
   const requiredFiles = [
     "README.md",
+    "CHANGELOG.md",
     "docs/USER-GUIDE.md",
     "scripts/prereqs.json",
     "scripts/setup-windows.ps1",

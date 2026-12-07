@@ -4,8 +4,8 @@
  *
  * Builds `dist/plugins/` with:
  * - `.github/plugin/marketplace.json`
- * - `README.md` & `docs/USER-GUIDE.md` (from `docs/plugin/`)
- * - `plugins/apex/` (manifests, 13 consolidated agents, 41 portable skills,
+ * - `README.md`, `CHANGELOG.md`, & `docs/USER-GUIDE.md`
+ * - `plugins/apex/` (manifests, 13 consolidated agents, 43 portable skills,
  *   advisory `preToolUse` hook, bundled `apex-mcp` & `launch-azure-mcp.mjs`,
  *   bundled standalone CLI scripts, runtime data, schemas, and Python 3.15
  *   `apex_recall` + governance scripts)
@@ -131,6 +131,7 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
     path.join(outRoot, ".github/plugin/marketplace.json"),
   );
   copyFileNormalized(path.join(REPO_ROOT, "docs/plugin/README.md"), path.join(outRoot, "README.md"));
+  copyFileNormalized(path.join(REPO_ROOT, "CHANGELOG.md"), path.join(outRoot, "CHANGELOG.md"));
   copyFileNormalized(path.join(REPO_ROOT, "docs/plugin/USER-GUIDE.md"), path.join(outRoot, "docs/USER-GUIDE.md"));
   copyDirNormalized(path.join(REPO_ROOT, "docs/plugin/scripts"), path.join(outRoot, "scripts"));
 
