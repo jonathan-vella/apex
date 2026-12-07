@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
+### Changed
+
+- Dropped numeric prefixes from all 8 APEX specialist agent IDs (`apex:requirements`, `apex:architect`, `apex:design`, `apex:governance`, `apex:iac-planner`, `apex:codegen`, `apex:deploy`, `apex:as-built`) and display names (`Requirements`, `Architect`, `Design`, `Governance`, `IaC Planner`, `CodeGen`, `Deploy`, `As-Built`), while preserving all numbered artifact filenames (`01-requirements.md`..`07-*.md`) and review-contract hashes (#637).
+- Updated `apex-recall` (`handoff.py`, `state_writer.py`), `render-session-handoff.mjs`, `workflow-graph.json`, `validate-plugins.mjs`, and E2E/guard scripts to use unnumbered agent IDs with legacy-label compatibility (#637).
+
+### Security
+
+- Removed the Windows `cmd.exe /d /s /c` shell spawn in `apex-onboard.mjs` by invoking local `lefthook` directly via `process.execPath` (`node_modules/lefthook/bin/index.js`, `shell: false`), resolving CodeQL alert `js/shell-command-injection-from-environment` (#637).
+
 ## [1.2.4] - 2026-12-07
 
 ### Added
