@@ -51,7 +51,9 @@ const HOURS_PER_MONTH = 730;
 const DAYS_PER_MONTH = 365 / 12;
 
 function maxRequestsFor(obj) {
-  return obj?.budget_tier === "portfolio" ? PORTFOLIO_SHARED_REQUESTS : MAX_SHARED_REQUESTS;
+  return obj?.budget_tier === "portfolio" || obj?.request_snapshot?.budget_tier === "portfolio"
+    ? PORTFOLIO_SHARED_REQUESTS
+    : MAX_SHARED_REQUESTS;
 }
 
 const ALLOWED_DATA_SOURCES = new Set([

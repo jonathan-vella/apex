@@ -1645,3 +1645,332 @@ test("PR #636 review regressions: partial-filter hash preservation, WAF_v2 cu_ho
   assert.equal(agwPub.estimate.status, "COMPLETE");
   assert.equal(agwPub.estimate.monthly_total, 339.158);
 });
+
+test("validateEstimate honors request_snapshot.budget_tier=portfolio and fetchRetailEvidence emits historical-import hint on prior direct collision", async (t) => {
+  const { dir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const { validateEstimate } = await import("../scripts/cost-estimate.mjs");
+  const now = new Date().toISOString();
+
+  // 1. Top-level budget_tier omitted, request_snapshot.budget_tier === "portfolio": 21 requests must NOT fail 20-request ceiling
+  const check = validateEstimate(
+    {
+      schema_version: "cost-estimate-v2",
+      purpose: "monthly-estimate",
+      status: "FAILED",
+      project_name: "demo",
+      region: "swedencentral",
+      currency: "USD",
+      monthly_total: null,
+      yearly_total: null,
+      request_snapshot: { budget_tier: "portfolio" },
+      resources: [],
+      optimization_notes: [],
+      savings_status: "NOT_APPLICABLE",
+      savings_reason: "test",
+      eligible_strategies: [],
+      data_source: "Azure MCP pricing_get",
+      queried_at: now,
+      confidence: "Low",
+      unresolved_items: ["test"],
+      mcp_calls_used: 13,
+      direct_api_calls_used: 8,
+      budget_exceeded: false,
+    },
+    { cwd: dir, legacyAudit: true },
+  );
+  assert.equal(
+    check.errors.some((e) => /exceed ceiling of 20/i.test(e)),
+    false,
+    JSON.stringify(check.errors),
+  );
+
+  // 2. Prior completed direct fallback under req1 -> req2 reservation collision emits explicit historical-import hint
+  const { reqPath: req1, outPath: out1 } = writeRequest(metaDir, contractsDir, {
+    budget_tier: "portfolio",
+    resource_list: [
+      { name: "app", service_name: "Azure App Service", sku: "P0v3", region: "swedencentral", quantity: 1 },
+    ],
+  });
+  const qApp = {
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    currencyCode: "USD",
+    priceType: "Consumption",
+  };
+  const prep1 = executePricingQueryBatch({
+    requestPath: req1,
+    outputPath: out1,
+    items: [{ callId: "q1-empty", query: qApp }],
+    cwd: dir,
+  });
+  const eventsDir = path.join(dir, "events-hist");
+  writeEventsJsonl(eventsDir, [
+    {
+      type: "tool.execution_start",
+      timestamp: now,
+      data: {
+        toolCallId: "nat-h1",
+        toolName: "apex-azure-mcp-pricing",
+        arguments: { command: "pricing_get", parameters: prep1.prepared[0].dispatch_parameters },
+      },
+    },
+    {
+      type: "tool.execution_complete",
+      timestamp: now,
+      data: { toolCallId: "nat-h1", result: { content: JSON.stringify({ status: 200, results: { prices: [] } }) } },
+    },
+  ]);
+  const cap1 = captureMcpResponsesBatch({
+    output: out1,
+    events_dir: eventsDir,
+    items: [{ call_id: "q1-empty", native_call_id: "nat-h1", query: qApp }],
+    cwd: dir,
+  });
+  assert.equal(cap1.ok, true);
+  const ev1Rel = (cap1.captured[0].evidence_path ?? cap1.captured[0].evidence?.evidence_path).replaceAll("\\", "/");
+  const fb1Out = path.join(contractsDir, "pricing-evidence", "fb1.json");
+  const mockRetailPage = JSON.stringify({
+    BillingCurrency: "USD",
+    CustomerEntityId: "Default",
+    CustomerEntityType: "Retail",
+    Items: [
+      {
+        currencyCode: "USD",
+        tierMinimumUnits: 0,
+        retailPrice: 0.08,
+        unitPrice: 0.08,
+        armRegionName: "swedencentral",
+        location: "SE Central",
+        effectiveStartDate: "2024-01-01T00:00:00Z",
+        meterId: "m-1",
+        meterName: "P0 v3 App",
+        productId: "p-1",
+        skuId: "s-1",
+        productName: "Azure App Service Premium v3 Plan - Linux",
+        skuName: "P0v3",
+        serviceName: "Azure App Service",
+        serviceId: "svc-1",
+        serviceFamily: "Compute",
+        unitOfMeasure: "1 Hour",
+        type: "Consumption",
+        isPrimaryMeterRegion: true,
+        armSkuName: "P0v3",
+      },
+    ],
+    NextPageLink: null,
+    Count: 1,
+  });
+  const fb1Res = await fetchRetailEvidence(
+    {
+      query: qApp,
+      budget_tier: "portfolio",
+      remaining_requests: 50,
+      output_path: fb1Out,
+      mcp_failure: { kind: "empty_result", recorded_at: now, attempts: [{ evidence_path: ev1Rel }] },
+    },
+    async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(mockRetailPage, "utf8") }),
+    { cwd: dir },
+  );
+  assert.equal(fb1Res.status, "COMPLETE");
+
+  // Second request with modified lines -> different request_binding_path, same direct query_hash
+  const req2 = path.join(metaDir, "02-cost-estimate-request-r2.json");
+  const out2 = path.join(contractsDir, "02-cost-estimate-r2.json");
+  fs.writeFileSync(
+    req2,
+    JSON.stringify({
+      project_name: "demo",
+      region: "swedencentral",
+      currency: "USD",
+      budget_tier: "portfolio",
+      output_path: "agent-output/demo/contracts/02-cost-estimate-r2.json",
+      resource_list: [
+        { name: "app", service_name: "Azure App Service", sku: "P0v3", region: "swedencentral", quantity: 2 },
+      ],
+    }),
+    "utf8",
+  );
+  const q2 = {
+    ...qApp,
+    filter: "serviceName eq 'Azure App Service' and armRegionName eq 'swedencentral'",
+  };
+  const prep2 = executePricingQueryBatch({
+    requestPath: req2,
+    outputPath: out2,
+    items: [{ callId: "q2-empty", query: q2 }],
+    cwd: dir,
+  });
+  const now2 = new Date().toISOString();
+  writeEventsJsonl(eventsDir, [
+    {
+      type: "tool.execution_start",
+      timestamp: now2,
+      data: {
+        toolCallId: "nat-h2",
+        toolName: "apex-azure-mcp-pricing",
+        arguments: { command: "pricing_get", parameters: prep2.prepared[0].dispatch_parameters },
+      },
+    },
+    {
+      type: "tool.execution_complete",
+      timestamp: now2,
+      data: { toolCallId: "nat-h2", result: { content: JSON.stringify({ status: 200, results: { prices: [] } }) } },
+    },
+  ]);
+  const cap2 = captureMcpResponsesBatch({
+    output: out2,
+    events_dir: eventsDir,
+    items: [{ call_id: "q2-empty", native_call_id: "nat-h2", query: q2 }],
+    cwd: dir,
+  });
+  assert.equal(cap2.ok, true);
+  const ev2Rel = (cap2.captured[0].evidence_path ?? cap2.captured[0].evidence?.evidence_path).replaceAll("\\", "/");
+  const fb2Out = path.join(contractsDir, "pricing-evidence", "fb2.json");
+
+  await assert.rejects(
+    () =>
+      fetchRetailEvidence(
+        {
+          query: qApp,
+          budget_tier: "portfolio",
+          remaining_requests: 40,
+          output_path: fb2Out,
+          mcp_failure: {
+            kind: "empty_result",
+            recorded_at: new Date().toISOString(),
+            attempts: [{ evidence_path: ev2Rel }],
+          },
+        },
+        async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(mockRetailPage, "utf8") }),
+        { cwd: dir },
+      ),
+    (err) =>
+      /with provenance: "historical-import"/i.test(err.message) &&
+      err.result?.failure?.code === "PRIOR_DIRECT_EVIDENCE_EXISTS" &&
+      Boolean(err.result?.failure?.prior_call_id) &&
+      err.result?.failure?.prior_evidence_path?.endsWith("fb1.json"),
+  );
+
+  // 3. Same-input versioned retry (only output_path changed) recommends direct reuse WITHOUT historical-import
+  const req3 = path.join(metaDir, "02-cost-estimate-request-r3.json");
+  const out3 = path.join(contractsDir, "02-cost-estimate-r3.json");
+  const req1Obj = JSON.parse(fs.readFileSync(req1, "utf8"));
+  fs.writeFileSync(req3, JSON.stringify({ ...req1Obj, output_path: "agent-output/demo/contracts/02-cost-estimate-r3.json" }), "utf8");
+  const q3 = {
+    ...qApp,
+    filter: "serviceName eq 'Azure App Service' and armRegionName eq 'swedencentral' and priceType eq 'Consumption'",
+  };
+  const prep3 = executePricingQueryBatch({
+    requestPath: req3,
+    outputPath: out3,
+    items: [{ callId: "q3-empty", query: q3 }],
+    cwd: dir,
+  });
+  const now3 = new Date().toISOString();
+  writeEventsJsonl(eventsDir, [
+    {
+      type: "tool.execution_start",
+      timestamp: now3,
+      data: {
+        toolCallId: "nat-h3",
+        toolName: "apex-azure-mcp-pricing",
+        arguments: { command: "pricing_get", parameters: prep3.prepared[0].dispatch_parameters },
+      },
+    },
+    {
+      type: "tool.execution_complete",
+      timestamp: now3,
+      data: { toolCallId: "nat-h3", result: { content: JSON.stringify({ status: 200, results: { prices: [] } }) } },
+    },
+  ]);
+  const cap3 = captureMcpResponsesBatch({
+    output: out3,
+    events_dir: eventsDir,
+    items: [{ call_id: "q3-empty", native_call_id: "nat-h3", query: q3 }],
+    cwd: dir,
+  });
+  assert.equal(cap3.ok, true);
+  const ev3Rel = (cap3.captured[0].evidence_path ?? cap3.captured[0].evidence?.evidence_path).replaceAll("\\", "/");
+  const fb3Out = path.join(contractsDir, "pricing-evidence", "fb3.json");
+
+  await assert.rejects(
+    () =>
+      fetchRetailEvidence(
+        {
+          query: qApp,
+          budget_tier: "portfolio",
+          remaining_requests: 35,
+          output_path: fb3Out,
+          mcp_failure: {
+            kind: "empty_result",
+            recorded_at: new Date().toISOString(),
+            attempts: [{ evidence_path: ev3Rel }],
+          },
+        },
+        async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(mockRetailPage, "utf8") }),
+        { cwd: dir },
+      ),
+    (err) =>
+      /without provenance: "historical-import"/i.test(err.message) &&
+      err.result?.failure?.code === "PRIOR_DIRECT_EVIDENCE_EXISTS" &&
+      err.result?.failure?.prior_evidence_path?.endsWith("fb1.json"),
+  );
+
+  // 4. Standalone CLI main() forwards diagnostic, prior_call_id, and prior_evidence_path
+  const { main: fetchMain } = await import("../scripts/fetch-retail-price-evidence.mjs");
+  const cliReqPath = path.join(contractsDir, "pricing-evidence", "fb3-cli-req.json");
+  const cliOutPath = path.join(contractsDir, "pricing-evidence", "fb3-cli-out.json");
+  fs.writeFileSync(
+    cliReqPath,
+    JSON.stringify({
+      query: qApp,
+      budget_tier: "portfolio",
+      remaining_requests: 35,
+      output_path: cliOutPath,
+      mcp_failure: { kind: "empty_result", recorded_at: new Date().toISOString(), attempts: [{ evidence_path: ev3Rel }] },
+    }),
+    "utf8",
+  );
+  const origErr = console.error;
+  const origCwd = process.cwd();
+  let cliStderr = "";
+  console.error = (msg) => {
+    cliStderr += String(msg);
+  };
+  try {
+    process.chdir(dir);
+    const code = await fetchMain(["--request", cliReqPath, "--output", cliOutPath]);
+    assert.equal(code, 1);
+  } finally {
+    process.chdir(origCwd);
+    console.error = origErr;
+  }
+  const cliJson = JSON.parse(cliStderr);
+  assert.equal(cliJson.code, "PRIOR_DIRECT_EVIDENCE_EXISTS");
+  assert.ok(cliJson.prior_call_id);
+  assert.ok(cliJson.prior_evidence_path?.endsWith("fb1.json"));
+  assert.match(cliJson.diagnostic, /without provenance: "historical-import"/i);
+
+  // 5. If no COMPLETE bundle exists on disk, do NOT emit PRIOR_DIRECT_EVIDENCE_EXISTS
+  fs.unlinkSync(fb1Out);
+  const fb4Out = path.join(contractsDir, "pricing-evidence", "fb4.json");
+  await assert.rejects(
+    () =>
+      fetchRetailEvidence(
+        {
+          query: qApp,
+          budget_tier: "portfolio",
+          remaining_requests: 35,
+          output_path: fb4Out,
+          mcp_failure: {
+            kind: "empty_result",
+            recorded_at: new Date().toISOString(),
+            attempts: [{ evidence_path: ev3Rel }],
+          },
+        },
+        async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(mockRetailPage, "utf8") }),
+        { cwd: dir },
+      ),
+    (err) => err.result?.failure?.code === "RETAIL_EVIDENCE_FAILED" && !err.result?.failure?.prior_evidence_path,
+  );
+});
