@@ -15,6 +15,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isLayoutV2, projectDirFromPath, resolveContractPath, resolveProjectFile } from "./_lib/project-paths.mjs";
 import { retailQueryUrl, validateFailure, validateNextPageLink, validatePage } from "./fetch-retail-price-evidence.mjs";
+import {
+  buildRetailCatalogUrl,
+  validateCatalogNextPageLink,
+  validateCatalogPage,
+} from "./_lib/retail-catalog.mjs";
 import { renderManifest, selfValidate as selfValidateManifest } from "./render-sku-manifest-md.mjs";
 import {
   assertSnapshots,
@@ -60,11 +65,12 @@ const ALLOWED_DATA_SOURCES = new Set([
   "Azure MCP pricing_get",
   "Azure MCP pricing_get + Azure Retail Prices API (direct fallback)",
   "Azure Retail Prices API (direct fallback)",
+  "Azure Retail Prices API",
 ]);
 
 const VARIABLE_SERVICE_NAMES = new Set(["Key Vault", "Log Analytics", "Azure DNS"]);
 
-function serviceRecipe(line) {
+export function serviceRecipe(line) {
   const service = String(line.service_name)
     .toLowerCase()
     .replace(/^azure /, "");
@@ -282,14 +288,14 @@ const SERVICE_QUERY_GROUP_ALIASES = new Map([
   ["foundry models", "Foundry Models"],
 ]);
 
-function normalizeQueryGroupService(serviceName) {
+export function normalizeQueryGroupService(serviceName) {
   const key = String(serviceName ?? "")
     .trim()
     .toLowerCase();
   return SERVICE_QUERY_GROUP_ALIASES.get(key) ?? String(serviceName ?? "").trim();
 }
 
-function serviceMatchesLine(row, lineServiceName) {
+export function serviceMatchesLine(row, lineServiceName) {
   const lineGroup = normalizeQueryGroupService(lineServiceName);
   const rowGroup = normalizeQueryGroupService(row?.serviceName);
   if (rowGroup === lineGroup) return true;
@@ -1328,7 +1334,11 @@ function validateOriginalRequest(estimate, catalogs, options, errors) {
       }
     }
     const attemptIds =
-      evidence.source === "mcp" ? [evidence.call_id] : evidence.attempts.map((attempt) => attempt.call_id);
+      evidence.source === "mcp"
+        ? [evidence.call_id]
+        : evidence.source === "cache"
+          ? []
+          : evidence.attempts.map((attempt) => attempt.call_id);
     for (const id of attemptIds) {
       const attempt = ledgerInfo.ledger.attempts.find((entry) => entry.call_id === id);
       if (
@@ -1538,6 +1548,78 @@ function loadExactEvidence(entries, options, errors) {
           rows.push(...parsed.Items);
           currentTimestamp(page.queried_at, options, filename, errors);
         }
+      } else if (evidence.schema_version === "retail-catalog-evidence-v1") {
+        if (!evidence.ledger_path) throw new Error("Missing durable catalog request ledger");
+        const queryOpts = {
+          allowReservation: Boolean(options.allowReservation && evidence.query?.priceType === "Reservation"),
+        };
+        const ledgerSnapshot = read(evidence.ledger_path);
+        snapshots.push(ledgerSnapshot);
+        const ledger = JSON.parse(ledgerSnapshot.bytes);
+        ledgerInfo = { path: ledgerSnapshot.path, ledger };
+        if (!Array.isArray(evidence.pages) || !evidence.pages.length) {
+          throw new Error("Incomplete retail catalog evidence pages");
+        }
+        if (evidence.source === "cache") {
+          if (evidence.cached !== true || evidence.requests_used !== 0) {
+            throw new Error("Cached catalog evidence must report cached=true and requests_used=0");
+          }
+          const cacheAttempt = ledger.attempts?.find(
+            (item) =>
+              item.source === "cache" &&
+              item.state === "completed" &&
+              item.query_hash === evidence.query_hash &&
+              item.request_binding_sha256 === evidence.request_binding_sha256,
+          );
+          if (!cacheAttempt) throw new Error("Cached catalog evidence lacks durable ledger provenance");
+        } else if (evidence.source === "direct") {
+          if (
+            !Array.isArray(evidence.attempts) ||
+            evidence.requests_used !== evidence.attempts.length ||
+            evidence.attempts.length < evidence.pages.length
+          ) {
+            throw new Error("Incomplete direct catalog evidence attempts");
+          }
+          for (const directAttempt of evidence.attempts) {
+            const ledgerAttempt = ledger.attempts?.find((item) => item.call_id === directAttempt?.call_id);
+            if (
+              !ledgerAttempt ||
+              ledgerAttempt.source !== "direct" ||
+              !ledgerAttempt.issued_confirmed ||
+              ledgerAttempt.state !== directAttempt.state ||
+              !ledgerAttempt.evidence_path
+            ) {
+              throw new Error("Direct catalog attempt lacks durable ledger provenance");
+            }
+            const attemptSnapshot = read(ledgerAttempt.evidence_path);
+            snapshots.push(attemptSnapshot);
+            const durableAttempt = JSON.parse(attemptSnapshot.bytes);
+            if (sha256(rawPageBytes(durableAttempt)) !== durableAttempt.response_sha256) {
+              throw new Error("Durable catalog attempt page SHA-256 mismatch");
+            }
+          }
+        } else {
+          throw new Error("Unsupported retail-catalog-evidence-v1 source");
+        }
+        const expectedInitialUrl = buildRetailCatalogUrl(evidence.query, queryOpts).href;
+        for (const [index, page] of evidence.pages.entries()) {
+          if (sha256(rawPageBytes(page)) !== page.response_sha256) throw new Error("Raw catalog page SHA-256 mismatch");
+          const parsed = JSON.parse(page.raw_response);
+          validateCatalogPage(parsed, evidence.query);
+          if (index === 0 && page.url !== expectedInitialUrl) {
+            throw new Error("Catalog page 0 URL differs from canonical query");
+          }
+          if (index < evidence.pages.length - 1) {
+            if (parsed.NextPageLink !== evidence.pages[index + 1].url) {
+              throw new Error("Incomplete catalog evidence pagination chain");
+            }
+            validateCatalogNextPageLink(parsed.NextPageLink, evidence.query, page.url, parsed.Items.length, queryOpts);
+          } else if (parsed.NextPageLink !== null) {
+            throw new Error("Incomplete catalog evidence pagination (missing terminal null NextPageLink)");
+          }
+          rows.push(...parsed.Items);
+          currentTimestamp(page.queried_at, options, filename, errors);
+        }
       } else throw new Error("Unsupported evidence schema");
       const isMcpCapture = evidence.schema_version === "pricing-response-evidence-v1";
       const meters = [];
@@ -1584,10 +1666,8 @@ function loadExactEvidence(entries, options, errors) {
       }
       if (ledgerInfo?.ledger.schema_version !== "pricing-request-ledger-v1")
         throw new Error("Invalid durable request ledger schema");
-      if (
-        ledgerInfo.ledger.attempts.length + (ledgerInfo.ledger.external_requests_used ?? 0) >
-        maxRequestsFor(ledgerInfo.ledger)
-      )
+      const outboundLedgerCount = ledgerInfo.ledger.attempts.filter((a) => a.source !== "cache").length;
+      if (outboundLedgerCount + (ledgerInfo.ledger.external_requests_used ?? 0) > maxRequestsFor(ledgerInfo.ledger))
         throw new Error("Collection ledger exceeds the shared pricing budget");
       catalogs.set(filename, {
         meters,
@@ -1638,6 +1718,26 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
     errors,
   );
   const authority = validateOriginalRequest(estimate, catalogs, options, errors);
+  if (estimate.selection_binding_path || estimate.selection_binding_sha256) {
+    try {
+      if (!estimate.selection_binding_path || !estimate.selection_binding_sha256) {
+        throw new Error("selection_binding_path and selection_binding_sha256 must both be present");
+      }
+      const selSnap = readSnapshot(resolveWorkspacePath(estimate.selection_binding_path, options.cwd));
+      if (selSnap.sha256 !== estimate.selection_binding_sha256) {
+        throw new Error("Selection binding SHA-256 mismatch");
+      }
+      const selDoc = JSON.parse(selSnap.bytes);
+      if (
+        selDoc?.schema_version !== "pricing-selection-binding-v1" ||
+        selDoc?.request_sha256 !== estimate.request_sha256
+      ) {
+        throw new Error("Selection binding does not match current request_sha256");
+      }
+    } catch (selErr) {
+      errors.push(`Selection binding invalid: ${selErr.message}`);
+    }
+  }
   if (!catalogs.size) errors.push("Every COMPLETE result requires exact captured evidence");
   const used = new Set();
   const seen = new Set();
@@ -1801,6 +1901,9 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
           )
         )
           throw new Error("Requested redundancy is unverifiable from native identity");
+        const explicitSelectionMatch =
+          Boolean(estimate.selection_binding_sha256 && component.selected_meter_identity) &&
+          component.selected_meter_identity === identity(first);
         const applicable = catalog.meters.filter(
           (row) =>
             (companionBandwidth
@@ -1813,7 +1916,8 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
             row.armRegionName === first.armRegionName &&
             (companionBandwidth || !input.product_name || row.productName === input.product_name) &&
             (companionBandwidth || meterMatchesRequest(input.meter_name, row.meterName)) &&
-            (!applicableUsage?.meter_name || row.meterName === applicableUsage.meter_name),
+            (!applicableUsage?.meter_name || row.meterName === applicableUsage.meter_name) &&
+            (!explicitSelectionMatch || identity(row) === component.selected_meter_identity),
         );
         if (new Set(applicable.map(identity)).size > 1)
           throw new Error("Ambiguous native product/meter applicability; request must select exact product/meter");
@@ -2060,7 +2164,9 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
   if (
     (estimate.unknown_request_reservations ?? 0) !== unknown ||
     [...ledgers.values()].some(
-      (ledger) => ledger.attempts.length + (ledger.external_requests_used ?? 0) > maxRequestsFor(ledger),
+      (ledger) =>
+        ledger.attempts.filter((a) => a.source !== "cache").length + (ledger.external_requests_used ?? 0) >
+        maxRequestsFor(ledger),
     )
   )
     errors.push("Unknown reservations and conservative request budget must match the durable ledger");

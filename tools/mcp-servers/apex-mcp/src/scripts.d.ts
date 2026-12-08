@@ -113,6 +113,28 @@ declare module "*/fetch-retail-price-evidence.mjs" {
   ): Promise<{ status: string; requests_used?: number; [key: string]: unknown }>;
 }
 
+declare module "*/deterministic-pricer.mjs" {
+  export function fetchCatalogForRequest(options: {
+    requestPath: string;
+    outputPath?: string | null;
+    bypassCache?: boolean;
+    queryOverrides?: Array<Record<string, unknown>>;
+    cacheDir?: string | null;
+    cacheTtlMs?: number;
+    fetcher?: typeof fetch;
+    cwd?: string;
+  }): Promise<{ ok: boolean; [key: string]: unknown }>;
+  export function buildAndPublishEstimate(options: {
+    requestPath: string;
+    outputPath?: string | null;
+    manifestPath?: string | null;
+    selections?: Array<Record<string, unknown>>;
+    overwrite?: boolean;
+    renderMarkdown?: boolean;
+    cwd?: string;
+  }): { estimate: Record<string, unknown>; summary: string; [key: string]: unknown };
+}
+
 declare module "*/derive-sku-allowlist.mjs" {
   export function deriveProjection(governance: unknown): Record<string, unknown> | null;
   export function runDeriveSkuAllowlist(options?: {

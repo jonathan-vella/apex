@@ -24,6 +24,7 @@ import {
 } from "../../../scripts/cost-estimate.mjs";
 import { deriveProjection, runDeriveSkuAllowlist } from "../../../scripts/derive-sku-allowlist.mjs";
 import { fetchRetailEvidence } from "../../../scripts/fetch-retail-price-evidence.mjs";
+import { buildAndPublishEstimate, fetchCatalogForRequest } from "../../../scripts/_lib/deterministic-pricer.mjs";
 import { formatBicepTree } from "../../../scripts/format-bicep-tree.mjs";
 import { preflightReviewRequest, recordReview } from "../../../scripts/record-review.mjs";
 import { renderSkuManifestFile } from "../../../scripts/render-sku-manifest-md.mjs";
@@ -524,10 +525,12 @@ export function createApexMcpServer(): McpServer {
     "apex_cost",
     {
       description:
-        "Preflight cost requests, reserve/issue/capture native pricing queries (single or batched via prepare_queries/capture_responses), execute constrained Retail API fallback fetches, publish/validate cost estimates, render/validate sku-manifest.json, or derive SKU allowlist projections in-process.",
+        "Deterministic Azure Retail Pricing engine (fetch_catalog + build_and_publish with 24h local cache and automatic hash/tier calculation), plus legacy preflight, prepare_queries/capture_responses, fetch_fallback, publish/validate_estimate, SKU manifest rendering/validation, and SKU allowlist derivation in-process.",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
         action: z.enum([
+          "fetch_catalog",
+          "build_and_publish",
           "preflight",
           "prepare_queries",
           "reserve_query",
@@ -557,6 +560,26 @@ export function createApexMcpServer(): McpServer {
         overwrite: z.boolean().optional(),
         renderMarkdown: z.boolean().optional(),
         checkOnly: z.boolean().optional(),
+        bypassCache: z.boolean().optional().describe("When true in fetch_catalog, bypasses the 24h local pricing cache and fetches fresh live rates."),
+        queryOverrides: z
+          .array(z.record(z.string(), z.unknown()))
+          .optional()
+          .describe("Optional additional canonical Retail API queries for fetch_catalog to resolve custom/unresolved meters."),
+        selections: z
+          .array(
+            z.object({
+              line_name: z.string().optional(),
+              request_line_sha256: z.string().optional(),
+              usage_index: z.number().int().nullable().optional(),
+              dimension: z.string().optional(),
+              meter_id: z.string().optional(),
+              product_name: z.string().optional(),
+              exclude_free_tier_grant: z.boolean().optional(),
+              free_grant_exclusion_reason: z.string().optional(),
+            }),
+          )
+          .optional()
+          .describe("Compact meter selections and free-tier grant overrides for build_and_publish."),
         queries: z
           .array(
             z.object({
@@ -602,10 +625,45 @@ export function createApexMcpServer(): McpServer {
       overwrite = false,
       renderMarkdown = false,
       checkOnly = false,
+      bypassCache = false,
+      queryOverrides,
+      selections,
       queries,
       captures,
     }) => {
       const realRoot = assertWorkspaceRoot(workspace);
+      if (action === "fetch_catalog") {
+        const reqTarget = requestPath || targetPath;
+        if (!reqTarget) return jsonResult({ ok: false, error: "requestPath or targetPath is required for fetch_catalog" }, true);
+        const containedReq = assertWorkspacePath(realRoot, reqTarget);
+        const raw = JSON.parse(fs.readFileSync(containedReq.realPath, "utf8"));
+        assertPricingPayloadPathsContained(realRoot, raw);
+        const res = await fetchCatalogForRequest({
+          requestPath: containedReq.realPath,
+          ...(outputPath ? { outputPath: assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath } : {}),
+          bypassCache,
+          queryOverrides: queryOverrides ?? [],
+          cwd: realRoot,
+        });
+        return jsonResult(res, !res.ok);
+      }
+      if (action === "build_and_publish") {
+        const reqTarget = requestPath || targetPath;
+        if (!reqTarget) return jsonResult({ ok: false, error: "requestPath or targetPath is required for build_and_publish" }, true);
+        const containedReq = assertWorkspacePath(realRoot, reqTarget);
+        const raw = JSON.parse(fs.readFileSync(containedReq.realPath, "utf8"));
+        assertPricingPayloadPathsContained(realRoot, raw);
+        const res = buildAndPublishEstimate({
+          requestPath: containedReq.realPath,
+          ...(outputPath ? { outputPath: assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath } : {}),
+          ...(manifestPath ? { manifestPath: assertWorkspacePath(realRoot, manifestPath).realPath } : {}),
+          selections: selections ?? [],
+          overwrite,
+          renderMarkdown,
+          cwd: realRoot,
+        });
+        return jsonResult({ ok: true, result: res });
+      }
       if (action === "preflight") {
         const reqTarget = requestPath || targetPath;
         if (!reqTarget) return jsonResult({ ok: false, error: "requestPath or targetPath is required for preflight" }, true);

@@ -1,0 +1,684 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { buildAndPublishEstimate, fetchCatalogForRequest } from "../scripts/_lib/deterministic-pricer.mjs";
+import { validateCatalogNextPageLink } from "../scripts/_lib/retail-catalog.mjs";
+
+function makeTempWorkspace(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-det-pricing-")));
+  const cacheDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-det-cache-")));
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  });
+  const projDir = path.join(dir, "agent-output", "fulcrum");
+  const contractsDir = path.join(projDir, "contracts");
+  const metaDir = path.join(projDir, "_meta");
+  fs.mkdirSync(contractsDir, { recursive: true });
+  fs.mkdirSync(metaDir, { recursive: true });
+  return { dir, cacheDir, projDir, contractsDir, metaDir };
+}
+
+function makeItem(overrides) {
+  return {
+    currencyCode: "USD",
+    tierMinimumUnits: 0,
+    retailPrice: 0.1,
+    unitPrice: 0.1,
+    armRegionName: "swedencentral",
+    location: "SE Central",
+    effectiveStartDate: "2024-01-01T00:00:00Z",
+    meterId: "m-default",
+    meterName: "Default Meter",
+    productId: "p-1",
+    skuId: "s-1",
+    productName: "Default Product",
+    skuName: "Standard",
+    serviceName: "Azure App Service",
+    serviceId: "svc-1",
+    serviceFamily: "Compute",
+    unitOfMeasure: "1 Hour",
+    type: "Consumption",
+    isPrimaryMeterRegion: true,
+    armSkuName: "",
+    ...overrides,
+  };
+}
+
+function makePageResponse(items, nextPageLink = null, currency = "USD") {
+  const payload = JSON.stringify({
+    BillingCurrency: currency,
+    CustomerEntityId: "Default",
+    CustomerEntityType: "Retail",
+    Items: items,
+    NextPageLink: nextPageLink,
+    Count: items.length,
+  });
+  return {
+    ok: true,
+    status: 200,
+    headers: new Map(),
+    arrayBuffer: async () => Buffer.from(payload, "utf8"),
+  };
+}
+
+function fulcrumCatalogItems() {
+  return [
+    // 1. App Service P0v3 Linux + Windows (ambiguous unless operating_system: linux or selection)
+    makeItem({
+      serviceName: "Azure App Service",
+      productName: "Azure App Service Premium v3 Plan - Linux",
+      skuName: "P0v3",
+      armSkuName: "Azure_App_Service_Premium_v3_Plan_Linux_P0_v3",
+      meterId: "m-asp-linux",
+      meterName: "P0 v3 App",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.08,
+    }),
+    makeItem({
+      serviceName: "Azure App Service",
+      productName: "Azure App Service Premium v3 Plan - Windows",
+      skuName: "P0v3",
+      armSkuName: "Azure_App_Service_Premium_v3_Plan_Windows_P0_v3",
+      meterId: "m-asp-win",
+      meterName: "P0 v3 App",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.15,
+    }),
+    // 2. Application Gateway WAF v2 (Fixed + CU-hours)
+    makeItem({
+      serviceName: "Application Gateway",
+      productName: "Application Gateway WAF v2",
+      skuName: "Standard",
+      meterId: "m-agw-fixed",
+      meterName: "Standard Fixed Cost",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.443,
+    }),
+    makeItem({
+      serviceName: "Application Gateway",
+      productName: "Application Gateway WAF v2",
+      skuName: "Standard",
+      meterId: "m-agw-cu",
+      meterName: "Standard Capacity Units",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.0144,
+    }),
+    // 3. Cosmos DB Serverless (1M RUs + Data Stored)
+    makeItem({
+      serviceName: "Azure Cosmos DB",
+      productName: "Azure Cosmos DB serverless",
+      skuName: "RUs",
+      meterId: "m-cosmos-ru",
+      meterName: "1M RUs",
+      unitOfMeasure: "1M",
+      retailPrice: 0.25,
+    }),
+    makeItem({
+      serviceName: "Azure Cosmos DB",
+      productName: "Azure Cosmos DB",
+      skuName: "RUs",
+      meterId: "m-cosmos-gb",
+      meterName: "Data Stored",
+      unitOfMeasure: "1 GB/Month",
+      retailPrice: 0.25,
+    }),
+    // 4. Blob Storage Hot LRS (3-band tiered data stored + read/write ops)
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-gb",
+      meterName: "Hot LRS Data Stored",
+      unitOfMeasure: "1 GB/Month",
+      tierMinimumUnits: 0,
+      retailPrice: 0.0184,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-gb",
+      meterName: "Hot LRS Data Stored",
+      unitOfMeasure: "1 GB/Month",
+      tierMinimumUnits: 51200,
+      retailPrice: 0.017664,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-read",
+      meterName: "Hot Read Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.004,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-write",
+      meterName: "Hot Write Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.05,
+    }),
+    // 5. Container Registry Premium
+    makeItem({
+      serviceName: "Container Registry",
+      productName: "Container Registry",
+      skuName: "Premium",
+      meterId: "m-acr",
+      meterName: "Premium Registry Unit",
+      unitOfMeasure: "1/Day",
+      retailPrice: 1.667,
+    }),
+    // 6. VM Standard_B2s Linux (+ Spot row that must be auto-excluded)
+    makeItem({
+      serviceName: "Virtual Machines",
+      productName: "Virtual Machines BS Series",
+      skuName: "B2s",
+      armSkuName: "Standard_B2s",
+      meterId: "m-vm-linux",
+      meterName: "B2s",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.0416,
+    }),
+    makeItem({
+      serviceName: "Virtual Machines",
+      productName: "Virtual Machines BS Series",
+      skuName: "B2s Spot",
+      armSkuName: "Standard_B2s",
+      meterId: "m-vm-spot",
+      meterName: "B2s Spot",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.009,
+    }),
+    // 7. Key Vault Standard
+    makeItem({
+      serviceName: "Key Vault",
+      productName: "Key Vault",
+      skuName: "Standard",
+      meterId: "m-kv",
+      meterName: "Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.03,
+    }),
+    // 8. Private Endpoints (Global)
+    makeItem({
+      serviceName: "Virtual Network",
+      armRegionName: "Global",
+      productName: "Virtual Network Private Link",
+      skuName: "Standard",
+      meterId: "m-pe-hr",
+      meterName: "Standard Private Endpoint",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.01,
+    }),
+    makeItem({
+      serviceName: "Virtual Network",
+      armRegionName: "Global",
+      productName: "Virtual Network Private Link",
+      skuName: "Standard",
+      meterId: "m-pe-gb",
+      meterName: "Standard Data Processed - Ingress",
+      unitOfMeasure: "1 GB",
+      retailPrice: 0.01,
+    }),
+    // 9. Private DNS Zones (empty armRegionName)
+    makeItem({
+      serviceName: "Azure DNS",
+      armRegionName: "",
+      productName: "Azure DNS",
+      skuName: "Private",
+      meterId: "m-dns-zone",
+      meterName: "Private Zone",
+      unitOfMeasure: "1",
+      tierMinimumUnits: 0,
+      retailPrice: 0.5,
+    }),
+    makeItem({
+      serviceName: "Azure DNS",
+      armRegionName: "",
+      productName: "Azure DNS",
+      skuName: "Private",
+      meterId: "m-dns-zone",
+      meterName: "Private Zone",
+      unitOfMeasure: "1",
+      tierMinimumUnits: 25,
+      retailPrice: 0.1,
+    }),
+    makeItem({
+      serviceName: "Azure DNS",
+      armRegionName: "",
+      productName: "Azure DNS",
+      skuName: "Private",
+      meterId: "m-dns-q",
+      meterName: "Private Queries",
+      unitOfMeasure: "1M",
+      retailPrice: 0.4,
+    }),
+    // 10. NAT Gateway (Global)
+    makeItem({
+      serviceName: "NAT Gateway",
+      armRegionName: "Global",
+      productName: "NAT Gateway",
+      skuName: "Standard",
+      meterId: "m-nat-hr",
+      meterName: "Standard Gateway",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.045,
+    }),
+    makeItem({
+      serviceName: "NAT Gateway",
+      armRegionName: "Global",
+      productName: "NAT Gateway",
+      skuName: "Standard",
+      meterId: "m-nat-gb",
+      meterName: "Standard Data Processed",
+      unitOfMeasure: "1 GB",
+      retailPrice: 0.045,
+    }),
+    // 11. Public IPs
+    makeItem({
+      serviceName: "Virtual Network",
+      productName: "IP Addresses",
+      skuName: "Standard",
+      meterId: "m-pip",
+      meterName: "Standard IPv4 Static Public IP",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.005,
+    }),
+    // 12. Managed Disk E4 LRS
+    makeItem({
+      serviceName: "Storage",
+      productName: "Standard SSD Managed Disks",
+      skuName: "E4 LRS",
+      meterId: "m-disk",
+      meterName: "E4 LRS Disk",
+      unitOfMeasure: "1/Month",
+      retailPrice: 2.4,
+    }),
+    // 13. Log Analytics (tiered 0-5 GB free + >5 GB paid)
+    makeItem({
+      serviceName: "Log Analytics",
+      productName: "Log Analytics",
+      skuName: "PerGB2018",
+      meterId: "m-la",
+      meterName: "Analytics Logs Data Ingestion",
+      unitOfMeasure: "1 GB",
+      tierMinimumUnits: 0,
+      retailPrice: 0,
+    }),
+    makeItem({
+      serviceName: "Log Analytics",
+      productName: "Log Analytics",
+      skuName: "PerGB2018",
+      meterId: "m-la",
+      meterName: "Analytics Logs Data Ingestion",
+      unitOfMeasure: "1 GB",
+      tierMinimumUnits: 5,
+      retailPrice: 2.99,
+    }),
+    // Companion Bandwidth egress
+    makeItem({
+      serviceName: "Bandwidth",
+      productName: "Bandwidth",
+      skuName: "Standard",
+      meterId: "m-bw",
+      meterName: "Standard Data Transfer Out",
+      unitOfMeasure: "1 GB",
+      tierMinimumUnits: 0,
+      retailPrice: 0.087,
+    }),
+  ];
+}
+
+function makeMockFetcher(catalogItems, counter = { calls: 0 }) {
+  return async (url) => {
+    counter.calls++;
+    const u = new URL(url.href ?? String(url));
+    const filter = u.searchParams.get("$filter") ?? "";
+    const clauses = filter.split(/\s+and\s+/i).map((c) => {
+      const m = c.trim().match(/^([A-Za-z0-9]+)\s+eq\s+'((?:''|[^'])*)'$/i);
+      return m ? [m[1], m[2].replaceAll("''", "'")] : null;
+    }).filter(Boolean);
+    const matched = catalogItems.filter((row) =>
+      clauses.every(([k, v]) => (k === "priceType" ? row.type === v : row[k] === v)),
+    );
+    return makePageResponse(matched, null, u.searchParams.get("currencyCode") ?? "USD");
+  };
+}
+
+test("deterministic 2-call engine prices full 13-resource Project Fulcrum fixture with 24h cache reuse and excludeFreeTierGrant", async (t) => {
+  const { dir, cacheDir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const reqPath = path.join(metaDir, "cost-request.json");
+  const outPath = path.join(contractsDir, "02-cost-estimate.json");
+  const requestPayload = {
+    project_name: "fulcrum",
+    region: "swedencentral",
+    currency: "USD",
+    budget_tier: "standard",
+    output_path: "agent-output/fulcrum/contracts/02-cost-estimate.json",
+    resource_list: [
+      { name: "app-service-plan", service_name: "App Service", sku: "P0v3", region: "swedencentral", quantity: 1, operating_system: "linux" },
+      {
+        name: "application-gateway",
+        service_name: "Application Gateway",
+        sku: "WAF_v2",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+          { dimension: "cu_hours", amount: 1095, unit: "cu_hours", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "cosmos-db",
+        service_name: "Cosmos DB",
+        sku: "Serverless",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "request_units", amount: 5000000, unit: "request_units", scope: "aggregate" },
+          { dimension: "storage_gb", amount: 10, unit: "GB", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "storage-account",
+        service_name: "Storage",
+        sku: "Standard_LRS",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "capacity_gb", amount: 100, unit: "GB", scope: "aggregate" },
+          { dimension: "read_operations", amount: 100000, unit: "operations", scope: "aggregate" },
+          { dimension: "write_operations", amount: 50000, unit: "operations", scope: "aggregate" },
+          { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+        ],
+      },
+      { name: "container-registry", service_name: "Azure Container Registry", sku: "Premium", region: "swedencentral", quantity: 1, usage: { dimension: "days", amount: 30, unit: "days", scope: "per-instance" } },
+      { name: "ops-runner-vm", service_name: "Virtual Machines", sku: "Standard_B2s", region: "swedencentral", quantity: 1, operating_system: "linux" },
+      { name: "key-vault", service_name: "Key Vault", sku: "Standard", region: "swedencentral", quantity: 1, usage: { dimension: "operations", amount: 50000, unit: "operations", scope: "aggregate" } },
+      {
+        name: "private-endpoints",
+        service_name: "Private Link",
+        sku: "Standard",
+        region: "swedencentral",
+        quantity: 5,
+        usage: [
+          { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+          { dimension: "processed_gb", amount: 50, unit: "GB", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "private-dns-zones",
+        service_name: "Azure DNS",
+        sku: "Private",
+        region: "swedencentral",
+        quantity: 5,
+        usage: [
+          { dimension: "zones", amount: 1, unit: "zones", scope: "per-instance" },
+          { dimension: "queries", amount: 1000000, unit: "queries", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "nat-gateway",
+        service_name: "NAT Gateway",
+        sku: "Standard",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+          { dimension: "processed_gb", amount: 20, unit: "GB", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "public-ips",
+        service_name: "Virtual Network",
+        product_name: "IP Addresses",
+        sku: "Standard",
+        region: "swedencentral",
+        quantity: 2,
+        usage: { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+      },
+      { name: "ops-runner-disk", service_name: "Managed Disks", sku: "E4 LRS", region: "swedencentral", quantity: 1 },
+      { name: "log-analytics", service_name: "Log Analytics", sku: "PerGB2018", region: "swedencentral", quantity: 1, usage: { dimension: "storage_gb", amount: 15, unit: "GB", scope: "aggregate" } },
+    ],
+  };
+  fs.writeFileSync(reqPath, `${JSON.stringify(requestPayload, null, 2)}\n`, "utf8");
+
+  const counter = { calls: 0 };
+  const fetcher = makeMockFetcher(fulcrumCatalogItems(), counter);
+
+  // Call 1: fetch_catalog
+  const cat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, fetcher, cwd: dir });
+  assert.equal(cat.ok, true, JSON.stringify(cat));
+  assert.equal(cat.unresolved.length, 0, JSON.stringify(cat.unresolved));
+  assert.equal(cat.needs_selection.length, 0, JSON.stringify(cat.needs_selection));
+  assert.equal(cat.cache_hits, 0);
+  assert.ok(cat.http_calls > 0 && cat.http_calls <= 15);
+  const laMatched = cat.matched.find((m) => m.line_name === "log-analytics");
+  assert.equal(laMatched.has_free_tier_grant, true);
+
+  // Call 2: build_and_publish (with explicit exclude_free_tier_grant on auto-matched Log Analytics)
+  const pub = buildAndPublishEstimate({
+    requestPath: reqPath,
+    selections: [
+      {
+        request_line_sha256: laMatched.request_line_sha256,
+        dimension: "storage_gb",
+        exclude_free_tier_grant: true,
+        free_grant_exclusion_reason: "Shared subscription 5 GB Log Analytics free tier assumed consumed elsewhere",
+      },
+    ],
+    cwd: dir,
+  });
+  assert.equal(pub.estimate.status, "COMPLETE");
+  assert.equal(pub.estimate.resources.length, 13);
+  assert.equal(pub.estimate.data_source, "Azure Retail Prices API");
+  const laRes = pub.estimate.resources.find((r) => r.name === "log-analytics");
+  assert.equal(laRes.monthly_cost, 44.85); // 15 * 2.99 (free 5 GB band excluded)
+
+  // Second run in a fresh output path hits 24h cache with 0 HTTP calls!
+  const req2Path = path.join(metaDir, "cost-request-r2.json");
+  const out2Path = path.join(contractsDir, "02-cost-estimate-r2.json");
+  fs.writeFileSync(req2Path, `${JSON.stringify({ ...requestPayload, output_path: "agent-output/fulcrum/contracts/02-cost-estimate-r2.json" }, null, 2)}\n`, "utf8");
+  const callsBefore = counter.calls;
+  const cat2 = await fetchCatalogForRequest({ requestPath: req2Path, outputPath: out2Path, cacheDir, fetcher, cwd: dir });
+  assert.equal(cat2.ok, true, JSON.stringify(cat2));
+  assert.equal(cat2.http_calls, 0);
+  assert.equal(counter.calls, callsBefore);
+  assert.equal(cat2.cache_hits, cat2.queries_planned);
+
+  const pub2 = buildAndPublishEstimate({ requestPath: req2Path, outputPath: out2Path, cwd: dir });
+  assert.equal(pub2.estimate.status, "COMPLETE");
+  // Shared ledger preserves req1's 15 outbound calls while cat2 made 0 new HTTP calls
+  assert.equal(pub2.estimate.direct_api_calls_used, 15);
+  const laRes2 = pub2.estimate.resources.find((r) => r.name === "log-analytics");
+  assert.equal(laRes2.monthly_cost, 29.9); // 10 * 2.99 (free 5 GB band included when not excluded)
+});
+
+test("ambiguous meter selection rejects missing or spoofed meter_id and succeeds with verified selection binding", async (t) => {
+  const { dir, cacheDir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const reqPath = path.join(metaDir, "cost-ambig.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate.json",
+      resource_list: [
+        // No operating_system -> matches both Linux & Windows P0v3
+        { name: "app-service-plan", service_name: "App Service", sku: "P0v3", region: "swedencentral", quantity: 1 },
+      ],
+    }),
+    "utf8",
+  );
+
+  const fetcher = makeMockFetcher(fulcrumCatalogItems());
+  const cat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, fetcher, cwd: dir });
+  assert.equal(cat.ok, true);
+  assert.equal(cat.needs_selection.length, 1);
+  assert.equal(cat.needs_selection[0].candidates.length, 2);
+
+  // Missing selection must fail closed
+  assert.throws(() => buildAndPublishEstimate({ requestPath: reqPath, selections: [], cwd: dir }), /Missing required meter selections/i);
+
+  // Spoofed meter_id must fail closed
+  assert.throws(
+    () =>
+      buildAndPublishEstimate({
+        requestPath: reqPath,
+        selections: [{ request_line_sha256: cat.needs_selection[0].request_line_sha256, dimension: "hours", meter_id: "m-fake" }],
+        cwd: dir,
+      }),
+    /Invalid selection/i,
+  );
+
+  // Valid selection publishes cleanly with selection_binding_sha256
+  const pub = buildAndPublishEstimate({
+    requestPath: reqPath,
+    selections: [{ request_line_sha256: cat.needs_selection[0].request_line_sha256, dimension: "hours", meter_id: "m-asp-linux" }],
+    cwd: dir,
+  });
+  assert.equal(pub.estimate.status, "COMPLETE");
+  assert.equal(pub.estimate.monthly_total, 58.4);
+  assert.ok(pub.estimate.selection_binding_sha256);
+});
+
+test("rate-limit 429 retry succeeds, >4-page truncation fails closed, tampered cache refetches, and SSRF NextPageLink is rejected", async (t) => {
+  const { dir, cacheDir, contractsDir, metaDir } = makeTempWorkspace(t);
+
+  // 1. SSRF / discontinuous $skip / altered $top rejected
+  const q = { serviceName: "Storage", armRegionName: "swedencentral", currencyCode: "USD", priceType: "Consumption" };
+  const baseUrl = "https://prices.azure.com/api/retail/prices?%24filter=serviceName+eq+%27Storage%27+and+armRegionName+eq+%27swedencentral%27+and+priceType+eq+%27Consumption%27&currencyCode=USD";
+  assert.throws(
+    () => validateCatalogNextPageLink("https://evil.example/api/retail/prices?$skip=100", q, baseUrl, 100),
+    /Unsafe, discontinuous, or query-changing/i,
+  );
+  assert.throws(
+    () => validateCatalogNextPageLink(`${baseUrl}&%24skip=200`, q, baseUrl, 100),
+    /Unsafe, discontinuous, or query-changing/i,
+  );
+
+  // 2. HTTP 429 on first try succeeds on retry
+  const reqPath = path.join(metaDir, "cost-429.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate.json",
+      resource_list: [
+        { name: "app", service_name: "App Service", sku: "P0v3", region: "swedencentral", quantity: 1, operating_system: "linux" },
+      ],
+    }),
+    "utf8",
+  );
+  let tries = 0;
+  const flakyFetcher = async (url) => {
+    tries++;
+    if (tries === 1) return { ok: false, status: 429, headers: new Map([["retry-after", "0"]]), arrayBuffer: async () => Buffer.from("{}", "utf8") };
+    return makeMockFetcher(fulcrumCatalogItems())(url);
+  };
+  const cat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, fetcher: flakyFetcher, cwd: dir });
+  assert.equal(cat.ok, true);
+  assert.equal(tries, 2);
+
+  // 3. Tampered cache file is ignored and refetched cleanly by another project sharing the cache
+  for (const f of fs.readdirSync(cacheDir)) {
+    if (f.endsWith(".json")) {
+      const full = path.join(cacheDir, f);
+      const doc = JSON.parse(fs.readFileSync(full, "utf8"));
+      doc.pages[0].raw_response = doc.pages[0].raw_response.replace("0.08", "0.001");
+      fs.writeFileSync(full, JSON.stringify(doc), "utf8");
+    }
+  }
+  const proj2Contracts = path.join(dir, "agent-output", "proj2", "contracts");
+  const proj2Meta = path.join(dir, "agent-output", "proj2", "_meta");
+  fs.mkdirSync(proj2Contracts, { recursive: true });
+  fs.mkdirSync(proj2Meta, { recursive: true });
+  const req2 = path.join(proj2Meta, "cost-tamper.json");
+  fs.writeFileSync(
+    req2,
+    JSON.stringify({
+      project_name: "proj2",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/proj2/contracts/02-cost-estimate.json",
+      resource_list: [
+        { name: "app", service_name: "App Service", sku: "P0v3", region: "swedencentral", quantity: 1, operating_system: "linux" },
+      ],
+    }),
+    "utf8",
+  );
+  const counter = { calls: 0 };
+  const catRefetch = await fetchCatalogForRequest({
+    requestPath: req2,
+    cacheDir,
+    fetcher: makeMockFetcher(fulcrumCatalogItems(), counter),
+    cwd: dir,
+  });
+  assert.equal(catRefetch.ok, true, JSON.stringify(catRefetch));
+  assert.equal(catRefetch.cache_hits, 0);
+  assert.equal(counter.calls, 1);
+
+  // 4. Network-blocked DNS failure surfaces network_blocked: true
+  const proj3Contracts = path.join(dir, "agent-output", "proj3", "contracts");
+  const proj3Meta = path.join(dir, "agent-output", "proj3", "_meta");
+  fs.mkdirSync(proj3Contracts, { recursive: true });
+  fs.mkdirSync(proj3Meta, { recursive: true });
+  const req3 = path.join(proj3Meta, "cost-netblock.json");
+  fs.writeFileSync(
+    req3,
+    JSON.stringify({
+      project_name: "proj3",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/proj3/contracts/02-cost-estimate.json",
+      resource_list: [
+        { name: "app", service_name: "App Service", sku: "P0v3", region: "swedencentral", quantity: 1, operating_system: "linux" },
+      ],
+    }),
+    "utf8",
+  );
+  const netBlockedCat = await fetchCatalogForRequest({
+    requestPath: req3,
+    cacheDir,
+    bypassCache: true,
+    fetcher: async () => {
+      const e = new Error("getaddrinfo ENOTFOUND prices.azure.com");
+      e.code = "ENOTFOUND";
+      throw e;
+    },
+    cwd: dir,
+  });
+  assert.equal(netBlockedCat.ok, false);
+  assert.equal(netBlockedCat.fetch_errors[0].network_blocked, true);
+
+  // 5. rate-quote rejected cleanly with routing hint
+  const rqPath = path.join(metaDir, "cost-rq.json");
+  fs.writeFileSync(
+    rqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      purpose: "rate-quote",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-rate-quote.json",
+      resource_list: [
+        { name: "app", service_name: "App Service", sku: "P0v3", region: "swedencentral", quantity: 1, meter_applicability: "hourly", native_unit: "1 Hour" },
+      ],
+    }),
+    "utf8",
+  );
+  await assert.rejects(
+    () => fetchCatalogForRequest({ requestPath: rqPath, cacheDir, fetcher: makeMockFetcher(fulcrumCatalogItems()), cwd: dir }),
+    /use the legacy workflow for rate-quote/i,
+  );
+});
