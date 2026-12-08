@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-08
+
+### Fixed
+
+- Added exact product-scoped Azure Retail Prices catalog mappings in `skuMatchesNative()` (`cost-estimate.mjs`) for Application Gateway v2 (`WAF_v2`, `Standard_v2`, `Basic_v2`) and Azure Cosmos DB `Serverless` (`RUs` / `Data Stored`), without overmatching discounted or provisioned meters (#639).
+
 ## [1.3.1] - 2026-12-08
 
 ### Fixed
