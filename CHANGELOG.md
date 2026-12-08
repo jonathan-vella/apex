@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-08
+
+### Fixed
+
+- Honored `request_snapshot.budget_tier === "portfolio"` in `maxRequestsFor()` (`cost-estimate.mjs`) so drafts omitting top-level `budget_tier` are not rejected against the 20-request standard ceiling (#638).
+- Emitted `PRIOR_DIRECT_EVIDENCE_EXISTS` (with `prior_call_id`, `prior_evidence_path`, and CLI `main()` forwarding) in `fetch-retail-price-evidence.mjs` when a verified COMPLETE `retail-price-evidence-v1` bundle already exists for a colliding direct query, distinguishing same-input retries (reuse without `historical-import`) from changed-input retries (reuse with `provenance: "historical-import"`) (#638).
+- Documented `budget_tier` and `provenance: "historical-import"` in `cost-estimate-subagent.agent.md`'s publish draft skeleton (#638).
+
 ## [1.3.0] - 2026-12-07
 
 ### Changed
