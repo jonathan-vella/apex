@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-08
+
+### Added
+
+- Added a **deterministic 2-call `apex_cost` pricing engine** (`fetch_catalog` + `build_and_publish`) in `apex-mcp` backed by a hardened 24h local catalog cache (`~/.apex/pricing-cache`, symlink-rejecting, atomic locked writes, full hash/pagination/TTL revalidation) (#640).
+- Added `tools/scripts/_lib/retail-catalog.mjs` to query Microsoft's public Azure Retail Prices API (`https://prices.azure.com/api/retail/prices`) directly with `tierMinimumUnits` intact, strict `$skip`/`$top`/origin pagination checks, cross-process 250ms pacing, HTTP 429/503 `Retry-After` backoff, and `network_blocked` classification for corporate-proxy fallback (#640).
+- Added `tools/scripts/_lib/deterministic-pricer.mjs` with service-specific query planning, automatic unambiguous meter matching, immutable `pricing-selection-binding-v1` records for ambiguous selections, automatic `row_sha256` / `request_line_sha256` / `tier_bands` / `unit_conversion` computation, and full `publishEstimate` / `validateEstimate` publication (#640).
+- Added `retail-catalog-evidence-v1` validation in `cost-estimate.mjs` and `source: "cache"` ledger accounting in `pricing-evidence.mjs` (0 outbound HTTP budget slots consumed on cache hits) (#640).
+
+### Changed
+
+- Updated `cost-estimate-subagent.agent.md` to default to the 2-call `fetch_catalog` → `build_and_publish` engine (eliminating 100+ tool-call LLM pricing loops and `powershell` SHA-256 hashing scripts) while retaining `apex-azure-mcp/pricing` as operational fallback for corporate proxies and `rate-quote` requests (#640).
+
 ## [1.3.2] - 2026-12-08
 
 ### Fixed
