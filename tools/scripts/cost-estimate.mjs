@@ -360,6 +360,23 @@ export function skuMatchesNative(requestedSku, row, serviceName) {
   if (svc === "Azure Container Apps") {
     if (/^consumption$/i.test(req) && nativeSku === "Standard") return true;
   }
+  if (svc === "Application Gateway") {
+    const prod = String(row?.productName ?? "").trim();
+    if (/^waf_?v2$/i.test(req) && prod === "Application Gateway WAF v2" && nativeSku === "Standard") return true;
+    if (/^standard_?v2$/i.test(req) && prod === "Application Gateway Standard v2" && nativeSku === "Standard") return true;
+    if (/^basic_?v2$/i.test(req) && prod === "Application Gateway Basic v2" && nativeSku === "Basic") return true;
+  }
+  if (svc === "Azure Cosmos DB") {
+    const prod = String(row?.productName ?? "").trim();
+    const meter = String(row?.meterName ?? "").trim();
+    if (
+      /^serverless$/i.test(req) &&
+      nativeSku === "RUs" &&
+      (prod === "Azure Cosmos DB serverless" || (prod === "Azure Cosmos DB" && meter === "Data Stored"))
+    ) {
+      return true;
+    }
+  }
   return false;
 }
 

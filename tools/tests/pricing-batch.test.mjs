@@ -1974,3 +1974,75 @@ test("validateEstimate honors request_snapshot.budget_tier=portfolio and fetchRe
     (err) => err.result?.failure?.code === "RETAIL_EVIDENCE_FAILED" && !err.result?.failure?.prior_evidence_path,
   );
 });
+
+test("skuMatchesNative maps Application Gateway v2 and Cosmos DB Serverless catalog SKUs without overmatching", async () => {
+  const { skuMatchesNative } = await import("../scripts/cost-estimate.mjs");
+
+  // Application Gateway WAF_v2 / Standard_v2 / Basic_v2
+  assert.equal(
+    skuMatchesNative(
+      "WAF_v2",
+      { serviceName: "Application Gateway", productName: "Application Gateway WAF v2", skuName: "Standard", armSkuName: "" },
+      "Application Gateway",
+    ),
+    true,
+  );
+  assert.equal(
+    skuMatchesNative(
+      "WAF_v2",
+      { serviceName: "Application Gateway", productName: "Application Gateway WAF v2 - Discounted", skuName: "Standard", armSkuName: "Standard" },
+      "Application Gateway",
+    ),
+    false,
+  );
+  assert.equal(
+    skuMatchesNative(
+      "WAF_v2",
+      { serviceName: "Application Gateway", productName: "Application Gateway Standard v2", skuName: "Standard", armSkuName: "" },
+      "Application Gateway",
+    ),
+    false,
+  );
+  assert.equal(
+    skuMatchesNative(
+      "Standard_v2",
+      { serviceName: "Application Gateway", productName: "Application Gateway Standard v2", skuName: "Standard", armSkuName: "" },
+      "Application Gateway",
+    ),
+    true,
+  );
+  assert.equal(
+    skuMatchesNative(
+      "Basic_v2",
+      { serviceName: "Application Gateway", productName: "Application Gateway Basic v2", skuName: "Basic", armSkuName: "" },
+      "Application Gateway",
+    ),
+    true,
+  );
+
+  // Azure Cosmos DB Serverless (RU + Data Stored)
+  assert.equal(
+    skuMatchesNative(
+      "Serverless",
+      { serviceName: "Azure Cosmos DB", productName: "Azure Cosmos DB serverless", skuName: "RUs", armSkuName: "", meterName: "1M RUs" },
+      "Cosmos DB",
+    ),
+    true,
+  );
+  assert.equal(
+    skuMatchesNative(
+      "Serverless",
+      { serviceName: "Azure Cosmos DB", productName: "Azure Cosmos DB", skuName: "RUs", armSkuName: "", meterName: "Data Stored" },
+      "Cosmos DB",
+    ),
+    true,
+  );
+  assert.equal(
+    skuMatchesNative(
+      "Serverless",
+      { serviceName: "Azure Cosmos DB", productName: "Azure Cosmos DB", skuName: "RUs", armSkuName: "", meterName: "100 RU/s" },
+      "Cosmos DB",
+    ),
+    false,
+  );
+});
