@@ -96,3 +96,37 @@ def test_show_emits_steps_when_populated(tmp_path: Path) -> None:
     assert result["session"]["steps"] == steps, "steps map must round-trip verbatim"
     # Sanity: keys are strings — `.key=="5"` jq queries depend on this
     assert all(isinstance(k, str) for k in result["session"]["steps"].keys())
+
+
+def test_show_skips_pricing_evidence_and_archive_directories(tmp_path: Path) -> None:
+    """Raw pricing-evidence/ pages and _meta/archive/ files must not bloat show's artifacts list."""
+    project = "bloat-proj"
+    _write_session_state(
+        tmp_path,
+        project,
+        {
+            "schema_version": "3.0",
+            "project": project,
+            "current_step": 2,
+            "decisions": {},
+            "open_findings": [],
+            "decision_log": [],
+            "steps": {},
+        },
+    )
+    proj_dir = tmp_path / "agent-output" / project
+    (proj_dir / "pricing-evidence").mkdir(parents=True, exist_ok=True)
+    (proj_dir / "pricing-evidence" / "cat-123-p0.page.json").write_text('{"Items":[]}', encoding="utf-8")
+    (proj_dir / "cost-r8" / "pricing-evidence").mkdir(parents=True, exist_ok=True)
+    (proj_dir / "cost-r8" / "pricing-evidence" / "request-ledger.json").write_text("{}", encoding="utf-8")
+    (proj_dir / "_meta" / "archive").mkdir(parents=True, exist_ok=True)
+    (proj_dir / "_meta" / "archive" / "02-cost-estimate-r1.json").write_text('{"status":"FAILED"}', encoding="utf-8")
+    (proj_dir / "02-architecture-assessment.md").write_text("# Architecture\n", encoding="utf-8")
+
+    show_mod = _reimport_with_root(tmp_path)
+    result = _capture_show(show_mod, project)
+    files = [a["file"].replace("\\", "/") for a in result["artifacts"]]
+    assert any(f.endswith("02-architecture-assessment.md") for f in files)
+    assert not any("pricing-evidence" in f for f in files), f"Unexpected pricing-evidence in {files}"
+    assert not any("_meta/archive" in f for f in files), f"Unexpected _meta/archive in {files}"
+

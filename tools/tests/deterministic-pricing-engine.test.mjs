@@ -815,6 +815,17 @@ test("matcher routes Private Link egress_gb to Private Link, supports Log Analyt
   assert.equal(pipCat.unresolved.length, 0);
   const pipEgress = pipCat.matched.find((m) => m.line_name === "public-ips" && m.dimension === "egress_gb");
   assert.equal(pipEgress?.meter_id, "m-bw");
+  // Prior FAILED 02-cost-estimate*.json in project root is archived into _meta/archive/ on COMPLETE publish,
+  // even when _meta/archive/ already contains a file with the same name (unique suffixed destination)
+  const projRoot = path.join(dir, "agent-output", "fulcrum");
+  const archiveDir = path.join(projRoot, "_meta", "archive");
+  fs.mkdirSync(archiveDir, { recursive: true });
+  fs.writeFileSync(path.join(archiveDir, "02-cost-estimate-r1.json"), JSON.stringify({ status: "FAILED", prev: 1 }), "utf8");
+  const failedResidue = path.join(projRoot, "02-cost-estimate-r1.json");
+  fs.writeFileSync(failedResidue, JSON.stringify({ status: "FAILED", prev: 2 }), "utf8");
   const pipPub = buildAndPublishEstimate({ requestPath: pipReqPath, cwd: dir });
   assert.equal(pipPub.estimate.status, "COMPLETE");
+  assert.equal(fs.existsSync(failedResidue), false);
+  assert.equal(fs.existsSync(path.join(archiveDir, "02-cost-estimate-r1.json")), true);
+  assert.equal(fs.existsSync(path.join(archiveDir, "02-cost-estimate-r1-1.json")), true);
 });

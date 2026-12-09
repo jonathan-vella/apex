@@ -144,6 +144,9 @@ def init_db(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+_SKIP_WALK_DIRS = frozenset({"pricing-evidence", "archive", "__pycache__", "node_modules"})
+
+
 def _walk_agent_output(agent_output_dir: Path) -> list[tuple[str, Path]]:
     """Walk agent-output/ and yield (project, file_path) pairs."""
     results = []
@@ -154,7 +157,12 @@ def _walk_agent_output(agent_output_dir: Path) -> list[tuple[str, Path]]:
         if not project_dir.is_dir() or project_dir.name.startswith("."):
             continue
         project = project_dir.name
-        for root, _dirs, files in os.walk(project_dir):
+        for root, dirs, files in os.walk(project_dir):
+            dirs[:] = [
+                d
+                for d in dirs
+                if not d.startswith(".") and d not in _SKIP_WALK_DIRS and not d.endswith(".retail-evidence")
+            ]
             for fname in sorted(files):
                 fpath = Path(root) / fname
                 if fname.startswith("."):

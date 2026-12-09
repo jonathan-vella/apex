@@ -232,7 +232,12 @@ export function createApexMcpServer(): McpServer {
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target repository / worktree."),
         action: z.enum([...SESSION_ACTIONS, "batch"]),
-        args: z.array(z.string()).optional().describe("Positional and flag arguments passed to the apex-recall subcommand."),
+        args: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Positional and flag arguments passed to the apex-recall subcommand. Common patterns: decide=['<project>', '--key', '<k>', '--value', '<v>'] or ['<project>', '--decision', '<text>', '--rationale', '<why>', '--step', '<step>']; decisions=['--project', '<project>']; checkpoint=['<project>', '<step>', '<phase>', '--sync-assessment']; transition=['<project>', '--from-step', '<n>', '--to-step', '<m>', '--complete'].",
+          ),
         operations: z
           .array(
             z.object({
@@ -879,9 +884,27 @@ export function createApexMcpServer(): McpServer {
       if (!estimatePath) return jsonResult({ ok: false, error: "targetPath (or outputPath) is required for validate_estimate" }, true);
       const contained = assertWorkspacePath(realRoot, estimatePath);
       const estimate = JSON.parse(fs.readFileSync(contained.realPath, "utf8"));
+      let resolvedRequestPath: string | undefined;
+      if (requestPath) {
+        resolvedRequestPath = assertWorkspacePath(realRoot, requestPath).realPath;
+      } else if (Array.isArray(estimate?.evidence) && estimate.evidence[0]?.evidence_path) {
+        try {
+          const evAbs = assertWorkspacePath(realRoot, String(estimate.evidence[0].evidence_path)).realPath;
+          const evDoc = JSON.parse(fs.readFileSync(evAbs, "utf8"));
+          if (typeof evDoc?.request_binding_path === "string") {
+            const bindAbs = assertWorkspacePath(realRoot, evDoc.request_binding_path).realPath;
+            const bindDoc = JSON.parse(fs.readFileSync(bindAbs, "utf8"));
+            if (typeof bindDoc?.request_path === "string") {
+              resolvedRequestPath = assertWorkspacePath(realRoot, bindDoc.request_path).realPath;
+            }
+          }
+        } catch {
+          // fall through to validateEstimate's explicit requestPath error
+        }
+      }
       const result = validateEstimate(estimate, {
         cwd: realRoot,
-        ...(requestPath ? { requestPath: assertWorkspacePath(realRoot, requestPath).realPath } : {}),
+        ...(resolvedRequestPath ? { requestPath: resolvedRequestPath } : {}),
       });
       return jsonResult(result, !result.ok);
     },

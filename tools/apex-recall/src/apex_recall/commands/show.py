@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from ..indexer import classify_artifact, extract_step
+from ..indexer import _SKIP_WALK_DIRS, classify_artifact, extract_step
 from ..risk_gate import ACTIONS, evaluate_gate
 from ..state_writer import check_state_revision, project_dir, read_state, session_state_path, workspace_root_for
 from .complete_step import (
@@ -36,6 +36,12 @@ class ProjectInventory:
             self.rows = []
             if self.project_dir.exists():
                 for artifact in sorted(self.project_dir.rglob("*")):
+                    rel_parts = artifact.relative_to(self.project_dir).parts
+                    if any(
+                        part.startswith(".") or part in _SKIP_WALK_DIRS or part.endswith(".retail-evidence")
+                        for part in rel_parts[:-1]
+                    ):
+                        continue
                     if (
                         artifact.is_file()
                         and not artifact.is_symlink()
