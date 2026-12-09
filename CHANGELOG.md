@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-09
+
+### Fixed
+
+- Routed `Private Link` `egress_gb` to native `Virtual Network Private Link` (`Standard Data Processed - Egress`) instead of companion `Bandwidth` and skipped unused Bandwidth queries for Private Link lines, while preserving companion `Bandwidth` routing for `Public IP` (`IP Addresses`) products (#641).
+- Added `ingested_gb` to the `1 GB` unit conversion lists in `deterministic-pricer.mjs` and `cost-estimate.mjs` so Log Analytics ingestion meters auto-match cleanly (#641).
+- Excluded `Data Transfer In` from Bandwidth `egress_gb` candidates, filtered `Azure DNS` Private Zones to global `armRegionName === ""`, and added `arm_region_name` to `needs_selection[].candidates[]` and `apex_cost(action="build_and_publish", selections=[...])` (#641).
+
 ## [1.4.0] - 2026-12-08
 
 ### Added
