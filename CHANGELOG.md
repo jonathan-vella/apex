@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-09
+
+### Fixed
+
+- Exposed `roots.diagramScriptsDir` from `apex_health` (resolving both installed plugin and source-checkout layouts), updated `architect`, `design`, `iac-planner`, and `apex-python-diagrams` docs to use portable plugin-path resolution, required inline WAF and cost charts (`02-waf-scores`, `03-des-cost-distribution`, `03-des-cost-projection`) in Step 2, and mandated `dlib.py` (`style="aac"`, zero-pip pure Python stdlib + headless Edge/Chromium) while forbidding hand-drawn `matplotlib` `FancyBboxPatch` architecture diagrams in Step 3 (#643).
+- Eliminated remaining repo-local `.github/skills/`, `.github/data/`, and `tools/scripts/` invocations across all built agents and skill references (routing `governance`, `design`, `iac-planner`, `cost-estimate-subagent`, `as-built`, `apex-azure-governance-discovery`, `apex-rfi-rfp`, and `apex-context-management` to `apex-mcp` tools or bundled `$PLUGIN_ROOT/server/...` paths), added a stdlib JSONL fallback profiler to `parse-chat-logs.py`, and broadened `validate-plugins.mjs` recursively across all agents and skill Markdown files to block regressions (#644).
+- Gated the `macos-latest` CI matrix leg in `plugin-ci.yml` to `push` on `main` and `workflow_dispatch` to prevent GitHub arm64 runner-acquisition timeouts from failing PRs (#643).
+
 ## [1.4.2] - 2026-12-09
 
 ### Fixed
