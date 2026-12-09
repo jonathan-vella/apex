@@ -574,6 +574,7 @@ export function createApexMcpServer(): McpServer {
               dimension: z.string().optional(),
               meter_id: z.string().optional(),
               product_name: z.string().optional(),
+              arm_region_name: z.string().optional(),
               exclude_free_tier_grant: z.boolean().optional(),
               free_grant_exclusion_reason: z.string().optional(),
             }),

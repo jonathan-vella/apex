@@ -1378,7 +1378,7 @@ function validateNativeConversion(conversion) {
     scale = 1;
   else if (
     /^(1\s*)?GB(\s*\/\s*Month)?$/.test(native) &&
-    ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb"].includes(usage)
+    ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb", "ingested_gb"].includes(usage)
   )
     scale = 1;
   else if (/^(1\s*)?TB(\s*\/\s*Month)?$/.test(native) && ["TB", "capacity_tb"].includes(usage)) scale = 1;
@@ -1809,9 +1809,12 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         const first = selected[0];
         if (selected.some((row) => identity(row) !== identity(first)))
           throw new Error("Tier rows have incompatible native identities");
-        if (input.product_name && input.product_name !== first.productName)
+        const usageEntriesEarly = Array.isArray(input.usage) ? input.usage : input.usage ? [input.usage] : [];
+        const applicableUsageEarly = usageEntriesEarly[usageEntriesEarly.length === 1 ? 0 : component.usage_index];
+        const isCompanionBw = isCompanionBandwidthEgress(input, component, applicableUsageEarly, first);
+        if (!isCompanionBw && input.product_name && input.product_name !== first.productName)
           throw new Error("Selected native product contradicts request");
-        if (input.meter_name && input.meter_name !== first.meterName)
+        if (!isCompanionBw && input.meter_name && input.meter_name !== first.meterName)
           throw new Error("Selected native meter contradicts request");
         for (const [field, native] of [
           ["sku_name", "skuName"],
