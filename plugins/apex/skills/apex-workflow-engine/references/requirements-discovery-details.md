@@ -33,8 +33,7 @@ For `scenario` = Assessment, follow the
 
 ## Discovery Form Construction (`requirements-discovery.mjs`)
 
-- Build business/practices/migration/workload/access forms with `apex_requirements(action="discovery_form")`
-  (or `node tools/scripts/requirements-discovery.mjs --stage <stage> --answers <owned-answer-snapshot.json>`)
+- Build business/practices/migration/workload/access forms with `apex_requirements(action="discovery_form", stage="<stage>", answers={...})`
   and the complete captured-answer ledger. Use `business` first, then only applicable branches.
 - Retain its separate `context` with the complete answer ledger for applicability preflight; forward it alongside
   delegated forms, never inside the native `message`/`requestedSchema` payload.

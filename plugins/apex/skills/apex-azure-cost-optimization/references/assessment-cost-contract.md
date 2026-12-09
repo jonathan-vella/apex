@@ -24,7 +24,7 @@ Coverage is `complete`, `partial` or `not_assessed`, independently of lifecycle 
 Successful billing/forecast query collection establishes assessment evidence **coverage**, never a passing
 Cost Optimization workload control in `_meta/waf-checks.json` or `_meta/waf-scores.json` (score workload controls
 such as rightsizing, idle/unattached cleanup, dev/test shutdown, AHB/commitments, budgets/anomaly alerts and
-storage/backup lifecycle). For live Azure collection, invoke `node tools/scripts/collect-assessment-cost.mjs --plan _meta/cost-plan.json --root agent-output/<project> [--include-amortized] [--include-rg-breakdown]` (uses `--only-show-errors` without `--debug` header dumps) rather than writing custom `_meta/scratch/` wrappers.
+storage/backup lifecycle). For live Azure collection, invoke `node "$PLUGIN_ROOT/server/scripts/collect-assessment-cost.mjs" --plan _meta/cost-plan.json --root agent-output/<project> [--include-amortized] [--include-rg-breakdown]` (uses `--only-show-errors` without `--debug` header dumps) rather than writing custom `_meta/scratch/` wrappers.
 Honest inaccessible cost evidence can be a valid final deliverable. Never substitute retail estimates for missing
 actual spend, invent a zero charge, or describe an API forecast as realized spend. No workload-wide combined total
 exists in this contract. Keep currencies, metrics, cost views, scopes and forecast/actual row statuses separate.
@@ -50,12 +50,12 @@ then persists the returned record in the final report's `evidence[]`, creates th
 Do not invoke a nonexistent publishing command or change hashes after review.
 
 ```bash
-node tools/scripts/assessment-cost.mjs windows --as-of 2026-03-15T12:30:00Z
-node tools/scripts/assessment-cost.mjs plan --input _meta/cost/plan.json
-node tools/scripts/assessment-cost.mjs normalize --input _meta/cost/cost-pages.json \
+node "$PLUGIN_ROOT/server/scripts/assessment-cost.mjs" windows --as-of 2026-03-15T12:30:00Z
+node "$PLUGIN_ROOT/server/scripts/assessment-cost.mjs" plan --input _meta/cost/plan.json
+node "$PLUGIN_ROOT/server/scripts/assessment-cost.mjs" normalize --input _meta/cost/cost-pages.json \
   --root . --scope /subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/synthetic \
   --as-of 2026-03-15T12:30:00Z
-node tools/scripts/assessment-cost.mjs validate --input contracts/03-cost-management.json \
+node "$PLUGIN_ROOT/server/scripts/assessment-cost.mjs" validate --input contracts/03-cost-management.json \
   --root . --as-of 2026-03-15T12:30:00Z \
   --scope /subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/synthetic
 ```

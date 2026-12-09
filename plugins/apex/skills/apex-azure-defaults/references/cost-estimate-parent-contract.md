@@ -150,8 +150,8 @@ implementation continuation. All other paths retain the normal pricing gate belo
     Capture central/DINE zone ownership and shared-cost allocation; do not assume private traffic is zero because
     internet egress is excluded. Keep the deployment region unchanged; the worker selects the documented billing region.
     Record unknown usage as unresolved or obtain an explicit assumption before invoking; do not invent zero usage.
-    Validate the request and manifest payloads with the workspace Node validators (`node tools/scripts/cost-estimate.mjs preflight --request <request.json>` and `node tools/scripts/validate-sku-manifest.mjs <manifest.json>`); do not search for a separate `cost-estimate-request.schema.json` or run Python `jsonschema`:
-    `node tools/scripts/cost-estimate.mjs preflight --request <request.json>`
+    Validate the request and manifest payloads with the workspace Node validators (`node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" preflight --request <request.json>` and `node "$PLUGIN_ROOT/server/scripts/validate-sku-manifest.mjs" <manifest.json>`); do not search for a separate `cost-estimate-request.schema.json` or run Python `jsonschema`:
+    `node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" preflight --request <request.json>`
 2. **Check current pricing evidence**, then delegate only when needed.
    Reuse a persisted COMPLETE worker result only after the freshness and
    full-input equivalence checks in [pricing guidance](pricing-guidance-advanced.md#evidence-reuse).

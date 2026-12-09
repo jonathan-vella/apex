@@ -94,8 +94,8 @@ Use [reliability](../../skills/apex-azure-reliability/SKILL.md) only for relevan
 
 4. For cost follow the [parent contract](../../skills/apex-azure-defaults/references/cost-estimate-parent-contract.md).
    Build the request from observed deployed resources, not the planned list; run
-   `node tools/scripts/cost-estimate.mjs preflight --request <request.json>`.
-   Invoke native `task` for `cost-estimate-subagent` only; output `07-ab-cost-estimate.json`.
+   `apex_cost(action="preflight", requestPath="<request.json>")`.
+   Invoke native `task` for `apex:cost-estimate-subagent` only; output `07-ab-cost-estimate.json`.
    Missing prices/usage block that estimate; no parent-parametric fallback or invented zero.
    Compare with design estimate and document assumptions; no claim of actual billing from retail prices.
 5. Render `07-ab-diagram.py/.png/.svg` from observed topology using shared `diagram_io.py`.

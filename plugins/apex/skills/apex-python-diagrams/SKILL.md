@@ -49,10 +49,10 @@ not an intermediate Architecture approval. Render all observed resource families
 Subscription/RG/VNet containers, encode observed versus declared/unverified edges visually via
 the compact legend (capping caveat boxes at `<= 10%` of canvas height), and never portray a
 recommendation or unverified control as deployed. For `assessment-bundle-v3` (`visual_charts: true`),
-`Architect` also runs `python3 tools/scripts/render-assessment-charts.py --project-dir agent-output/{project}`
-during `analysis` to produce `assets/02-waf-posture.{png,svg}`, `assets/03-cost-trends.{png,svg}`,
-and `assets/03-cost-drivers.{png,svg}` from `_meta/waf-scores.json` and `contracts/03-cost-management.json`,
-embedding the SVGs inline in `02-architecture-assessment.md` and `03-cost-management-report.md`.
+`Architect` also renders `assets/02-waf-posture.{png,svg}`, `assets/03-cost-trends.{png,svg}`,
+and `assets/03-cost-drivers.{png,svg}` via `diagram_io.save_figure` (see [references/waf-cost-charts.md](references/waf-cost-charts.md))
+from `_meta/waf-scores.json` and `contracts/03-cost-management.json`,
+embedding the charts inline in `02-architecture-assessment.md` and `03-cost-management-report.md`.
 
 | Step | Python diagram & chart files |
 | --- | --- |

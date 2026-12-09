@@ -15,10 +15,10 @@
 ## Enabling Debug Logs
 
 Native SDK sessions use `~/.copilot/session-state/<session-id>/events.jsonl`.
-Discover and profile only sessions matching the repository:
+Discover and profile only sessions matching the repository (resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`):
 
 ```bash
-python3 .github/skills/apex-context-management/scripts/parse-chat-logs.py \
+python3 "$PLUGIN_ROOT/skills/apex-context-management/scripts/parse-chat-logs.py" \
   --repository . --latest 1 --summary-only
 ```
 

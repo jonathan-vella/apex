@@ -15,16 +15,7 @@ The `WORKFLOW_HANDOFF_RULES` array lives **separate** from
 `VENDOR_RULES` (defect D-C5). The apex-vendor-prompting cross-check
 (`lint:vendor-prompting`) iterates only `VENDOR_RULES` against
 `apex-vendor-prompting/rules.json`; workflow-handoff rules are NOT
-added to that file. Run via:
-
-```bash
-npm run lint:workflow-handoffs            # severity-gated (warn/error)
-npm run test:workflow-handoffs            # synthetic fixture suite
-node tools/scripts/validate-agents.mjs --suggest --only=workflow-handoffs
-```
-
-`--suggest` prints unified-diff style patch comments to stdout
-without modifying files (defect D-Verification).
+added to that file. Validate workflow handoffs in the plugin repository via `npm run validate:plugins` and `npm run test:phase4`.
 
 ## Graceful degradation (D2)
 

@@ -43,7 +43,7 @@ for the caller to interpret and cite; do not turn arbitrary prose into automatic
   display name; use `Group`, not a new authentication choice. No CodeGen directory/membership/role mutations.
 3. Reuse approved tag values and required policy keys; fallback keys do not supply business values. A policy's
   exception parameters do not mandate a bypass tag. Ask only for unresolved values or actual conflicts, in one panel.
-4. Supply approved and discovered evidence to `node tools/scripts/resolve-deployment-inputs.mjs --input <snapshot>`.
+4. Supply approved and discovered evidence to `node "$PLUGIN_ROOT/server/scripts/resolve-deployment-inputs.mjs" --input <snapshot>`.
   It is read-only and does not query Azure or authorize operations. Exit 0 means resolved; exit 1 means blocked.
   Default output omits values. `--include-values` explicitly emits only resolved non-secret parameter values;
   use process-local handling, not committed rendered parameters. Never put credentials in its snapshot.

@@ -33,7 +33,7 @@ and resource-group boundaries, optional disjoint `scope.rg_attribution` (`worklo
 plus allowed read categories: configuration/topology, utilization, operations,
 cost and optionally policy. Referenced external subscriptions remain out of scope unless explicitly added.
 Do not request secrets, sign in, change credentials or broaden access automatically.
-Use `python3 tools/scripts/collect-assessment-evidence.py --project-dir agent-output/<project>` to collect
+Use `python3 "$PLUGIN_ROOT/server/python/collect-assessment-evidence.py" --project-dir agent-output/<project>` to collect
 paginated, scalar-allowlisted inventory, topology (including NSG rule summaries), configuration (including
 Storage, App Service, SQL, Key Vault, ACR, Service Bus, AKS, Container Apps, PostgreSQL, Redis, plus
 `AdvisorResources` and `SecurityResources` posture in `_meta/advisor-defender-evidence.json`), operations,
@@ -78,13 +78,13 @@ Graph 3.2 and 3.3 starts persist `assessment_run.bundle_contract: "assessment-bu
 `assessment_run.action_register`: true for Azure/combined, false for IaC unless the actual request
 contains `"action_register": true`. For `assessment-bundle-v3`, `Architect` writes `_meta/waf-checks.json`
 (`tools/schemas/assessment-waf-checks.schema.json`), computes `_meta/waf-scores.json` deterministically via
-`node tools/scripts/assessment-waf-scores.mjs compute --checks agent-output/<project>/_meta/waf-checks.json --out agent-output/<project>/_meta/waf-scores.json`,
-and runs `python3 tools/scripts/render-assessment-charts.py --project-dir agent-output/<project>` during
+`node "$PLUGIN_ROOT/server/scripts/assessment-waf-scores.mjs" compute --checks agent-output/<project>/_meta/waf-checks.json --out agent-output/<project>/_meta/waf-scores.json`,
+and runs `python3 "$PLUGIN_ROOT/server/python/render-assessment-charts.py" --project-dir agent-output/<project>` during
 `analysis` to emit `assets/02-waf-posture.{png,svg}`, `assets/03-cost-trends.{png,svg}`, and
 `assets/03-cost-drivers.{png,svg}` (embedded inline in `02-architecture-assessment.md` and
 `03-cost-management-report.md`); do not write project-local `assets/03-cost-*.py` monkey-patch wrappers around
 the shared chart renderer. When a partner or Microsoft program requires the official portal/WARP CSV export, run
-`node tools/scripts/export-waf-review-csv.mjs --project-dir agent-output/<project> [--template <Microsoft-WAF.csv>] --out agent-output/<project>/assets/04-microsoft-waf-review-export.csv`
+`node "$PLUGIN_ROOT/server/scripts/export-waf-review-csv.mjs" --project-dir agent-output/<project> [--template <Microsoft-WAF.csv>] --out agent-output/<project>/assets/04-microsoft-waf-review-export.csv`
 to export `Selected Answer` and provenance-cited `Note` rows without fabricating `"None of the above."` for unknowns.
 Do not send a guessed `bundle_contract` in the scope request.
 The reader explicitly supports graphs 3.1, 3.2 and 3.3, not arbitrary future versions.
@@ -178,7 +178,7 @@ not a second routing table. Use current `apex-recall show` and `handoff` assessm
    Bound output to `assets/03-des-diagram.{py,png,svg}` (plus at most one optional
    `assets/03-des-inventory.{py,png,svg}` companion for `>80`-resource multi-subscription scopes, keeping
    resource-family count pills inside secondary subscription cards on the primary diagram) and verify with
-   `python3 tools/scripts/validate-assessment-diagram.py --project-dir agent-output/<project>` rather than
+   `python3 "$PLUGIN_ROOT/server/python/validate-assessment-diagram.py" --project-dir agent-output/<project>` rather than
    writing custom per-project checker scripts.
    Distinguish observed, declared, inferred and unverified connections; do not adopt a redesigned topology.
    Inspect both PNG and SVG, embedded icons and legibility, not merely nonzero file size.

@@ -126,7 +126,7 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
 
 ## Workflow
 
-1. Validate the input mode using `node tools/scripts/cost-estimate.mjs preflight --request <request_path>`
+1. Validate the input mode using `apex_cost(action="preflight", requestPath="<request_path>")`
    and refuse an existing `output_path` unless `overwrite: true`. Reuse an existing COMPLETE result without writing only
    when the guidance's freshness and equivalence checks pass; otherwise report that a refresh requires overwrite authorization.
    Missing monthly billing dimensions fail before queries; never substitute zero or infer usage from unrelated traffic.

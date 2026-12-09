@@ -255,7 +255,7 @@ created. Formal Governance uses the same current full-coverage snapshot.
 For equivalent pricing scenarios:
 
 ```bash
-node tools/scripts/cost-estimate.mjs scenarios --input <verified-estimate.json> --request <scenarios.json>
+node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" scenarios --input <verified-estimate.json> --request <scenarios.json>
 ```
 
 The request maps scenario names to resource-name overrides of `quantity`/`usage_amount`.

@@ -93,11 +93,11 @@ For Assessment, use the scoped evidence and captured requirements; only ask when
 interpretation is genuinely ambiguous, and report missing targets or ownership as gaps.
 Changes to approved requirements return to their owner rather than silently redefining scope.
 
-After prerequisites, load `.github/skills/apex-azure-defaults/SKILL.md` and
-`.github/skills/apex-azure-artifacts/SKILL.md`, plus its
+After prerequisites, load [`apex-azure-defaults`](../../skills/apex-azure-defaults/SKILL.md) and
+[`apex-azure-artifacts`](../../skills/apex-azure-artifacts/SKILL.md), plus its
 `02-architecture-assessment.template.md` and `03-des-cost-estimate.template.md`.
-Load `.github/skills/apex-azure-kubernetes/SKILL.md` only for an AKS candidate;
-`.github/skills/apex-azure-upgrade/SKILL.md` only for relevant existing Functions/Redis upgrades.
+Load [`apex-azure-kubernetes`](../../skills/apex-azure-kubernetes/SKILL.md) only for an AKS candidate;
+[`apex-azure-upgrade`](../../skills/apex-azure-upgrade/SKILL.md) only for relevant existing Functions/Redis upgrades.
 Checkpoint `phase_1_prereqs`.
 
 ## Phase 2 — WAF evidence and SKU authoring

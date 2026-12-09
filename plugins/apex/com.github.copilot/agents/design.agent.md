@@ -129,9 +129,10 @@ Skills provide domain methods, not new tool permissions or role transitions.
    Bound standalone assessment deliverables to `assets/03-des-diagram.{py,png,svg}` plus **at most one**
    optional `assets/03-des-inventory.{py,png,svg}` companion sheet for `>80`-resource multi-subscription
    scopes (showing compact resource-family count badges inside secondary subscription cards on the primary
-   diagram rather than fanning out per-subscription diagram files). Validate with stock
-   `python3 tools/scripts/validate-assessment-diagram.py --project-dir agent-output/<project>` instead of
-   authoring custom per-project checker scripts.
+   diagram rather than fanning out per-subscription diagram files). Validate with the bundled validator
+   `python3 "$PLUGIN_ROOT/server/python/validate-assessment-diagram.py" --project-dir agent-output/<project>`
+   (resolving `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`) instead of authoring custom per-project
+   checker scripts.
 2. Select the nearest pattern in [apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md);
    **MUST use `dlib.py`** (`tile()`, `zone()`, `flow()`, `dataflow_key()`, `finish(..., style="aac")`)
    for Azure architecture, network, DNS, identity and swimlane diagrams — **NEVER** hand-draw architecture

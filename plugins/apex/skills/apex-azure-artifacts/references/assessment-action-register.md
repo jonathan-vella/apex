@@ -146,19 +146,19 @@ Use exact schema enum labels; there is no coercion of empty/unknown values into 
 The Node helper validates, calculates and owns publication of both views and their receipt:
 
 ```bash
-node tools/scripts/assessment-action-register.mjs validate \
+node "$PLUGIN_ROOT/server/scripts/assessment-action-register.mjs" validate \
   --root agent-output/example \
   --input agent-output/example/contracts/assessment-action-register.json \
   --as-of '<current-ISO-timestamp>'
-node tools/scripts/assessment-action-register.mjs calculate \
+node "$PLUGIN_ROOT/server/scripts/assessment-action-register.mjs" calculate \
   --root agent-output/example \
   --input agent-output/example/contracts/assessment-action-register.json \
   --as-of '<current-ISO-timestamp>'
-node tools/scripts/assessment-action-register.mjs render \
+node "$PLUGIN_ROOT/server/scripts/assessment-action-register.mjs" render \
   --root agent-output/example \
   --input agent-output/example/contracts/assessment-action-register.json \
   --as-of '<current-ISO-timestamp>'
-node tools/scripts/assessment-action-register.mjs validate-export \
+node "$PLUGIN_ROOT/server/scripts/assessment-action-register.mjs" validate-export \
   --root agent-output/example \
   --input agent-output/example/contracts/assessment-action-register.json \
   --as-of '<current-ISO-timestamp>'

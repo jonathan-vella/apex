@@ -8,8 +8,25 @@ required evidence recovery, validation and approval always take precedence.
 
 ## Cmd 1: Phase 1 — Run discovery
 
+Prefer `apex-mcp/apex_governance(action="discover")`:
+
+```json
+apex_governance({
+  "workspace": "<absolute-workspace-path>",
+  "action": "discover",
+  "args": [
+    "--project", "{project}",
+    "--subscription", "{subscription-id}",
+    "--out", "agent-output/{project}/04-governance-constraints.json",
+    "--arch", "agent-output/{project}/02-architecture-assessment.md"
+  ]
+})
+```
+
+Direct CLI fallback (resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`):
+
 ```bash
-set +H && python .github/skills/apex-azure-governance-discovery/scripts/discover.py \
+set +H && python "$PLUGIN_ROOT/skills/apex-azure-governance-discovery/scripts/discover.py" \
     --project {project} \
     --subscription {subscription-id} \
     --out agent-output/{project}/04-governance-constraints.json \

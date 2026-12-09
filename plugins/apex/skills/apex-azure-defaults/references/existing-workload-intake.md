@@ -157,7 +157,7 @@ Price recommended resources through the existing pricing owner; current SKU name
 For each pillar, cite dated evidence, distinguish current state from recommendation, state confidence and retain gaps.
 Do not score an unknown control as compliant or call a diagram a live verification.
 Assign a bounded `0–10` score whenever `>= 2` pillar-relevant checks are observed (computed deterministically via
-`node tools/scripts/assessment-waf-scores.mjs compute --checks agent-output/<project>/_meta/waf-checks.json --out agent-output/<project>/_meta/waf-scores.json`
+`node "$PLUGIN_ROOT/server/scripts/assessment-waf-scores.mjs" compute --checks agent-output/<project>/_meta/waf-checks.json --out agent-output/<project>/_meta/waf-scores.json`
 strictly over observed applicable checks with `unknown` excluded from both numerator and denominator, paired with
 explicit evidence coverage `High >=70%`, `Medium 35–69%`, `Low <35%`). Reserve `Not assessed` strictly for pillars
 with `< 2` observed checks.
@@ -167,7 +167,7 @@ uncorroborated self-attestation as passing observed checks in `_meta/waf-checks.
 surface contradictions between attested practices and observed telemetry (for example attested pipeline-only IaC vs.
 drifted portal resources, or untested recovery drills against stated RTO/RPO) directly in findings and the Action
 Register. When stakeholders require the Microsoft Well-Architected Review portal/WARP CSV, generate it offline with
-`node tools/scripts/export-waf-review-csv.mjs`.
+`node "$PLUGIN_ROOT/server/scripts/export-waf-review-csv.mjs"`.
 Classify action-register recommendations with `disposition` (`remediate_now`, `production_readiness_gap`,
 `intentional_lab_tradeoff`, `orphan_or_drift_cleanup`, or `verification_followup`) so user-declared lab/PoC
 trade-offs are distinguished from unintended drift/cost leaks and production cutover blockers. Quantify recurring

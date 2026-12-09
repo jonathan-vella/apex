@@ -48,11 +48,20 @@ pulling raw Azure REST responses into LLM context.
 
 ## Steps
 
-```bash
-python .github/skills/apex-azure-governance-discovery/scripts/discover.py \
-    --project my-project \
-    --out agent-output/my-project/04-governance-constraints.json
+Invoke via `apex-mcp/apex_governance`:
+
+```json
+apex_governance({
+  "workspace": "<absolute-workspace-path>",
+  "action": "discover",
+  "args": [
+    "--project", "my-project",
+    "--out", "agent-output/my-project/04-governance-constraints.json"
+  ]
+})
 ```
+
+*(Direct CLI fallback using `roots.pluginRoot` from `apex_health`: `python "$PLUGIN_ROOT/skills/apex-azure-governance-discovery/scripts/discover.py" --project my-project --out agent-output/my-project/04-governance-constraints.json`.)*
 
 Flags:
 

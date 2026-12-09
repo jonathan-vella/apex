@@ -30,21 +30,9 @@ Never collect project artifacts, infrastructure, credentials or dependency trees
 
 ## Procedure
 
-List workspace-scoped sessions:
-
-```bash
-python3 tools/scripts/export-sdk-logs.py --list
-```
-
-After explicit selection, export the chosen native session:
-
-```bash
-python3 tools/scripts/export-sdk-logs.py --session SELECTED_SESSION_ID
-```
-
-Repeat `--session` for additional approved sessions. Add `--include-raw`,
-`--include-workspace-logs`, `--transcript /absolute/selected-session/transcript.jsonl`
-or `--no-redact` only for the corresponding confirmed choices.
+Inspect workspace-scoped native Copilot SDK sessions under `~/.copilot/session-state/<session-id>/events.jsonl`
+(filtered by the target repository). After explicit user selection, export only the chosen session's
+approved summary/metrics — never auto-export unrequested sessions or raw transcripts without explicit consent.
 No Local `workspaceStorage`, `VSCODE_TARGET_SESSION_LOG` or `ccreq:` discovery applies.
 
 ## Outputs And Failure

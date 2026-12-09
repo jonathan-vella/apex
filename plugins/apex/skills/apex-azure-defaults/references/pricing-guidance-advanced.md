@@ -211,7 +211,7 @@ only 408, 429, 500, 502, 503 and 504 are eligible. Unknown statuses do not autho
 the ledger includes successful, empty and failed MCP calls so unchanged calls are not repeated.
 
 ```bash
-node tools/scripts/fetch-retail-price-evidence.mjs --request <request.json> --output <new-evidence.json>
+node "$PLUGIN_ROOT/server/scripts/fetch-retail-price-evidence.mjs" --request <request.json> --output <new-evidence.json>
 ```
 
 Use absolute paths for request/output or explicitly run from the workspace root. The helper exclusively creates

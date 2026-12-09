@@ -44,10 +44,10 @@ Source bytes, tool counts, and slow turns can identify investigation targets, no
 
 ### Step 1: Parse Logs
 
-Run the log parser to extract structured data to stdout (no export file):
+Run the log parser to extract structured data to stdout (resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`; no export file):
 
 ```bash
-python3 .github/skills/apex-context-management/scripts/parse-chat-logs.py \
+python3 "$PLUGIN_ROOT/skills/apex-context-management/scripts/parse-chat-logs.py" \
   --log-dir ~/.copilot/session-state/ --repository .
 ```
 

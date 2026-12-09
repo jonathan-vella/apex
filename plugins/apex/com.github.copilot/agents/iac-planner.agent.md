@@ -150,7 +150,7 @@ Reconcile policy findings into manifest rev 3 under
 Never re-derive SKUs from prose. User pins remain user pins; conflicts requiring architecture
 or pin changes return to `Architect`.
 Cross-check `requires[]` features against actual tiers; failures are must-fix.
-Render Markdown only through `node tools/scripts/render-sku-manifest-md.mjs <project>`;
+Render Markdown only through `apex_cost(action="render_sku_manifest", project="<project>")`;
 record locked status and current revision.
 
 ## Phase 2.5 — Consistency and draft inputs

@@ -265,9 +265,8 @@ tree unless `tree_hash` mismatches.
 
 - `tree_hash` — sha256 of sorted file hashes over the IaC root
   (`infra/bicep/{project}/` or `infra/terraform/{project}/`).
-  Computed by `validate-iac-handoff.mjs`.
-  Obtain it with `node tools/scripts/validate-iac-handoff.mjs --tree-hash infra/<tool>/<project>`;
-  never copy the algorithm into shell snippets. This read-only mode emits the canonical digest and file count.
+  Computed and verified by `apex_iac(action="validate_handoff")`;
+  never copy the algorithm into shell snippets.
 - `entrypoint`:
   - Bicep: `kind: bicep-main`, path to `main.bicep`, `scope: subscription`
   - Terraform: `kind: terraform-root`, path to module dir, `scope: subscription`

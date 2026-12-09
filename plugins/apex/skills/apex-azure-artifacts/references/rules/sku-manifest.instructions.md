@@ -210,7 +210,7 @@ overlays) follow the multi-stamp rules in the tooling reference.
 
 ## Derived Fields and Coverage
 
-- `sku_allowlist_snapshot` is written by `node tools/scripts/derive-sku-allowlist.mjs <project>`
+- `sku_allowlist_snapshot` is written by `node "$PLUGIN_ROOT/server/scripts/derive-sku-allowlist.mjs" <project>`
   (run by `Governance`); never hand-edit it. `services[].size` must satisfy it.
 - Pricing fields (`cost_estimate_monthly_usd`, `cost_estimated_at`) are written by
   `cost-estimate-subagent`; stale pricing or manifests produce validator warnings.
@@ -222,7 +222,7 @@ overlays) follow the multi-stamp rules in the tooling reference.
 Agents write **JSON only**; `sku-manifest.md` is a deterministic rendering by
 `tools/scripts/render-sku-manifest-md.mjs` and hand edits are overwritten. After any rev-N
 JSON mutation (Architect at Step 2, Planner at Step 4, Deploy at Step 6, As-Built at Step 7),
-run `node tools/scripts/render-sku-manifest-md.mjs <project>` and stage the MD in the same
+run `node "$PLUGIN_ROOT/server/scripts/render-sku-manifest-md.mjs" <project>` and stage the MD in the same
 commit. Pre-commit, validator and CI sync checks are described in the tooling reference.
 
 ## Anti-Patterns

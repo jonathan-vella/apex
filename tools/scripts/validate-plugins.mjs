@@ -202,7 +202,9 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(!/06[bt]-(?:bicep|terraform)-codegen/.test(raw), `Agent ${f} still references retired 06b/06t codegen agent`);
         check(!/07[bt]-(?:bicep|terraform)-deploy/.test(raw), `Agent ${f} still references retired 07b/07t deploy agent`);
         check(!/apex:(?:0[2-8]|04g)-/i.test(raw), `Agent ${f} still references retired numbered apex: agent ID`);
-        check(!raw.includes(".github/skills/apex-python-diagrams"), `Agent ${f} still references repo-local .github/skills/apex-python-diagrams (use plugin-relative ../../skills/apex-python-diagrams/ and apex_health roots.diagramScriptsDir)`);
+        check(!/\.github\/skills\/[a-z0-9-]+/i.test(raw), `Agent ${f} references repo-local .github/skills/<skill> (use plugin-relative ../../skills/<skill>/ or apex-mcp / apex_health roots)`);
+        check(!/\.github\/data\/[a-z0-9._-]+/i.test(raw), `Agent ${f} references repo-local .github/data/<file> (use apex-mcp tools)`);
+        check(!/\b(?:python3?|node)\s+tools\/scripts\//i.test(raw), `Agent ${f} invokes repo-local tools/scripts/ command (use apex-mcp tools)`);
       }
     }
   }
@@ -445,10 +447,20 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       }
       return out;
     };
+    // The 3 hashed review-contract files are pinned by validate-challenger-findings.mjs SHA checks.
+    const HASHED_REVIEW_CONTRACTS = new Set([
+      "skills/apex-azure-defaults/references/one-shot-review.md",
+      "skills/apex-azure-defaults/references/adversarial-checklists.md",
+      "skills/apex-azure-defaults/references/adversarial-review-protocol.md",
+    ]);
     for (const f of walkSkillsMd(apexSkillsDir)) {
       const rel = path.relative(coreDir, f).replaceAll("\\", "/");
       const raw = fs.readFileSync(f, "utf8");
       check(!/(?<!apex-)azure-mcp\/[a-z0-9_*-]+/.test(raw), `Skill file ${rel} still contains unprefixed azure-mcp/ reference`);
+      if (!HASHED_REVIEW_CONTRACTS.has(rel)) {
+        check(!/\b(?:python3?|node)\s+\.github\/skills\//i.test(raw), `Skill file ${rel} invokes repo-local .github/skills/ script (use apex-mcp tool or $PLUGIN_ROOT/skills/...)`);
+        check(!/\b(?:python3?|node)\s+tools\/scripts\//i.test(raw), `Skill file ${rel} invokes repo-local tools/scripts/ command (use apex-mcp tool or $PLUGIN_ROOT/server/...)`);
+      }
       if (
         rel.endsWith("/SKILL.md") ||
         rel.includes("/references/rules/") ||

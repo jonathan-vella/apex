@@ -80,7 +80,7 @@ evidence as such; do not claim full parameter/type compatibility until those che
 not verify service-side deployment rules or regional capacity. Reuse inspected exact-version evidence while current.
 
 For SQL S2 and ordinary App Service Plans, inspect concrete generated provider properties, not AVM parameter names alone.
-Use `node tools/scripts/validate-provider-payload.mjs --input <resolved-resource-array> --s2-max-bytes <approved-bytes>`
+Use `node "$PLUGIN_ROOT/server/scripts/validate-provider-payload.mjs" --input <resolved-resource-array> --s2-max-bytes <approved-bytes>`
 on a provenance-backed extraction. Unresolved expressions are unverified, not passes. Verify the SQL byte-size against
 current target-region capabilities and approved requirements; do not assume the module's 32-GiB default works for S2.
 Ordinary serverfarm network properties are not application VNet integration. Do not enable custom mode or add an ASE/Web

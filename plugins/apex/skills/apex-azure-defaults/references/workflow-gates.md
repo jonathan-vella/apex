@@ -311,7 +311,7 @@ existence and COMPLETE discovery alone do not open the gate.
 ## SKU Manifest MD ↔ JSON sync (Steps 2, 4, 6, 7)
 
 After any rev-N JSON mutation, run
-`node tools/scripts/render-sku-manifest-md.mjs <project>`. The renderer
+`node "$PLUGIN_ROOT/server/scripts/render-sku-manifest-md.mjs" <project>`. The renderer
 is the only legitimate writer of `sku-manifest.md` and fails hard on
 `current_revision` mismatch. Lefthook pre-commit auto-re-renders and
 re-stages when JSON is staged; CI runs the renderer + `git diff
@@ -319,8 +319,7 @@ re-stages when JSON is staged; CI runs the renderer + `git diff
 
 ## Decision-key registry
 
-Every `apex-recall decide --key <name>` reference in an agent file
+Every `apex_session(action="decide")` / `apex-recall decide --key <name>` reference in an agent file
 MUST appear in
 [`server/docs/decision-keys.md`](../../../server/docs/decision-keys.md).
-Validator: `node tools/scripts/validate-decision-keys.mjs`. Add new
-keys to the registry before using them in an agent file.
+Add new keys to the registry before using them in an agent file.

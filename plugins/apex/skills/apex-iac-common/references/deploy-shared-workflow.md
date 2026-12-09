@@ -39,7 +39,7 @@ IaC tree, baseline and tool/version evidence. Missing or stale evidence requires
 
 Bicep preview capture requires `--no-pretty-print --output json`; `--output json` alone may still emit human text.
 Read Azure's actual top-level `changes`, `diagnostics`, `potentialChanges` and `status` (or explicit REST properties).
-Use `node tools/scripts/summarize-deployment-preview.mjs --input <raw-json> --tool bicep|terraform
+Use `node "$PLUGIN_ROOT/server/scripts/summarize-deployment-preview.mjs" --input <raw-json> --tool bicep|terraform
 --expected-ids <approved-expanded-identities.json>`. Reconcile exact expected IDs, including child resources, from
 approved bindings, not by copying the preview itself. Exit 0 is checked coverage, 2 requires review, 1 is invalid or blocked.
 None grants apply permission. Unknown actions, diagnostics and incomplete expansion cannot become zero-change success.
@@ -97,9 +97,9 @@ The summary retains every change and emits
 unknown actions, diagnostics and potential changes retain their normal gates. Use the same bundle in both commands:
 
 ```bash
-node tools/scripts/summarize-deployment-preview.mjs --input preview.json --tool bicep \
+node "$PLUGIN_ROOT/server/scripts/summarize-deployment-preview.mjs" --input preview.json --tool bicep \
   --expected-ids expected.json --ignored-evidence bundle/ignored.json
-node tools/scripts/validate-policy-precheck.mjs precheck.json --preview preview.json --tool bicep \
+node "$PLUGIN_ROOT/server/scripts/validate-policy-precheck.mjs" precheck.json --preview preview.json --tool bicep \
   --expected-ids expected.json --ignored-evidence bundle/ignored.json
 ```
 

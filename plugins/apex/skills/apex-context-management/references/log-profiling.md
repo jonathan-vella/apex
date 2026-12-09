@@ -9,23 +9,22 @@ multi-log baselining workflow under
 
 ## Quick start
 
+Resolve `PLUGIN_ROOT` via `apex_health` (`roots.pluginRoot`):
+
 ```sh
-# Plain-text summary
-python3 tools/scripts/profile_debug_log.py ~/.copilot/session-state/SELECTED_SESSION_ID/events.jsonl
+# Workspace-scoped session summary (self-contained JSONL profiler)
+python3 "$PLUGIN_ROOT/skills/apex-context-management/scripts/parse-chat-logs.py" --repository . --latest 1 --summary-only
 
-# Machine-readable JSON
-python3 tools/scripts/profile_debug_log.py ~/.copilot/session-state/SELECTED_SESSION_ID/events.jsonl --json
-
-# npm alias (parity with other repo scripts)
-npm run profile:debug-log -- ~/.copilot/session-state/SELECTED_SESSION_ID/events.jsonl
+# Profile a specific native session log
+python3 "$PLUGIN_ROOT/skills/apex-context-management/scripts/parse-chat-logs.py" --repository . --log ~/.copilot/session-state/SELECTED_SESSION_ID/events.jsonl
 ```
 
 ## What it extracts
 
-For a discussion-only acceptance probe, use the payload-free JSON mode:
+For a discussion-only summary probe, pass `--summary-only`:
 
 ```sh
-python3 tools/scripts/profile_debug_log.py tmp/probe.json --probe-evidence
+python3 "$PLUGIN_ROOT/skills/apex-context-management/scripts/parse-chat-logs.py" --repository . --latest 1 --summary-only
 ```
 
 This omits instructions, tool arguments/results and paths, records the input log's SHA-256,
@@ -96,7 +95,7 @@ into one document:
 mkdir -p agent-output/_baselines
 for log in logs/test04-01.json logs/agent-debug-log-*.json tmp/agent-debug-log-*.json; do
   echo "=== ${log} ==="
-  python3 tools/scripts/profile_debug_log.py "${log}" --json
+  python3 "$PLUGIN_ROOT/skills/apex-context-management/scripts/parse-chat-logs.py" --repository . --log "${log}" --summary-only
 done > agent-output/_baselines/profile-runs.jsonl
 ```
 

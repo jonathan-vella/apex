@@ -138,7 +138,7 @@ At the consuming phase load the L0
 [envelope contract](../../skills/apex-azure-defaults/references/governance-discovery.md),
 artifact skill/template, inline-resolution and review guidance below.
 Only query Microsoft documentation to clarify a specific unclassified effect, at most once per discovery phase.
-Use `.github/skills/apex-iac-common/SKILL.md` bounded retry for discovery/reconciliation failures;
+Use [`apex-iac-common`](../../skills/apex-iac-common/SKILL.md) bounded retry for discovery/reconciliation failures;
 its existing cap does not authorize a substitute region, policy or scope.
 
 ## Phase 0 — Resume, baseline and cache
@@ -150,18 +150,19 @@ envelope, verified signature, valid exemptions, timezone-aware timestamp, positi
 An unchanged accepted gate needs no repeated question.
 
 - Explicit Refresh Governance/re-run/rediscover, TTL expiry or signature drift forces live
-  `discover.py --refresh`; do not short-circuit through baseline/cache or reuse old confirmations.
+  `apex_governance(action="discover", args=[..., "--refresh"])`; do not short-circuit through baseline/cache or reuse old confirmations.
 - If only review is stale/missing, reuse valid discovery, but review may run only within its existing
   allowance. Exhausted review budget returns to the interactive parent for owner resolution.
-- Otherwise inspect the committed subscription entry, when present, from
-  `.github/data/governance-policy-baseline.json.gz` using the owning baseline helper.
+- Otherwise inspect any committed subscription baseline entry, when present, using the bundled
+  `python3 "$PLUGIN_ROOT/server/python/governance_baseline.py"` helper (resolving `PLUGIN_ROOT` via
+  `apex_health` `roots.pluginRoot`; never hardcode repo-local `.github/data/` paths).
   Read the complete subscription entry for comparison, including every Tags-category finding;
   a single selector can miss Deny/Modify tag spelling drift.
   A missing entry is not a blocker for live discovery and must not be fabricated.
 - Apply [baseline eligibility/consent](../../skills/apex-azure-governance-discovery/references/baseline-check.md).
   Eligible baseline selection requires consent; missing/ineligible/declined baseline takes the live path.
   Cached rendering produces a fresh preview, not reused annotated Markdown.
-- `discover.py` handles project cache-first reuse. Only a COMPLETE, scope/signature/TTL-valid
+- `apex_governance(action="discover")` handles project cache-first reuse. Only a COMPLETE, scope/signature/TTL-valid
   envelope may be reused; malformed, future-dated or expired metadata requires live discovery.
 
 Keep scratch inside the workspace, not system temporary directories.
@@ -169,28 +170,34 @@ Checkpoint `phase_0_4_resume_check`.
 
 ## Phase 1 — Deterministic discovery
 
-Run directly with the confirmed subscription, including every refresh:
+Run directly via `apex-mcp/apex_governance` with the confirmed subscription, including every refresh:
 
-```bash
-set +H && python .github/skills/apex-azure-governance-discovery/scripts/discover.py \
-  --project <project> --subscription "<confirmed-subscription-id>" \
-  --out agent-output/<project>/04-governance-constraints.json \
-  --arch agent-output/<project>/02-architecture-assessment.md
+```json
+apex_governance({
+  "workspace": "<absolute-workspace-path>",
+  "action": "discover",
+  "args": [
+    "--project", "<project>",
+    "--subscription", "<confirmed-subscription-id>",
+    "--out", "agent-output/<project>/04-governance-constraints.json",
+    "--arch", "agent-output/<project>/02-architecture-assessment.md"
+  ]
+})
 ```
 
-Add `--refresh` when required. Defender auto-assignments are included by default.
+Append `"--refresh"` to `args` when required. Defender auto-assignments are included by default.
 Legacy `--exclude-defender-auto` requires explicit filtered-coverage scope and is not full coverage.
 Use [discovery output rules](../../skills/apex-azure-governance-discovery/references/discover-output.md).
-Read the first stdout JSON status line; the remaining preview is user-facing, not bulk model input.
+Read the returned JSON status payload; the rendered preview is user-facing, not bulk model input.
 
-- `COMPLETE`/exit 0 proceeds to artifacts without another boundary question.
-- `PARTIAL`/exit 1 reports missing coverage and blocks approval/completion.
-- `FAILED`/exit 2 or bad arguments/exit 3 reports the actual failure; do not fabricate success,
+- `COMPLETE` proceeds to artifacts without another boundary question.
+- `PARTIAL` reports missing coverage and blocks approval/completion.
+- `FAILED` or invalid arguments reports the actual failure; do not fabricate success,
   change credentials or retry an authentication failure as a policy result.
 - Verify inherited traversal and L0 self-check/completeness, not assignment count alone.
   A COMPLETE zero-assignment result is valid; do not retry or invent policies.
 
-Record every Deny blocker with `apex-recall finding`; use the runbook's bulk path when appropriate.
+Record every Deny blocker with `apex_session(action="finding")`; use the batch path when appropriate.
 Persist the generated `discovery_metadata.completeness_signature` as `discovery_signature`
 on both live/cached paths. That new value does not attest old confirmations.
 Checkpoint `phase_1_discovery`.
@@ -203,14 +210,16 @@ requirements, not automatic Deny findings. Missing runtime proof for not-yet-dep
 not itself a design violation. Material residency, security, cost or exception gaps still require owner evidence/decision.
 Batch genuine missing choices/read scope once; do not broaden discovery, infer a policy waiver or reprice unchanged scope.
 
-Load `.github/skills/apex-azure-artifacts/SKILL.md` and its
+Load [`apex-azure-artifacts`](../../skills/apex-azure-artifacts/SKILL.md) and its
 `04-governance-constraints.template.md`.
 Use compact script `findings[]`/targeted JSON selectors, not raw definitions or whole large snapshots.
 Before authoring, form a compact structured outline; use context compression only as needed.
 
 1. Preserve the generated preview's populated H2s/tables and fill only annotations; otherwise use
    the full canonical template. Use editing tools, not shell content writes.
-2. Validate generated JSON and its schema/contract. Do not regenerate JSON manually.
+2. Validate generated JSON and its schema/contract via
+   `apex_governance(action="validate_snapshot", args=["--validate-only", "--project", "<project>", "--subscription", "<confirmed-subscription-id>", "--out", "agent-output/<project>/04-governance-constraints.json"])`.
+   Do not regenerate JSON manually.
    Add only authorized architecture mappings, resolutions or structured override annotations;
    deterministic extraction defects return to their code owner and regenerated evidence.
 3. Compare `network_constraints` with Architect VNet/CIDR/subnet/NSG/route/public-IP decisions.
@@ -218,8 +227,8 @@ Before authoring, form a compact structured outline; use context compression onl
    Deferred VNet planning produces a should-fix informational finding, not a fabricated compliant plan.
 4. Read `sku-manifest.json` and report Deny/Audit SKU violations against service IDs.
    Keep `services[]` and `revisions[]` unchanged. Run
-   `node tools/scripts/derive-sku-allowlist.mjs <project> --check-only`;
-   invoke full projection only when SKU restrictions apply. Only the derived snapshot may change.
+   `apex_cost(action="derive_sku_allowlist", project="<project>", checkOnly=true)`;
+   invoke full projection (`checkOnly=false`) only when SKU restrictions apply. Only the derived snapshot may change.
 5. Describe confirmed planned resource groups as an informational lifecycle handoff, not a should-fix.
    Do not tell Planner to wait for creation or re-run subscription discovery merely because names are decided.
    Preserve inherited constraints and require later intended-scope/deployment checks under the lifecycle contract.

@@ -94,7 +94,7 @@ Name each new confirmation with the next unused N (any integer ≥ 2, not capped
 use `overwrite: false`; never overwrite an earlier pass file to reuse its number. Stage 1/2 in-place reruns are the
 bounded fix loop, not confirmations.
 
-Validate the selected review with `node tools/scripts/validate-challenger-findings.mjs --verify-cache <review-path>`.
+Validate the selected review with `node "$PLUGIN_ROOT/server/scripts/validate-challenger-findings.mjs" --verify-cache <review-path>`.
 After explicit human approval, complete with:
 
 ```bash
@@ -126,7 +126,7 @@ replace them with custom Status, Locked Plan, Review Evidence or Next Action hea
 Editor diagnostics and a line-width scan do not verify this artifact contract. Run these explicit agent-safe checks
 after the final README/handoff edit, from the verified workspace root:
 
-Prefer `node tools/scripts/render-session-handoff.mjs --project <project> --owner "<exact agent name>" --operation
+Prefer `node "$PLUGIN_ROOT/server/scripts/render-session-handoff.mjs" --project <project> --owner "<exact agent name>" --operation
 "<authorized scope>"` to preview the canonical handoff. `--write` is an explicit edit; replacing an existing handoff
 requires `--expected-sha <current file SHA>`. Review user-owned content before authorizing replacement. Overflow or
 unresolved selected evidence blocks rendering; reconcile the owner inputs instead of dropping blockers.

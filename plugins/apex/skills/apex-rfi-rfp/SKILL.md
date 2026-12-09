@@ -27,36 +27,37 @@ Deliver source-verified, commercially guarded Azure RFI, RFP, and Best and Final
 ## Prerequisites
 
 - **Runtime & Packages**: Python 3.14+ (`requires-python >=3.14`) and `openpyxl` (required by `extract_pursuit_sources.py`, `xlsx_ast_cache.py`, and `verify_pursuit_package.py`; installed via repository `requirements.txt`); optional `pypdf` (or `pdftotext` CLI) for `.pdf` text extraction and optional `python-pptx` for `--scaffold-pptx` executive slide generation.
-- **Hard Capability Stop Rule (`RD-09`)**: Retail pricing MUST route through `cost-estimate-subagent` (`cost-estimate-v2` or `retail-rate-quote-v1`) and `node tools/scripts/cost-estimate.mjs`. Plan review (`rom_architecture_pack`) requires `rubber-duck`, and generator/workbook verification requires `code-review`. If a required worker is unavailable in the active harness, **STOP** and report the missing capability—never invent inline retail prices or self-certify reviews.
+- **Hard Capability Stop Rule (`RD-09`)**: Retail pricing MUST route through `apex:cost-estimate-subagent` (`cost-estimate-v2` or `retail-rate-quote-v1`) and `apex-mcp/apex_cost`. Plan review (`rom_architecture_pack`) requires `rubber-duck`, and generator/workbook verification requires `code-review`. If a required worker is unavailable in the active harness, **STOP** and report the missing capability—never invent inline retail prices or self-certify reviews.
 - **Authorization Boundary (`RD-09`)**: Loading this skill never authorizes `git commit`, `git push`, branch/PR creation, or external customer release.
-- **Question Batching**: Validate every `#tool:ask_user` payload before display using `python3 tools/scripts/validate_question_batching.py --form <form.json> --context <context.json> --require-context`.
+- **Question Batching**: Validate every `#tool:ask_user` payload before display using `apex_requirements(action="validate_question_form", form=<form-json>, context=<context-json>, requireContext=true)`.
 - **Sensitivity & Derived-Data Gate (`RD-05`)**: Derived `.md`, `.xlsx`, `.pptx`, and `.png` outputs retain customer-sensitive data even when raw originals are excluded. External packaging requires explicit sensitivity-label owner approval (`--acknowledge-purview-clearance "<ref>"`) or reviewed anonymization, plus an AI-assistance validation notice.
 
 ## Step-by-Step Workflows
 
+Resolve `PLUGIN_ROOT` via `apex_health` (`roots.pluginRoot`) before invoking bundled helper scripts below.
+
 1. **Archive & Extract Read-Only Inputs** — Hash customer files into `_meta/source-manifest.json` before analysis and never mutate originals:
 
    ```bash
-   python3 .github/skills/apex-rfi-rfp/scripts/extract_pursuit_sources.py \
+   python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/extract_pursuit_sources.py" \
      --source-dir <customer-inputs> \
      --manifest-out agent-output/<project>/_meta/source-manifest.json \
      --markdown-out agent-output/<project>/_meta/extracted-sources.md
    ```
 
 2. **Confirm Mode, Persona & Scope Guardrails** — Load [`references/pursuit-modes-and-workflows.md`](references/pursuit-modes-and-workflows.md) and [`references/commercial-and-raci-guardrails.md`](references/commercial-and-raci-guardrails.md). Enforce **Compliance Wins Over Cost + Zero Over-Engineering**: run an explicit Keep-vs-Discard scope audit and default to **single-region multi-AZ** (`swedencentral`, with `germanywestcentral` failover only when multi-region DR is mandated, and `westeurope` for Static Web Apps). For `rom_architecture_pack`, author the compaction-proof plan from [`templates/pursuit-exec-plan.template.md`](templates/pursuit-exec-plan.template.md) and run `rubber-duck` before `WS1`–`WS6`.
-3. **Price & Audit SKUs Fail-Closed (`RD-02`, `RD-07`)** — Load [`references/pricing-and-workbook-engineering.md`](references/pricing-and-workbook-engineering.md). Dispatch `cost-estimate-subagent` (`purpose: "monthly-estimate"` or `purpose: "rate-quote"`), validate via `node tools/scripts/cost-estimate.mjs`, verify target-region and zone SKU availability, and run supplemental RI, Savings Plan, tiered-meter, and retirement checks (failing closed as `UNRESOLVED`, never `$0.00`):
+3. **Price & Audit SKUs Fail-Closed (`RD-02`, `RD-07`)** — Load [`references/pricing-and-workbook-engineering.md`](references/pricing-and-workbook-engineering.md). Dispatch `apex:cost-estimate-subagent` (`purpose: "monthly-estimate"` or `purpose: "rate-quote"`), validate `monthly-estimate` via `apex_cost(action="validate_estimate")` or `rate-quote` via `node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" validate-quote --input <rate-quote.json> --request <request.json>`, verify target-region and zone SKU availability, and run supplemental RI, Savings Plan, tiered-meter, and retirement checks (failing closed as `UNRESOLVED`, never `$0.00`):
 
    ```bash
-   python3 .github/skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py \
+   python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py" \
      --validate-bundle agent-output/<project>/contracts/pursuit-cost-estimate.json \
-     --deprecations-file .github/data/azure-deprecations.json \
      --out agent-output/<project>/_meta/sku-rate-audit.json
    ```
 
 4. **Generate Deterministically & Verify Excel AST / OOXML (`RD-03`, `RD-04`)** — Never hand-edit derived `.xlsx`, `.pptx`, `.png`/`.svg`, `.md` ROM tables, or `.zip` archives. Update generator scripts, evaluate supported formulas with Excel `ROUND_HALF_UP`, write typed `<v>` caches, check `<=255`-char headers/footers, and run `--compare-template` for customer BAFO schedules:
 
    ```bash
-   python3 .github/skills/apex-rfi-rfp/scripts/xlsx_ast_cache.py \
+   python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/xlsx_ast_cache.py" \
      --workbook agent-output/<project>/deliverables/commercial-schedule.xlsx \
      --compare-template <customer-schedule.xlsx> \
      --report agent-output/<project>/_meta/xlsx-audit.json
@@ -65,9 +66,9 @@ Deliver source-verified, commercially guarded Azure RFI, RFP, and Best and Final
 5. **Coexist Safely in `agent-output/{project}/`, Cite & Package (`RD-05`, `RD-07`)** — Load [`references/citation-and-audit-checklist.md`](references/citation-and-audit-checklist.md). Author `agent-output/{project}/README.md` from [`templates/pursuit-readme.template.md`](templates/pursuit-readme.template.md) with the exact 5 `PROJECT-README` H2s stating no numbered delivery step completion is asserted, avoid reserved delivery-step filenames, verify parity, and gate release packaging:
 
    ```bash
-   python3 .github/skills/apex-rfi-rfp/scripts/verify_pursuit_package.py \
+   python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/verify_pursuit_package.py" \
      --project-dir agent-output/<project> && \
-   python3 .github/skills/apex-rfi-rfp/scripts/package_pursuit.py \
+   python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/package_pursuit.py" \
      --project-dir agent-output/<project> \
      --exclude-restricted-originals \
      --acknowledge-purview-clearance "<approval-ref>"

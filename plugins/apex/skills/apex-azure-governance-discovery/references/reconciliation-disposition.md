@@ -162,7 +162,7 @@ test "$(wc -l < agent-output/<project>/00-handoff.md)" -lt 60
 Run strict review verification before presenting the approval gate, using the explicitly selected review path:
 
 ```bash
-node tools/scripts/validate-challenger-findings.mjs --verify-cache <selected-findings-path>
+node "$PLUGIN_ROOT/server/scripts/validate-challenger-findings.mjs" --verify-cache <selected-findings-path>
 ```
 
 `--verify-cache` belongs to this Node validator, not `apex-recall show`, `complete-step` or `transition`.

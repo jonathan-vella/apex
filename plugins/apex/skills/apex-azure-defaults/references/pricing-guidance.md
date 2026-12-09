@@ -59,9 +59,9 @@ The output argument identifies this estimate's owned result/evidence scope, not 
 Reserve a unique call identity, mark the actual dispatch, then capture its native response immediately:
 
 ```bash
-node tools/scripts/cost-estimate.mjs reserve-query \
+node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" reserve-query \
   --request <request.json> --query <query.json> --output <estimate.json> --call-id <query-id>
-node tools/scripts/cost-estimate.mjs issue-query \
+node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" issue-query \
   --request <request.json> --query <query.json> --output <estimate.json> --call-id <query-id>
 ```
 
@@ -69,7 +69,7 @@ Invoke `pricing_get` through its actual tool between issue and capture, retainin
 Capture the actual offloaded response file without rewriting its bytes:
 
 ```bash
-node tools/scripts/cost-estimate.mjs capture-response \
+node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" capture-response \
   --request <request.json> --query <query.json> --output <estimate.json> --call-id <query-id> \
   --response <actual-native-response-file> --native-call-id <actual-native-call-id>
 ```
@@ -82,10 +82,10 @@ Only the pricing worker runs these helpers for owner-authorized pricing.
 Monthly publication uses `publish`, then `validate`; rate quotes use their separate validator:
 
 ```bash
-node tools/scripts/cost-estimate.mjs publish \
+node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" publish \
   --draft <owned-draft.tmp> --output <owned-output.json> --request <original-request.json>
-node tools/scripts/cost-estimate.mjs validate --input <monthly-estimate.json> --request <original-request.json>
-node tools/scripts/cost-estimate.mjs validate-quote --input <rate-quote.json> --request <original-request.json>
+node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" validate --input <monthly-estimate.json> --request <original-request.json>
+node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" validate-quote --input <rate-quote.json> --request <original-request.json>
 ```
 
 Only a current monthly estimate may use the existing optional manifest writeback.

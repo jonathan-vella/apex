@@ -108,8 +108,8 @@ lefthook `artifact-validation` hook — do not duplicate that check here.
 | `*.json`                                   | `python -m json.tool <file> >/dev/null`                             |
 | `*.bicep`                                  | `bicep build --stdout <file> >/dev/null`                            |
 | `*.tf`                                     | `terraform fmt -check <file>` + `terraform validate` (in module dir) |
-| `challenge-findings-*.json` (sidecar JSON) | `node tools/scripts/validate-challenger-findings.mjs <file>`        |
-| `challenge-findings-*-decisions.json` (per-finding sidecar) | `node tools/scripts/validate-challenge-findings-decisions.mjs <file>` |
+| `challenge-findings-*.json` (sidecar JSON) | `apex_review(action="validate")`        |
+| `challenge-findings-*-decisions.json` (per-finding sidecar) | `apex_review(action="validate_decisions")` |
 | `*.md` (step artifacts)                    | `apex_iac(action="check_h2_order", workspace=<absWorkspace>, project=<project>, artifact=<filename>)` |
 
 Fail closed: if the validator exits non-zero, fix the artifact and

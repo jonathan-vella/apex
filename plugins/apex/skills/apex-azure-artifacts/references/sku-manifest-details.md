@@ -32,7 +32,7 @@ then skips with info instead of erroring (an empty sentinel is an error). Remove
 
 `Governance` derives a normalized SKU allowlist projection from
 `04-governance-constraints.json` after Phase 2 by invoking
-`node tools/scripts/derive-sku-allowlist.mjs <project>`. The script
+`node "$PLUGIN_ROOT/server/scripts/derive-sku-allowlist.mjs" <project>`. The script
 walks `findings[]` for `effect: "deny"` entries whose
 `azurePropertyPath` ends in `.sku.name` / `.skuName` / `.sku_name` /
 `.vmSize`, maps `resource_types[]` to canonical service names, and
