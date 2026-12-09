@@ -13,7 +13,15 @@ master with embedded official Azure v23 vector `<symbol>` icons and a
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 ```
 
@@ -36,7 +44,15 @@ uses `snet-app` for outbound VNet integration; no delegated data subnet is neede
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()
@@ -136,7 +152,15 @@ key panel and architectural callout card.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()
@@ -217,7 +241,15 @@ Uses three horizontal bands to separate:
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()
@@ -272,7 +304,15 @@ and a Private Endpoint NIC.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()
@@ -314,7 +354,15 @@ service icons.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()
@@ -377,7 +425,15 @@ without VNet peering rows:
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()
@@ -431,7 +487,15 @@ Preferred style for technical design (`03-des-diagram`), runtime (`04-runtime-di
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+import os
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_SCRIPTS = next(p for p in [
+    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+    Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+    Path(".github/skills/apex-python-diagrams/scripts"),
+] if p.is_dir())
+sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()

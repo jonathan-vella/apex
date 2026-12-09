@@ -1164,6 +1164,12 @@ export function createApexMcpServer(): McpServer {
         nodeParts[0] > 26 ||
         (nodeParts[0] === 26 && (nodeParts[1] > 13 || (nodeParts[1] === 13 && nodeParts[2] >= 1)));
 
+      const diagramScriptsDir = [
+        path.join(pluginRoot, "skills", "apex-python-diagrams", "scripts"),
+        path.join(pluginRoot, "plugins", "apex", "skills", "apex-python-diagrams", "scripts"),
+      ].find((candidate) => fs.existsSync(path.join(candidate, "dlib.py")))
+        ?? path.join(pluginRoot, "skills", "apex-python-diagrams", "scripts");
+
       const payload: Record<string, unknown> = {
         ok: nodeMeetsMin && python.meetsMinimum && python.fts5Available,
         pluginVersion: SERVER_VERSION,
@@ -1179,6 +1185,7 @@ export function createApexMcpServer(): McpServer {
         },
         roots: {
           pluginRoot,
+          diagramScriptsDir,
           pluginData,
           privateStateRoot,
           recallCacheVersion: cacheInfo.version,

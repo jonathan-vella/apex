@@ -112,6 +112,8 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.equal(health.structuredContent.python.meetsMinimum, true);
   assert.equal(health.structuredContent.python.fts5Available, true);
   assert.equal(health.structuredContent.azureMcp.pinnedVersion, "3.0.0");
+  assert.ok(health.structuredContent.roots.diagramScriptsDir);
+  assert.equal(fs.existsSync(path.join(health.structuredContent.roots.diagramScriptsDir, "dlib.py")), true);
 
   // 3. apex_session (brownfield init + reindex + handoff)
   const initRes = await server.request("tools/call", {

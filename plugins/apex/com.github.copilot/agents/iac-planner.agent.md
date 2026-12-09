@@ -217,9 +217,10 @@ Honor the [cost baseline](../../skills/apex-azure-defaults/references/cost-alert
 budget, cost Action Group and subscription anomaly unless valid minimal/deferred mode.
 Resolve scope, existing Action Group and Owner fallback with read-only checks.
 Mirror Architect subnet planning; live existing-VNet divergence is an explicit exception, not silent drift.
-Load `.github/skills/apex-python-diagrams/SKILL.md`; generate and execute
-`04-dependency-diagram.{py,png,svg}` and `04-runtime-diagram.{py,png,svg}`
-using shared `diagram_io.py`, with embedded SVG assets and legible paired renders.
+Load [apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md) (resolve `dlib.py` via `roots.diagramScriptsDir`
+from `apex_health`); generate and execute `assets/04-dependency-diagram.{py,png,svg}` and
+`assets/04-runtime-diagram.{py,png,svg}` using `dlib.py` (`style="aac"`), with embedded official Azure SVG
+icons and legible 4K PNG renders.
 Checkpoint `phase_4_diagrams`.
 
 Before review and after each repair, run explicit-path validators from the feasibility reference:

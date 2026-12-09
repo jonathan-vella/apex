@@ -21,9 +21,8 @@ WAF/cost/compliance charts via [`scripts/diagram_io.py`](scripts/diagram_io.py).
 
 ## Prerequisites
 
-```bash
-pip install cairosvg matplotlib pillow diagrams graphviz && apt-get install -y graphviz
-```
+- **Architecture / network / identity / swimlane diagrams (`dlib.py`)**: **Zero `pip` packages required** — pure Python stdlib generates the editable `1920×1080` SVG with official Microsoft Azure v23 `<symbol>` icons, and `dlib.finish()` renders the `3840×2160` 4K PNG via `cairosvg` if installed or automatically falls back to headless Microsoft Edge / Chromium (pre-installed on Windows/macOS/Linux). **NEVER** fall back to hand-drawn `matplotlib` `FancyBboxPatch` rectangles for architecture diagrams.
+- **Quantitative WAF / cost charts (`diagram_io.save_figure`)**: requires `matplotlib` (`pip install matplotlib`).
 
 ## Routing Guide
 
@@ -74,11 +73,20 @@ Draw the approved specification faithfully; never redesign or invent unapproved 
 * **Executive / Bid Overview Slide (for RFI/RFP briefings and capability overviews)**: Use horizontal `card()` tiles, semantic tinted `sub()` / `rg()` frames, `arr()` connectors, and a bottom 5-stage `chevron()` summary bar (`gen02` pattern).
 
 1. **Inspect scope & choose pattern**: Read the architecture/plan specification for exact titles, resource names, CIDRs, boundaries, and connectors. Consult [`references/common-patterns.md`](references/common-patterns.md) for the closest template (AAC hub-spoke + observability with numbered dataflows, executive overview, private DNS, identities/telemetry, or swimlanes).
-2. **Author `.py` using AAC primitives (or semantic topology spec)**:
+2. **Author `.py` using AAC primitives (with portable plugin-path resolution — never hardcode `.github/skills/` alone)**:
    ```python
-   import sys
+   import os, sys
    from pathlib import Path
-   sys.path.insert(0, str(Path(".github/skills/apex-python-diagrams/scripts").resolve()))
+   _ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+   _SCRIPTS = next(
+       p for p in [
+           *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+           Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+           Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+           Path(".github/skills/apex-python-diagrams/scripts"),
+       ] if p.is_dir()
+   )
+   sys.path.insert(0, str(_SCRIPTS.resolve()))
    from dlib import *  # noqa: F403
 
    reset()
@@ -88,8 +96,9 @@ Draw the approved specification faithfully; never redesign or invent unapproved 
    add(tile(440, 260, "dnsresolver", "DNS Private Resolver", node_id="dns-hub", parent_id="vnet-hub"))
    add(flow([(260, 260), (380, 260)], step=1, style="private", source_id="fw-hub", target_id="dns-hub"))
    add(dataflow_key(40, 920, 1840, [(1, "Hub firewall proxies private DNS resolution.")]))
-   finish("agent-output/{project}/04-runtime-diagram", "Runtime Architecture & Private Connectivity", style="aac")
+   finish("agent-output/{project}/assets/04-runtime-diagram", "Runtime Architecture & Private Connectivity", style="aac")
    ```
+   *(You can also get the exact `diagramScriptsDir` path from `apex_health`.)*
 3. **Run & check overflow warnings**: Execute `python3 agent-output/{project}/<name>.py`. `dlib.t()` prints `WARN overflow:` lines whenever estimated text width exceeds `mw`. Fix every warning by wrapping text or widening the container — never shrink text below `12px`. `tile()` and `zone()` enforce `strict=True` exact icon matching so invalid icon keys fail immediately with suggestions.
 4. **Inspect the rendered PNG & SVG**: View the rendered `.png` to verify zero overlapping labels, uncrossed arrows, and clean visual hierarchy. Note: if the `view` tool caches by path, copy the PNG to a unique preview filename, inspect it, and remove the temporary preview afterward.
 

@@ -202,6 +202,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(!/06[bt]-(?:bicep|terraform)-codegen/.test(raw), `Agent ${f} still references retired 06b/06t codegen agent`);
         check(!/07[bt]-(?:bicep|terraform)-deploy/.test(raw), `Agent ${f} still references retired 07b/07t deploy agent`);
         check(!/apex:(?:0[2-8]|04g)-/i.test(raw), `Agent ${f} still references retired numbered apex: agent ID`);
+        check(!raw.includes(".github/skills/apex-python-diagrams"), `Agent ${f} still references repo-local .github/skills/apex-python-diagrams (use plugin-relative ../../skills/apex-python-diagrams/ and apex_health roots.diagramScriptsDir)`);
       }
     }
   }

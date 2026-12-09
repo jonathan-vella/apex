@@ -102,7 +102,7 @@ Standalone assessment uses its authorized brief and validated analysis, with opt
 when captured. It needs no intermediate human Architecture approval. Draw unknown paths as unknown,
 not speculative topology; final report acceptance follows diagram generation and independent review.
 
-Read `.github/skills/apex-azure-defaults/SKILL.md` for baseline constraints.
+Read [apex-azure-defaults](../../skills/apex-azure-defaults/SKILL.md) for baseline constraints.
 Use the [scope gate](../../skills/apex-azure-defaults/references/workflow-gates.md#design-step-3--phase-00-artifact-scope-one-time-gate):
 reuse valid `design_scope`; otherwise ask Diagrams only / ADRs only / Both.
 An explicit current request may supply the answer; do not ask again.
@@ -111,9 +111,9 @@ Record `design_scope=diagrams|adrs|both` through recall and, for diagrams,
 Checkpoint `phase_1_prereqs`.
 
 Load only the selected branch's skill:
-`.github/skills/apex-python-diagrams/SKILL.md` for diagrams,
-`.github/skills/apex-azure-adr/SKILL.md` for ADRs.
-Load `.github/skills/apex-azure-artifacts/SKILL.md` only when writing a requested cost estimate.
+[apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md) for diagrams,
+[apex-azure-adr](../../skills/apex-azure-adr/SKILL.md) for ADRs.
+Load [apex-azure-artifacts](../../skills/apex-azure-artifacts/SKILL.md) only when writing a requested cost estimate.
 Skills provide domain methods, not new tool permissions or role transitions.
 
 ## Diagram generation
@@ -132,12 +132,17 @@ Skills provide domain methods, not new tool permissions or role transitions.
    diagram rather than fanning out per-subscription diagram files). Validate with stock
    `python3 tools/scripts/validate-assessment-diagram.py --project-dir agent-output/<project>` instead of
    authoring custom per-project checker scripts.
-2. Select the nearest pattern in the diagrams skill; prefer `dlib` (`scripts/dlib.py`) for
-   architecture, network, DNS, identity and swimlane diagrams, and `matplotlib` (`save_figure`)
-   for quantitative charts. For large topologies use an overview and focused region/workload diagrams.
-3. Write `03-des-diagram.py` with explicit paths and readable labels/boundaries.
-   Import `dlib` (`finish`) or `render_dlib`, `save_figure`, `diagram_kwargs`, `render_graphviz`
-   from shared `scripts/diagram_io.py`; do not bypass the helpers to render directly.
+2. Select the nearest pattern in [apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md);
+   **MUST use `dlib.py`** (`tile()`, `zone()`, `flow()`, `dataflow_key()`, `finish(..., style="aac")`)
+   for Azure architecture, network, DNS, identity and swimlane diagrams — **NEVER** hand-draw architecture
+   diagrams with `matplotlib` `FancyBboxPatch` boxes. `dlib.py` requires **zero `pip` packages** (pure Python
+   stdlib for SVG with embedded official Microsoft Azure v23 `<symbol>` icons + headless Microsoft Edge/Chromium
+   for `3840×2160` 4K PNGs). Use `matplotlib` (`save_figure`) only for quantitative charts.
+   For large topologies use an overview and focused region/workload diagrams.
+3. Write `assets/03-des-diagram.py` with explicit paths and readable labels/boundaries.
+   Locate `dlib.py` / `diagram_io.py` via `roots.diagramScriptsDir` from `apex_health` (or the portable
+   resolver in `apex-python-diagrams/SKILL.md` — never a hardcoded repo-local `.github/skills/` path);
+   do not bypass `dlib.finish` / `diagram_io.save_figure` to render directly.
 4. Run the source, fix any `WARN overflow:` hints, and verify non-empty `03-des-diagram.png`
    and `03-des-diagram.svg`. For legacy `diagrams`, call `embed_svg_images` after the Diagram
    context exits. SVG icons must be embedded `<symbol>` definitions or data URIs, not package-local paths.

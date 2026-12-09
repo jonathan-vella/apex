@@ -12,11 +12,29 @@ Every generator script must import `save_figure` from the shared helper so PNG
 and SVG are produced atomically with one call:
 
 ```python
+import os
 import sys
 from pathlib import Path
 
-# Add the apex-python-diagrams scripts/ folder to sys.path so the helper is importable.
-SCRIPTS = Path(".github/skills/apex-python-diagrams/scripts")
+# Resolve apex-python-diagrams/scripts across installed plugin and repo layouts (or use roots.diagramScriptsDir from apex_health).
+_ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+SCRIPTS = next(
+    p
+    for p in [
+        *(
+            [
+                Path(_ROOT) / "skills/apex-python-diagrams/scripts",
+                Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts",
+            ]
+            if _ROOT
+            else []
+        ),
+        Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+        Path("plugins/apex/skills/apex-python-diagrams/scripts"),
+        Path(".github/skills/apex-python-diagrams/scripts"),
+    ]
+    if p.is_dir()
+)
 if str(SCRIPTS.resolve()) not in sys.path:
     sys.path.insert(0, str(SCRIPTS.resolve()))
 from diagram_io import save_figure  # noqa: E402
