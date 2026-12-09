@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-09
+
+### Fixed
+
+- Eliminated 95 KB `apex_session(show)` artifact bloat by pruning `pricing-evidence/`, `*.retail-evidence/`, and `_meta/archive/` from both `indexer.py` and `commands/show.py` (#642).
+- Auto-archived prior `FAILED` `02-cost-estimate*.json` project-root residue into `_meta/archive/` (with safe `project_name` containment, symlink guards, and unique suffixed destinations) when `buildAndPublishEstimate` commits a `COMPLETE` estimate (#642).
+- Added explicit `apex_session` CLI flag patterns (`decide`, `decisions=['--project', '<project>']`, `checkpoint`, `transition`) and auto-inferred `requestPath` in `apex_cost(action="validate_estimate")` from bound evidence when omitted (#642).
+- Added Step 2 H2-emoji and mutable `sku-manifest.json` reminders to `architect.agent.md` (#642).
+
 ## [1.4.1] - 2026-12-09
 
 ### Fixed
