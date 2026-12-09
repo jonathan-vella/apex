@@ -2,7 +2,7 @@
 
 # Cost Alerts — Bicep Snippets
 
-Loaded on-demand by 06b-Bicep CodeGen at Wave 4. See
+Loaded on-demand by apex:codegen at Wave 4. See
 `cost-alerts-baseline.md` for the contract these snippets satisfy.
 
 > Module version numbers are placeholders (`<latest-stable>`) — resolve
@@ -207,5 +207,5 @@ resource group.
   scope-matched `viewId`, ≤ 1-year UTC-midnight `endDate`) are
   **provider-side**: `bicep build` + `bicep lint` will not catch
   them. They surface only at `az deployment sub what-if` /
-  `az deployment sub create`. The 10-Challenger adversarial check
-  D-5 must verify all four before handoff to 07b-Bicep Deploy.
+  `az deployment sub create`. The rubber-duck adversarial check
+  D-5 must verify all four before handoff to apex:deploy.

@@ -3,7 +3,7 @@
 # Pursuit, RFI, RFP & BAFO Advisory Packages in `agent-output/`
 
 Ad hoc commercial and technical pursuit packages (RFIs, RFPs, RFQs, and Best-and-Final-Offer
-schedules authored via [`.github/skills/apex-rfi-rfp/SKILL.md`](../../apex-rfi-rfp/SKILL.md))
+schedules authored via [`skills/apex-rfi-rfp/SKILL.md`](../../apex-rfi-rfp/SKILL.md))
 coexist under `agent-output/{project}/` alongside numbered infrastructure delivery projects and
 standalone Well-Architected assessments without initializing `apex-recall` deployment steps.
 
@@ -43,9 +43,8 @@ standalone Well-Architected assessments without initializing `apex-recall` deplo
      (`rfi-docs/`, `emails/`, or `_meta/`) locked with a `SHA-256` manifest.
    - Derived narratives, `.xlsx` schedules, `.pptx` decks, and diagrams retain customer-sensitive
      data even when raw originals are omitted; external archive packaging requires explicit
-     sensitivity-label clearance per [`.github/skills/apex-rfi-rfp/SKILL.md`](../../apex-rfi-rfp/SKILL.md).
+     sensitivity-label clearance per [`skills/apex-rfi-rfp/SKILL.md`](../../apex-rfi-rfp/SKILL.md).
 
 5. **Artifact Lint Delegation Preserved**:
-   Never run `npm run lint:artifact-templates`, `npm run lint:h2-sync`, or `markdownlint-cli2`
-   directly against `agent-output/**`; use `.github/skills/apex-rfi-rfp/scripts/verify_pursuit_package.py`
-   for pursuit-level verification while pre-commit hooks own repository artifact checks.
+   Never run `markdownlint-cli2` directly against `agent-output/**`; use `python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/verify_pursuit_package.py"`
+   for pursuit-level verification and `apex_iac(action="check_h2_order")` for H2 heading checks.

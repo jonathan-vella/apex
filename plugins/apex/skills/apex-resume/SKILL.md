@@ -1,5 +1,6 @@
 ---
 name: apex-resume
+user-invocable: true
 description: Resume an existing APEX project from its latest verified checkpoint via apex_session(handoff). Thin portable alias to apex-workflow-start.
 ---
 

@@ -2,7 +2,7 @@
 
 # Azure Resource Graph Queries for Diagnostics
 
-> **Read first**: [`.github/skills/apex-iac-common/references/azure-resource-graph-primer.md`](../../apex-iac-common/references/azure-resource-graph-primer.md) — shared "How to Query", "Key Tables", and KQL essentials. This file contains only the workload-specific query patterns below.
+> **Read first**: [`skills/apex-iac-common/references/azure-resource-graph-primer.md`](../../apex-iac-common/references/azure-resource-graph-primer.md) — shared "How to Query", "Key Tables", and KQL essentials. This file contains only the workload-specific query patterns below.
 
 ## Diagnostics Query Patterns
 

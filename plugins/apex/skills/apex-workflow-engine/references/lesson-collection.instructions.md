@@ -13,7 +13,7 @@ completion artifacts** (same pattern as `00-handoff.md` and `00-session-state.js
 
 Session state follows the `apex_session` (`apex-recall`) rules in [`apex-workflow-engine/SKILL.md`](../SKILL.md) (`init` for new
 projects, `show` on resume); never read or edit `00-session-state.json` directly. On resume,
-preserve existing lesson entries. Initialize with `apex-recall init <project> --json`.
+preserve existing lesson entries. Initialize with `apex_session(workspace="<abs-workspace>", action="init", args=["<project>","--json"])`.
 Create `09-lessons-learned.json` with file-editing tools only when absent:
 
 ```json
@@ -32,9 +32,12 @@ The CLI has no `apex-recall lessons` subcommand. Append schema-compliant entries
 to the lesson artifact with file-editing tools; session findings are not a
 replacement for the structured lesson log. Register the artifact through recall:
 
-```bash
-apex-recall checkpoint <project> <step> lessons \
-   --artifact agent-output/<project>/09-lessons-learned.json --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "checkpoint",
+  "args": ["<project>", "<step>", "lessons", "--artifact", "agent-output/<project>/09-lessons-learned.json", "--json"]
+})
 ```
 
 ## When to Record a Lesson
@@ -49,7 +52,7 @@ apex-recall checkpoint <project> <step> lessons \
 
 ## Lesson Schema
 
-Formal JSON Schema: `tools/schemas/lesson-log.schema.json`.
+Formal JSON Schema: `server/schemas/lesson-log.schema.json`.
 Required fields per entry: `id`, `step`, `category`,
 `severity`, `title`, `observation`, `root_cause`, `recommendation`,
 `applies_to`, `applies_to_paths`, `status`.
@@ -71,7 +74,7 @@ lessons-learned artifacts:
 3. If zero lessons were captured, state "no lessons recorded". Claim a clean
    run only when step/review evidence also proves no revisions or must_fix
    findings; otherwise report the collection gap.
-4. Register each output using `apex-recall checkpoint <project> 7 lessons_json`
+4. Register each output using `apex_session(workspace="<abs-workspace>", action="checkpoint", args=["<project>","7","lessons_json"])`
    or `lessons_markdown`, respectively, with `--artifact <path> --json`.
    The checkpoint command appends each path to the step's artifact list;
    never patch session state directly.

@@ -68,8 +68,8 @@ and [private endpoint DNS](https://learn.microsoft.com/en-us/azure/private-link/
 
 The source security scanner rejects explicit enabled-public-access literals by default in both IaC tracks.
 For an approved public-facing Web App isolated in its own known resource/AVM-module file, pass
-`npm run validate:iac-security-baseline -- --public-web-app <infra/path/to/web-app.bicep>`
-(or the corresponding `.tf` file; repeat the flag for additional public web files).
+`apex_iac(action="validate_security_baseline", publicWebApps=["<infra/path/to/web-app.bicep>"])`
+(or the corresponding `.tf` file; include additional public web files in `publicWebApps`).
 Never use this flag for an API. Mixed-resource or unknown-module files cannot receive this exception.
 This is an explicit reviewed-scope declaration, not automatic approval or proof of the application's role.
 The scanner is single-line source checking: it cannot establish PE coverage, evaluate expressions,

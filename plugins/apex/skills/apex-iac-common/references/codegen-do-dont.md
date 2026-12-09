@@ -2,13 +2,12 @@
 
 # Codegen DO / DON'T — Shared Rules
 
-Canonical DO/DON'T list for the Step 5 IaC CodeGen agents
-([`06b-bicep-codegen`](../../../agents/06b-bicep-codegen.agent.md) and
-[`06t-terraform-codegen`](../../../agents/06t-terraform-codegen.agent.md)).
-Both agents read this file and append only their tool-specific bullets
+Canonical DO/DON'T list for the unified Step 5 IaC CodeGen agent
+([`apex:codegen`](../../../com.github.copilot/agents/codegen.agent.md)) across both Bicep (AVM) and Terraform (AVM-TF) tracks.
+The agent reads this file and applies the track-specific rules
 (Bicep parameter types, AVM-vs-azurerm phrasing, Front Door dual-location,
 PostgreSQL Entra-only, `terraform -target` ban, `var.deployment_phase`,
-etc.) in their own bodies.
+etc.).
 
 Anything that applies to **both** Bicep and Terraform CodeGen lives
 here. If a rule starts to drift between the two agents, update this

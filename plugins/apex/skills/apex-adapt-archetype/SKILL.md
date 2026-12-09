@@ -1,6 +1,6 @@
 ---
 name: apex-adapt-archetype
-description: "Adapt the CoE archetype (Contoso University platform) project into the member's APEX repo, check the member's Azure Policy against the packaged set and preview the azd deployment. Use /apex-adapt-archetype in the built-in agent, not the Orchestrator. Never deploys."
+description: "Adapt the CoE archetype (Contoso University platform) project into the member's APEX repo, check the member's Azure Policy against the packaged set and preview the azd deployment. Use /apex-adapt-archetype in the built-in agent, not APEX. Never deploys."
 argument-hint: "optional: tenant ID, subscription ID and suffix"
 user-invocable: true
 disable-model-invocation: true
@@ -10,11 +10,11 @@ disable-model-invocation: true
 
 ## Prerequisites
 
-Run this skill in the built-in `agent` owner, not `01-Orchestrator`: the Orchestrator would route on to
-`07b-Bicep Deploy`. A skill does not select the agent, model or tools. If the active owner is an APEX workflow
+Run this skill in the built-in `agent` owner, not `APEX`: `APEX` coordinates full workflow delivery toward
+`apex:deploy`. A skill does not select the agent, model or tools. If the active owner is an APEX workflow
 agent, **STOP** and ask the user to switch to the built-in agent. Do not widen tools to compensate.
 
-The skill needs `execute`, `read` and `ask_user`. Use native `ask_user` for the inputs below. A declined or
+The skill needs `execute`, `read`, `ask_user`, and PowerShell (`pwsh` 7+ on macOS/Linux/WSL or Windows PowerShell / `pwsh` on Windows — verify `pwsh --version` or `$PSVersionTable` before running `preflight.ps1`). Use native `ask_user` for the inputs below. A declined or
 cancelled question is not an answer, and nothing here counts as the user's approval to deploy.
 
 ## Inputs
@@ -79,19 +79,19 @@ This check is part of the skill. The contract stays three inputs.
 3. Derive the hub's region the way `preflight.ps1` does: the spoke VNet's `Connected` peering points at the hub, and
    the hub VNet's `location` is the region. Run `azd env set AZURE_LOCATION <that region>`. azd needs this core value
    before it will run provisioning on a fresh environment.
-4. Run `./scripts/preflight.ps1` **in the same shell session**, right after step 3. It is read-only. It validates the
+4. Run `./scripts/preflight.ps1` and `azd provision --preview` **inside the same single PowerShell (`pwsh`) process** (for example, `pwsh -NoProfile -Command './scripts/preflight.ps1; if ($LASTEXITCODE -eq 0) { azd provision --preview }'` — single-quote the `-Command` string in Bash so `$LASTEXITCODE` is evaluated by PowerShell, not expanded by Bash), right after step 3. `preflight.ps1` is read-only: it validates the
    prerequisites against the live subscription and sets `AZURE_LOCATION`, `LOG_ANALYTICS_WORKSPACE_ID`,
    `SQLMI_DIRECTORY_IDENTITY_ID`, `DEPLOYER_OBJECT_ID` and `DEPLOYER_UPN` as process environment variables for the
-   next command. This step is required: `azd provision --preview` compiles `main.bicepparam`'s
+   next command (running `preflight.ps1` in a separate child `pwsh` invocation would discard those variables before `azd` runs). This step is required: `azd provision --preview` compiles `main.bicepparam`'s
    `readEnvironmentVariable()` calls before the `preprovision` hook runs, so skipping it fails with `BCP427`.
-5. Run `azd provision --preview` **in that same shell session** and show the user the full output. Tell the user the
+5. Show the user the full `azd provision --preview` output from step 4. Tell the user the
    preview lists only resource types azd has display names for. It omits the SQL Managed Instance, the UAMI, role
    assignments, diagnostic settings and the maintenance schedule, even though they are in the template and will be
    created. A missing row is expected.
 
 ## Stop here
 
-This skill never runs `azd provision`, `azd down` or agent `07b-Bicep Deploy`, and nothing else that writes to Azure
+This skill never runs `azd provision`, `azd down` or agent `apex:deploy`, and nothing else that writes to Azure
 beyond the preview above. Deployment is the member's own decision. Explain the preview, the cost while deployed
 (see `archetype/README.md`) and the accepted lab risks in
 [Accepted lab risks and adopter obligations](https://github.com/jonathan-vella/apex-factory-hackathon/blob/main/archetype/README.md#accepted-lab-risks-and-adopter-obligations),
@@ -99,9 +99,10 @@ then tell the user to run `azd provision` themselves when ready. azd stores the 
 gitignored `.azure/<env>/.env`. That is expected.
 
 After `azd provision`, the `postprovision` hook runs `postdeploy-tests.ps1` and then `write-deployment-summary.ps1`,
-which writes `agent-output/university/06-deployment-summary.md` from the live deployment record and tries to mark
-Step 6 complete with `apex-recall`, because azd bypasses APEX Deploy (`07b`). The member's next step is
-**As-Built** (agent `As-Built`, workflow Step 7).
+which writes `agent-output/university/06-deployment-summary.md` from the live deployment record and checkpoints that
+summary (`apex_session(action="checkpoint")`) when an authorized Step 6 is already in progress — it does **not**
+complete Step 6 on its own, because azd runs outside `apex:deploy`. Require verified Step 6 deployment completion
+(`apex_session(action="complete_step")`) before handing off to **As-Built** (agent `apex:as-built`, workflow Step 7).
 
 Tell the user this adapts the archetype platform only (App Service, ACR, SQL MI, Storage, Service Bus, Key Vault and
 Application Insights) into the existing spoke. It does not deploy or modernize the Contoso University app (that is

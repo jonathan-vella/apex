@@ -21,7 +21,7 @@ and only surface during apply (see
 [`known-deploy-issues.md` § Provider Runtime Failures](known-deploy-issues.md#provider-runtime-failures-pass-build--what-if-fail-at-apply)).
 The deploy agent MUST validate these inputs before invoking
 `azd provision` / `az deployment ... create`. Any failure here routes
-to `↩ Fix Deployment Issues` (06b-Bicep CodeGen) or back to the user
+to `↩ Fix Deployment Issues` (apex:codegen) or back to the user
 for env-value correction — never silently substitute.
 
 ### Entra principal object IDs are real
@@ -79,8 +79,8 @@ right Log Analytics meta-table for the alert's purpose:
 
 Render the alert resource(s) once and grep the KQL body for the
 strings `OperationName` and `Message`. If the targeted table doesn't
-expose them, route to 06b. See
-[`avm-pitfalls.md` § Log Analytics ingestion-cap alerts](../../apex-azure-bicep-patterns/references/avm-pitfalls.md#log-analytics-ingestion-cap-alerts-kql-column-safety).
+expose them, route to `apex:codegen`. See
+[`avm-pitfalls.md` § Log Analytics ingestion-cap alerts](../../apex-azure-bicep-patterns/references/avm-pitfalls.md#log-analytics-ingestion-cap-alerts--kql-column-safety).
 
 ### Cost anomaly scheduled action prerequisites
 

@@ -11,8 +11,8 @@
 
 | Track A (Bicep)     | Track B (Terraform)     | Role    |
 | ------------------- | ----------------------- | ------- |
-| `06b-Bicep CodeGen` | `06t-Terraform CodeGen` | codegen |
-| `07b-Bicep Deploy`  | `07t-Terraform Deploy`  | deploy  |
+| `apex:codegen` | `apex:codegen` | codegen |
+| `apex:deploy`  | `apex:deploy`  | deploy  |
 
 Test hook: set
 `WORKFLOW_HANDOFFS_TEST_TRACK_PAIRS='[["agent-A","agent-B"]]'` (JSON)
@@ -37,8 +37,8 @@ For each `handoffs[i]` on a tracked agent, build a comparison tuple:
 - **target**: handoff target after `normalizeTrackTarget()`:
   - `06[bt]-…` → `"codegen"`
   - `07[bt]-…` → `"deploy"`
-  - `bicep-whatif-subagent` ↔ `terraform-plan-subagent` → `"preview-subagent"`
-  - `bicep-validate-subagent` ↔ `terraform-validate-subagent` → `"validate-subagent"`
+  - `apex:iac-preview-subagent` ↔ `apex:iac-preview-subagent` → `"preview-subagent"`
+  - `apex:iac-validate-subagent` ↔ `apex:iac-validate-subagent` → `"validate-subagent"`
   - everything else: pass-through.
 
 > **Note**: Earlier drafts of this spec included a `kind:` field per
@@ -67,22 +67,13 @@ Plus a single count-mismatch finding when `len(A) != len(B)`.
 | ------------------------------ | -------------------------------- | -------------------- | ------ |
 | `▶ Run What-If`                | `▶ Run What-If`                  | `▶ Run Preview`      | ✅     |
 | `Step 6: Deploy Bicep`         | `Step 6: Deploy Terraform`       | `Step 6: Deploy`     | ✅     |
-| `agent: bicep-whatif-subagent` | `agent: terraform-plan-subagent` | `preview-subagent`   | ✅     |
+| `agent: apex:iac-preview-subagent` | `agent: apex:iac-preview-subagent` | `preview-subagent`   | ✅     |
 | `▶ Run What-If Only`           | `▶ Run Plan Only`                | `▶ Run Preview Only` | ✅     |
 
 ### Fail (resolved 2026-05-09)
 
-`07b-Bicep Deploy` had `▶ Run What-If Only` →
-normalized label `▶ Run What-If Only`.
-`07t-Terraform Deploy` had `▶ Run Plan Only` →
-normalized label `▶ Run Plan Only`.
-
-After token strip alone the labels still differed ("What-If" vs
-"Plan"), so the tuples didn't match → finding fired. **Resolved**
-in [\_lib/workflow-handoffs.mjs](../../../../tools/scripts/_lib/workflow-handoffs.mjs)
-by adding `What-If` ↔ `Plan` → `Preview` to `normalizeTrackLabel`.
-Both labels now normalize to `▶ Run Preview Only`. New tool-native
-verb pairs can be added the same way.
+`apex:deploy` had `▶ Run What-If Only` →
+In APEX vNext, Bicep and Terraform tracks are unified inside `apex:codegen` and `apex:deploy`, normalizing What-If and Plan previews to `▶ Run Preview Only` via `apex:iac-preview-subagent` and `apex_iac(action="summarize_preview")`.
 
 ## Why this design
 

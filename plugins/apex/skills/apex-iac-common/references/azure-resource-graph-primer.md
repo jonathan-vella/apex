@@ -5,7 +5,7 @@
 Azure Resource Graph (ARG) enables fast, cross-subscription resource
 querying using KQL via `az graph query`. This primer is the canonical
 shared head for all skill-specific `azure-resource-graph.md` references
-in `.github/skills/{apex-azure-compliance,apex-azure-cost-optimization,apex-azure-diagnostics}/`.
+in `skills/{apex-azure-compliance,apex-azure-cost-optimization,apex-azure-diagnostics}/`.
 
 ## How to Query
 
@@ -55,7 +55,7 @@ by default. Scope with `--subscriptions <id1> <id2>` or `--management-groups <na
 
 Workload-specific query libraries live in each skill:
 
-- Compliance audits, tag drift, expired Key Vault items → [`.github/skills/apex-azure-compliance/references/azure-resource-graph.md`](../../apex-azure-compliance/references/azure-resource-graph.md)
-- Cost optimisation, rightsizing, orphaned resources → [`.github/skills/apex-azure-cost-optimization/references/azure-resource-graph.md`](../../apex-azure-cost-optimization/references/azure-resource-graph.md)
-- Diagnostics, runtime health checks → [`.github/skills/apex-azure-diagnostics/references/azure-resource-graph.md`](../../apex-azure-diagnostics/references/azure-resource-graph.md)
-- Inventory and visualisation → [`.github/skills/apex-azure-resources/references/azure-resource-graph.md`](../../apex-azure-resources/references/azure-resource-graph.md)
+- Compliance audits, tag drift, expired Key Vault items → [`skills/apex-azure-compliance/references/azure-resource-graph.md`](../../apex-azure-compliance/references/azure-resource-graph.md)
+- Cost optimisation, rightsizing, orphaned resources → [`skills/apex-azure-cost-optimization/references/azure-resource-graph.md`](../../apex-azure-cost-optimization/references/azure-resource-graph.md)
+- Diagnostics, runtime health checks → [`skills/apex-azure-diagnostics/references/azure-resource-graph.md`](../../apex-azure-diagnostics/references/azure-resource-graph.md)
+- Inventory and visualisation → [`skills/apex-azure-resources/references/azure-resource-graph.md`](../../apex-azure-resources/references/azure-resource-graph.md)

@@ -33,7 +33,7 @@ Before a write:
    templates under `docs/`, and `.github/PULL_REQUEST_TEMPLATE/` as applicable.
    Use the matching template; do not replace it with an auto-generated commit list.
 4. Verify the remote head contains the reviewed commits. If publication is needed,
-   follow [authorized push](git-commit.md#push-only-when-authorized); a PR request
+   follow [authorized push](git-commit.md#4-push-only-when-authorized); a PR request
    alone does not supply missing push authorization.
 5. Look for an existing open PR with this head and base. Report it instead of creating
    a duplicate; edit its title/body only when requested.

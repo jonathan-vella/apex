@@ -5,7 +5,7 @@
 > Policy governing changes to
 > [`templates/workflow-graph.json`](../templates/workflow-graph.json)
 > and its schema at
-> [`tools/schemas/workflow-graph.schema.json`](../../../server/schemas/workflow-graph.schema.json).
+> [`server/schemas/workflow-graph.schema.json`](../../../server/schemas/workflow-graph.schema.json).
 > Single source of truth for the version: `metadata.version`
 > (defect D-A0 — no parallel `schema_version` field).
 
@@ -29,18 +29,13 @@ prevents silent miscompare on cross-major drift.
 When making an additive change (most common case):
 
 1. Add the new field to `templates/workflow-graph.json`.
-2. Update `tools/schemas/workflow-graph.schema.json`:
+2. Update `server/schemas/workflow-graph.schema.json`:
    - Add the field under `properties` with type + description.
    - Add to `metadata.version` enum (e.g., `["2.1", "2.2", "2.3"]`).
-3. Update `tools/scripts/validate-workflow-graph.mjs` to validate
+3. Update `server/schemas/workflow-graph.schema.json` (source: `server/schemas/workflow-graph.schema.json`) to validate
    the new field.
-4. Audit consumers (Phase A6 sweep):
-   - `tools/scripts/generate-explorer-graph.mjs`
-   - `tools/scripts/validate-workflow-table-sync.mjs`
-   - `tools/scripts/validate-agent-registry.mjs`
-   - `tools/registry/architecture-explorer-graph.json` (rebuild + diff)
-   - `grep -rn "workflow-graph.json" .` to find any other readers
-5. Run `npm run validate:workflow-graph && npm run build:explorer-graph`.
+4. Verify consumers (`apex_catalog(action="workflow_graph")`, `build-plugins.mjs`, and `validate-plugins.mjs`).
+5. Run `npm run build:plugins && npm run validate:plugins` in the plugin repository.
 
 ## Breaking change checklist
 

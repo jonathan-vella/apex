@@ -2,7 +2,7 @@
 
 # Pre-Deployment Checklist
 
-Generic application deployments only. APEX callers return to `07b-Bicep Deploy` or `07t-Terraform Deploy`
+Generic application deployments only. APEX callers return to `apex:deploy`
 before initialization, regeneration, or execution; they use approved APEX handoff/readiness contracts.
 Validation-only and preview-only requests do not authorize any provisioning or automatic preparation here.
 

@@ -3,7 +3,7 @@
 # Policy Precheck Subagent Contract (L3)
 
 I/O contract for `policy-precheck-subagent`. Deploy agents (07b-Bicep
-Deploy, 07t-Terraform Deploy) MUST invoke this subagent BEFORE running
+Deploy, apex:deploy) MUST invoke this subagent BEFORE running
 `az deployment ... create` or `terraform apply`. The subagent is the
 only layer in the four-layer governance stack that talks to the live
 Azure Policy API, so it is the only layer that catches "discovery was
@@ -278,7 +278,7 @@ across deploy invocations.
   ```
 
 - **Terraform**: reuse the plan from Phase 1; ARM policy violations
-  surface as provider errors in `terraform-plan-subagent` output. Read
+  surface as provider errors in `apex:iac-preview-subagent` output. Read
   the prior plan output if available; otherwise rerun
   `terraform plan -detailed-exitcode`.
 

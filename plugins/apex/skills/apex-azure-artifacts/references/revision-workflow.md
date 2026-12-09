@@ -38,9 +38,16 @@ artifact Markdown validation remains delegated to the hook and Challenger.
 **Exception**: structural rewrites (H2 reordering, template version
 bump, > 50 % of lines changed). When taking the exception, log it:
 
-```bash
-apex-recall decide <project> \
-  --decision "Full rewrite of <artifact-filename>" \
-  --rationale "<H2 reorder | template bump | >50% lines changed>" \
-  --step <N> --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "decide",
+  "args": [
+    "<project>",
+    "--decision", "Full rewrite of <artifact-filename>",
+    "--rationale", "<H2 reorder | template bump | >50% lines changed>",
+    "--step", "<N>",
+    "--json"
+  ]
+})
 ```

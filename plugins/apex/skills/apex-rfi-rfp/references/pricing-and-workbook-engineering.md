@@ -8,7 +8,7 @@ Engineering rules for Azure retail pricing provenance (`RD-02`, `RD-07`), genera
 
 ### Primary Route: `cost-estimate-subagent` + `cost-estimate.mjs`
 
-Every user-facing Azure retail figure MUST originate from `cost-estimate-subagent` under the parent contract in [`.github/skills/apex-azure-defaults/references/cost-estimate-parent-contract.md`](../../apex-azure-defaults/references/cost-estimate-parent-contract.md):
+Every user-facing Azure retail figure MUST originate from `cost-estimate-subagent` under the parent contract in [`skills/apex-azure-defaults/references/cost-estimate-parent-contract.md`](../../apex-azure-defaults/references/cost-estimate-parent-contract.md):
 
 | Pursuit Scenario | `cost-estimate-subagent` Request Mode | Output Contract | Allowed Downstream Use |
 | --- | --- | --- | --- |

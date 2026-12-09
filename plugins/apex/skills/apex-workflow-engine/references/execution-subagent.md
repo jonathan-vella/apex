@@ -6,7 +6,7 @@ entrypoint. Copy the ordered Inputs, Activities, Outputs sections into the
 invocation of a named, explicitly allowlisted worker. The runtime selects the
 worker model and its agent definition declares tools. Picker selection, model
 names and effort are not readiness gates. This reference grants no permissions.
-Automatic and manual `challenger-review-subagent` reviews use the separate
+Automatic and manual `rubber-duck` reviews use the separate
 [one-shot contract](../../apex-azure-defaults/references/one-shot-review.md),
 including its `APEX_REVIEW` JSON envelope and provenance-aware recorder.
 Routine approved work uses the actual native task prompt and result lifecycle in
@@ -26,7 +26,7 @@ digests, schema/hash/freshness evidence, allowed writes, and observable success
 criterion. Include required parameters and approval evidence for consequential
 operations. A digest cannot replace mandatory live governance or schema checks.
 
-Example: invoke `bicep-whatif-subagent` with
+Example: invoke `apex:iac-preview-subagent` with
 `template_path: infra/bicep/my-project/main.bicep`,
 `parameters_path: infra/bicep/my-project/main.bicepparam`, and
 `resource_group: rg-my-project-dev`. Success: return the exact

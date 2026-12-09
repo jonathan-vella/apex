@@ -19,7 +19,7 @@ metadata:
 Resolve workflow identity and requested action first, per
 [`apex-azure-validate`](../apex-azure-validate/SKILL.md#workflow-and-requested-action).
 This skill assesses and converts application code only. For an APEX project, return infrastructure work to the
-current step owner through `01-Orchestrator`; do not create `.azure/plan.md` or generate IaC here.
+current step owner through `APEX`; do not create `.azure/plan.md` or generate IaC here.
 Assessment-only requests stop after the report.
 
 ## Rules

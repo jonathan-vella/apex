@@ -6,9 +6,9 @@ description: Phase 3 service-class question batches for the Requirements agent
 
 # Phase 3: Service Recommendations — runbook
 
-Referenced by [`Requirements`](../../../agents/requirements.agent.md)
+Referenced by [`apex:requirements`](../../../com.github.copilot/agents/requirements.agent.md)
 Phase 3. Externalised from the agent body to keep per-turn system-prompt
-replay small (per `tmp/plan-input-token-reduction-v3.md` Phase 8).
+replay small.
 
 For implementation-planning scenarios, this phase is required. For an existing-workload Assessment, skip
 future service, tier/NFR-profile, SKU and commitment elicitation; record observed services/SKUs and let the WAF
@@ -102,7 +102,7 @@ Use `ask_user` for the operational relational data store
 - Other / unsure.
 
 Record the answer with
-`apex-recall decide <project> --key relational_db --value <choice> --json`.
+`apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--key","relational_db","--value","<choice>","--json"])`.
 
 ## 3e. Non-relational data store
 
@@ -203,12 +203,20 @@ After the batch returns, persist outcomes:
    [existing-workload intake](existing-workload-intake.md) when evidence is supplied.
 3. Record the mandatory elicitation flag (always, regardless of pins):
 
-```bash
-apex-recall decide <project> --key sku_preferences_captured --value true --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "decide",
+  "args": ["<project>", "--key", "sku_preferences_captured", "--value", "true", "--json"]
+})
 ```
 
 4. Record any pinned answers as durable decisions (one per pin):
 
-```bash
-apex-recall decide <project> --decision "User pinned <class>=<sku>" --rationale "<user note>" --step 1 --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "decide",
+  "args": ["<project>", "--decision", "User pinned <class>=<sku>", "--rationale", "<user note>", "--step", "1", "--json"]
+})
 ```

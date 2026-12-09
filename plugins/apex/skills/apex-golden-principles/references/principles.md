@@ -129,7 +129,7 @@ Keep both Step 2 architecture and cost-feasibility reviews; deep review is opt-i
 Independent reviews use built-in `rubber-duck` following the structured review contract through
 [one-shot review](../../apex-azure-defaults/references/one-shot-review.md),
 with recorded independent output and strict freshness checks.
-Unavailable reviewers return a blocker to the interactive parent; `10-Challenger`
+Unavailable reviewers return a blocker to the interactive parent; `rubber-duck`
 remains optional manual recovery. Missing or empty output permits exactly one
 identical-input retry within the existing budget, then human escalation.
 

@@ -16,8 +16,8 @@ default flow doesn't carry it in every system-prompt replay (per
 Load this file only when **any** of these conditions hold:
 
 - `decisions.review_depth == "deep"` (project-scoped, captured by
-  01-Orchestrator).
-- User explicitly invokes `10-Challenger` with multi-pass arguments.
+  APEX).
+- User explicitly invokes `rubber-duck` with multi-pass arguments.
 - User picks the deep-review option at a gate prompt (only offered at
   Step 2, Step 4, Step 5b/5t).
 
@@ -31,7 +31,7 @@ Load this file only when **any** of these conditions hold:
 
 Pass 1 is always run when deep review is active; passes 2 and 3 cascade
 per the early-exit gate above. Log skipped passes via
-`apex-recall review-audit <project> <step> --json`.
+`apex_session(workspace="<abs-workspace>", action="review_audit", args=["<project>","<step>","--json"])`.
 
 ## Recommended tier shape (read from `opt_in_matrix`)
 
@@ -83,7 +83,7 @@ batching.
 For each automatic pass, invoke `rubber-duck` using the shared one-shot
 contract. If unavailable, return the failure to the interactive parent under
 the parent protocol; never use a nested wrapper fallback. The optional
-manual `10-Challenger` invokes the same leaf and may request the consolidated `lenses` batch.
+manual `rubber-duck` invokes the same leaf and may request the consolidated `lenses` batch.
 Keep the same per-pass inputs:
 
 - `artifact_path` = `agent-output/{project}/{artifact-filename}`

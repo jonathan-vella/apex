@@ -62,7 +62,7 @@ in-flight projects from regressing).
 ## `vnet_planning_mode`
 
 Top-level decision key. Default: `guided`. Recorded via
-`apex-recall decide --key vnet_planning_mode --value <mode> --step 2 --json`.
+`apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--key","vnet_planning_mode","--value","<mode>","--step","2","--json"])`.
 
 | Mode       | Behaviour                                                                                                                                                                                                |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ az account show -o none 2>/dev/null
 - **Non-zero** (no `az login`, expired token, missing CLI): mark the input
   unverified, block confirmation/codegen/deployment, and
   record a Challenger-tagged informational finding via
-  `apex-recall finding <project> --add "existing_vnet_validation_deferred: az auth unavailable; Planner Phase 4 owns reconciliation" --json`.
+  `apex_session(workspace="<abs-workspace>", action="finding", args=["<project>","--add","existing_vnet_validation_deferred: az auth unavailable; Planner Phase 4 owns reconciliation","--json"])`.
   Mirrors the auth-fallback pattern in
   [`azure-cli-auth-validation.md`](azure-cli-auth-validation.md).
 
@@ -189,18 +189,24 @@ table with a Challenger-tagged informational finding.
 
 ## Output
 
-Write the final plan via `apex-recall`:
+Write the final plan via `apex_session` (read the serialized JSON string of `plan.json` first and pass its literal string value — do not pass unexpanded shell command substitutions):
 
-```bash
-apex-recall decide <project> --key vnet_mode --value <create-new|use-existing> --step 2 --json
-apex-recall decide <project> --key existing_vnet_id --value "<id-or-empty>" --step 2 --json   # only when use-existing
-apex-recall decide <project> --key vnet_address_space --value "10.0.0.0/16" --step 2 --json
-apex-recall decide <project> --key subnet_plan --value "$(cat plan.json)" --step 2 --json
-apex-recall decide <project> --key vnet_plan_decision --value <confirmed|edited|deferred> --step 2 --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "batch",
+  "operations": [
+    { "action": "decide", "args": ["<project>", "--key", "vnet_mode", "--value", "<create-new|use-existing>", "--step", "2", "--json"] },
+    { "action": "decide", "args": ["<project>", "--key", "existing_vnet_id", "--value", "<id-or-empty>", "--step", "2", "--json"] },
+    { "action": "decide", "args": ["<project>", "--key", "vnet_address_space", "--value", "10.0.0.0/16", "--step", "2", "--json"] },
+    { "action": "decide", "args": ["<project>", "--key", "subnet_plan", "--value", "<serialized-subnet-plan-json>", "--step", "2", "--json"] },
+    { "action": "decide", "args": ["<project>", "--key", "vnet_plan_decision", "--value", "<confirmed|edited|deferred>", "--step", "2", "--json"] }
+  ]
+})
 ```
 
 `subnet_plan` MUST conform to
-[`tools/schemas/subnet-plan.schema.json`](../../../server/schemas/subnet-plan.schema.json)
+[`server/schemas/subnet-plan.schema.json`](../../../server/schemas/subnet-plan.schema.json)
 (v1). `validate:decision-keys` parses it and emits a soft warning
 when the value is absent but the trigger contract holds.
 

@@ -177,11 +177,9 @@ Re-run actual validation after any source/export repair; no automatic review ref
 
 ## Tooling and dependency boundary
 
-The exporter uses the root tooling environment and pinned
-[`requirements.txt`](../../../../requirements.txt) dependencies, not new recall package imports.
-Install through the environment's configured approved feed. Microsoft maintainers retain the CFS
-and seven-day publication quarantine requirements in [`AGENTS.md`](../../../../AGENTS.md);
-a missing version or metadata never permits a public-registry bypass.
+The exporter uses the Python environment (`openpyxl` + stdlib), not new recall package imports.
+Install dependencies through the environment's configured approved package feed;
+a missing version or metadata never permits bypassing organization feed policies.
 The initial workbook dependencies were publication-age checked and downloaded through the approved feed,
 with wheel SHA256 matched against upstream metadata before local installation.
 

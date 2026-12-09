@@ -76,7 +76,7 @@ cached paths per the F2 decision in plan-optimiseGovernanceAgent):
 4. `sha256` the result. Emit as `sha256:<hex>`.
 
 This signature is the value Governance records via
-`apex-recall decide --key discovery_signature` after every successful
+`apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--key","discovery_signature"])` after every successful
 envelope write (live or cached). IaC Planner reads it on entry and
 re-asserts the same value idempotently. CodeGen and Deploy agents
 cross-check this signature against the envelope on disk and STOP on

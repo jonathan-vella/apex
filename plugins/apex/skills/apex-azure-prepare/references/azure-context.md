@@ -7,7 +7,7 @@ Detect and confirm Azure subscription and location before generating artifacts. 
 ## Confirmation reuse
 
 Reuse unchanged user-confirmed subscription and region without asking again.
-For APEX, obtain confirmation evidence through `apex-recall show <project> --json`
+For APEX, obtain confirmation evidence through `apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])`
 and the approved current inputs; for generic workflows, use the approved plan's
 Azure Context and available conversation confirmation. Record the confirmation
 source and selected environment with the values in the plan, not just detected defaults.

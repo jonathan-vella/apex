@@ -24,9 +24,19 @@ Do not render its synthetic subscription as a real target or create a tenant-ver
 
 Record the actual source answer and its existing request provenance:
 
-```bash
-apex-recall policy-source <project> --assumed-corp \
-  --owner "<actual-owner-role>" --request-id "<actual-request-id>" --environment dev --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "policy_source",
+  "args": [
+    "<project>",
+    "--assumed-corp",
+    "--owner", "<actual-owner-role>",
+    "--request-id", "<actual-request-id>",
+    "--environment", "dev",
+    "--json"
+  ]
+})
 ```
 
 This binds the exact shared file hash. Changed or missing data requires a new owner source decision;
@@ -45,10 +55,21 @@ it cannot manufacture human authorization or change the caller's role/tool permi
 For private/anonymized projects, do not persist identifying native answers in project-local receipts.
 Use the managed capture command with the actual response instead:
 
-```bash
-apex-recall policy-source <project> --tenant "<confirmed-tenant-guid>" \
-  --subscription "<confirmed-subscription-guid>" --authorize-policy-read \
-  --owner "<actual-owner-role>" --request-id "<actual-request-id>" --environment dev --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "policy_source",
+  "args": [
+    "<project>",
+    "--tenant", "<confirmed-tenant-guid>",
+    "--subscription", "<confirmed-subscription-guid>",
+    "--authorize-policy-read",
+    "--owner", "<actual-owner-role>",
+    "--request-id", "<actual-request-id>",
+    "--environment", "dev",
+    "--json"
+  ]
+})
 ```
 
 Repeat `--subscription` and `--environment` only for actually authorized additional targets.
@@ -63,9 +84,15 @@ Changing scope supersedes the captured input and invalidates earlier evidence; i
 
 Resolve existing paths and verify the current tenant without displaying identifying values:
 
-```bash
-apex-recall policy-source <project> --show-private-scope --json
-apex-recall policy-source <project> --verify-tenant --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "batch",
+  "operations": [
+    { "action": "policy_source", "args": ["<project>", "--show-private-scope", "--json"] },
+    { "action": "policy_source", "args": ["<project>", "--verify-tenant", "--json"] }
+  ]
+})
 ```
 
 A tenant mismatch blocks; do not log in, change credentials or choose the active subscription.

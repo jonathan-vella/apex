@@ -54,8 +54,7 @@ The companion `04-governance-constraints.json` MUST include a
 `discovery_metadata` envelope. This is the L0 attestation in the
 four-layer governance stack — every downstream consumer (Planner,
 CodeGen, Deploy) reads it first and STOPS on staleness or signature
-drift. See
-[governance-discovery.md](../../apex-azure-defaults/references/governance-discovery.md#l0-discovery-envelope-mandatory)
+drift. See `apex-azure-defaults` (`governance-discovery.md` § L0 Discovery Envelope)
 for the full envelope shape and consumer protocol.
 
 ```jsonc
@@ -87,8 +86,7 @@ for the full envelope shape and consumer protocol.
 
 **Mandatory fields**: `discovery_status`, `discovered_at`, `scope`,
 `api_versions`, `page_counts`, `completeness_signature`, `ttl_days`.
-Schema enforced by
-[`tools/schemas/governance-constraints.schema.json`](../../../server/schemas/governance-constraints.schema.json).
+Schema enforced by `server/schemas/governance-constraints.schema.json` (`apex_governance(action="validate_snapshot")`).
 
 ### Policy Definition Analysis
 
@@ -277,8 +275,7 @@ flowchart TD
 
 ---
 
-_Governance constraints discovered from Azure Resource Graph._
-_See [governance-discovery.instructions.md](/.github/instructions/governance-discovery.instructions.md) for discovery methodology._
+_Governance constraints discovered from Azure Resource Graph (`apex-azure-governance-discovery` / `governance-discovery.instructions.md`)._
 
 ---
 

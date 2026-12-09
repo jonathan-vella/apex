@@ -9,7 +9,7 @@
   },
   "scripts": {
     "prepare": "lefthook install",
-    "test:phase1": "node --test tools/tests/phase1-inprocess-modules.test.mjs tools/tests/workspace-containment.test.mjs tools/tests/pricing-batch.test.mjs tools/tests/deterministic-pricing-engine.test.mjs",
+    "test:phase1": "node --test tools/tests/phase1-inprocess-modules.test.mjs tools/tests/workspace-containment.test.mjs tools/tests/pricing-batch.test.mjs tools/tests/deterministic-pricing-engine.test.mjs tools/tests/skills-runtime-portability.test.mjs",
     "test:phase4": "node --test tools/tests/phase4-lifecycle-matrix.test.mjs",
     "build:mcp": "npm --prefix tools/mcp-servers/apex-mcp run build",
     "typecheck:mcp": "npm --prefix tools/mcp-servers/apex-mcp run typecheck",

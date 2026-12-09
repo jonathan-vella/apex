@@ -93,7 +93,7 @@ python "${PLUGIN_ROOT}/server/python/governance_baseline.py" \
 ```
 
 Keep its original synthetic identity and tenant-unverified provenance. Explicit owner acceptance is hash-bound
-by `apex-recall policy-source --assumed-corp`; it is not an Azure read permission or a formal Governance completion.
+by `apex_session(workspace="<abs-workspace>", action="policy_source", args=["<project>","--assumed-corp"])`; it is not an Azure read permission or a formal Governance completion.
 Neither a refreshed render timestamp nor a real subscription substituted into an assumed envelope can attest
 the target's actual policy. New-contract planning completion, CodeGen and deployment require verified evidence.
 Historical assumed artifacts remain historical; never relabel them discovered or reset their approvals/reviews.

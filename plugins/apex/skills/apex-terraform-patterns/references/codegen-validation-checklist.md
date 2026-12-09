@@ -33,7 +33,7 @@ Verify ALL items before marking Step 5 complete.
 
 - [ ] Required Terraform validation passed; a validator PASS does not grant deployment approval
 - [ ] Adversarial code review is skipped by default
-- [ ] Opt in only for `decisions.review_depth == "deep"` or explicit user request/invocation of `10-Challenger`
+- [ ] Opt in only for `decisions.review_depth == "deep"` or explicit user request/invocation of `rubber-duck`
 - [ ] When opted in, follow the current graph and review protocol and resolve blocking findings
 - [ ] Request a human handoff if a required reviewer is unavailable; never fabricate approval
 - [ ] Complete `05-implementation-reference.md` and the handoff even when optional review is skipped

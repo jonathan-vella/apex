@@ -55,7 +55,7 @@ Applying a pattern in a Bicep template:
 4. **Pin AVM versions** — query MCR at plan time and follow the `apex-azure-defaults` live-resolution and exception policy
 5. **Add diagnostics + budget** — every deployed resource gets diagnostics; every deployment implements the governed cost-monitoring contract
 6. **What-if before deploy** — run `az deployment group what-if` and review for unexpected deletes, SKU downgrades, or auth changes
-7. **Validate** — `bicep build` + `bicep lint` + `npm run validate:iac-security-baseline`
+7. **Validate** — `bicep build` + `bicep lint` + `apex_iac(action="validate_security_baseline", workspace=<absWorkspace>, projectDir="infra/bicep/<project>")`
 
 ## Rules
 
@@ -68,7 +68,7 @@ Applying a pattern in a Bicep template:
 - **Budget**: Follow the canonical cost-monitoring contract; amount and notification inputs MUST be parameters
 - **What-If**: Run before every deploy; watch for unexpected deletes and SKU downgrades
 - **AVM Version Source of Truth**: MCR tag listing (`mcr.microsoft.com/v2/bicep/{module}/tags/list`) is authoritative.
-  Helpers and doc tables are NOT — they go stale. Validator: `npm run validate:avm-versions`.
+  Helpers and doc tables are NOT — they go stale. Validator: `node "$PLUGIN_ROOT/server/scripts/validate-avm-module-versions.mjs"` (plus `apex_iac(action="validate_avm_pins")` for plan Markdown).
 
 ## Gotchas
 

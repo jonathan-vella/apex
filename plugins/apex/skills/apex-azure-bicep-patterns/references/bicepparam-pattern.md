@@ -8,7 +8,7 @@ Bicep inputs: `*.bicepparam` files materialised at deploy time from
 `main.bicep` MUST NOT hard-code GUIDs, subscription IDs, deployer
 object IDs, or e-mail addresses.
 
-> Loaded on demand by `06b-Bicep CodeGen` and `07b-Bicep Deploy` when
+> Loaded on demand by `apex:codegen` and `apex:deploy` when
 > they generate or render parameter files. Source: workflow
 > simplification plan, Workstream E.
 
@@ -41,7 +41,7 @@ param alertEmails           = split(readEnvironmentVariable('APEX_ALERT_EMAILS')
 param budgetMonthlyUsd      = int(readEnvironmentVariable('APEX_BUDGET_MONTHLY_USD'))
 ```
 
-The deploy agent (`07b-Bicep Deploy`) exports `APEX_*` env vars from
+The deploy agent (`apex:deploy`) exports `APEX_*` env vars from
 `04-environment-manifest.json` before calling
 `az deployment sub create --parameters main.dev.bicepparam`. Nothing
 secret is logged — `07b` redacts via
@@ -70,7 +70,7 @@ appears as a default value or non-null literal in committed
 
 ---
 
-## Generation rules for 06b-Bicep CodeGen
+## Generation rules for apex:codegen
 
 1. Read `04-iac-contract.json#params[]` — these are the only params
    surfaced on `main.bicep`.

@@ -28,7 +28,7 @@ this short-circuit is **disabled**. Skip to Phase 1 and call
 
 Skip to Phase 3 (Approval Gate) only if **every** check passes:
 
-1. **Step status** — `apex-recall show <project> --json` returns
+1. **Step status** — `apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])` returns
    `steps."3_5".status == "complete"`.
 2. **Artifact presence** — both `04-governance-constraints.{md,json}`
    exist under `agent-output/{project}/`.

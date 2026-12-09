@@ -42,7 +42,7 @@ Agents do **not** invoke validation or fix scripts against `agent-output/**`.
 Revise existing artifacts with targeted edits or `apply_patch`, not `create_file`.
 Batch independent accepted fixes where practical; validate before dependent follow-up edits.
 A structural rewrite (H2 reordering, template version bump, >50 % of lines) is recorded with
-`apex-recall decide <project> --decision "Full rewrite of <artifact>" --rationale "<why>" --step <N> --json`.
+`apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--decision","Full rewrite of <artifact>","--rationale","<why>","--step","<N>","--json"])`.
 Full procedure: [`revision-workflow.md`](../revision-workflow.md).
 
 **Scoped precheck rule**: `sku-manifest.json`, `00-handoff.md` and the project `README.md`

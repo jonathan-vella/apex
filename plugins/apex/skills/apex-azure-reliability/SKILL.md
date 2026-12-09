@@ -21,7 +21,7 @@ IaC Planner and 06b/06t.
 
 | Property           | Details                                                                        |
 | ------------------ | ------------------------------------------------------------------------------ |
-| Best for           | Reliability findings for As-Built and 09-Diagnose                           |
+| Best for           | Reliability findings for As-Built and apex-azure-diagnostics                           |
 | Supported services | Azure Functions, App Service (Container Apps: noted, not assessed)             |
 | Query method       | Azure Resource Graph (`az graph query`, needs the `resource-graph` extension)  |
 | Permissions        | Reader on the target scope                                                     |
@@ -112,7 +112,7 @@ Return findings to the calling agent; never write a standalone reliability artif
 | ----------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | As-Built | `07-backup-dr-plan.md`       | Executive Summary availability row; 1. Recovery Objectives; 2. Backup Strategy; 3. Disaster Recovery Procedures; 4. Testing Schedule |
 | As-Built | `07-design-document.md`      | 8. Backup & Disaster Recovery                                                                                               |
-| 09-Diagnose | `08-resource-health-report.md` | Issues Identified (by severity); Prevention Recommendations; Next Steps                                                   |
+| apex-azure-diagnostics | `08-resource-health-report.md` | Issues Identified (by severity); Prevention Recommendations; Next Steps                                                   |
 
 Each finding states the resource, the current state, the target setting and its priority. Multi-region designs
 go to IaC Planner as a recommendation; don't start multi-region work without explicit user consent.

@@ -105,8 +105,12 @@ worker's compact summary), the parent agent MUST:
    triage).
 2. Record the artifact in session state via:
 
-   ```bash
-   apex-recall checkpoint <project> <step> <phase-tag> --json
+   ```json
+   apex_session({
+     "workspace": "<absolute-workspace-path>",
+     "action": "checkpoint",
+     "args": ["<project>", "<step>", "<phase-tag>", "--json"]
+   })
    ```
 
    `apex-recall` has no dedicated `artifact` subcommand; the existing

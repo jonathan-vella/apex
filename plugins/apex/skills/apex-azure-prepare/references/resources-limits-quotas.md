@@ -52,7 +52,7 @@ Subscription/regional limits that can be increased via support request.
 5. Calculate quota headroom = observed limit - current usage, only with complete matching evidence.
 6. If exceeded: report the blocker; a quota increase or region change needs explicit approval.
 
-Use matching units and scope as defined in the [plan quota contract](plan-template.md#phase-2-fetch-quotas-and-validate-capacity).
+Use matching units and scope as defined in Phase 2 (`Fetch Quotas and Validate Capacity`) of the [plan quota contract](plan-template.md#template).
 Counts cannot substitute for vCPU usage. Check VM-family and regional totals including autoscale/surge.
 Quota headroom is not physical capacity. An authorization error or generic BadRequest is not evidence of unsupported
 quota capability; diagnose the error and use fallback only when lack of support is established.

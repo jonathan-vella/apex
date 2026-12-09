@@ -1,6 +1,6 @@
 Redis Cost Optimization Report
 Template only: placeholders are not observed evidence. Use the
-[Redis evidence and arithmetic rules](../references/azure-redis.md#cost-optimization-rules).
+Redis evidence and arithmetic rules in `apex-azure-cost-optimization` (`references/azure-redis.md` § Cost Optimization Rules).
 Keep mixed-service requests in scope; report the Redis subtotal separately.
 Tenant: {tenant}
 Generated: {date}

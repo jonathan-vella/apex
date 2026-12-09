@@ -3,7 +3,7 @@ name: apex-rfi-rfp
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "pursuit folder/files, bidder role (1P/partner/ISV), and mode (matrix, ROM, BAFO, audit)"
-description: '**WORKFLOW SKILL** — Build Azure RFI/RFP/BAFO responses, ROM BoQs, and bid packs. WHEN: "answer RFI", "answer RFP", "BAFO response", "compliance matrix", "ROM BoQ", "partner bid advisory", "audit bid workbook". DO NOT USE FOR: IaC code generation or deployment (IaC Planner, 06b/06t, apex-azure-deploy) or live tenant WAF assessments (01-Orchestrator assessment mode).'
+description: '**WORKFLOW SKILL** — Build Azure RFI/RFP/BAFO responses, ROM BoQs, and bid packs. WHEN: "answer RFI", "answer RFP", "BAFO response", "compliance matrix", "ROM BoQ", "partner bid advisory", "audit bid workbook". DO NOT USE FOR: IaC code generation or deployment (IaC Planner, 06b/06t, apex-azure-deploy) or live tenant WAF assessments (APEX assessment mode).'
 license: MIT
 metadata:
   author: apex
@@ -22,7 +22,7 @@ Deliver source-verified, commercially guarded Azure RFI, RFP, and Best and Final
 - **`bafo_customer_schedule`** — Non-destructive population of mandatory customer `.xlsx` schedules verified with `--compare-template` OOXML preservation checks and a reconciliation bridge.
 - **`draft_audit_remediation`** — Audit and clean rebuild of inherited drafts or prior-round workbooks for cross-scope bloat, retiring SKUs, citation drift, and Excel AST/OOXML defects.
 - **Neutral Bidder Personas** — Supports `microsoft_1p_partner_advisory` (1P Azure Public Retail USD only; `"PARTNER QUOTE REQUIRED"` sentinels), `partner_prime_bidder`, and `isv_solution_provider`.
-- **Anti-Scope** — Do not use this skill for Bicep/Terraform generation or Azure deployment (`IaC Planner`, `06b-Bicep CodeGen`, `06t-Terraform CodeGen`, `apex-azure-deploy`), or live tenant Well-Architected assessments (`01-Orchestrator` with `workflow_mode=assessment`).
+- **Anti-Scope** — Do not use this skill for Bicep/Terraform generation or Azure deployment (`IaC Planner`, `apex:codegen`, `apex-azure-deploy`), or live tenant Well-Architected assessments (`APEX` with `workflow_mode=assessment`).
 
 ## Prerequisites
 
@@ -113,10 +113,10 @@ Load these domain reference guides on demand:
 
 ### Composed APEX Skills
 
-- [`.github/skills/apex-microsoft-docs/SKILL.md`](../apex-microsoft-docs/SKILL.md) — Official Microsoft Learn verification and `<title>` retrieval
-- [`.github/skills/apex-python-diagrams/SKILL.md`](../apex-python-diagrams/SKILL.md) — 4K Azure architecture diagrams and cost/WAF charts (`dlib.py`)
-- [`.github/skills/apex-mermaid/SKILL.md`](../apex-mermaid/SKILL.md) — Inline Mermaid sequence, swimlane, and RACI flowcharts
-- [`.github/skills/apex-azure-adr/SKILL.md`](../apex-azure-adr/SKILL.md) — Architecture Decision Records for Keep-vs-Discard and SKU trade-offs
-- [`.github/skills/apex-azure-quotas/SKILL.md`](../apex-azure-quotas/SKILL.md) — Live target-region and Availability Zone SKU availability checks
-- [`.github/skills/apex-azure-artifacts/SKILL.md`](../apex-azure-artifacts/SKILL.md) — `PROJECT-README` H2 rules and [`pursuit-advisory-packages.md`](../apex-azure-artifacts/references/pursuit-advisory-packages.md) coexistence conventions
-- [`.github/skills/apex-github-operations/SKILL.md`](../apex-github-operations/SKILL.md) — Explicitly authorized branch, commit, push, and PR workflows
+- [`skills/apex-microsoft-docs/SKILL.md`](../apex-microsoft-docs/SKILL.md) — Official Microsoft Learn verification and `<title>` retrieval
+- [`skills/apex-python-diagrams/SKILL.md`](../apex-python-diagrams/SKILL.md) — 4K Azure architecture diagrams and cost/WAF charts (`dlib.py`)
+- [`skills/apex-mermaid/SKILL.md`](../apex-mermaid/SKILL.md) — Inline Mermaid sequence, swimlane, and RACI flowcharts
+- [`skills/apex-azure-adr/SKILL.md`](../apex-azure-adr/SKILL.md) — Architecture Decision Records for Keep-vs-Discard and SKU trade-offs
+- [`skills/apex-azure-quotas/SKILL.md`](../apex-azure-quotas/SKILL.md) — Live target-region and Availability Zone SKU availability checks
+- [`skills/apex-azure-artifacts/SKILL.md`](../apex-azure-artifacts/SKILL.md) — `PROJECT-README` H2 rules and [`pursuit-advisory-packages.md`](../apex-azure-artifacts/references/pursuit-advisory-packages.md) coexistence conventions
+- [`skills/apex-github-operations/SKILL.md`](../apex-github-operations/SKILL.md) — Explicitly authorized branch, commit, push, and PR workflows

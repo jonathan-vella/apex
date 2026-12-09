@@ -11,7 +11,7 @@ exists.
 Rule resolution protocol (Phase 2.5):
 
 - **Auto-pick safe default** → record via
-  `apex-recall decide --key <rule_id> --value <choice> --rationale "<text>" --step 4`.
+  `apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--key","<rule_id>","--value","<choice>","--rationale","<text>","--step","4"])`.
 - **No safe default** → defer to Phase 3.5
   (`plan-design-decisions.md`) batched panel.
 
@@ -45,7 +45,7 @@ Rule resolution protocol (Phase 2.5):
   managed identity created in Phase 4.
 - **Auto-fix**: re-bucket role assignments to the latest phase that
   owns the principal AND its scope target. Record the move in
-  `apex-recall decide`.
+  `apex_session(action="decide")`.
 
 ### `deployment_script`
 
@@ -95,7 +95,7 @@ Rule resolution protocol (Phase 2.5):
 1. Phase 2.5 reads this reference once after AVM verification.
 2. For each rule, run the deterministic check against the plan draft.
 3. If the rule triggers AND a safe default exists → apply it; record
-   the decision via `apex-recall decide`.
+   the decision via `apex_session(action="decide")`.
 4. If the rule triggers AND there is no safe default → add the
    corresponding `plan-design-decisions.md` question to the Phase 3.5
    batched panel.
@@ -109,7 +109,7 @@ Rule resolution protocol (Phase 2.5):
   `public_edge_auth` — they are architectural decisions, not
   mechanical ones.
 - Do not re-trigger these checks on revision loops if the rule already
-  recorded a decision; reuse the prior `apex-recall decide` value.
+  recorded a decision; reuse the prior `apex_session(action="decide")` value.
 - Both phase rules are validator-backed once the contract declares the fields. Emit `phase` on every resource,
   `consumes` on each resource that reaches another over a private path, and `target` on each private endpoint;
   `validate:iac-contract` then fails a `depends_on` into a later phase, and a consumer that does not `depends_on`

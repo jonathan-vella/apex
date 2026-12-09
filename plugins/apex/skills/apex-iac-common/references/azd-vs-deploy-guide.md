@@ -324,7 +324,7 @@ fi
 | `environment not found`                      | No azd env created       | `azd env new {project}-{env}`                                                                        |
 | `.azure/` at repo root                       | Breaks multi-project     | Move to `infra/{iac}/{project}/.azure/`                                                              |
 | RBAC "already exists" in hooks               | Idempotent runs          | Add `\|\| true` to role assignment commands                                                          |
-| `Logged in to Azure as...` but preview fails | az vs azd auth mismatch  | Both `az` and `azd` need separate auth — see [infra/bicep/AGENTS.md](../../../../infra/bicep/AGENTS.md) |
+| `Logged in to Azure as...` but preview fails | az vs azd auth mismatch  | Both `az` and `azd` need separate auth — run `az account show` and `azd auth login --check-status` |
 
 > **Deep troubleshooting**: See recipe-specific error guides at
 > `apex-azure-deploy/references/recipes/{recipe}/errors.md`.
@@ -337,9 +337,9 @@ fi
 | ------------------------------------- | -------------------------------------------------------------------------------- |
 | Recipe selection (AZD vs Bicep vs TF) | [recipe-selection.md](../../apex-azure-prepare/references/recipe-selection.md)        |
 | azd SDK quick reference               | [azd-deployment.md](../../apex-azure-deploy/references/sdk/azd-deployment.md)         |
-| Per-project convention                | [AGENTS.md](../../../../AGENTS.md) § azd Multi-Project Convention                |
-| Bicep deploy commands                 | [infra/bicep/AGENTS.md](../../../../infra/bicep/AGENTS.md)                       |
-| Terraform deploy commands             | [infra/terraform/AGENTS.md](../../../../infra/terraform/AGENTS.md)               |
+| Per-project convention                | [azure-yaml.instructions.md](rules/azure-yaml.instructions.md)                   |
+| Bicep best practices                  | [iac-bicep-best-practices.instructions.md](../../apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md) |
+| Terraform best practices              | [iac-terraform-best-practices.instructions.md](../../apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md) |
 | Pre-deploy checklist                  | [pre-deploy-checklist.md](../../apex-azure-deploy/references/pre-deploy-checklist.md) |
 | Circuit breaker                       | [circuit-breaker.md](circuit-breaker.md)                                         |
 | azure.yaml creation guide             | [azure-yaml.md](../../apex-azure-prepare/references/recipes/azd/azure-yaml.md)        |

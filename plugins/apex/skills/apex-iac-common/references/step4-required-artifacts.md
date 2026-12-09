@@ -8,13 +8,13 @@
 
 ## Why
 
-Step 3.5 (Governance) and Step 4 (Planning) each write multiple artifacts, but `apex-recall complete-step 4` does not itself check that the files landed on disk. The nordic project shipped a Step 5 handoff whose `l1m_ref` and diagram references pointed to files that had been lost between sessions — validators warned-but-passed at the time, and the gap surfaced only at Step 6 when the deploy precheck needed them.
+Step 3.5 (Governance) and Step 4 (Planning) each write multiple artifacts, but `apex_session(workspace="<abs-workspace>", action="complete_step", args=["<project>", "4", "--json"])` does not itself check that the files landed on disk. The nordic project shipped a Step 5 handoff whose `l1m_ref` and diagram references pointed to files that had been lost between sessions — validators warned-but-passed at the time, and the gap surfaced only at Step 6 when the deploy precheck needed them.
 
 This contract makes the presence check mandatory and explicit.
 
 ## Required Files
 
-Before `apex-recall complete-step <project> 4 --json`, every file below MUST exist on disk under `agent-output/<project>/`. If any is missing, BLOCK and remediate per the third column.
+Before `apex_session(workspace="<abs-workspace>", action="complete_step", args=["<project>","4","--json"])`, every file below MUST exist on disk under `agent-output/<project>/`. If any is missing, BLOCK and remediate per the third column.
 
 | Artifact                          | Source phase  | Remediation                                                              |
 | --------------------------------- | ------------- | ------------------------------------------------------------------------ |

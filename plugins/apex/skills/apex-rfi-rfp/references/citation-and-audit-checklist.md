@@ -8,7 +8,7 @@ Quality-assurance reference for HTTP-200 Microsoft Learn `<title>` citations, ma
 
 ### HTTP-200 Official Microsoft Learn Citations
 
-- Ground all Azure platform claims (service SLAs, throughput/scale limits, Availability Zone behavior, regional pairing, encryption/HSM compliance, and retirement timelines) using [`.github/skills/apex-microsoft-docs/SKILL.md`](../../apex-microsoft-docs/SKILL.md).
+- Ground all Azure platform claims (service SLAs, throughput/scale limits, Availability Zone behavior, regional pairing, encryption/HSM compliance, and retirement timelines) using [`skills/apex-microsoft-docs/SKILL.md`](../../apex-microsoft-docs/SKILL.md).
 - Every cited Microsoft Learn link in [`../templates/evidence-and-provenance.template.md`](../templates/evidence-and-provenance.template.md), compliance matrices, and architecture packs MUST:
   1. Resolve `HTTP 200` against `https://learn.microsoft.com/...` (strip locale segments such as `/en-us/` only if the locale-neutral URL also resolves `HTTP 200`, or keep the verified canonical URL).
   2. Cite the **exact webpage `<title>` text** retrieved from the live page alongside the `retrieved_at` UTC date.
@@ -48,7 +48,7 @@ Every requirement response, capacity formula, resilience target, and commercial 
 
 ### Mandatory Live Target-Region & AZ Verification
 
-An Azure Retail Prices API row **never** proves that a SKU is GA, unrestricted for a subscription, or offered across 3 Availability Zones in the target region. Follow [`.github/skills/apex-azure-quotas/references/sku-availability.md`](../../apex-azure-quotas/references/sku-availability.md) (`az vm list-skus --all`, `az storage sku list`, provider resourceType location checks) against default `swedencentral` (and `germanywestcentral` / `westeurope` when applicable), and audit these **regional asymmetries** before committing to multi-region or hybrid designs:
+An Azure Retail Prices API row **never** proves that a SKU is GA, unrestricted for a subscription, or offered across 3 Availability Zones in the target region. Follow [`skills/apex-azure-quotas/references/sku-availability.md`](../../apex-azure-quotas/references/sku-availability.md) (`az vm list-skus --all`, `az storage sku list`, provider resourceType location checks) against default `swedencentral` (and `germanywestcentral` / `westeurope` when applicable), and audit these **regional asymmetries** before committing to multi-region or hybrid designs:
 
 - **Restricted or Capacity-Gated Secondary Regions**: Secondary regions may carry subscription `Location` or `Zone` restrictions (`NotAvailableForSubscription`), requiring explicit capacity/quota disclaimers rather than guaranteed immediate provisioning.
 - **`APIM v2` Tier & Feature Asymmetry**: Confirm the exact `Basic v2` / `Standard v2` / `Premium v2` tier and workspace/networking capabilities in both primary (`swedencentral`) and failover (`germanywestcentral`) regions.
@@ -64,7 +64,7 @@ Run [`../scripts/verify_pursuit_package.py`](../scripts/verify_pursuit_package.p
 - [ ] **Primary Pricing & Supplemental Rate Audit**: Every Azure dollar figure traces to `cost-estimate-subagent` (`cost-estimate-v2` or `retail-rate-quote-v1`) + `audit_pursuit_skus_and_rates.py` (`0` `DevTestConsumption` leaks; `UNRESOLVED` or `"PARTNER QUOTE REQUIRED"` sentinels used instead of `$0.00`).
 - [ ] **Excel AST, `<v>` Cache & OOXML Health**: `xlsx_ast_cache.py` exits `0` with `workbook.xml.rels` sheet resolution, typed `<v>` caches (`n`, `str`, `b`), Excel `ROUND_HALF_UP`, responsive control-cell permutations, headers/footers `<= 255` chars, and clean `--compare-template` preservation on customer BAFO schedules.
 - [ ] **Cross-Artifact Headline Parity**: Monthly, annual, multi-year, one-time, RI/Savings Plan, and unresolved sentinel counts/totals match identically across `contracts/*.json`, `.xlsx` cached `<v>` summary cells, `.md` ROM tables, and `.pptx` slides.
-- [ ] **4K Diagram Integrity (`dlib.py`)**: Diagrams generated with `.github/skills/apex-python-diagrams/scripts/dlib.py` render at 4K resolution with **`0` overflow/clipping warnings**, clean zone/region boundaries, and matching SKU labels.
+- [ ] **4K Diagram Integrity (`dlib.py`)**: Diagrams generated with `skills/apex-python-diagrams/scripts/dlib.py` render at 4K resolution with **`0` overflow/clipping warnings**, clean zone/region boundaries, and matching SKU labels.
 - [ ] **Citation & Epistemic Completeness**: All Microsoft Learn links resolve `HTTP 200` with exact `<title>` citations; zero third-party claims misattributed to Learn; `source-verified`, `customer-reported`, `vendor confirmation required`, and `drill unproven` tags applied consistently.
 - [ ] **Workspace Coexistence & Link Hygiene**: `agent-output/{project}/README.md` uses the exact 5 `PROJECT-README` H2s, states no numbered delivery step completion is asserted, emits zero reserved delivery filenames, and contains zero broken relative links or `../` archive escapes.
 - [ ] **Purview & Commercial Release Gate (`RD-05`, `RD-09`)**: `--exclude-restricted-originals` and `--acknowledge-purview-clearance "<ref>"` (or `--internal-only`) enforced; AI-assistance and commercial/legal validation responsibility notice included in playbook and handoff email; zero unauthorized `git` commits/pushes executed.

@@ -78,7 +78,7 @@ keep Container Apps, App Service and Function Apps diagnostics in this skill.
 
 ## Scripts
 
-Bash and PowerShell pairs in `scripts/` gather evidence in one pass. All are read-only except `run-ig`.
+Bash and PowerShell pairs in `scripts/` gather evidence in one pass (resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot` and invoke with `bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/<name>.sh"` or PowerShell `& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\<name>.ps1"`). All are read-only except `run-ig`.
 
 | Script                        | Purpose                                                                                       |
 | ----------------------------- | --------------------------------------------------------------------------------------------- |

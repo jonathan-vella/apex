@@ -16,7 +16,7 @@ metadata:
 
 Resolve workflow identity and requested action before the generic prerequisite chain, per
 [`apex-azure-validate`](../apex-azure-validate/SKILL.md#workflow-and-requested-action).
-For APEX, route Bicep to `07b-Bicep Deploy` and Terraform to `07t-Terraform Deploy`, then stop this generic
+For APEX, route Bicep to `apex:deploy` and Terraform to `apex:deploy`, then stop this generic
 pipeline. Do not create a generic plan or use generic auto-prepare/checklist/recipe recovery for APEX.
 Missing APEX artifacts return to their owning step; a generic validation proof cannot replace the APEX handoff or L3.
 For validation-only, route to validation and stop; preview-only must stop before apply.

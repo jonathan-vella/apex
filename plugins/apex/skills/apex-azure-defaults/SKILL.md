@@ -73,30 +73,27 @@ always overrides repository defaults.
 
 ## Azure MCP tool names
 
-Skills and agents write Azure MCP tools as `mcp_azure-mcp_<tool>` (for example `mcp_azure-mcp_documentation`). The client may
-show the same tool with a shortened prefix such as `mcp_azure_mcp_ser_<tool>` or `azure-mcp-<tool>`; the server reports its name as "Azure MCP
-Server", and VS Code derives the prefix from it. Match on `<tool>` and call whichever name the client lists. Both prefixes
-are accepted by `npm run validate:mcp-tool-refs`.
+Skills and agents write Azure MCP tools as `apex-azure-mcp-<tool>` (for example `apex-azure-mcp-documentation`). Match on `<tool>` and call whichever tool name the active client lists.
 
-Always pass the explicit `command` and `learn: false` when calling known Azure MCP router tools — calling an `azure-mcp`
+Always pass the explicit `command` and `learn: false` when calling known Azure MCP router tools — calling an `apex-azure-mcp`
 router tool with `learn: true` (or without `command`) causes `@azure/mcp` to emit a reverse MCP `sampling/createMessage`
 request that fails in the Copilot runtime (`Sampling for azure-mcp did not complete`):
 
-- `azure-mcp-documentation`: `command: "microsoft_docs_search"` (`parameters: { "query": "<terms>" }`),
+- `apex-azure-mcp-documentation`: `command: "microsoft_docs_search"` (`parameters: { "query": "<terms>" }`),
   `command: "microsoft_docs_fetch"` (`parameters: { "url": "<https-url>" }`), or
   `command: "microsoft_code_sample_search"` (`parameters: { "query": "<terms>", "language": "<lang>" }`), with `learn: false`.
-- `azure-mcp-wellarchitectedframework`: `command: "wellarchitectedframework_serviceguide_get"` (`parameters: {}` or
+- `apex-azure-mcp-wellarchitectedframework`: `command: "wellarchitectedframework_serviceguide_get"` (`parameters: {}` or
   `parameters: { "service": "<name>" }`), with `learn: false`.
-- `azure-mcp-pricing`: `command: "pricing_get"`, with `learn: false` (`cost-estimate-subagent` only).
+- `apex-azure-mcp-pricing`: `command: "pricing_get"`, with `learn: false` (`apex:cost-estimate-subagent` only).
 
 ## Validation
 
-```bash
-npm run validate:region-canonical
-npm run validate:iac-security-baseline
-npm run validate:avm-versions:freeze
-npm run validate:sku-iac-coverage
-```
+Run via `apex-mcp` and the bundled AVM version validator (resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`):
+
+- `apex_iac(action="validate_security_baseline", workspace=<absWorkspace>, projectDir="infra/<tool>/<project>")`
+- `node "$PLUGIN_ROOT/server/scripts/validate-avm-module-versions.mjs" --mode=freeze "agent-output/<project>/04-iac-contract.json"` (contract & source AVM version pins)
+- `apex_iac(action="validate_avm_pins", workspace=<absWorkspace>, patterns=["agent-output/<project>/04-implementation-plan.md"], mode="freeze")` (plan Markdown AVM pins)
+- `apex_cost(action="validate_sku_manifest", workspace=<absWorkspace>, project="<project>")`
 
 Then run `bicep build` and `bicep lint`, or `terraform fmt -check` and
 `terraform validate`, for the selected stack.

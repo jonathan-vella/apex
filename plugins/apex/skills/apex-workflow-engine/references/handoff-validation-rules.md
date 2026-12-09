@@ -47,9 +47,8 @@ still works using `edges[]` only.
 `step-6b → step-5t`, `step-6t → step-5b`) are **always illegal at
 `error` severity**, regardless of any other match.
 
-**Excluded as sources** (skipped entirely): `01-Orchestrator`,
-`09-Diagnose`, `11-Context Optimizer`,
-`10-Challenger`. The E2E launch subsystem is retired; historical evidence
+**Excluded as sources** (skipped entirely): `APEX`,
+`apex-azure-diagnostics`, and `rubber-duck`. The E2E launch subsystem is retired; historical evidence
 does not authorize a runnable workflow or automatic approval.
 
 ### B1b — REMOVED (kind taxonomy not viable)
@@ -101,19 +100,17 @@ Validates `agents[]` (the `#runSubagent` dispatch list, distinct
 from `handoffs[]`):
 
 - Build subagent inventory at startup from
-  `.github/agents/_subagents/*.agent.md`.
+  `com.github.copilot/agents/*.agent.md` (`user-invocable: false` workers).
 - **Wildcard handling**: `agents: ["*"]` is legal iff the agent has
-  frontmatter `cross_cutting: true` OR appears in
-  `CROSS_CUTTING_ALLOWLIST` (initial: `11-Context Optimizer`).
-- Otherwise every entry must match a known top-level agent name, known
-  subagent name or the explicit built-in reviewer `rubber-duck`.
+  frontmatter `cross_cutting: true`.
+- Otherwise every entry must match a known specialist agent name (`apex:<id>`) or the explicit built-in reviewer `rubber-duck`.
 - Target-name validity is not production invocation permission. Production main
-  agents require human selection; explicit caller allowlists must not override
-  that boundary or enable a nested `10-Challenger` wrapper.
-- Current `challenger-review-subagent` and historical built-in review fixtures require an artifact-producing source
+  agents require human selection or orchestrator dispatch; explicit caller allowlists must not override
+  that boundary.
+- Independent `rubber-duck` reviews require an artifact-producing source
   (workflow node `produces[]` non-empty, or `handoffs[]` references
-  `agent-output/`, or in `CHALLENGER_DISPATCHER_ALLOWLIST`).
-- `cost-estimate-subagent` requires source ∈ {`Architect`,
+  `agent-output/`).
+- `apex:cost-estimate-subagent` requires source ∈ {`apex:architect`,
   `As-Built`} (per pricing-authority guard in
   `orchestrator-handoff-guide.md`).
 

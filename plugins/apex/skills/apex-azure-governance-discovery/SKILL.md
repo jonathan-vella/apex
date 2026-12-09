@@ -36,7 +36,7 @@ pulling raw Azure REST responses into LLM context.
   Native target/read inputs use managed private capture when artifacts must remain anonymous; no user-prepared JSON.
 - **Stay deterministic** — the discovery script is a single batched REST traversal; no LLM calls, no retries that hide errors, no inferred policy effects
 - **Use compact status for routing**, then targeted envelope reads for decisions; recover all required evidence and diagnostics
-- **Schema compliance is mandatory** — envelope MUST conform to `tools/schemas/governance-constraints.schema.json` (`schema_version: governance-constraints-v1`)
+- **Schema compliance is mandatory** — envelope MUST conform to `server/schemas/governance-constraints.schema.json` (`schema_version: governance-constraints-v1`)
 - **Property paths are always strings** — use `""` for unresolvable paths, never `null`
 - **Full assignment coverage is the default** — Defender auto-assignments remain in collection and classification.
   Legacy `--exclude-defender-auto` is explicit filtered coverage, never equivalent full evidence.
@@ -183,13 +183,19 @@ reached):
 - Filtering is based on assignment metadata and effective enforcement, not display-name claims.
   Review discovery_summary and diagnostics; do not claim an unmeasured reduction.
 
-## Testing
+## Offline Validation
 
-```bash
-pytest .github/skills/apex-azure-governance-discovery/scripts/test_discover.py
-# or
-npm run test:governance-discovery
+Validate a saved snapshot without re-querying Azure:
+
+```json
+apex_governance({
+  "workspace": "<absolute-workspace-path>",
+  "action": "validate_snapshot",
+  "args": [
+    "--validate-only",
+    "--project", "my-project",
+    "--subscription", "<subscription-id>",
+    "--out", "agent-output/my-project/04-governance-constraints.json"
+  ]
+})
 ```
-
-Fixtures live in `scripts/fixtures/` and simulate `az rest` responses via
-`subprocess.check_output` monkeypatching — no Azure account required for tests.

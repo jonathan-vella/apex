@@ -38,7 +38,7 @@ to produce the full Step 7 documentation suite plus a Python diagram.
   the Phase 1-2 questions are complete; Phase 3 then verifies access.
 - Use real Azure data wherever available; mark synthesized values clearly
   in the pseudo-artifacts.
-- Honour the H2 templates from `.github/skills/apex-azure-artifacts/`.
+- Honour the H2 templates from `skills/apex-azure-artifacts/`.
 
 # Output
 
@@ -279,8 +279,8 @@ Using the discovered data and user answers, create these files in `agent-output/
 
 ### 5.1 Session State
 
-Run `apex-recall show {project} --json`. Recover existing work before considering
-`apex-recall init {project} --json`. Record discovered facts and their provenance
+Run `apex_session(workspace="<abs-workspace>", action="show", args=["{project}","--json"])`. Recover existing work before considering
+`apex_session(workspace="<abs-workspace>", action="init", args=["{project}","--json"])`. Record discovered facts and their provenance
 through supported recall commands. Never write session-state JSON directly.
 Synthesized artifacts are evidence, not completed steps, review passes, or human
 approvals. Reconcile missing reviews and approvals through the named owners
@@ -399,9 +399,7 @@ All files saved to `agent-output/{project}/`:
 - Pseudo-artifacts must follow the H2 structure from `apex-azure-artifacts` templates
 - All Azure resource data must come from live `az` CLI queries — never fabricated
 - NFR values must come from user answers — never assumed
-- The handoff to `As-Built` must include subscription and resource group details
-- Final validation is owned by the lefthook `artifact-validation` pre-commit
-  hook and the `10-Challenger` review — do not invoke
-  `npm run lint:artifact-templates` or `markdownlint-cli2` directly against
-  `agent-output/{project}/` (see
-  [`agent-authoring.instructions.md`](../../../instructions/agent-authoring.instructions.md#no-direct-markdownlint-on-agent-output-rule))
+- The handoff to `apex:as-built` must include subscription and resource group details
+- Validate H2 heading order via `apex_iac(action="check_h2_order")` and review via `rubber-duck` — do not invoke
+  `markdownlint-cli2` directly against `agent-output/{project}/`
+  (see [`../../apex-azure-artifacts/SKILL.md`](../../apex-azure-artifacts/SKILL.md))

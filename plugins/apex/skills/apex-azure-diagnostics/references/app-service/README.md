@@ -175,14 +175,14 @@ az webapp config ssl show --certificate-name CERT -g RG
 ## Combined Diagnostic Script
 
 Use the [`appservice-diagnostics`](../../scripts/appservice-diagnostics.sh) script
-([PowerShell](../../scripts/appservice-diagnostics.ps1)) to collect everything in one call.
+([PowerShell](../../scripts/appservice-diagnostics.ps1); resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`) to collect everything in one call.
 It prints clearly labeled sections — app config, recent deployments, app settings, and
 custom domains — and a summary line describing what it collected. Interpreting the output
 remains your job.
 
 ```powershell
-..\..\scripts\appservice-diagnostics.ps1 -Name <app> -ResourceGroup <rg>
+& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\appservice-diagnostics.ps1" -Name <app> -ResourceGroup <rg>
 ```
 ```bash
-../../scripts/appservice-diagnostics.sh --name <app> --resource-group <rg>
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/appservice-diagnostics.sh" --name <app> --resource-group <rg>
 ```

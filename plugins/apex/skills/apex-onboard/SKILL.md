@@ -1,5 +1,6 @@
 ---
 name: apex-onboard
+user-invocable: true
 description: Interactive repository onboarding for APEX adopters — configures least-privilege Entra ID OIDC + MG Azure Policy baseline workflow, Git hooks, repo defaults, advisory Copilot hooks, and PR IaC validation.
 ---
 

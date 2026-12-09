@@ -51,7 +51,16 @@ except ImportError:
 RETAIL_PRICES_ENDPOINT = "https://prices.azure.com/api/retail/prices"
 RETAIL_API_VERSION = "2023-01-01-preview"
 UNVERIFIED_REGIONAL_GA_STATUS = "UNVERIFIED_REQUIRES_QUOTA_OR_DOCS_CHECK"
-DEFAULT_DEPRECATIONS_FILE = Path(os.environ.get("APEX_DATA_DIR", str(Path(__file__).resolve().parents[3] / "server" / "data"))) / "azure-deprecations.json"
+PLUGIN_ROOT_DIR = Path(
+    os.environ.get("APEX_PLUGIN_ROOT")
+    or os.environ.get("PLUGIN_ROOT")
+    or str(Path(__file__).resolve().parents[3])
+)
+DEFAULT_DEPRECATIONS_FILE = (
+    Path(os.environ["APEX_DATA_DIR"]) / "azure-deprecations.json"
+    if os.environ.get("APEX_DATA_DIR")
+    else PLUGIN_ROOT_DIR / "server" / "data" / "azure-deprecations.json"
+)
 
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _EVIDENCE_SHA_KEYS: tuple[str, ...] = (
@@ -965,7 +974,8 @@ _CANONICAL_METER_FIELDS: tuple[str, ...] = (
     "effectiveStartDate",
     "retailPrice",
 )
-REPO_ROOT_DIR = Path(__file__).resolve().parents[4]
+_SCRIPT_ANCESTORS = Path(__file__).resolve().parents
+REPO_ROOT_DIR = _SCRIPT_ANCESTORS[5] if len(_SCRIPT_ANCESTORS) > 5 else PLUGIN_ROOT_DIR
 
 
 @dataclass(slots=True)
@@ -1081,7 +1091,12 @@ def _resolve_optional_evidence_file(raw_path: str, bundle_dir: Path, root: Path 
     if rel_or_abs.is_absolute():
         candidates = [rel_or_abs]
     else:
-        candidates = [bundle_dir / rel_or_abs, Path.cwd() / rel_or_abs, REPO_ROOT_DIR / rel_or_abs]
+        candidates = [
+            bundle_dir / rel_or_abs,
+            *([root / rel_or_abs] if root is not None else []),
+            Path.cwd() / rel_or_abs,
+            REPO_ROOT_DIR / rel_or_abs,
+        ]
 
     for candidate in candidates:
         try:
@@ -2178,25 +2193,42 @@ def _audit_bundle_line_skus(
     return audits
 
 
+def _resolve_cost_estimate_script() -> Path | None:
+    env_root = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+    candidates = [
+        *([Path(env_root) / "server" / "scripts" / "cost-estimate.mjs"] if env_root else []),
+        PLUGIN_ROOT_DIR / "server" / "scripts" / "cost-estimate.mjs",
+        Path(__file__).resolve().parents[3] / "server" / "scripts" / "cost-estimate.mjs",
+        REPO_ROOT_DIR / "tools" / "scripts" / "cost-estimate.mjs",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _run_canonical_cost_estimate_validator(
     resolved_bundle: Path,
     resolved_request: Path,
     bundle: Mapping[str, Any],
+    *,
+    workspace_root: Path | None = None,
 ) -> list[str]:
-    """Delegate canonical request/evidence validation to `tools/scripts/cost-estimate.mjs` when requested."""
+    """Delegate canonical request/evidence validation to bundled `cost-estimate.mjs` when requested."""
     node_bin = shutil.which("node")
-    script_path = REPO_ROOT_DIR / "tools" / "scripts" / "cost-estimate.mjs"
-    if node_bin is None or not script_path.is_file():
-        return ["Canonical validator unavailable: 'node' or 'tools/scripts/cost-estimate.mjs' not found"]
+    script_path = _resolve_cost_estimate_script()
+    if node_bin is None or script_path is None:
+        return ["Canonical validator unavailable: 'node' or bundled 'server/scripts/cost-estimate.mjs' not found"]
 
     is_quote = (
         str(bundle.get("schema_version") or "").strip() == "retail-rate-quote-v1"
         or str(bundle.get("purpose") or "").strip() == "rate-quote"
     )
     subcmd = "validate-quote" if is_quote else "validate"
+    run_cwd = (workspace_root if workspace_root is not None else Path.cwd()).resolve()
     proc = subprocess.run(
         [node_bin, str(script_path), subcmd, "--input", str(resolved_bundle), "--request", str(resolved_request)],
-        cwd=str(REPO_ROOT_DIR),
+        cwd=str(run_cwd),
         capture_output=True,
         text=True,
         timeout=60,
@@ -2281,7 +2313,14 @@ def validate_pricing_bundle(
         if not resolved_request.is_file():
             errors.append(f"Request file not found: {request_path}")
         else:
-            errors.extend(_run_canonical_cost_estimate_validator(resolved_path, resolved_request, bundle))
+            errors.extend(
+                _run_canonical_cost_estimate_validator(
+                    resolved_path,
+                    resolved_request,
+                    bundle,
+                    workspace_root=root,
+                )
+            )
 
     status = bundle.get("status")
     if status is not None and str(status).strip().upper() not in {"COMPLETE", "RESOLVED"}:
@@ -2788,7 +2827,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--deprecations-file",
         type=Path,
         default=DEFAULT_DEPRECATIONS_FILE,
-        help="Path to azure-deprecations.json (defaults to .github/data/azure-deprecations.json).",
+        help="Path to azure-deprecations.json (defaults to bundled server/data/azure-deprecations.json).",
     )
     parser.add_argument(
         "--verified-availability",

@@ -28,7 +28,7 @@ agents and their explicitly authorized leaf workers.
 
 ## Steps
 
-Standard deploy flow used by `07b-Bicep Deploy` and `07t-Terraform Deploy`:
+Standard deploy flow used by `apex:deploy`:
 
 1. **Preflight** — use APEX-mode `apex-azure-validate` (auth, governance, handoff/readiness);
   return results and stop for validation-only
@@ -116,7 +116,7 @@ Implementation hooks:
 
 - Loop counter lives in the agent body, not in shared infrastructure
   (counts reset between human approvals).
-- Record the substitute/region change as an `apex-recall decide` entry
+- Record the substitute/region change as an `apex_session(action="decide")` entry
   before retrying so the next session can trace the path.
 - Combine with the circuit breaker: a 3-failure retry that escalates
   with `abort` ALSO trips the circuit breaker's escalation protocol.

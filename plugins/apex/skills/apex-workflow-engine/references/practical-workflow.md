@@ -173,8 +173,12 @@ Private policy-backed reviews freeze opaque private supporting references and ev
 
 New projects initialized with recall adopt this contract. For an existing project:
 
-```bash
-apex-recall decide <project> --adopt-workflow practical-v1 --dry-run --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "decide",
+  "args": ["<project>", "--adopt-workflow", "practical-v1", "--dry-run", "--json"]
+})
 ```
 
 This reports legacy decisions/consumed attempts without writing. Actual owner-approved
@@ -214,12 +218,22 @@ receives the derived `project_assessment` annotation without changing discovered
 or the discovery signature. Completion rechecks both against current authority.
 Read-only roles never run this writer.
 
-For a review, freeze that JSON projection as a supporting input. Use existing
-`record-review.mjs --preflight --request <request.json>`, then:
+For a review, freeze that JSON projection as a supporting input. Use
+`apex_review(action="preflight", workspace="<absolute-workspace-path>", targetPath="<request.json>")`, then:
 
-```bash
-apex-recall review-audit <project> <step> --review-request <request.json> \
-  --attempt-kind invocation --attempt-outcome started --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "review_audit",
+  "args": [
+    "<project>",
+    "<step>",
+    "--review-request", "<request.json>",
+    "--attempt-kind", "invocation",
+    "--attempt-outcome", "started",
+    "--json"
+  ]
+})
 ```
 
 Retain the request/digest. Record the actual outcome with that same request, and
@@ -286,7 +300,7 @@ five** conditions hold:
 2. **Zero blocking or revision findings:** Every required review returned `overall_assessment: "APPROVED"`
    with `0 must_fix` and `0 should_fix` (suggestions only, or zero findings).
 3. **Terminal audit, cycle selection, and checkpointing executed:** Parent records terminal
-   `apex_session(action="review_audit")` (`--attempt-kind invocation --attempt-outcome completed --review-result <sidecar>`)
+   `apex_session(workspace="<abs-workspace>", action="review_audit", args=["<project>","<step>","--attempt-kind","invocation","--attempt-outcome","completed","--review-result","<sidecar>"])`
    for each required review, selects validated cycle results, and runs `apex_session(action="checkpoint")`
    with `--sync-assessment` as required.
 4. **Attested deterministic checks passed on unchanged hashes:** The specialist's `REVIEW_REQUIRED`

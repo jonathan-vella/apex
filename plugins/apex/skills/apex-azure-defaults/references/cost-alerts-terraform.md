@@ -2,7 +2,7 @@
 
 # Cost Alerts — Terraform Snippets
 
-Loaded on-demand by 06t-Terraform CodeGen at Wave 4. See
+Loaded on-demand by apex:codegen at Wave 4. See
 `cost-alerts-baseline.md` for the contract these snippets satisfy.
 
 > These snippets use raw resources because the matching AVM modules

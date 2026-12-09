@@ -54,30 +54,35 @@ requested; record that selection with scope, without an extra implementation/app
 
 ## Recall interface
 
-Only a genuinely new project uses `apex-recall init`; recover existing projects first.
+Only a genuinely new project uses `apex_session(action="init")`; recover existing projects first.
 The assessment lifecycle requires initialized state. Save the exact scope request under the
 project's `_meta/` with editing tools. Its schema is
-`tools/schemas/session-state.schema.json#/$defs/assessmentRequest`.
+`server/schemas/session-state.schema.json#/$defs/assessmentRequest`.
 It contains `scenario`, `source`, actual `receipt:{owner,request_id,approved}`, allowed
 `scope:{categories,iac_paths,azure_scopes}` and explicit `reporting` settings.
 The receipt describes a real returned approval, never a suggested default.
 
-```bash
-apex-recall init example --json
-apex-recall assessment example --action start \
-  --request agent-output/example/_meta/assessment-scope.json --json
-apex-recall show example --json
-apex-recall handoff example --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "batch",
+  "operations": [
+    { "action": "init", "args": ["example", "--json"] },
+    { "action": "assessment", "args": ["example", "--action", "start", "--request", "agent-output/example/_meta/assessment-scope.json", "--json"] },
+    { "action": "show", "args": ["example", "--json"] },
+    { "action": "handoff", "args": ["example", "--json"] }
+  ]
+})
 ```
 
-In the show response, `.session.assessment_run` is the authoritative route/checkpoint and
-`.session.assessment_readiness` is current validation, not permission.
-`.session.assessment_cost_plan` is derived from captured reporting settings, not the report being checked.
+In the `show` response, `result.session.assessment_run` is the authoritative route/checkpoint and
+`result.session.assessment_readiness` is current validation, not permission.
+`result.session.assessment_cost_plan` is derived from captured reporting settings, not the report being checked.
 Graph 3.2 and 3.3 starts persist `assessment_run.bundle_contract: "assessment-bundle-v2"` by default
 (or `"assessment-bundle-v3"` under graph 3.3 when the scope request sets `"visual_charts": true`) and
 `assessment_run.action_register`: true for Azure/combined, false for IaC unless the actual request
 contains `"action_register": true`. For `assessment-bundle-v3`, `Architect` writes `_meta/waf-checks.json`
-(`tools/schemas/assessment-waf-checks.schema.json`), computes `_meta/waf-scores.json` deterministically via
+(`server/schemas/assessment-waf-checks.schema.json`), computes `_meta/waf-scores.json` deterministically via
 `node "$PLUGIN_ROOT/server/scripts/assessment-waf-scores.mjs" compute --checks agent-output/<project>/_meta/waf-checks.json --out agent-output/<project>/_meta/waf-scores.json`,
 and runs `python3 "$PLUGIN_ROOT/server/python/render-assessment-charts.py" --project-dir agent-output/<project>` during
 `analysis` to emit `assets/02-waf-posture.{png,svg}`, `assets/03-cost-trends.{png,svg}`, and
@@ -96,19 +101,26 @@ The graph phase IDs are `scope`, optional `requirements`, `evidence`, `analysis`
 phase; do not call advance for an arbitrary or later phase.
 Complete only the current phase after its real outputs/checks succeed:
 
-```bash
-apex-recall assessment example --action advance --phase evidence --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "assessment",
+  "args": ["example", "--action", "advance", "--phase", "evidence", "--json"]
+})
 ```
 
 Before native reviewer dispatch, keep the existing preflight and
-`review-audit example 2 --review-request <path>` lifecycle. Comprehensive WAF and cost-feasibility
+`apex_session(workspace="<abs-workspace>", action="review_audit", args=["example", "2", "--review-request", "<path>"])` lifecycle. Comprehensive WAF and cost-feasibility
 identities remain linked to actual cycles; the profile supplies their exact artifact paths.
 At acceptance, persist the actual final owner response as a separate request with its own
 `receipt:{owner,request_id,approved}` and a distinct request ID:
 
-```bash
-apex-recall assessment example --action accept \
-  --request agent-output/example/_meta/assessment-acceptance.json --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "assessment",
+  "args": ["example", "--action", "accept", "--request", "agent-output/example/_meta/assessment-acceptance.json", "--json"]
+})
 ```
 
 To repair a reviewed bundle within granted scope, use `advance --phase review` with a
@@ -119,9 +131,12 @@ refreshes old reviewer hashes nor resets allowance. New/stale reviews still requ
 If the run is already at `acceptance`, first record the actual Revise response with its own
 positive owner receipt and return through the explicit assessment repair edge:
 
-```bash
-apex-recall assessment example --action revise --phase acceptance \
-  --request agent-output/example/_meta/assessment-revise.json --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "assessment",
+  "args": ["example", "--action", "revise", "--phase", "acceptance", "--request", "agent-output/example/_meta/assessment-revise.json", "--json"]
+})
 ```
 
 That return preserves authorized scope, material inputs, original review cycles and consumed
@@ -148,7 +163,7 @@ new Azure reads or deployment. An accepted run is not reopened through `revise`.
 ## Automatic internal execution
 
 The graph supplies phase order and recall validates transitions; this section describes owner activities,
-not a second routing table. Use current `apex-recall show` and `handoff` assessment state on every resume.
+not a second routing table. Use current `apex_session(action="show")` and `handoff` assessment state on every resume.
 
 1. Requirements runs only for `requirements_led`. Use
    `requirements-discovery.mjs --stage business --assessment-mode requirements_led` followed by
@@ -169,12 +184,12 @@ not a second routing table. Use current `apex-recall show` and `handoff` assessm
    Generate its Excel/Markdown from one validated source, with proposed actions, relative windows and
    evidence-backed recurring changes; unavailable prices remain unknown.
    No deployment manifest or future SKU selection is required to describe existing resources.
-   For actual billing load `.github/skills/apex-azure-cost-optimization/SKILL.md` and use its bounded
+   For actual billing load `skills/apex-azure-cost-optimization/SKILL.md` and use its bounded
    Query/Forecast contract in this existing main's execution context. The retail leaf is estimate-only.
    Neither source is an authorization to query a tenant.
 4. Design renders the required existing-state diagram from the validated analysis and evidence.
    There is no intermediate Architecture approval or optional-design scope question in this profile.
-   Use `.github/skills/apex-python-diagrams/SKILL.md`; execute only owned generated code.
+   Use `skills/apex-python-diagrams/SKILL.md`; execute only owned generated code.
    Bound output to `assets/03-des-diagram.{py,png,svg}` (plus at most one optional
    `assets/03-des-inventory.{py,png,svg}` companion for `>80`-resource multi-subscription scopes, keeping
    resource-family count pills inside secondary subscription cards on the primary diagram) and verify with

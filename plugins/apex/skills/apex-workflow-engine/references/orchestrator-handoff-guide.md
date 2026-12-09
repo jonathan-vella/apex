@@ -19,8 +19,8 @@ Read `iac_tool` from `agent-output/{project}/01-requirements.md` before routing 
 
 | `iac_tool` value  | Step 4 Agent     | Step 5 Agent            | Step 6 Agent           |
 | ----------------- | ---------------- | ----------------------- | ---------------------- |
-| `Bicep` (default) | `IaC Planner` | `06b-Bicep CodeGen`     | `07b-Bicep Deploy`     |
-| `Terraform`       | `IaC Planner` | `06t-Terraform CodeGen` | `07t-Terraform Deploy` |
+| `Bicep` (default) | `IaC Planner` | `apex:codegen`     | `apex:deploy`     |
+| `Terraform`       | `IaC Planner` | `apex:codegen` | `apex:deploy` |
 
 > If `01-requirements.md` does not exist when the user enters at Step 4 directly, ask once:
 > "Should I use **Bicep** or **Terraform**?" (default: Bicep). This is the ONLY scenario
@@ -29,7 +29,7 @@ Read `iac_tool` from `agent-output/{project}/01-requirements.md` before routing 
 ### Review Routing
 
 Read [workflow-graph.json](../templates/workflow-graph.json) and current
-`apex-recall show <project> --json` evidence. Use `decisions.review_depth = "deep"`
+`apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])` evidence. Use `decisions.review_depth = "deep"`
 or an explicit user request to opt into deep review, never complexity alone.
 Reuse valid completed reviews; recover missing inputs and rerun invalidated reviews.
 Step 2 always needs both architecture and separate independent cost-feasibility
@@ -56,7 +56,7 @@ Artifact: agent-output/{project}/01-requirements.md
 
 - **When a `challenge-findings-{type}-decisions.json` sidecar exists** (per the
   Per-Finding Decision Protocol in
-  `.github/skills/apex-azure-defaults/references/adversarial-review-protocol.md`):
+  `skills/apex-azure-defaults/references/adversarial-review-protocol.md`):
   show `✓ {accepted}, ✗ {rejected}, ⏸ {deferred} (of {total} findings)` —
   counts derived from `decisions[].action`.
 - **Legacy / pre-protocol artifacts** (no sidecar): fall back to
@@ -68,7 +68,7 @@ If that delegated worker cannot nest tasks, it returns `REVIEW_REQUIRED` and the
 APEX invokes the same native `rubber-duck` reviewer automatically as a sibling task.
 Capture actual inputs/record actual results using the shared one-shot contract and existing budget.
 Only an actually unavailable parent reviewer or failed/invalid execution needs human recovery.
-`10-Challenger` is optional manual recovery, not the normal review path.
+`rubber-duck` is optional manual recovery, not the normal review path.
 Never fabricate an inline review or treat a fallback display as approval.
 
 ### Gate 2: After Architecture
@@ -152,7 +152,7 @@ Header: `# {Project} — Handoff (Step {N} complete)` with metadata line (`Updat
 
 ## Step Delegation
 
-Only `01-Orchestrator` dispatches main workers after human gate approval,
+Only `APEX` dispatches main workers after human gate approval,
 current graph preconditions and the [native task lifecycle](worker-readiness.md).
 Active definitions omit model and effort pins; model selection belongs to the
 operator and runtime. Missing required native results/tools blocks the affected execution;
@@ -168,8 +168,8 @@ inline or choose a fixed-model fallback.
 | 3 | `Design` | Optional |
 | 3.5 | `Governance` | Effective policy discovery |
 | 4 | `IaC Planner` | Shared planner |
-| 5 | `06b-Bicep CodeGen` / `06t-Terraform CodeGen` | `decisions.iac_tool` |
-| 6 | `07b-Bicep Deploy` / `07t-Terraform Deploy` | Separate final apply approval |
+| 5 | `apex:codegen` | `decisions.iac_tool` |
+| 6 | `apex:deploy` | Separate final apply approval |
 | 7 | `As-Built` | Observed deployment state |
 
 Present the exact owner, scope and pending human gate. Active APEX agents omit UI
@@ -178,7 +178,7 @@ handoffs return to the same Orchestrator with artifact paths, recall checkpoints
 actual validation results, unresolved findings and pending forms. They do not
 require manual agent switching. Human approval remains a separate gate.
 
-For a new or resumed chat, explicitly select `01-Orchestrator` and verify current
+For a new or resumed chat, explicitly select `APEX` and verify current
 owner selection. An idle cross-chat message may clear host agent selection;
 it is not a supported way to retain or select the owner. Recover with a direct
 human turn in the selected owner chat, not a textual ownership assertion or
@@ -191,12 +191,12 @@ Leaf workers return missing inputs to their parent, without questions, todo
 management, or nested calls. Automatic reviews use
 [shared structured review](../../apex-azure-defaults/references/one-shot-review.md).
 Required reviewer unavailable: return the error to the interactive parent,
-never a nested wrapper. `10-Challenger` remains optional. Missing or empty reviewer output allows
+never a nested wrapper. `rubber-duck` remains optional. Missing or empty reviewer output allows
 exactly one identical-input retry, then human escalation. No prose table grants permissions.
 
 ### Subagent Integration
 
-For the full subagent matrix, read `.github/skills/apex-workflow-engine/references/subagent-integration.md`.
+For the full subagent matrix, read `skills/apex-workflow-engine/references/subagent-integration.md`.
 Key points: the graph owns default and opt-in reviews; cost-estimate-subagent handles pricing
 at Steps 2 and 7; the `apex-azure-governance-discovery` skill runs at Step 3.5 (Governance agent).
 

@@ -7,14 +7,14 @@ read-only evidence bundle. Per pod it digests **STATUS**, **STATE** (exit code, 
 last state), **EVENTS**, current/previous **LOGS**, and **RESOURCES** (requests vs
 `top`). It only gathers; interpret with the tables.
 
-Bash [`../../scripts/pod-evidence.sh`](../../scripts/pod-evidence.sh) · PowerShell [`../../scripts/pod-evidence.ps1`](../../scripts/pod-evidence.ps1)
+Bash [`../../scripts/pod-evidence.sh`](../../scripts/pod-evidence.sh) · PowerShell [`../../scripts/pod-evidence.ps1`](../../scripts/pod-evidence.ps1) (resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`):
 
 ```bash
-../../scripts/pod-evidence.sh <pod-name> -n <namespace>   # one pod
-../../scripts/pod-evidence.sh --all-failing               # all unhealthy pods
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/pod-evidence.sh" <pod-name> -n <namespace>   # one pod
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/pod-evidence.sh" --all-failing               # all unhealthy pods
 ```
 
-PowerShell: `../../scripts/pod-evidence.ps1 <pod-name> -Namespace <namespace>` (`-AllFailing` scans all).
+PowerShell: `& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\pod-evidence.ps1" <pod-name> -Namespace <namespace>` (`-AllFailing` scans all).
 
 ---
 
@@ -36,11 +36,11 @@ Pod starts, crashes, restarts with exponential backoff (10s, 20s, 40s... up to 5
 
 **OOMKilled specifically:** the **STATE** section shows `terminated=OOMKilled` and **RESOURCES** shows the memory limit vs live usage. Fix: increase `resources.limits.memory` or optimize application memory usage.
 
-**OOM kill tracing with Inspektor Gadget:** Run `trace_oomkill` for the pod to see which process was killed and memory at kill time: `scripts/run-ig.sh --gadget trace_oomkill --pod <pod-name> --ns <namespace>` (or `run-ig.ps1`).
+**OOM kill tracing with Inspektor Gadget:** Run `trace_oomkill` for the pod to see which process was killed and memory at kill time: `bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/run-ig.sh" --gadget trace_oomkill --pod <pod-name> --ns <namespace>` (or `run-ig.ps1`).
 
 **Deep diagnostics with Inspektor Gadget** (when logs and describe are inconclusive):
 
-Use [`scripts/run-ig.sh`](references/inspektor-gadget.md) (or `run-ig.ps1`) with `--pod <pod-name> --ns <namespace>` and these gadgets:
+Use [`run-ig.sh`](references/inspektor-gadget.md) (`bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/run-ig.sh"` or `& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\run-ig.ps1"`) with `--pod <pod-name> --ns <namespace>` and these gadgets:
 
 - `trace_exec` — see what the container executes at startup
 - `trace_open` — find missing configs/secrets (retval -2 = ENOENT, -13 = EACCES)

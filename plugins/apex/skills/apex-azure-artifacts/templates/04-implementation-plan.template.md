@@ -67,8 +67,7 @@ Brief description of what will be implemented.
 - ➖ `not-applicable` — the Deny targets a resource type absent from the plan; state the reason in the
   row and keep the row so a later plan change is caught
 - ❌ `unsatisfiable` — no plan shape satisfies this Deny; **return to
-  Governance** via `▶ Refresh Governance` per
-  [governance-drift-routing.md](../../.github/skills/apex-iac-common/references/governance-drift-routing.md)
+  Governance** via `▶ Refresh Governance` per `apex-iac-common` (`governance-drift-routing.md`)
 
 Mirror each row in `04-policy-property-map.json`: `status` carries the legend value (`not-applicable` also needs
 `not_applicable_reason`) and the Required Value column is that entry's `target_property.expected_value`.
@@ -101,7 +100,7 @@ infra/bicep/{project-name}/
 ### Raw Resource Exceptions
 
 One row per resource emitted without an AVM module, per
-[cost-alerts-baseline.md](../../apex-azure-defaults/references/cost-alerts-baseline.md#raw-resource-exception-record).
+`apex-azure-defaults` (`cost-alerts-baseline.md` § Raw Resource Exception Record).
 Write `_None._` when every resource uses AVM.
 
 | Resource                      | Stack   | Scope   | Evidence URL | Rationale   | Review After |
@@ -198,8 +197,7 @@ is explicit about coverage.)\_
 - CodeGen Phase 2 reads this section ONCE; agents do not invent
   parameters absent from this list.
 - If a needed input is missing, CodeGen returns to Planner via
-  `↩ Return to Step 4` per
-  [governance-drift-routing.md](../../.github/skills/apex-iac-common/references/governance-drift-routing.md).
+  `↩ Return to Step 4` per `apex-iac-common` (`governance-drift-routing.md`).
 
 ---
 

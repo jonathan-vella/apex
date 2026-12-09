@@ -7,8 +7,8 @@ deployer object IDs, existing app registrations, system-assigned vs.
 user-assigned managed identities — without baking environment-specific
 GUIDs into the committed IaC tree.
 
-> Loaded on demand by `IaC Planner`, `06b-Bicep CodeGen`,
-> `06t-Terraform CodeGen`, `07b-Bicep Deploy`, and `07t-Terraform Deploy`
+> Loaded on demand by `IaC Planner`, `apex:codegen`,
+> `apex:codegen`, `apex:deploy`, and `apex:deploy`
 > when they touch identity. Source: workflow simplification plan, Workstream E.
 
 ---
@@ -30,7 +30,7 @@ GUIDs into the committed IaC tree.
 ### Resolve before asking
 
 Use this procedure in Planner, both CodeGen agents and both Deploy agents before parameter rendering or preview.
-An unset process variable is not a missing requirement. Read `apex-recall show <project> --json` and inspect
+An unset process variable is not a missing requirement. Read `apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])` and inspect
 `session.decisions` and `session.decision_log`, not invented fields such as `approved_step5_decision`.
 Reuse current approved values from the manifest and exact recorded decisions. A free-text decision is evidence
 for the caller to interpret and cite; do not turn arbitrary prose into automatic approval or silently migrate state.
@@ -149,9 +149,9 @@ Terraform-track caveats:
 
 ## Cross-references
 
-- `tools/schemas/iac-contract.schema.json` → `identity` object
-- `tools/schemas/environment-manifest.schema.json` →
+- `server/schemas/iac-contract.schema.json` → `identity` object
+- `server/schemas/environment-manifest.schema.json` →
   `environments.{env}.existing_app_reg_object_ids`
-- `.github/skills/apex-azure-bicep-patterns/references/bicepparam-pattern.md`
-- `.github/skills/apex-terraform-patterns/references/azuread-pattern.md`
+- `skills/apex-azure-bicep-patterns/references/bicepparam-pattern.md`
+- `skills/apex-terraform-patterns/references/azuread-pattern.md`
 - `tools/scripts/validate-environment-manifest.mjs`

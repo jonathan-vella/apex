@@ -31,7 +31,7 @@ and the Orchestrator.
 **After 3 consecutive failures of the same type:**
 
 1. **HALT** — do NOT retry further
-2. Record finding via `apex-recall finding <project> --add "circuit_breaker: {category} - {error message} (3 consecutive failures)" --json`
+2. Record finding via `apex_session(workspace="<abs-workspace>", action="finding", args=["<project>","--add","circuit_breaker: {category} - {error message} (3 consecutive failures)","--json"])`
 3. Checkpoint the blocked phase via `apex-recall`; never edit session JSON directly
 4. Track the attempt count in the active loop and persist a finding; do not invent state fields
 5. Notify via PR comment only when that external write is authorized
@@ -42,8 +42,8 @@ and the Orchestrator.
 When the circuit breaker trips:
 
 ```text
-1. Record the failure pattern through apex-recall finding
-2. Checkpoint the blocked phase through apex-recall checkpoint
+1. Record the failure pattern through apex_session(action="finding")
+2. Checkpoint the blocked phase through apex_session(action="checkpoint")
 3. Preserve all unresolved findings and completed evidence
 4. Present to user:
    "⚠️ Circuit breaker triggered: {failure_category}

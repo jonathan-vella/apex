@@ -6,7 +6,7 @@
 Use the GitHub Copilot SDK harness inside VS Code. Archived Local prompts are not
 entry points. A skill inherits the active session's model/tools; it cannot switch agents.
 Use actual native selection/calling context for role identity; when unavailable, report unknown.
-A default coordinating chat, role name in prose or loaded skill is not selected `01-Orchestrator`.
+A default coordinating chat, role name in prose or loaded skill is not selected `APEX`.
 Do not add a role attestation, model gate or synthetic readiness handshake.
 
 For an explicit start/resume, a missing role label alone is not a blocker when
@@ -19,7 +19,7 @@ Loading a definition supplies workflow guidance, not native activation or broade
 Known leaf/main restrictions, unavailable capabilities and missing approvals still apply.
 An explicit known incompatible role is a reason to request the appropriate owner, not to silently upgrade the caller.
 
-Select `01-Orchestrator` for end-to-end work only if that role is not already active.
+Select `APEX` for end-to-end work only if that role is not already active.
 When it is already selected, continue the requested operation in the same conversation;
 do not ask the user to select it again, treat a loaded skill as missing role selection,
 or stop after initialization when the request was to start a project.
@@ -51,18 +51,18 @@ Require a project except for `resume`; if absent for resume, follow [Resume](#re
 to discover candidates before looking up project state. A supplied project needs
 no reconfirmation. Unsupported operations stop for clarification; Git commit and
 debug-log export retain their separate manual Host commands.
-For a fresh workflow, use the already selected `01-Orchestrator`, or request that selection
+For a fresh workflow, use the already selected `APEX` agent, or request that selection
 only when another role is active and cannot perform the required routing.
 For a direct step start, select
 that step's owner and validate its graph prerequisites first. Selection is not
 approval to skip prior steps or gates.
 
-Recover missing current [coordination guidance](../../../agents/01-orchestrator.agent.md)
+Recover missing current [coordination guidance](../../../com.github.copilot/agents/apex.agent.md)
 and the graph-selected owner's contract before delegation; reuse them when already available.
 Pass their phase scope and completion criteria, not only filenames. A research/draft slice is not a full-phase handoff.
 
 Read [the workflow engine](../SKILL.md), then use
-`apex-recall show <project> --json` for current state. Recover an empty or failed
+`apex_session(action="show", args=["<project>", "--json"], workspace=<absWorkspace>)` for current state. Recover an empty or failed
 lookup from existing handoff and artifact evidence; do not reset prior work or
 read/write session-state JSON directly. Refresh missing/stale required inputs.
 Artifact numbering never proves completion, reviews, or human approval.
@@ -77,19 +77,19 @@ SKU manifest authority, required templates, bounded retries, and approval gates.
 
 | Operation | Exact Owner | Required Inputs | Outputs |
 | --- | --- | --- | --- |
-| fresh or resume | `01-Orchestrator` | Project required for fresh; optional project/candidates for resume; existing handoff/state evidence | Status and applicable approval gate or exact human handoff |
+| fresh or resume | `APEX` | Project required for fresh; optional project/candidates for resume; existing handoff/state evidence | Status and applicable approval gate or exact human handoff |
 | requirements | `Requirements` | Workload and project; current partial discovery when resuming | `01-requirements.md`, `sku-manifest.{json,md}` revision 1, review evidence |
 | architecture | `Architect` | Approved `01-requirements.md`, SKU manifest, budget and non-functional targets | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, updated SKU manifest, separate comprehensive and cost-feasibility reviews |
 | design | `Design` | Approved architecture and explicit optional-step choice | `03-des-diagram.{py,png,svg}`, cost chart, `03-des-adr-*.md`, or recorded skip |
 | governance | `Governance` | Subscription, architecture, current SKU manifest | `04-governance-constraints.{md,json}`, governance-reconciliation evidence when applicable |
 | plan | `IaC Planner` | Approved architecture, governance constraints, SKU manifest, IaC choice | `04-implementation-plan.md`, dependency/runtime diagrams, reconciled SKU manifest, mandatory review |
-| bicep-codegen | `06b-Bicep CodeGen` | Approved plan and readiness evidence; Bicep track | `infra/bicep/{project}/`, `05-implementation-reference.md`, required `05-iac-handoff.json` |
-| terraform-codegen | `06t-Terraform CodeGen` | Approved plan and readiness evidence; Terraform track | `infra/terraform/{project}/`, `05-implementation-reference.md`, required `05-iac-handoff.json` |
-| bicep-deploy | `07b-Bicep Deploy` | Validated Bicep, target/authentication, preview and explicit apply approval | Preview evidence, deployed-state verification, `06-deployment-summary.md` |
-| terraform-deploy | `07t-Terraform Deploy` | Validated Terraform/backend, target/authentication, saved plan and explicit apply approval | Applied plan evidence, deployed-state verification, `06-deployment-summary.md` |
+| bicep-codegen | `apex:codegen` | Approved plan and readiness evidence; Bicep track | `infra/bicep/{project}/`, `05-implementation-reference.md`, required `05-iac-handoff.json` |
+| terraform-codegen | `apex:codegen` | Approved plan and readiness evidence; Terraform track | `infra/terraform/{project}/`, `05-implementation-reference.md`, required `05-iac-handoff.json` |
+| bicep-deploy | `apex:deploy` | Validated Bicep, target/authentication, preview and explicit apply approval | Preview evidence, deployed-state verification, `06-deployment-summary.md` |
+| terraform-deploy | `apex:deploy` | Validated Terraform/backend, target/authentication, saved plan and explicit apply approval | Applied plan evidence, deployed-state verification, `06-deployment-summary.md` |
 | as-built | `As-Built` | Deployment summary and required predecessor artifacts; observed deployment state | Full `07-*.md` suite and project README |
-| diagnose | `09-Diagnose` | Confirmed target, symptom, subscription, per-command approval | `08-resource-health-report.md`, severity-tagged findings and proposed remediation |
-| challenge | `10-Challenger` | Existing artifact path, explicit/detected type, current review context | Canonically resolved `findings_path`, `decisions_path`, user-authorized accepted fixes, and apply summary |
+| diagnose | `apex-azure-diagnostics` | Confirmed target, symptom, subscription, per-command approval | `08-resource-health-report.md`, severity-tagged findings and proposed remediation |
+| challenge | `rubber-duck` | Existing artifact path, explicit/detected type, current review context | Canonically resolved `findings_path`, `decisions_path`, user-authorized accepted fixes, and apply summary |
 
 Artifacts without another prefix are under `agent-output/{project}/`. Use the
 owner's current file contracts for concrete filenames, schema, and H2 structure.
@@ -114,7 +114,7 @@ Report the actual session-state write; template defaults are proposals, not conf
 - Design remains optional. Review runs only when ADRs were produced and
   `decisions.review_depth == "deep"` or the user explicitly requested review.
   Review findings are informational for Step 3, not authority to change architecture.
-  Log execution failures through `apex-recall finding` and return them to the interactive
+  Log execution failures through `apex_session(action="finding")` and return them to the interactive
   parent. Challenger is optional manual recovery. Missing/empty output permits exactly one identical-input retry; missing
   capability blocks immediately. Never treat an execution failure as completed review findings.
 - Governance discovers real effective policy, including inherited assignments;
@@ -148,12 +148,12 @@ review. A blocked worker uses the [execution contract](execution-subagent.md).
 
 ## Resume
 
-Use the active `01-Orchestrator`, requesting selection only if another role is actually active, then follow its
-[Recovery and lessons](../../../agents/01-orchestrator.agent.md#recovery-and-lessons)
-procedure. Run `apex-recall handoff [<project>] --json` first to deterministically resolve the active project
+Use the active `APEX` agent, requesting selection only if another role is actually active, then follow its
+[coordination guidance](../../../com.github.copilot/agents/apex.agent.md)
+procedure. Run `apex_session(action="handoff", args=["<project>", "--json"], workspace=<absWorkspace>)` first to deterministically resolve the active project
 (when unambiguous), `active_step`, `next_owner`, `checkpoint`, `frozen_artifacts`, and `settled_material_input_ids`,
-followed by `apex-recall show <project> --json`. Use an explicit or auto-selected single active project without
-reconfirmation; ask only when `apex-recall handoff --json` reports `AMBIGUOUS_PROJECT`. Empty recall is not permission
+followed by `apex_session(action="show", args=["<project>", "--json"], workspace=<absWorkspace>)`. Use an explicit or auto-selected single active project without
+reconfirmation; ask only when `apex_session(action="handoff")` reports `AMBIGUOUS_PROJECT`. Empty recall is not permission
 to start fresh. Reconcile handoff, checkpoints, reviews and approvals before advancing.
 For a delivery `BLOCKED` handoff, follow `next_action` and its actual affected prerequisite owners rather than
 delegating a formal downstream phase as if historical completion proved current readiness.

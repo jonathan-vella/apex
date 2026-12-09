@@ -47,8 +47,7 @@ tag-deny policy):
 | `maint-window`      | Maintenance window                            | `sat-02:00-04:00` |
 | `technical-contact` | Technical contact email                       | `alerts@`         |
 
-All keys are **lowercase**. The IaC code emitted by 06b-Bicep CodeGen
-and 06t-Terraform CodeGen MUST use this exact casing when no policy
+All keys are **lowercase**. The IaC code emitted by apex:codegen MUST use this exact casing when no policy
 contract supplies a different one. `project` and `ManagedBy` are **not**
 part of the required set — `ManagedBy` may still be emitted as an optional
 deploy-provenance marker.
@@ -92,7 +91,7 @@ When Governance Discovery (Step 3.5) reports
    recommendation instead, and let the user enact it.
 4. **Record the choice** in
    `decisions.tag_strategy = "greenfield-lowercase-9tag"` via
-   `apex-recall decide`.
+   `apex_session(action="decide")`.
 
 ## History
 

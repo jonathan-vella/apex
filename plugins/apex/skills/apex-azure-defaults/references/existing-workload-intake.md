@@ -206,7 +206,7 @@ For multi-subscription binding, `04-policy-feasibility.json` is a pointer index:
 ```
 
 Include every scoped subscription once; snapshot paths are relative to the index.
-Pass the index to `apex-recall checkpoint` using `--policy-feasibility`; recall validates and hash-binds
+Pass the index to `apex_session(action="checkpoint")` using `--policy-feasibility`; recall validates and hash-binds
 each generated snapshot. The index is not itself a generated policy envelope.
 Do not merge policy JSON by hand, reuse one subscription's signature for another, or broaden read permission.
 Formal Step 3.5 retains its separate prerequisites, review and approval.

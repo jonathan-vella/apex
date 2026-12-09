@@ -40,7 +40,7 @@ Cosmos, AKS pools, Redis, APIM, App Gateway, Storage replication tiers.
 
 **Out of scope** (do not add to `services[]`): bandwidth, Log Analytics,
 vnet, subnet, NSG, route table, public IP, diagnostics. See
-[`.github/instructions/sku-manifest.instructions.md`](../../.github/instructions/sku-manifest.instructions.md).
+`sku-manifest.instructions.md` (`apex-azure-artifacts`).
 
 ## Environments
 
@@ -145,10 +145,10 @@ Only services with non-empty `environment_overrides` appear below.
 
 ## References
 
-- Schema: [`server/schemas/sku-manifest.schema.json`](../../../server/schemas/sku-manifest.schema.json)
-- Authoring rules: [`.github/instructions/sku-manifest.instructions.md`](../../.github/instructions/sku-manifest.instructions.md)
-- Validators: `npm run validate:sku-manifest` + `npm run validate:sku-iac-coverage`
-- Lifecycle: `01-Orchestrator` → Step 1 user pins / observed-current inventory → Step 2 Architect authoring →
+- Schema: `server/schemas/sku-manifest.schema.json`
+- Authoring rules: `sku-manifest.instructions.md` (`apex-azure-artifacts`)
+- Validator: `apex_cost(action="validate_sku_manifest")`
+- Lifecycle: `APEX` → Step 1 user pins / observed-current inventory → Step 2 Architect authoring →
   Step 3.5 governance findings → Step 4 reconciliation + `requires[]` check →
   Step 5 CodeGen reads JSON → Step 6 Deploy escalates on conflict →
   Step 7 As-Built drift detection.

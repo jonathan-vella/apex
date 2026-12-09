@@ -1,5 +1,6 @@
 ---
 name: apex-waf-assess
+user-invocable: true
 description: Run a standalone Azure Well-Architected Framework (WAF) assessment on an existing workload from live read-only Azure state, local IaC/diagrams, or both, producing a five-pillar WAF report, architecture diagram, Cost Management report with visual charts, and prioritized Excel/Markdown action register. Portable plugin successor to legacy /waf-assess-existing.
 ---
 

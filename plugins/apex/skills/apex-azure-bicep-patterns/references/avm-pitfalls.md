@@ -363,7 +363,7 @@ module registry 'br/public:avm/res/container-registry/registry:0.12.1' = {
 
 Alternate fixes: upgrade to **Premium**, or replace the AVM wrapper with a
 minimal raw `Microsoft.ContainerRegistry/registries` resource (document the
-AVM exception per [AGENTS.md](../../../../infra/bicep/AGENTS.md)).
+AVM exception per [iac-bicep-best-practices.instructions.md](rules/iac-bicep-best-practices.instructions.md)).
 
 ### Generic detection rule
 
@@ -386,7 +386,7 @@ deployment; it does not run the SKU/feature compatibility check that the
 resource provider runs at create time. Render-level inspection (#1 above) is
 the only deterministic guard between `bicep build` and `az deployment create`.
 
-### Mechanical check (lift this into bicep-validate-subagent)
+### Mechanical check (lift this into apex:iac-validate-subagent)
 
 For each AVM module call where the SKU is **not** Premium, fail validation if
 the compiled ARM contains any of these Premium-only registry properties:

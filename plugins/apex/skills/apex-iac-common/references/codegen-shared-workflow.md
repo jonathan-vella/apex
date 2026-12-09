@@ -28,14 +28,14 @@ Rules:
    unsatisfiable governance), STOP Step 5 and traverse the `↩ Return to
 Step 4` handoff. Do not patch the plan in place.
 4. **Plan readiness precondition.** Before entering Phase 1, confirm
-  `apex-recall show <project> --json` shows Step 4 complete with current required
+  `apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])` shows Step 4 complete with current required
   review evidence. Use the explicitly selected, audited confirmation when present;
   preserved superseded findings are history, not current blockers. Deep-mode required
   lenses still apply. Missing/stale selected evidence or current blockers return to Planner.
-  Use `session.review_selections` and `session.effective_reviews` from `apex-recall show --json` for newly persisted
+  Use `session.review_selections` and `session.effective_reviews` from `apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])` for newly persisted
   selections. Review selection does not authorize operations. Missing legacy structured selection requires explicit
   owner selection, not parsing audit prose; separately required contract and operational checks still apply.
-  For explicit lab risk acceptance, run `apex-recall check-gate <project> --action codegen --json` before every entry
+  For explicit lab risk acceptance, run `apex_session(workspace="<abs-workspace>", action="check_gate", args=["<project>","--action","codegen","--json"])` before every entry
   or resume. Only a current action-specific exception and separate human approval permit its listed unresolved
   findings; retain NEEDS_REVISION, frozen inputs and all contract/security checks. Kit authorization grants no
   deployment permission. Follow the [lab risk contract](../../../server/docs/risk-authorizations.md).
@@ -114,7 +114,7 @@ Gate: do not proceed to code generation with unresolved Deny policy violations.
 1. Read `04-governance-constraints.json` — extract all `Deny` policies
 2. Map policy property paths to IaC-specific arguments:
    - Bicep: use `azurePropertyPath` (fall back to `bicepPropertyPath`), drop leading resource-type segment
-   - Terraform: use `azurePropertyPath`, translate via the resource type mapping table in `.github/instructions/references/iac-policy-compliance.md`
+   - Terraform: use `azurePropertyPath`, translate via the resource type mapping table in `04-policy-property-map.json` (`skills/apex-iac-common/references/governance-drift-routing.md`)
 3. Build compliance map: resource type → IaC property → required value
 4. Merge governance tags with baseline defaults (governance wins)
 5. Validate every planned resource can comply
@@ -189,7 +189,7 @@ Use role-specific module symbols rather than names of Bicep scope functions. A m
 root after its child compiles remains in scope; validate it before the next approved dependent module.
 
 This is in addition to — not a replacement for — the full
-`bicep-validate-subagent` / `terraform-validate-subagent` runs in Phase 4.
+`apex:iac-validate-subagent` runs in Phase 4.
 
 ### Resume after a length-limit abort
 
@@ -230,7 +230,7 @@ lens table and invocation template.
 
 **Default**: Phase 4.5 is skipped (`step-5b/5t.challenger.default_passes = 0`).
 Opt-in triggers: `decisions.review_depth == "deep"` OR an explicit
-`10-Challenger` invocation.
+`rubber-duck` invocation.
 
 When opted in, follow the recommended shape from
 `step-5b.challenger.opt_in_matrix` / `step-5t.challenger.opt_in_matrix` in `workflow-graph.json`
@@ -247,11 +247,10 @@ Invoke challenger subagents with `artifact_type = "iac-code"`, rotating `review_
 
 Write results to `challenge-findings-iac-code-pass{N}.json`.
 Fix any `must_fix` items, re-validate, re-run failing pass.
-Save validation status in `05-implementation-reference.md`. Artifact lint is
-owned by the lefthook `artifact-validation` pre-commit hook and the
-`10-Challenger` review — do not invoke `npm run lint:artifact-templates` here
-(see
-[`agent-authoring.instructions.md`](../../../instructions/agent-authoring.instructions.md#no-direct-markdownlint-on-agent-output-rule)).
+Save validation status in `05-implementation-reference.md`. Check H2 heading order via
+`apex_iac(action="check_h2_order")` and validate content via `rubber-duck` review — do not invoke
+`markdownlint-cli2` directly against `agent-output/**`
+(see [`../../apex-azure-artifacts/SKILL.md`](../../apex-azure-artifacts/SKILL.md)).
 
 ### Batched User Decisions
 
@@ -264,7 +263,7 @@ do NOT issue sequential prompts. Pattern:
    mapping.
 2. Emit one `ask_user` call with the full list. The user fills the
    inline form once.
-3. Persist the answers via `apex-recall decide --key <header> --value <choice>`
+3. Persist the answers via `apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--key","<header>","--value","<choice>"])`
    for each non-skipped answer.
 
 Batch currently known findings within each pass. New blockers, changed inputs
@@ -316,9 +315,9 @@ in this set — fix them in place and re-validate:
 
 These fixes are mechanical and do not change the architecture; they DO
 NOT trigger a return to Planner. After applying, re-run
-`bicep-validate-subagent` / `terraform-validate-subagent`. Re-run the
+`apex:iac-validate-subagent`. Re-run the
 failing challenger pass only if any non-mechanical finding remains.
 
 Exit-state contract: Step 5 may exit only when the validator returns
 `APPROVED`, or when remaining findings are explicitly accepted via an
-`apex-recall decide` override entry with `--rationale`.
+`apex_session(action="decide")` override entry with `--rationale`.

@@ -211,4 +211,4 @@ when offering the opt-down.
   D-1 through D-7.
 - Bicep snippets: `references/cost-alerts-bicep.md`.
 - Terraform snippets: `references/cost-alerts-terraform.md`.
-- Plan-level rule: `.github/instructions/references/iac-cost-monitoring.md`.
+- Plan-level rule: `cost-alerts-baseline.md` (`skills/apex-azure-defaults/references/cost-alerts-baseline.md`).

@@ -21,8 +21,7 @@ Templates deploy to any tenant, region, subscription or customer without source 
 
 If the plan references a `.png` diagram (e.g. `04-dependency-diagram.png`,
 `04-runtime-diagram.png`), the corresponding `.py` source MUST exist
-**and** the `.png` MUST be rendered from it before `apex-recall
-complete-step 4`. Do not defer rendering to Step 5 — `validate-artifacts.mjs`
+**and** the `.png` MUST be rendered from it before `apex_session(workspace="<abs-workspace>", action="complete_step", args=["<project>", "4", "--json"])`. Do not defer rendering to Step 5 — `validate-artifacts.mjs`
 hard-fails on dangling references. Render with:
 
 ```bash
@@ -34,4 +33,4 @@ done
 ## Cross-References
 
 - Security baseline: `references/iac-security-baseline.md`
-- Governance discovery: `.github/instructions/governance-discovery.instructions.md`
+- Governance discovery: `skills/apex-azure-governance-discovery/references/rules/governance-discovery.instructions.md`

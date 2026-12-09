@@ -10,7 +10,7 @@ truth for creative SKU decisions across environments and regions. The
 JSON is canonical; the markdown is a rendering for human review.
 
 Schema: `server/schemas/sku-manifest.schema.json`
-Validators: `npm run validate:sku-manifest` + `npm run validate:sku-iac-coverage`
+Validators: `apex_cost(action="validate_sku_manifest")` + `apex_iac(action="validate_contract_consistency")`
 Templates: `templates/sku-manifest.template.{md,json}` (under `apex-azure-artifacts`)
 Tooling details (coverage rules, legacy opt-out, governance allowlist projection, pricing TTLs,
 multi-stamp manifests, MD/JSON sync enforcement):
@@ -150,7 +150,7 @@ Outcomes:
   fills them in at Step 2 with `source: "architect-derived"`.
 - After Phase 3j completes (regardless of pin count), the writer records
   `decisions.sku_preferences_captured = true` via
-  `apex-recall decide`. This flag distinguishes "user opted out of every
+  `apex_session(action="decide")`. This flag distinguishes "user opted out of every
   pin" (valid) from "agent skipped the elicitation" (validator-blocked).
 
 For implementation planning, an empty `services[]` at rev 1 is valid **only** when

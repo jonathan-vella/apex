@@ -16,9 +16,9 @@ metadata:
 
 Before the plan-first workflow or technology routing, resolve workflow identity and requested action per
 [`apex-azure-validate`](../apex-azure-validate/SKILL.md#workflow-and-requested-action).
-An explicit APEX request or APEX handoff returns to the current step owner via `01-Orchestrator` when unclear.
+An explicit APEX request or APEX handoff returns to the current step owner via `APEX` when unclear.
 Do not restart generic planning, create `.azure/plan.md`, or regenerate APEX artifacts through this skill.
-A missing APEX manifest/code/handoff returns to `06b-Bicep CodeGen` or `06t-Terraform CodeGen`.
+A missing APEX manifest/code/handoff returns to `apex:codegen`.
 All remaining phases, plan prerequisites, and references here apply to generic application preparation only.
 Validation-only does not authorize preparation; report missing prerequisites and stop.
 

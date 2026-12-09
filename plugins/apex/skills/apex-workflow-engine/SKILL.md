@@ -13,7 +13,7 @@ reads instead of relying on hardcoded step logic.
 ## When to Use
 
 - Orchestrator determining the next step after a gate
-- Resuming a workflow via `apex-recall show <project> --json`
+- Resuming a workflow via `apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])`
 - Validating that all steps have proper dependencies and outputs
 - Understanding fan-out (parallel sub-steps) and conditional routing
 
@@ -45,7 +45,7 @@ New delivery projects additionally use the
 explicit shared Corp assumptions can support Architecture; target-verified evidence remains mandatory
 before implementation completion. Existing projects adopt through an actual source choice, not source-file updates.
 
-Use the graph and `apex-recall show <project> --json` together. If the returned
+Use the graph and `apex_session(workspace="<abs-workspace>", action="show", args=["<project>","--json"])` together. If the returned
 `session` is empty, initialize or recover the project within the active owner's scope before routing.
 The already selected Orchestrator continues explicit new-project requests into Requirements;
 initialization is not an additional user-selection or approval gate.
@@ -101,9 +101,8 @@ Manual Host workflow entry uses
 `resume [project]`. This skill requires explicit owner selection; it does not bind models/tools.
 
 Other operations load only their requested procedure:
-[imported IaC](references/review-imported-iac.md),
-[existing Azure as-built](references/as-built-from-azure.md),
-[project review](references/project-wide-review.md).
+[imported IaC](references/review-imported-iac.md) and
+[existing Azure as-built](references/as-built-from-azure.md).
 Published documentation maintenance belongs to the separate `jonathan-vella/apex-docs` repository.
 Do not load retired documentation tooling when advancing infrastructure steps.
 For their shared execution boundary, read

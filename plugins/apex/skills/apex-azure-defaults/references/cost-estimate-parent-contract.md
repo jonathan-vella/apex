@@ -4,9 +4,9 @@
 
 Caller-side delegation rules every parent agent that emits dollar
 figures MUST follow when invoking
-[`cost-estimate-subagent`](../../../agents/_subagents/cost-estimate-subagent.agent.md).
-Applies today to [`architect`](../../../agents/architect.agent.md)
-(planned costs) and [`as-built`](../../../agents/as-built.agent.md)
+[`apex:cost-estimate-subagent`](../../../com.github.copilot/agents/cost-estimate-subagent.agent.md).
+Applies today to [`apex:architect`](../../../com.github.copilot/agents/architect.agent.md)
+(planned costs) and [`apex:as-built`](../../../com.github.copilot/agents/as-built.agent.md)
 (as-built costs). Any future agent that surfaces Azure pricing in a
 user-facing artifact MUST read this file before invocation.
 
@@ -94,7 +94,7 @@ come from `cost-estimate-subagent` (Azure MCP `pricing_get` primary; constrained
 Never write a retail price that did not originate from a subagent response.
 Standalone assessments may report actual spend and forecast returned by the authorized official
 Cost Management Query/Forecast APIs under
-`.github/skills/apex-azure-cost-optimization/SKILL.md`; preserve that source's scope, period, metric
+`skills/apex-azure-cost-optimization/SKILL.md`; preserve that source's scope, period, metric
 and currency. This is actual billing evidence, not parent-authored retail pricing. Do not send those
 queries to the retail leaf or substitute a retail estimate for an unavailable bill.
 
@@ -128,7 +128,7 @@ implementation continuation. All other paths retain the normal pricing gate belo
 1. **Prepare the pricing request and run preflight** — compile resource types, SKUs, region,
    and quantities from the upstream source, preserving each environment,
    region, and independent stamp plus effective overrides and explicit usage:
-   - **03-architect**: pass `manifest_path` (`agent-output/{project}/sku-manifest.json`),
+   - **apex:architect**: pass `manifest_path` (`agent-output/{project}/sku-manifest.json`),
      `manifest_usage` (per-service variable usage keyed by service `id` or `id:env:region`),
      and `supplemental_resources[]` (project-deployed non-manifest billable resources such as Bastion,
      NAT Gateway, Private Endpoints, Private DNS, Key Vault, Log Analytics, Application Insights,
@@ -142,7 +142,7 @@ implementation continuation. All other paths retain the normal pricing gate belo
      budgets, DCRs) to `supplemental_resources[]` unless the user explicitly scopes them as project-billed deliverables.
      Document inherited subscription/MG DINE cost exposure qualitatively in `02-architecture-assessment.md` and
      `03-des-cost-estimate.md`.
-   - **08-as-built**: pass `resource_list` from `az resource list` + Azure Resource Graph
+   - **apex:as-built**: pass `resource_list` from `az resource list` + Azure Resource Graph
      queries against the actual deployed environment (NOT the plan).
     For private networking, follow the
     [Private Endpoint and private DNS recipes](pricing-guidance-advanced.md#private-endpoint-and-private-dns-meters).
@@ -176,7 +176,7 @@ implementation continuation. All other paths retain the normal pricing gate belo
    (`status`, `region`, `monthly_total`, `yearly_total`, `file_path`,
    `confidence`). **Do NOT paste subagent JSON inline** in your reply
    or your artifact prose.
-   **Checkpoint** (MANDATORY): `apex-recall checkpoint <project> <step> phase_<n>_pricing --json`
+   **Checkpoint** (MANDATORY): `apex_session(workspace="<abs-workspace>", action="checkpoint", args=["<project>","<step>","phase_<n>_pricing","--json"])`
 4. **Read the JSON file** from `output_path` to populate your
    step-owned artifact(s). Copy figures **verbatim** — do NOT round,
    adjust, or "correct" them.

@@ -54,7 +54,7 @@ Terraform Registry API per `apex-azure-defaults/references/terraform-conventions
 **Pin AVM-TF modules to exact semver** (`version = "X.Y.Z"`), resolved at
 plan time from the public Terraform Registry. Range constraints (`~> X.Y`, `>= X.Y.Z`)
 are NOT allowed in APEX-generated `04-iac-contract.json` and are flagged by
-`npm run validate:avm-versions`. Lookup procedure and the stale-pin/freeze policy live in
+`node "$PLUGIN_ROOT/server/scripts/validate-avm-module-versions.mjs"`. Lookup procedure and the stale-pin/freeze policy live in
 [`apex-azure-defaults`](../../../apex-azure-defaults/SKILL.md).
 
 > Provider-version pins (`azurerm`) are different — those use `~> 4.0`

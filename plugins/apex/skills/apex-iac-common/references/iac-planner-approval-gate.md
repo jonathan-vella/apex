@@ -36,7 +36,7 @@ For every unexcepted `must_fix` finding across all passes:
    hard cap of 2 auto-fix iterations, then STOP and surface a chat
    warning listing the unresolved finding(s) so the user can intervene.
 4. **Checkpoint** (MANDATORY):
-   `apex-recall checkpoint <project> 4 phase_5_must_fix_applied --json`.
+   `apex_session(workspace="<abs-workspace>", action="checkpoint", args=["<project>","4","phase_5_must_fix_applied","--json"])`.
 
 **Unattended mode (`APEX_UNATTENDED=1`)**: skip auto-apply; defer all
 `must_fix` per adversarial-review-protocol section 2d and STOP before completion or forward handoff
@@ -47,7 +47,7 @@ while any remains unresolved. No unattended setting waives this gate.
 Only `should_fix` findings carry trade-offs (cost vs reliability,
 coverage vs ingestion, etc.) where the user must choose. Run the
 **Per-Finding Decision Protocol** from
-`.github/skills/apex-azure-defaults/references/adversarial-review-protocol.md`
+`skills/apex-azure-defaults/references/adversarial-review-protocol.md`
 on the remaining `should_fix` set only:
 
 - **Sources merged for the panel** (per protocol section 2e): in this
@@ -69,7 +69,7 @@ on the remaining `should_fix` set only:
   introduce new `must_fix`. If they did, return to Stage 1 (within the
   2-iteration cap).
 - **Checkpoint** (MANDATORY):
-  `apex-recall checkpoint <project> 4 phase_5_should_fix_decided --json`.
+  `apex_session(workspace="<abs-workspace>", action="checkpoint", args=["<project>","4","phase_5_should_fix_decided","--json"])`.
 
 ## Stage 3 — Final proceed gate
 
@@ -97,10 +97,18 @@ bounded fix loop, not confirmations.
 Validate the selected review with `node "$PLUGIN_ROOT/server/scripts/validate-challenger-findings.mjs" --verify-cache <review-path>`.
 After explicit human approval, complete with:
 
-```bash
-apex-recall complete-step <project> 4 \
-  --plan-review agent-output/<project>/challenge-findings-plan-pass<N>.json \
-  --plan-review-reason "<actual confirmation authorization and recorded approval reference>" --json
+```json
+apex_session({
+  "workspace": "<absolute-workspace-path>",
+  "action": "complete_step",
+  "args": [
+    "<project>",
+    "4",
+    "--plan-review", "agent-output/<project>/challenge-findings-plan-pass<N>.json",
+    "--plan-review-reason", "<actual confirmation authorization and recorded approval reference>",
+    "--json"
+  ]
+})
 ```
 
 `transition --complete` accepts the same flags only when starting the next step is separately approved. The selector

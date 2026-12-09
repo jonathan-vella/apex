@@ -5,18 +5,18 @@ Use Inspektor Gadget for low-level node/pod diagnostics when `kubectl` is insuff
 ## Run Script
 
 Invoke gadgets with the `run-ig` script ([`scripts/run-ig.sh`](../../../scripts/run-ig.sh) /
-[`scripts/run-ig.ps1`](../../../scripts/run-ig.ps1)). It resolves the node from the pod, injects
+[`scripts/run-ig.ps1`](../../../scripts/run-ig.ps1); resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`). It resolves the node from the pod, injects
 the pinned IG image/version, applies the default `--timeout` for the gadget type, adds the k8s
 filters, and handles the `tcpdump` variant. You still choose **which** gadget (see the
 Symptom-to-Gadget Map) and interpret the output.
 
 ```bash
-./scripts/run-ig.sh --gadget trace_dns --pod <pod> --ns <ns> --dry-run   # show the user first
-./scripts/run-ig.sh --gadget trace_dns --pod <pod> --ns <ns> --approve   # node auto-resolved
-./scripts/run-ig.sh --gadget snapshot_process --node <node> --approve    # node-wide
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/run-ig.sh" --gadget trace_dns --pod <pod> --ns <ns> --dry-run   # show the user first
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/run-ig.sh" --gadget trace_dns --pod <pod> --ns <ns> --approve   # node auto-resolved
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/run-ig.sh" --gadget snapshot_process --node <node> --approve    # node-wide
 ```
 ```powershell
-.\scripts\run-ig.ps1 -Gadget trace_dns -Pod <pod> -Namespace <ns> -Approve
+& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\run-ig.ps1" -Gadget trace_dns -Pod <pod> -Namespace <ns> -Approve
 ```
 
 **Options** (bash flags below; PowerShell uses PascalCase equivalents: `-Gadget`, `-Pod`,
@@ -66,7 +66,7 @@ available. Use `--pf "<expr>"` for tcpdump filters (e.g., `port 80`, `host 10.0.
 is only valid for the `tcpdump` gadget.
 
 ```bash
-./scripts/run-ig.sh --gadget tcpdump --pod <pod> --ns <ns> --pf "port 80" --approve
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/run-ig.sh" --gadget tcpdump --pod <pod> --ns <ns> --pf "port 80" --approve
 ```
 
 ### Process & Workload

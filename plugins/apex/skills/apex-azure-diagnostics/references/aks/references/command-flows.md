@@ -6,16 +6,16 @@
 Resolve subscription -> resolve resource group -> resolve cluster -> inspect cluster state -> inspect node pools -> inspect resource health -> inspect recent operations
 ```
 
-CLI fallback when AKS-MCP cannot perform the cluster baseline read — run the **[`aks-baseline`](../../../scripts/aks-baseline.sh)** script, which gathers cluster state, node pools, and recent operations as one read-only digest:
+CLI fallback when AKS-MCP cannot perform the cluster baseline read — run the **[`aks-baseline`](../../../scripts/aks-baseline.sh)** script (resolve `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`), which gathers cluster state, node pools, and recent operations as one read-only digest:
 
 ```bash
 # bash
-./scripts/aks-baseline.sh -g <resource-group> -n <cluster-name>
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/aks-baseline.sh" -g <resource-group> -n <cluster-name>
 ```
 
 ```powershell
 # PowerShell
-.\scripts\aks-baseline.ps1 -ResourceGroup <resource-group> -Cluster <cluster-name>
+& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\aks-baseline.ps1" -ResourceGroup <resource-group> -Cluster <cluster-name>
 ```
 
 ## Kubernetes Baseline Flow
@@ -37,19 +37,19 @@ kubectl get pods -n <namespace>
 For pod detail and logs, gather the read-only evidence bundle (describe, current + previous logs, resources vs usage) with the pod-evidence script — [`../../../scripts/pod-evidence.sh`](../../../scripts/pod-evidence.sh) / [`../../../scripts/pod-evidence.ps1`](../../../scripts/pod-evidence.ps1):
 
 ```bash
-../../../scripts/pod-evidence.sh <pod-name> -n <namespace>
-../../../scripts/pod-evidence.sh --all-failing
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/pod-evidence.sh" <pod-name> -n <namespace>
+bash "$PLUGIN_ROOT/skills/apex-azure-diagnostics/scripts/pod-evidence.sh" --all-failing
 kubectl describe pod <pod-name> -n <namespace>
 kubectl logs <pod-name> -n <namespace> --previous
 ```
 ```powershell
-../../../scripts/pod-evidence.ps1 <pod-name> -Namespace <namespace>
-../../../scripts/pod-evidence.ps1 -AllFailing
+& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\pod-evidence.ps1" <pod-name> -Namespace <namespace>
+& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\pod-evidence.ps1" -AllFailing
 ```
 
 ```powershell
 # PowerShell
-.\scripts\aks-baseline.ps1 -ResourceGroup <resource-group> -Cluster <cluster-name> -Namespace <namespace>
+& "$env:PLUGIN_ROOT\skills\apex-azure-diagnostics\scripts\aks-baseline.ps1" -ResourceGroup <resource-group> -Cluster <cluster-name> -Namespace <namespace>
 ```
 
 ## Connectivity Flow

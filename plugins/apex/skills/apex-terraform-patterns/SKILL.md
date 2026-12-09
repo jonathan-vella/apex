@@ -47,7 +47,7 @@ hardcode IDs. **AVM-TF module versions in APEX-generated code MUST be exact semv
 (`version = "X.Y.Z"`)** — pinned at plan time to the newest stable release (Azure MCP
 `azureterraform avm versions`, or `modules[0].versions[]` from `registry.terraform.io`). Range
 constraints (`~> X.Y`, `>= X.Y.Z`) are NOT allowed in `04-iac-contract.json` and
-will be flagged by `npm run validate:avm-versions`. Full code sample
+will be flagged by `node "$PLUGIN_ROOT/server/scripts/validate-avm-module-versions.mjs"`. Full code sample
 (resource group + key vault) and rationale in
 [`references/module-composition.md`](references/module-composition.md).
 
@@ -78,7 +78,7 @@ Applying a Terraform pattern in a root module:
 4. **Pin the provider** — `~> 4.0` only; do not use `>= 3.0` or exact `= 4.x.y`
 5. **Add diagnostics + budget** — every resource gets diagnostics; every deployment implements the governed cost-monitoring contract
 6. **Plan before apply** — `terraform plan -out=plan.tfplan`; review for `~`/`-`/`+/-` operations against [`references/plan-interpretation.md`](references/plan-interpretation.md)
-7. **Validate** — `terraform fmt -check`, `terraform validate`, `npm run validate:terraform`, `npm run validate:iac-security-baseline`
+7. **Validate** — `terraform fmt -check`, `terraform validate`, `node "$PLUGIN_ROOT/server/scripts/validate-avm-module-versions.mjs"`, `apex_iac(action="validate_security_baseline", workspace=<absWorkspace>, projectDir="infra/terraform/<project>")`
 
 ## Gotchas
 

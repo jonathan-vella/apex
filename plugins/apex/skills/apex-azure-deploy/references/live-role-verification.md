@@ -60,8 +60,7 @@ Use the service-to-role mapping in
 Record `Pass` or `Fail` with the commands and results. Fixes go into the IaC
 and a new approved deployment:
 
-- **APEX**: report to `01-Orchestrator` for `06b-Bicep CodeGen` or
-  `06t-Terraform CodeGen`; the deploy agent doesn't patch roles.
+- **APEX**: report to `APEX` for `apex:codegen`; the deploy agent doesn't patch roles.
 - **Generic**: return the gap to **apex-azure-prepare**. Removing stale
   assignments is destructive and needs `ask_user` approval.
 

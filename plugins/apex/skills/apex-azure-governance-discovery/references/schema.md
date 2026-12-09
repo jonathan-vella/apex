@@ -2,7 +2,7 @@
 
 # Output Schema
 
-Full schema: [`tools/schemas/governance-constraints.schema.json`](../../../server/schemas/governance-constraints.schema.json)
+Full schema: [`server/schemas/governance-constraints.schema.json`](../../../server/schemas/governance-constraints.schema.json)
 (`schema_version: governance-constraints-v1`).
 
 `discover.py` emits a minimal envelope that conforms to the schema's required
@@ -71,7 +71,7 @@ Authoring rules:
   not the agent).
 - The L3 subagent reads this block but never writes it. Updates flow
   through `Governance` or hand-edit the constraints JSON; record
-  the same decision with `apex-recall decide` for audit.
+  the same decision with `apex_session(action="decide")` for audit.
 
 ## Per-Finding Fields
 

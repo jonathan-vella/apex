@@ -11,7 +11,7 @@ IaC-only work needs no Azure authentication. Do not query Azure while implementi
 ## Deliverables and coverage
 
 Write `contracts/03-cost-management.json` and `03-cost-management-report.md` under the assessment project.
-The JSON contract is `tools/schemas/assessment-cost.schema.json`; the Markdown explains the same evidence,
+The JSON contract is `server/schemas/assessment-cost.schema.json`; the Markdown explains the same evidence,
 coverage, exclusions and uncertainty. It is not the legacy retail-estimate artifact or a SKU decision.
 
 The report contains:

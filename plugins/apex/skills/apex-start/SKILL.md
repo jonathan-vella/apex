@@ -1,5 +1,6 @@
 ---
 name: apex-start
+user-invocable: true
 description: Start a new APEX Azure platform engineering project via the APEX orchestrator. Thin portable alias to apex-workflow-start.
 ---
 

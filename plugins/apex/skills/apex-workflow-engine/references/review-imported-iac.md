@@ -158,8 +158,8 @@ Create or update the run directory under `agent-output/{project}/`.
 Required setup:
 
 1. Create `agent-output/{project}/` if missing.
-2. Run `apex-recall show {project} --json`; recover existing state or initialize
-  a genuinely new project with `apex-recall init {project} --json`. Do not edit
+2. Run `apex_session(workspace="<abs-workspace>", action="show", args=["{project}","--json"])`; recover existing state or initialize
+  a genuinely new project with `apex_session(workspace="<abs-workspace>", action="init", args=["{project}","--json"])`. Do not edit
   session-state JSON directly or mark unreviewed intake artifacts complete.
 3. Create `agent-output/{project}/00-handoff.md` summarizing source, tool, and scope.
 4. Create `agent-output/{project}/01-requirements.md` from:
@@ -178,15 +178,15 @@ For Bicep:
 
 1. Run `bicep lint` on the entry template.
 2. Run `bicep build` on the entry template.
-3. Run `npm run validate:iac-security-baseline`.
-4. Invoke `bicep-validate-subagent` for structured review.
+3. Run `apex_iac(action="validate_security_baseline")`.
+4. Invoke `apex:iac-validate-subagent` for structured review.
 
 For Terraform:
 
 1. Run `terraform fmt -check` on the target project.
 2. Run `terraform validate` on the target project.
-3. Run `npm run validate:iac-security-baseline`.
-4. Invoke `terraform-validate-subagent` for structured review.
+3. Run `apex_iac(action="validate_security_baseline")`.
+4. Invoke `apex:iac-validate-subagent` for structured review.
 
 Persist static review findings to `agent-output/{project}/05-iac-static-review.md`.
 

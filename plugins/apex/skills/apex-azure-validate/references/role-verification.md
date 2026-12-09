@@ -62,8 +62,8 @@ example, `Contributor` on a storage account can't read blobs.
 
 Report findings; don't fix them here.
 
-- **APEX**: return findings to `06b-Bicep CodeGen` or `06t-Terraform CodeGen`
-  through `01-Orchestrator`, and include them in the preflight evidence.
+- **APEX**: return findings to `apex:codegen`
+  through `APEX`, and include them in the preflight evidence.
 - **Generic**: add a Role Assignment Verification entry to the plan's
   Validation Proof section and return the gaps to **apex-azure-prepare**.
 - **Local development roles**: report the gap; grant roles only with explicit

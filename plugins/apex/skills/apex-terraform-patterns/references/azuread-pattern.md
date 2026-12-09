@@ -7,7 +7,7 @@ AD) identities in Terraform: existing app registrations are the default,
 new app-registration creation is opt-in behind a permission preflight,
 and the committed `infra/terraform/{project}/` tree never embeds a GUID.
 
-> Loaded on demand by `06t-Terraform CodeGen` and `07t-Terraform Deploy`
+> Loaded on demand by `apex:codegen` and `apex:deploy`
 > when they touch Entra identities. Source: workflow simplification
 > plan, Workstream E.
 
@@ -130,7 +130,7 @@ locals {
 
 For every Deny-effect policy that touches Entra (e.g. "Require app reg
 naming convention", "Block default access grants"),
-`06t-Terraform CodeGen` MUST emit an attestation row in
+`apex:codegen` MUST emit an attestation row in
 `05-iac-handoff.json#governance_attestation.rows[]` pointing at the
 exact `azuread_application` / `azuread_service_principal` block + line
 that satisfies the policy. Deploy agent reads these instead of
@@ -140,7 +140,7 @@ re-walking the tree.
 
 ## Cross-references
 
-- `tools/schemas/iac-contract.schema.json` → `identity.entra_app_creation`
-- `tools/schemas/environment-manifest.schema.json` → `principal_ids`
-- `.github/skills/apex-azure-defaults/references/identity-resolution.md`
+- `server/schemas/iac-contract.schema.json` → `identity.entra_app_creation`
+- `server/schemas/environment-manifest.schema.json` → `principal_ids`
+- `skills/apex-azure-defaults/references/identity-resolution.md`
 - `tools/scripts/validate-iac-handoff.mjs` (verifies attestation rows reference real lines)

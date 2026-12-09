@@ -66,7 +66,7 @@ Load the applicable [workflow gates](../../apex-azure-defaults/references/workfl
 2. **Conditional VNet Gate:** Honor `vnet_planning_mode`. Resolve new/existing VNet, containing CIDRs, and
    subnet plan; validate an existing VNet's live prefixes, region, and ownership. Fast mode preserves its
    informational finding; deferred mode is not available for production. Persist validated `decisions.subnet_plan`
-   conforming strictly to `tools/schemas/subnet-plan.schema.json` (canonical `purpose` enum, string `nsg`,
+   conforming strictly to `server/schemas/subnet-plan.schema.json` (canonical `purpose` enum, string `nsg`,
    `route_table`, and `delegation`, no extra properties).
 3. **Pricing Request & Rate Quotes:** Prepare one manifest-based estimate request with `manifest_usage` and
    `supplemental_resources[]` (all applicable gateways, endpoints/DNS, monitoring, secrets, alerts, disks, and

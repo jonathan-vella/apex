@@ -5,7 +5,7 @@
 Structured-override contract emitted by Governance when a user
 requests an override of a `deny`-effect policy finding (for example,
 "deploy to a region blocked by `JV - Allowed Locations`"). Consumed
-by `06b-Bicep CodeGen`, `06t-Terraform CodeGen`, and their deploy
+by `apex:codegen`, and their deploy
 counterparts.
 
 ## Why a structured override
@@ -47,6 +47,6 @@ Findings without an `override` field continue to hard-gate as before.
 ## Schema
 
 The full shape of `04-governance-constraints.json` is defined in
-[`tools/schemas/governance-constraints.schema.json`](../../../server/schemas/governance-constraints.schema.json)
+[`server/schemas/governance-constraints.schema.json`](../../../server/schemas/governance-constraints.schema.json)
 (`schema_version: governance-constraints-v1`). Future validator
 upgrades will enforce this contract via AJV.

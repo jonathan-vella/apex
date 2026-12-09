@@ -57,7 +57,7 @@ When translating Azure Policy `Deny` constraints to IaC:
    return unmapped constraints to Governance/Planner rather than guessing
 3. Translate to IaC property:
    - **Bicep**: Drop leading resource-type segment from `azurePropertyPath`
-   - **Terraform**: Use translation table in `.github/instructions/references/iac-policy-compliance.md`
+   - **Terraform**: Use translation table in `04-policy-property-map.json` (`skills/apex-iac-common/references/governance-drift-routing.md`)
 4. Validate against the Planner's existing mapping and discovered tag contract; do not regenerate L1/L2 mappings.
    Missing mapping returns to Planner; code mismatches return to CodeGen. Canonical fallback applies only without tag policy.
 

@@ -20,7 +20,7 @@ Delegated tasks return the form to their interactive parent.
 ## Procedure
 
 Resolve the requested operation and project. When invoked as `/apex-workflow-start`, `/apex-workflow-start resume`,
-or `/apex-workflow-start resume <project>`, run `apex-recall handoff [<project>] --json` first to auto-resolve the
+or `/apex-workflow-start resume <project>`, run `apex_session(action="handoff", args=[<project>?, "--json"], workspace=<absWorkspace>)` first to auto-resolve the
 unambiguous active project, target step, `next_owner`, current `checkpoint`, frozen upstream artifacts, and settled
 material inputs without requiring a multi-line user prompt. Supplied explicit values need no repeated confirmation;
 ambiguous operation/project requires a native question. No guessed new project on an empty recall result.
@@ -32,7 +32,7 @@ owned/preliminary work, reuse a saved scope-matching recovery grant, and batch g
 Follow the [complete-stage work package](../apex-workflow-engine/references/practical-workflow.md#complete-stage-work-package);
 do not end collector/draft recovery by suggesting that a bare `resume` clears stale evidence or exhausted reviews.
 Handoff `READY` and `permission_granted:false` remain orientation, never operation or stage approval.
-Recover `apex-recall show <project> --json`, existing summary/artifacts and real review/approval evidence.
+Recover `apex_session(action="show", args=[<project>, "--json"], workspace=<absWorkspace>)`, existing summary/artifacts and real review/approval evidence.
 Never read/write state JSON directly or infer completion from numbered files.
 
 Use [native task lifecycle](../apex-workflow-engine/references/worker-readiness.md)
@@ -45,6 +45,6 @@ the active Orchestrator dispatches `Requirements` and mediates its missing disco
 Only an explicit initialization-only request stops at the verified session record.
 Existing pending work is resumed, never reinitialized to recover this startup path.
 
-Git commit and debug-log export remain their separate manual skills.
+Git commit remains a separate manual skill (`/apex-github-operations`).
 Archived Local prompts are history, not active entry points. Do not enable experimental skill forks
 or restore retired runtime hooks. Static checks do not certify actual native tool enforcement.

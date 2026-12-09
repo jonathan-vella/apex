@@ -20,8 +20,8 @@ If ambiguous (including both kinds of state present), ask which workflow to use;
 or a lone manifest is not proof. Never synthesize approval state to select a branch.
 
 - **APEX**: use [InfraOps Preflight](references/infraops-preflight.md) and the shared deploy readiness
-  contract. Return findings to the current owner (`06b-Bicep CodeGen` / `06t-Terraform CodeGen` for
-  code validation, `07b-Bicep Deploy` / `07t-Terraform Deploy` for deployment preflight).
+  contract. Return findings to the current owner (`apex:codegen` for
+  code validation, `apex:deploy` for deployment preflight).
   No generic `.azure/plan.md` is required. Do not invoke generic preparation, recipes, or deployment.
 - **Generic application**: the following plan/proof/recipe workflow applies. An approved preparation
   plan is required; missing prerequisites block validation. Ask before starting preparation when the
@@ -68,10 +68,10 @@ The per-recipe validation commands are bundled in
 ```bash
 azd provision --preview                 # AZD recipes
 bicep build infra/bicep/{project}/main.bicep && bicep lint infra/bicep/{project}/main.bicep
-terraform fmt -check && terraform validate && npm run validate:terraform
-npm run validate:iac-security-baseline  # cross-cutting baseline
-npm run validate:all                    # full repo validator suite
+terraform fmt -check && terraform validate
 ```
+
+Also run `apex_iac(action="validate_security_baseline", workspace=<absWorkspace>, projectDir="infra/<tool>/<project>")` via `apex-mcp` for cross-cutting security baseline verification.
 
 Load the recipe-specific README to confirm the exact command set for the
 project's IaC tool.

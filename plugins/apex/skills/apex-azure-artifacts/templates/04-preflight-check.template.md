@@ -96,7 +96,7 @@ flowchart LR
 
 ## ⚠️ Pitfalls Checklist
 
-Based on [Azure Defaults Skill](../../.github/skills/apex-azure-defaults/SKILL.md):
+Based on `apex-azure-defaults`:
 
 - [ ] Log Analytics `dailyQuotaGb` uses string type
 - [ ] Container App Environment uses `appLogsConfiguration` object

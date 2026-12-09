@@ -90,10 +90,8 @@ The refresh script (`tools/scripts/refresh-avm-module-index.mjs`):
 1. Downloads both upstream CSVs and writes them verbatim under `.github/data/`.
 2. Parses them, emits the agent-friendly `avm-module-index.json` (modules
    sorted by `tool` then `module_name`, stable on every run).
-3. For each `Available` module, calls
-   [`resolveLatest()`](../../../../tools/scripts/_lib/avm-module-resolver.mjs)
-   to populate `tools/scripts/_data/avm-module-cache.json`. That cache is
-   what `validate:avm-versions:freeze` reads in fail-closed mode.
+3. For each `Available` module, resolves the latest published version into the
+   bundled AVM module version cache consumed by `node "$PLUGIN_ROOT/server/scripts/validate-avm-module-versions.mjs" --mode=freeze` and `apex_iac(action="validate_avm_pins", mode="freeze")`.
 
 The cache JSON deliberately lives outside `.github/data/` because it is
 a validator-internal artifact (different schema, frequently rewritten);
@@ -116,6 +114,4 @@ single source of truth for "what modules exist"; mirroring it locally:
 
 ## See also
 
-- [`avm-version-freeze-gate.md`](avm-version-freeze-gate.md) — Phase 4.4 freeze gate that consumes the version cache populated by this refresh.
-- [`weekly-maintenance.yml`](../../../consumer-workflows/weekly-maintenance.yml) — consumer template that schedules the refresh.
-- `tools/scripts/refresh-avm-module-index.mjs` — implementation.
+- [`avm-version-freeze-gate.md`](avm-version-freeze-gate.md) — Phase 4.4 freeze gate (`validate-avm-module-versions.mjs --mode=freeze` + `apex_iac(action="validate_avm_pins")`) that consumes the bundled AVM catalog (`apex_catalog(action="avm_lookup")`).

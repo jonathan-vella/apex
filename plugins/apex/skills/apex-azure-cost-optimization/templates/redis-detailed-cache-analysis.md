@@ -1,7 +1,7 @@
 ## Redis Cost Optimization Report - Detailed Analysis
 
 Template only: placeholders are not observed costs, prices, savings or approvals.
-Apply the [Redis evidence and arithmetic rules](../references/azure-redis.md#cost-optimization-rules).
+Apply the Redis evidence and arithmetic rules in `apex-azure-cost-optimization` (`references/azure-redis.md` § Cost Optimization Rules).
 
 - Subscription: {subscription_name} ({subscription_id})
 - Generated: {timestamp}

@@ -1,5 +1,6 @@
 ---
 name: apex-health
+user-invocable: true
 description: Run apex_health on the current workspace and report verified APEX plugin, Node, Python/FTS5, apex-mcp, and apex-azure-mcp status.
 ---
 

@@ -17,8 +17,7 @@ the authoring rules. Agents write `sku-manifest.json`; these tools derive, rende
   trace back to a manifest entry — unless the surrounding resource
   matches the instruction's exclude list.
 
-AVM-default resolution is wired through
-[`tools/scripts/_lib/avm-default-skus.mjs`](../../../../tools/scripts/_lib/avm-default-skus.mjs).
+AVM-default resolution is maintained in the bundled AVM default-SKU table (`avm-default-skus`).
 Add a row to that table when a new AVM module ships with a default SKU.
 
 ## Rollout
