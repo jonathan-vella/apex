@@ -1,152 +1,111 @@
-<!-- ref:git-commit-v1 -->
+<!-- ref:git-commit-v2 -->
 # Scoped Commit And Authorized Push
 
-Use the caller's authorized tools and operator/runtime-selected model.
-Commit, push and PR operations are independent. A local commit needs `git`,
+Commit, push, and PR operations are independent. A local commit needs `git`,
 not an authenticated GitHub session. Load [issues and PRs](issues-and-prs.md)
 only when that operation is requested.
 
 ## Inputs And Authorization
 
-Record the requested action, repository, branch, approved files/hunks and optional
+Record the requested action, repository, branch, approved files/hunks, and optional
 commit subject. For push, also record the remote and outgoing commits.
 An explicit combined request may authorize commit and push together; otherwise obtain
 push authorization separately with `ask_user` before publishing.
-Commit authorization never implies push authorization. Pushing updates any existing PR
-for that branch; disclose that effect before obtaining push approval.
+Pushing updates any existing PR for that branch; disclose that effect before obtaining push approval.
+When delegated, return `USER_INPUT_REQUIRED` to the interactive parent for missing scope or approvals.
 
-When delegated, return `USER_INPUT_REQUIRED` to the interactive parent for missing
-scope or approvals. Decline does not approve; cancellation stops.
+## 1. Inspect Before Staging
 
-## Inspect Before Staging
-
-1. Confirm the repository root, active branch and requested file scope.
-   Refuse `main`, the repository default branch and detached HEAD.
-   Follow [branch strategy](branch-strategy.md); do not rename implicitly.
+1. Confirm repository root, active branch, and requested file scope.
+   Refuse `main`, the repository default branch, and detached `HEAD` (see [branch strategy](branch-strategy.md)).
 2. Verify author and committer identity:
 
-   ```bash
+   ```sh
    git var GIT_AUTHOR_IDENT
    git var GIT_COMMITTER_IDENT
    ```
 
-   If identity is missing, stop and report the configuration source; do not invent an
-   author or repair dotfiles/configuration without approval.
+   If identity is missing, stop and report it; do not invent an author or edit Git config without approval.
 3. Inspect worktree changes and the entire existing index, including staged deletions:
 
-   ```bash
-   git status --short
-   git diff --cached --name-status
-   git diff --name-status
+   ```sh
+   git --no-pager status --short
+   git --no-pager diff --cached --name-status
+   git --no-pager diff --name-status
    ```
 
-4. Derive an explicit file/hunk list from the user's task, not from every modified file.
-   Exclude `agent-output/` and `infra/` from inferred scope unless explicitly included
-   by the user. Their existing governance/review rules remain mandatory.
-   No branch name makes unrelated files eligible.
+4. Derive an explicit file list from the user's task, not every modified file.
+   Exclude scratch, caches, and secrets by default (`_meta/`, `pricing-evidence/`, `*.retail-evidence/`, `.terraform/`, `*.tfstate*`, `.env*`, `*.pem`, `*.key`).
+   APEX deliverables (`agent-output/<project>/` final artifacts/assets and `infra/<tool>/<project>/`) are eligible when the user requests committing their project output.
 5. If the existing index contains unrelated or excluded changes, stop and report them.
-   Do not unstage or overwrite the user's work. Preserve partially staged files:
-   do not replace their staged content with all worktree changes.
-6. For approved removal/exclusion edits, preserve unrelated hunks and other submodules.
-   Mixed files require hunk edits; never restore a whole mixed file from a base revision.
+   Do not unstage or overwrite the user's work. Preserve partially staged files and unrelated hunks.
 
-## Stage And Validate
+## 2. Stage And Validate
 
-Stage only approved files; do not use whole-worktree staging or interactive staging.
-For partial files, use an approved index patch without overwriting other staged hunks.
+Stage only approved paths (never `git add -A`, `git add .`, or wildcards that sweep in untracked/unrelated files):
 
-```bash
+```sh
 git add -- path/to/approved-file
-git diff --cached --stat
-git diff --cached --check
+git --no-pager diff --cached --stat
+git --no-pager diff --cached --check
 ```
 
-Recheck the full index against the approved list after staging. Read all relevant staged
-hunks in bounded sections, including deletions and generated/lockfile changes when material;
-the first page of a diff is not a complete review.
-If the index is empty, report no commit was created and stop.
-Run the smallest applicable repository checks and branch-scope validation.
-Do not invoke artifact markdown lint directly; existing hooks/review own that contract.
+Recheck the full index against the approved list after staging and review all relevant staged hunks
+in bounded sections (including deletions and lockfile/generated changes).
+If the index is empty, report that no commit was created and stop.
+Run the smallest applicable repository checks and let the target repository's own git hooks run normally
+(never pass `--no-verify`).
 
-The publication hook selects `validate-challenger-presence.mjs --publication-checkpoint`.
-This permits only an explicitly unapproved Governance owner draft whose step is still pending, with no
-Governance review history, completion or downstream execution. Unreadable present evidence blocks this exception.
-History includes legacy executed-pass records; live Governance sidecars in either supported review location block it.
-The unapproved status must be visible, not hidden inside an HTML comment or code fence.
-Direct presence checks and Recall completion/handoff gates remain strict. Publishing a checkpoint never
-records a review, consumes/refunds a call, changes stage status or grants workflow approval.
+## 3. Create The Local Commit
 
-## Create The Local Commit
+Use the provided subject when valid, or derive a commit message following [commit conventions](commit-conventions.md)
+(including the `Co-authored-by` trailer unless the user explicitly omits it).
+An explicit commit request authorizes composing and creating that scoped local commit without redundant confirmation unless scope or intent is ambiguous.
 
-Use the provided subject when valid, or derive a Conventional Commit from the scoped diff.
-Follow [commit conventions](commit-conventions.md), including the required co-author trailer.
-An explicit commit request authorizes composing and creating that scoped local commit;
-do not demand a redundant message confirmation unless the meaning or scope is ambiguous.
+Use native quoting for the active shell (bash or PowerShell); for multiline bodies prefer `-F <message-file>` (removing the temporary file afterward) or multiple `-m` flags on a single line:
 
-```bash
-git commit -m "<type>(<scope>): <subject>" \
-  -m "<body>" \
-  -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+```sh
+git commit -m "<type>(<scope>): <subject>" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
 ```
 
-Omit the trailer only if the user explicitly requests it.
-Normal pre-commit and commit-msg hooks must run. If any hook or commit fails, capture
-the error and stop; do not retry automatically, amend an earlier commit or bypass checks.
-After success, inspect the resulting commit and worktree:
+If any hook or commit fails, capture the error and stop; do not retry automatically, amend an earlier commit, or bypass hooks.
+After success, verify the commit and worktree:
 
-```bash
-git log -1 --format='%h %s'
-git show --stat --oneline HEAD
-git status --short
+```sh
+git --no-pager log -1 --format="%h %s"
+git --no-pager show --stat --oneline HEAD
+git --no-pager status --short
 ```
 
-Hooks may generate or stage files. Verify the actual commit contains only approved changes.
-Report unexpected scope without rewriting history or pushing it. Leave post-commit
-generated work uncommitted unless separately included and authorized.
-For commit-only requests, finish here; report that no push or PR action was performed.
+Verify the commit contains only approved changes. Leave any post-commit hook-generated changes uncommitted unless separately authorized.
+For commit-only requests, finish here and report that no push or PR action was performed.
 
-## Push Only When Authorized
+## 4. Push Only When Authorized
 
-1. Verify `origin` or the explicitly requested remote targets the intended repository.
-   Use existing credentials. Do not require remote access for a commit-only request.
-2. Inspect the remote branch tip and all outgoing commits, not just the newest commit.
-   Refresh the relevant remote ref when needed. If the remote branch is new, compare
-   against the verified target base. Missing/stale comparison evidence blocks publication.
-3. Confirm authorization covers this remote, branch and outgoing history, including the
-   update to any existing PR. If it does not, use `ask_user` before push.
-4. Recheck branch naming/scope and run the ordinary push with normal pre-push hooks:
+1. Verify `origin` (or the explicitly requested remote) targets the intended repository.
+2. Inspect the remote branch tip and all outgoing commits (not just `HEAD`). If the remote branch is new, compare against the verified target base.
+3. Confirm authorization covers this remote, branch, and outgoing history (including updating any open PR). Otherwise ask via `ask_user`.
+4. Push with normal pre-push hooks (do not chain commit and push in a way that skips intervening checks, and do not pass `-u` / `--set-upstream` unless setting or changing upstream tracking is explicitly approved):
 
-   ```bash
+   ```sh
    git push origin "<approved-feature-branch>"
    ```
 
-   Replace `origin` only with the explicitly approved remote. Do not chain commit and
-   push in a way that skips the intervening scope/authorization checks.
-5. Verify the remote branch tip matches the intended local commit before reporting
-   publication. If push fails, preserve the local commit, report the failed phase and stop.
-   A rejection does not authorize pull/rebase, force-push or credential changes.
+5. Verify the remote branch tip matches the intended local commit. If push fails, preserve the local commit, report the failure, and stop (rejection never authorizes pull/rebase, force-push, or credential changes).
 
 ## Identity And Credential Failures
 
-Git author identity and push credentials are separate. Only diagnose the failing layer:
+Git author identity and push credentials are separate; diagnose only the failing layer:
 
-- Identify whether the failure occurs on the host, WSL or container; their config differs.
-- Use `git config --show-origin --get-regexp '^user\.(name|email)$'` when author identity fails.
-- For an account mismatch, compare `gh api user --jq .login` with the account named
-  in Git's denial. A successful CLI lookup does not prove Git write access.
-- Never request tokens, print token values, run `gh auth` without an explicit authentication
-  troubleshooting request, or change persistent Git credential configuration.
-- Only with explicit authorization for a command-scoped credential-route change, use:
+- Check host vs. WSL/container config when author identity fails: `git config --show-origin --get-regexp "^user\.(name|email)$"`.
+- For an account mismatch, compare `gh api user --jq .login` with the account named in Git's denial.
+- Never request or print tokens, run `gh auth` without an explicit troubleshooting request, or mutate persistent credential config.
+- Only with explicit authorization for a command-scoped credential helper override:
 
-  ```bash
-  git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin "<approved-feature-branch>"
+  ```sh
+  git -c credential.helper= -c credential.helper="!gh auth git-credential" push origin "<approved-feature-branch>"
   ```
-
-After an approved repair, verify the original failing operation.
-Read access is not proof of write permission. Never switch accounts or helpers implicitly.
 
 ## Result
 
-Report included/excluded files, checks, local commit hash, push status and remote,
-plus PR URL only if a separately authorized PR operation actually ran.
-Distinguish not requested, awaiting approval, failed and verified success.
+Report included/excluded files, checks run, local commit hash, push status and remote, plus PR URL only if a separately authorized PR operation ran.

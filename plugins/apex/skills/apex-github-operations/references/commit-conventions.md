@@ -1,9 +1,8 @@
-<!-- ref:commit-conventions-v1 -->
+<!-- ref:commit-conventions-v2 -->
 
 # Conventional Commit Conventions
 
-Full commit workflow: staging, message format, breaking changes, and safety rules.
-Enforced by `commitlint` via the commit-msg lefthook hook.
+Message format, types, scopes, and trailers. For staging, safety, and push procedures see [scoped commit and push](git-commit.md).
 
 ## Format
 
@@ -15,27 +14,27 @@ Enforced by `commitlint` via the commit-msg lefthook hook.
 [optional footer(s)]
 ```
 
+Check the target repository's recent history (`git --no-pager log -n 10 --oneline`) or commitlint config first; follow its conventions if stricter.
+
 ## Types
 
-| Type       | Purpose                        |
-| ---------- | ------------------------------ |
-| `feat`     | New feature                    |
-| `fix`      | Bug fix                        |
-| `docs`     | Documentation only             |
-| `style`    | Formatting/style (no logic)    |
-| `refactor` | Code refactor (no feature/fix) |
-| `perf`     | Performance improvement        |
-| `test`     | Add/update tests               |
-| `build`    | Build system/dependencies      |
-| `ci`       | CI/config changes              |
-| `chore`    | Maintenance/misc               |
-| `revert`   | Revert commit                  |
+| Type | Purpose |
+| --- | --- |
+| `feat` | New feature or deliverable |
+| `fix` | Bug fix |
+| `docs` | Documentation, architecture artifacts, or diagrams only |
+| `style` | Formatting/style (no logic change) |
+| `refactor` | Code or template refactor (no feature/fix) |
+| `perf` | Performance improvement |
+| `test` | Add or update tests |
+| `build` | Build system or dependencies |
+| `ci` | CI/CD workflow or pipeline config |
+| `chore` | Maintenance/misc |
+| `revert` | Revert commit |
 
 ## Scopes
 
-Common scopes for this repository:
-
-`agents`, `skills`, `instructions`, `bicep`, `terraform`, `mcp`, `docs`, `scripts`
+Infer scope from the target repository's history or changed area (for example `infra`, `bicep`, `terraform`, `docs`, `api`, `ci`, or the APEX `<project>` slug). Omit the scope when the change spans the whole repository.
 
 ## Breaking Changes
 
@@ -49,73 +48,10 @@ feat: allow config to extend other configs
 BREAKING CHANGE: `extends` key behavior changed
 ```
 
-## Commit Workflow
+## Trailers & Guidelines
 
-### 1. Analyze Diff
-
-```bash
-# If files are staged, use staged diff
-git diff --staged
-
-# If nothing staged, use working tree diff
-git diff
-
-# Also check status
-git status --porcelain
-```
-
-### 2. Stage Files
-
-```bash
-# Stage specific files
-git add path/to/file1 path/to/file2
-
-# Stage by pattern
-git add *.test.*
-git add src/components/*
-
-# Review exactly what is staged
-git diff --cached --check
-git diff --cached --stat
-```
-
-**Never commit secrets** (.env, credentials.json, private keys).
-Stage only explicitly approved files/hunks; preserve partially staged files and unrelated index entries.
-For partial staging use an approved index patch, not an interactive shell prompt.
-The complete safety and authorization procedure lives in [scoped commit and push](git-commit.md).
-
-### 3. Generate Commit Message
-
-Analyze the diff to determine:
-
-- **Type**: What kind of change is this?
-- **Scope**: What area/module is affected?
-- **Description**: One-line summary (present tense, imperative mood, <72 chars)
-
-### 4. Execute Commit
-
-```bash
-git commit -m "<type>(<scope>): <description>" \
-  -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
-```
-
-Omit the co-author trailer only when the user explicitly requests it.
-A local commit does not authorize push, PR creation, merge or auto-merge.
-
-## Best Practices
-
-- One logical change per commit
-- Present tense: "add" not "added"
-- Imperative mood: "fix bug" not "fixes bug"
-- Reference issues: `Closes #123`, `Refs #456`
-- Prefer a header under 72 characters; commitlint enforces a 100-character maximum
-
-## Safety Protocol
-
-- Do not change Git configuration or credentials implicitly.
-- Do not bypass hooks, force-push, reset, rebase or amend in this procedure.
-- Do not commit/push from `main`, the repository default branch or detached HEAD.
-- If a hook or commit fails, report the error and stop without automatic retry.
-  An authorized repair is followed by a new commit attempt, not an amend of an earlier commit.
-- Preserve unrelated hunks and other submodules during approved exclusions.
-  Mixed files require hunk edits, never whole-file restoration from a base revision.
+- **One logical change per commit**, present tense, imperative mood (`add` not `added`, `fix` not `fixes`).
+- **Header length**: target `< 72` characters (hard cap `100` when `commitlint` is active).
+- **Issue references**: `Closes #123` or `Refs #456` in the footer (never leave empty placeholders).
+- **Co-author trailer** (include unless the user explicitly asks to omit it):
+  `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`

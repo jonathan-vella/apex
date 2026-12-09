@@ -42,11 +42,9 @@ Before a write:
 7. Confirm authorization covers creation or the exact update fields; then execute only
    that action. Decline/cancellation never approves.
 
-```bash
-gh pr list --repo <owner/repo> --head "<head>" --base "<base>" \
-  --state open --json number,url,title
-gh pr create --repo <owner/repo> --base "<base>" --head "<head>" \
-  --title "<type>(<scope>): <subject>" --body-file <approved-body-file>
+```sh
+gh pr list --repo <owner/repo> --head "<head>" --base "<base>" --state open --json number,url,title
+gh pr create --repo <owner/repo> --base "<base>" --head "<head>" --title "<type>(<scope>): <subject>" --body-file <approved-body-file>
 ```
 
 Verify and report the actual PR URL/state. If creation fails, report failure.
@@ -54,14 +52,19 @@ A compare URL is a navigation aid, not evidence that a PR was created.
 Pushing to an existing PR already changes its contents; do not describe a later
 title/body decision as the approval for that earlier publication.
 
+## Review Comments And Threads
+
+1. **Inspect (read-only)**: Fetch unresolved review threads via the active PR review tool or GraphQL (`gh api graphql` querying `repository.pullRequest.reviewThreads` for `id`, `isResolved`, `path`, `line`, and `comments`). When the user only asks to inspect or summarize feedback, stop here and report findings without editing files, committing, or resolving threads.
+2. **Address (only when explicitly authorized)**: Group unresolved threads by file, verify each comment against the actual code, and apply only the minimal correct fixes in an authorized scoped commit (see [git-commit.md](git-commit.md)).
+3. **Publish & resolve (only when explicitly authorized)**: Run the relevant validation checks, push when authorized, and resolve each addressed thread only after the fix is pushed and verified (or when the user explicitly authorizes resolving a non-code thread). Report any intentionally skipped comments with reasoning.
+
 ## Checks, Reviews And Merge
 
 Query actual GitHub state, not local labels or deployment success:
 
-```bash
+```sh
 gh pr checks <number> --repo <owner/repo>
-gh pr view <number> --repo <owner/repo> \
-  --json url,state,isDraft,headRefOid,reviewDecision,mergeStateStatus,statusCheckRollup
+gh pr view <number> --repo <owner/repo> --json url,state,isDraft,headRefOid,reviewDecision,mergeStateStatus,statusCheckRollup
 ```
 
 Pending, skipped, unavailable and failed checks are not verified success.

@@ -204,7 +204,7 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(!/apex:(?:0[2-8]|04g)-/i.test(raw), `Agent ${f} still references retired numbered apex: agent ID`);
         check(!/\.github\/skills\/[a-z0-9-]+/i.test(raw), `Agent ${f} references repo-local .github/skills/<skill> (use plugin-relative ../../skills/<skill>/ or apex-mcp / apex_health roots)`);
         check(!/\.github\/data\/[a-z0-9._-]+/i.test(raw), `Agent ${f} references repo-local .github/data/<file> (use apex-mcp tools)`);
-        check(!/\b(?:python3?|node)\s+tools\/scripts\//i.test(raw), `Agent ${f} invokes repo-local tools/scripts/ command (use apex-mcp tools)`);
+        check(!/\b(?:python3?|node|bash|sh)\s+tools\/scripts\//i.test(raw), `Agent ${f} invokes repo-local tools/scripts/ command (use apex-mcp tools)`);
       }
     }
   }
@@ -458,8 +458,8 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       const raw = fs.readFileSync(f, "utf8");
       check(!/(?<!apex-)azure-mcp\/[a-z0-9_*-]+/.test(raw), `Skill file ${rel} still contains unprefixed azure-mcp/ reference`);
       if (!HASHED_REVIEW_CONTRACTS.has(rel)) {
-        check(!/\b(?:python3?|node)\s+\.github\/skills\//i.test(raw), `Skill file ${rel} invokes repo-local .github/skills/ script (use apex-mcp tool or $PLUGIN_ROOT/skills/...)`);
-        check(!/\b(?:python3?|node)\s+tools\/scripts\//i.test(raw), `Skill file ${rel} invokes repo-local tools/scripts/ command (use apex-mcp tool or $PLUGIN_ROOT/server/...)`);
+        check(!/\b(?:python3?|node|bash|sh)\s+\.github\/skills\//i.test(raw), `Skill file ${rel} invokes repo-local .github/skills/ script (use apex-mcp tool or $PLUGIN_ROOT/skills/...)`);
+        check(!/\b(?:python3?|node|bash|sh)\s+tools\/scripts\//i.test(raw), `Skill file ${rel} invokes repo-local tools/scripts/ command (use apex-mcp tool or $PLUGIN_ROOT/server/...)`);
       }
       if (
         rel.endsWith("/SKILL.md") ||

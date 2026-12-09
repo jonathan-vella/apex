@@ -26,9 +26,6 @@ gh repo edit --default-branch main --delete-branch-on-merge
 
 # Sync fork
 gh repo sync
-
-# Set default repo (avoid --repo flag)
-gh repo set-default owner/repo
 ```
 
 ---
@@ -112,17 +109,13 @@ gh api /user
 gh api /repos/owner/repo --jq '.stargazers_count'
 
 # POST
-gh api --method POST /repos/owner/repo/issues \
-  --field title="Issue title" \
-  --field body="Issue body"
+gh api --method POST /repos/owner/repo/issues --field title="Issue title" --field body="Issue body"
 
 # Pagination
 gh api /user/repos --paginate
 
-# GraphQL
-gh api graphql -f query='{
-  viewer { login repositories(first: 5) { nodes { name } } }
-}'
+# GraphQL (prefer single-line or --input / -F query=@file.graphql on Windows PowerShell)
+gh api graphql -f query="{ viewer { login repositories(first: 5) { nodes { name } } } }"
 ```
 
 `-f` supplies string fields; `-F` supports typed/file values. Nested keys use bracket

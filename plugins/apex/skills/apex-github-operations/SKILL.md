@@ -48,21 +48,18 @@ Decline does not approve; cancellation stops. Never infer approval from silence.
 
 ## Safety Rules
 
-- Inspect the full existing index and preserve unrelated work and partially staged files.
+- Inspect the full existing index (`git --no-pager status --short`, `git --no-pager diff --cached --name-status`) and preserve unrelated work and partially staged files.
   Never stage the entire worktree by default or unstage someone else's changes.
-- Exclude `agent-output/` and `infra/` from inferred commit scope. Include them only when
-  the user explicitly includes those paths; existing artifact, review and IaC rules still apply.
-  There are no plugin-specific branch exceptions.
+- Exclude scratch, caches, and secrets by default (`_meta/`, `pricing-evidence/`, `*.retail-evidence/`, `.terraform/`, `*.tfstate*`, `.env*`, `*.pem`, `*.key`).
+  APEX project deliverables (`agent-output/<project>/` final docs/assets and `infra/<tool>/<project>/`) are eligible when the user requests committing or opening a PR for their project output; confirm scope if unrelated files are also modified.
 - Refuse commit/push from `main`, the repository default branch, or detached HEAD.
-  Validate contributor branch naming and file scope before commit/push/PR operations.
+  Validate branch naming against the target repository's conventions before commit/push/PR operations.
   Propose a rename when needed; do not rename a branch without authorization.
-- Use Conventional Commits and normal hooks. Do not bypass hooks, force-push, amend,
-  reset, rebase, remove files or modify Git configuration implicitly.
-- Inspect hook results and any generated changes; do not automatically publish or
-  stage additional files. Report failures and the actual local/remote outcome.
-- Prefer `git` and `gh`. `gh api`, including GraphQL, covers many operations beyond
-  the high-level CLI. Discover actual MCP tools only when a required CLI capability is unavailable;
-  never assume a server/tool name or treat MCP as an authentication bypass.
+- Use Conventional Commits (or the target repository's documented convention) and run normal git hooks.
+  Never bypass hooks (`--no-verify`), force-push, amend, reset, rebase, remove files, or modify Git configuration implicitly.
+- Inspect hook results and any generated changes; do not automatically publish or stage additional files. Report failures and the actual local/remote outcome.
+- Prefer `git` (with `git --no-pager` for read commands) and `gh` (using `GH_PAGER=cat` when `gh` paging needs to be suppressed; `gh` does not accept `--no-pager`), with native quoting for the active shell (bash or PowerShell; prefer `--body-file` / `git commit -F` for multiline text).
+  Discover MCP tools only when a required CLI capability is unavailable; never assume a server/tool name or treat MCP as an authentication bypass.
 - Bound command output and inspect large diffs/logs in targeted sections.
   Use `ask_user`, not interactive shell prompts, for missing decisions.
 
