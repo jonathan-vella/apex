@@ -717,7 +717,7 @@ def test_handoff_auto_selects_active_project_and_emits_deterministic_contract(tm
     assert payload["active_step"] == "4"
     assert payload["next_owner"] == "IaC Planner"
     assert payload["checkpoint"] == "phase_iac_planner_handoff"
-    assert payload["resume_command"] == "/apex-workflow-start resume synthetic"
+    assert payload["resume_command"] == "/apex-resume synthetic"
     assert "agent-output/synthetic/02-architecture-assessment.md" in payload["frozen_artifacts"]
 
 

@@ -5,7 +5,7 @@ Authoring, build, validation, and release repository for the **APEX** [Agent Plu
 APEX ships as a single self-contained plugin across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** (Windows native + WSL2, Linux, macOS):
 
 - **1 visible entry-point agent (`APEX`)** orchestrating **12 hidden specialist agents** (`user-invocable: false`) and built-in read-only **`rubber-duck`** reviews
-- **41 portable skills** (36 runtime skills including `apex-python-diagrams`, `apex-rfi-rfp`, and 7 folded A-class rules + `/apex-onboard`, `/apex-start`, `/apex-resume`, `/apex-waf-assess`, `/apex-health`)
+- **40 portable skills** (35 runtime skills including `apex-python-diagrams`, `apex-rfi-rfp`, and 7 folded A-class rules + `/apex-onboard`, `/apex-start`, `/apex-resume`, `/apex-waf-assess`, `/apex-health`)
 - **Reusable Governance Action & Onboarding CLI** (`actions/governance-baseline/action.yml` + `scripts/apex-onboard.mjs` for least-privilege MG policy baseline collection and repo onboarding)
 - **Bundled offline `apex-mcp`** (MCP `2026-07-28`, `@modelcontextprotocol/server@2.4.0`, 8 action-routed tools + bundled Python 3.15 `apex-recall`)
 - **Collision-free read-only `apex-azure-mcp`** (pinned `@azure/mcp@3.0.0`, 44 allowlisted namespaces)
@@ -59,7 +59,7 @@ npm run test:all
 
 | Path | Role |
 |---|---|
-| `plugins/apex/` | Complete plugin source: manifests (`plugin.json`, `mcp.json`), 13 agents, 41 skills, `hooks.json`, and bundled data |
+| `plugins/apex/` | Complete plugin source: manifests (`plugin.json`, `mcp.json`), 13 agents, 40 skills, `hooks.json`, and bundled data |
 | `actions/governance-baseline/` | Reusable composite GitHub Action for Management Group Azure Policy baseline collection (published into `apex-plugins`) |
 | `.github/plugin/marketplace.json` | Marketplace catalog (`apex-plugins`, version-synced with `package.json`) |
 | `tools/mcp-servers/apex-mcp/` | TypeScript `apex-mcp` server (`src/index.ts`) and `launch-azure-mcp.ts` launcher |

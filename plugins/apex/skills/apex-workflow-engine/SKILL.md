@@ -97,8 +97,8 @@ VS Code Copilot SDK entrypoints share
 read [native worker lifecycle](references/worker-readiness.md), then
 [execution-subagent.md](references/execution-subagent.md).
 Manual Host workflow entry uses
-`$PLUGIN_ROOT/skills/apex-workflow-start/SKILL.md`, including
-`resume [project]`. This skill requires explicit owner selection; it does not bind models/tools.
+`$PLUGIN_ROOT/skills/apex-start/SKILL.md` and `$PLUGIN_ROOT/skills/apex-resume/SKILL.md` (`/apex-resume [project]`).
+These skills require explicit owner selection; they do not bind models/tools.
 
 Other operations load only their requested procedure:
 [imported IaC](references/review-imported-iac.md) and

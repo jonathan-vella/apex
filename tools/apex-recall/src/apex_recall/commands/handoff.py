@@ -371,7 +371,7 @@ def build_handoff_payload(project: str, data: dict, auto_selected: bool = False)
     material_inputs = decisions.get("material_inputs", {}) if isinstance(decisions.get("material_inputs"), dict) else {}
     settled_ids = sorted(material_inputs.keys())
 
-    resume_command = f"/apex-workflow-start resume {project}"
+    resume_command = f"/apex-resume {project}"
     checkpoint_clause = f" from checkpoint `{checkpoint}`" if checkpoint else ""
     tool_clause = f", `iac_tool={iac_tool}`" if iac_tool else ""
     delegation_prompt = (

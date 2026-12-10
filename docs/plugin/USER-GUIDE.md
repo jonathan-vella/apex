@@ -281,13 +281,13 @@ Run APEX governance discovery against my current Azure subscription and highligh
 /apex-health checkAz=true
 ```
 
-### Key Skill Categories (41 Bundled Skills)
+### Key Skill Categories (40 Bundled Skills)
 
 Skills load automatically when relevant, or you can reference them by name:
 
 | Category | Skills |
 |---|---|
-| **Workflow & Session** | `apex-onboard`, `apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`, `apex-workflow-start`, `apex-workflow-engine`, `apex-golden-principles` |
+| **Workflow & Session** | `apex-onboard`, `apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`, `apex-workflow-engine`, `apex-golden-principles` |
 | **Architecture & Decisions** | `apex-azure-defaults`, `apex-azure-adr`, `apex-azure-artifacts`, `apex-azure-compute`, `apex-azure-kubernetes`, `apex-azure-storage`, `apex-azure-rbac`, `apex-azure-quotas`, `apex-entra-app-registration`, `apex-adapt-archetype` |
 | **IaC & Deployment** | `apex-iac-common`, `apex-azure-bicep-patterns`, `apex-terraform-patterns`, `apex-terraform-test`, `apex-terraform-search-import`, `apex-azure-prepare`, `apex-azure-validate`, `apex-azure-deploy` |
 | **Governance & Assessments** | `apex-azure-governance-discovery`, `apex-azure-compliance`, `apex-azure-cost-optimization`, `apex-azure-reliability`, `apex-azure-resources`, `apex-azure-diagnostics`, `apex-azure-kusto`, `apex-azure-cloud-migrate`, `apex-azure-upgrade` |

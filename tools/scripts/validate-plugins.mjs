@@ -92,14 +92,14 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
     check(!fs.existsSync(path.join(pDir, "com.github.copilot/rules")), `${pluginName} must not ship com.github.copilot/rules/ (Step 0 adjustment)`);
 
-    // Validate skills/*/SKILL.md (41 consolidated portable skills)
+    // Validate skills/*/SKILL.md (40 consolidated portable skills)
     const skillsDir = path.join(pDir, "skills");
     check(fs.existsSync(skillsDir), `${pluginName} missing skills/ directory`);
     if (fs.existsSync(skillsDir)) {
       const skillDirs = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory());
-      check(skillDirs.length === 41, `Expected 41 portable skills in ${pluginName}/skills/, found ${skillDirs.length}`);
-      for (const retiredSkill of ["apex-context-management", "apex-debug-log-export"]) {
-        check(!skillDirs.some((d) => d.name === retiredSkill), `Retired maintainer-only skill ${retiredSkill} must not be shipped`);
+      check(skillDirs.length === 40, `Expected 40 portable skills in ${pluginName}/skills/, found ${skillDirs.length}`);
+      for (const retiredSkill of ["apex-context-management", "apex-debug-log-export", "apex-workflow-start"]) {
+        check(!skillDirs.some((d) => d.name === retiredSkill), `Retired/consolidated skill ${retiredSkill} must not be shipped`);
       }
       for (const sd of skillDirs) {
         const skillMd = path.join(skillsDir, sd.name, "SKILL.md");
@@ -583,8 +583,8 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       `@microsoft/vally reported discovery errors: ${JSON.stringify(vallyRes.discoveryErrors)}`,
     );
     check(
-      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 41,
-      `Expected @microsoft/vally to evaluate 41 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
+      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 40,
+      `Expected @microsoft/vally to evaluate 40 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
     );
     for (const sr of vallyRes.skillResults ?? []) {
       if (!sr.passed) {

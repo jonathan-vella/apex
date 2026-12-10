@@ -307,7 +307,7 @@ def test_blocked_plain_handoff_names_the_action_instead_of_repeating_resume(tmp_
     assert "APEX" in text
     assert "02-architecture-assessment.md" in text
     assert "Synthetic current-input drift" in text
-    assert "/apex-workflow-start resume" not in text
+    assert "/apex-resume" not in text
 
 
 def test_plain_handoff_prints_the_missing_review_artifact_and_reason(tmp_path, monkeypatch, capsys):

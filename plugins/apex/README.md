@@ -49,7 +49,7 @@ APEX ships deterministic local engines and schema-enforced contracts rather than
 ### Coexistence with `microsoft/azure-skills` & `azure-cloud-development`
 
 - **Zero MCP collisions**: Registers `apex-mcp` and `apex-azure-mcp` (never overwrites a workspace or plugin `azure-mcp` server).
-- **Zero skill/agent namespace clutter**: All 41 skills are namespaced `apex-*`, and only the top-level `APEX` agent is user-invocable (`12` specialist/subagent profiles stay hidden as internal workers).
+- **Zero skill/agent namespace clutter**: All 40 skills are namespaced `apex-*`, and only the top-level `APEX` agent is user-invocable (`12` specialist/subagent profiles stay hidden as internal workers).
 
 ## Host Runtime Prerequisites
 

@@ -258,16 +258,17 @@ test("topology_render.py builtin layout renders nested groups, non-overlapping t
   assert.match(svgText, /data-apex-role="zone"/);
 });
 
-test("skill inventory count (41), retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
+test("skill inventory count (40), retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
   const skillsDir = path.join(REPO_ROOT, "plugins/apex/skills");
   const skillNames = fs
     .readdirSync(skillsDir, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
-  assert.equal(skillNames.length, 41);
+  assert.equal(skillNames.length, 40);
   assert.equal(skillNames.includes("apex-adapt-archetype"), true);
   assert.equal(skillNames.includes("apex-context-management"), false);
   assert.equal(skillNames.includes("apex-debug-log-export"), false);
+  assert.equal(skillNames.includes("apex-workflow-start"), false);
 
   const RETIRED_SKILL_AGENT_RE =
     /\b(?:01-Orchestrator|02-Requirements|03-Architect|04-Design|04g-Governance|05-IaC Planner|06b-Bicep CodeGen|06t-Terraform CodeGen|07b-Bicep Deploy|07t-Terraform Deploy|08-As-Built|09-Diagnose|10-Challenger|11-Context Optimizer|challenger-review-subagent|(?:bicep|terraform)-(?:validate|whatif|plan)-subagent|0[1-9][bgst]?-[a-z-]+\.agent\.md)\b/i;
