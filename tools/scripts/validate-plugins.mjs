@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runLint } from "@microsoft/vally";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DEFAULT_BUILT = path.join(REPO_ROOT, "dist/plugins");
@@ -45,7 +46,7 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
-export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
+export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   const root = path.resolve(builtDir);
   const errors = [];
   const check = (cond, msg) => {
@@ -221,12 +222,15 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   const requiredFiles = [
     "README.md",
     "CHANGELOG.md",
+    "LICENSE",
     "docs/USER-GUIDE.md",
     "scripts/prereqs.json",
     "scripts/setup-windows.ps1",
     "scripts/setup-macos.sh",
     "scripts/setup-linux.sh",
     "scripts/apex-onboard.mjs",
+    "plugins/apex/README.md",
+    "plugins/apex/LICENSE",
     "plugins/apex/server/dist/index.mjs",
     "plugins/apex/server/dist/launch-azure-mcp.mjs",
     "plugins/apex/server/scripts/cost-estimate.mjs",
@@ -292,7 +296,10 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   for (const rel of requiredFiles) {
     const full = path.join(root, rel);
     check(fs.existsSync(full), `Missing required built payload file: ${rel}`);
-    if (fs.existsSync(full) && (rel.endsWith(".mjs") || rel.endsWith(".json"))) {
+    if (
+      fs.existsSync(full) &&
+      (rel.endsWith(".mjs") || rel.endsWith(".json") || rel.endsWith(".md") || path.basename(rel) === "LICENSE")
+    ) {
       check(!fs.readFileSync(full, "utf8").includes("\r\n"), `Built file must use LF line endings: ${rel}`);
     }
   }
@@ -467,6 +474,10 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       /\bapex-recall\s+(?:init|status|show|handoff|decide|decisions|finding|checkpoint|transition|start-step|complete-step|review-audit|policy-source|check-gate|recover-state|sync-readme|import-legacy)\b/;
     const HYBRID_MCP_BASH_RE =
       /(?:apex_session\([^)\n]*\)[ \t]+(?:[<a-zA-Z0-9_{]|--)|\b\|[ \t]*apex_session\b|\bapex_session\([^)\n]*\)[ \t]*\|)/;
+    const PIPE_TO_SHELL_RE =
+      /\b(?:curl|wget)\b[^\n|]*\|[ \t]*(?:sudo[ \t]+)?(?:ba)?sh\b|\biwr\b[^\n|]*\|[ \t]*iex\b/i;
+    const INLINE_SKILL_PATH_RE =
+      /`(?:\$\{?PLUGIN_ROOT\}?\/)?(skills\/apex-[a-z0-9-]+\/[A-Za-z0-9._/-]+)`/g;
     for (const f of walkSkillsMd(apexSkillsDir)) {
       const rel = path.relative(coreDir, f).replaceAll("\\", "/");
       const raw = fs.readFileSync(f, "utf8");
@@ -477,6 +488,16 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         check(!RETIRED_SKILL_AGENT_RE.test(raw), `Skill file ${rel} still references retired numbered/track agent ID`);
         check(!BARE_APEX_RECALL_RE.test(raw), `Skill file ${rel} still invokes bare apex-recall CLI (use apex_session)`);
         check(!HYBRID_MCP_BASH_RE.test(raw), `Skill file ${rel} mixes apex_session(...) with trailing CLI tokens or shell pipes (use native JSON MCP arguments)`);
+        check(!PIPE_TO_SHELL_RE.test(raw), `Skill file ${rel} contains pipe-to-shell install command (curl/wget | sh or iwr | iex)`);
+        if (path.basename(f) === "SKILL.md") {
+          for (const im of raw.matchAll(INLINE_SKILL_PATH_RE)) {
+            const subRel = im[1].replace(/\/+$/, "");
+            check(
+              fs.existsSync(path.join(coreDir, subRel)),
+              `Broken inline plugin skill path in ${rel} -> ${im[0]}`,
+            );
+          }
+        }
         if (!rel.startsWith("skills/apex-python-diagrams/")) {
           check(!/\.github\/(?:skills|instructions|agents)\//.test(raw), `Skill file ${rel} still references repo-local .github/(skills|instructions|agents)/ path`);
         }
@@ -554,13 +575,37 @@ export function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         );
       }
     }
+
+    // 9. Run @microsoft/vally Agent Skills spec-compliance & valid-refs gate (matches github/awesome-copilot CI)
+    const vallyRes = await runLint({ rootPath: coreDir });
+    check(
+      Array.isArray(vallyRes.discoveryErrors) && vallyRes.discoveryErrors.length === 0,
+      `@microsoft/vally reported discovery errors: ${JSON.stringify(vallyRes.discoveryErrors)}`,
+    );
+    check(
+      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 41,
+      `Expected @microsoft/vally to evaluate 41 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
+    );
+    for (const sr of vallyRes.skillResults ?? []) {
+      if (!sr.passed) {
+        const failing = (sr.graderResults ?? [])
+          .filter((g) => !g.passed)
+          .map((g) => `${g.name}: ${g.details?.[0]?.evidence ?? g.evidence}`)
+          .join("; ");
+        errors.push(`@microsoft/vally failed for skill ${sr.skill?.name ?? "<unknown>"}: ${failing}`);
+      }
+    }
+    for (const rf of vallyRes.referenceFindings ?? []) {
+      errors.push(`@microsoft/vally reference finding: ${JSON.stringify(rf)}`);
+    }
+    check(vallyRes.passed === true, "@microsoft/vally runLint did not pass cleanly on built plugins/apex");
   }
 
   return { ok: errors.length === 0, errors };
 }
 
 if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "validate-plugins.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const result = validateBuiltPlugins();
+  const result = await validateBuiltPlugins();
   if (!result.ok) {
     for (const err of result.errors) console.error(`FAIL: ${err}`);
     process.exit(1);

@@ -6,7 +6,23 @@
 
 ## Install
 
-curl -fsSL https://aka.ms/install-azd.sh | bash
+Prefer your OS package manager:
+
+```bash
+# Windows
+winget install microsoft.azd
+
+# macOS
+brew install azd
+```
+
+On Linux, download and inspect the installer script before executing it (avoid piping remote scripts directly to a shell):
+
+```bash
+curl -fsSL https://aka.ms/install-azd.sh -o install-azd.sh
+less install-azd.sh   # inspect before running
+bash install-azd.sh
+```
 
 ## Quick Start
 

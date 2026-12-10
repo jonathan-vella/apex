@@ -9,6 +9,7 @@ import {
   applyOnboarding,
   CUSTOM_ROLE_ACTIONS,
   CUSTOM_ROLE_NAME,
+  DEFAULT_PLUGINS_REF,
   loadRepoDefaults,
   mergeLefthookYaml,
   planOnboarding,
@@ -104,12 +105,51 @@ test("enforces least-privilege custom RBAC role, SHA-pinned actions, and fail-cl
     assert.match(wf, /allow-no-subscriptions:\s*true/, "azure/login must set allow-no-subscriptions: true");
     assert.match(wf, /cron:\s*'0 4 \*\/3 \* \*'/, "Schedule must run every 3 days (< 7d TTL)");
     assert.match(wf, /gh pr create/, "Workflow must use built-in gh pr create");
+    assert.match(DEFAULT_PLUGINS_REF, /^[0-9a-f]{40}$/i, "DEFAULT_PLUGINS_REF must be a 40-char commit SHA");
     for (const m of wf.matchAll(/uses:\s+([^\s#]+)/g)) {
       const ref = m[1];
-      if (!ref.startsWith("jonathan-vella/apex-plugins/")) {
-        assert.match(ref, /@[0-9a-f]{40}$/i, `External action must be pinned by 40-char SHA: ${ref}`);
-      }
+      assert.match(ref, /@[0-9a-f]{40}$/i, `Every workflow action must be pinned by 40-char SHA: ${ref}`);
     }
+
+    assert.throws(
+      () =>
+        planOnboarding({
+          workspace: dir,
+          modules: ["governance-baseline"],
+          pluginsRef: "v1.4.3",
+          probeGh: false,
+          inspection: {
+            workspace: dir,
+            isGitRepo: true,
+            defaultBranch: "main",
+            visibility: "private",
+            actionsCanCreatePr: true,
+            detectedIac: "bicep",
+            lefthookInstalled: true,
+            existing: {},
+          },
+        }),
+      /40-character hexadecimal commit SHA/,
+    );
+    const unpinnedPlan = planOnboarding({
+      workspace: dir,
+      modules: ["governance-baseline"],
+      pluginsRef: "v1.4.3",
+      allowUnpinnedPluginsRef: true,
+      probeGh: false,
+      inspection: {
+        workspace: dir,
+        isGitRepo: true,
+        defaultBranch: "main",
+        visibility: "private",
+        actionsCanCreatePr: true,
+        detectedIac: "bicep",
+        lefthookInstalled: true,
+        existing: {},
+      },
+    });
+    assert.equal(unpinnedPlan.ok, true);
+    assert.ok(unpinnedPlan.warnings.some((w) => /unpinned pluginsRef/i.test(w)));
 
     const sh = fs.readFileSync(path.join(dir, "scripts/setup-apex-governance-oidc.sh"), "utf8");
     assert.match(sh, new RegExp(CUSTOM_ROLE_NAME));

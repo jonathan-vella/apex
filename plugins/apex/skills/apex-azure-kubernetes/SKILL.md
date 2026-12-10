@@ -36,10 +36,10 @@ after creation. It advises; it never creates or changes a cluster.
 4. Apply the APEX baseline: private API server access (API Server VNet Integration or a private cluster) for
    production, Microsoft Entra ID authentication with local accounts disabled, Workload Identity for pods, and
    the default region from `apex-azure-defaults` with availability zones.
-5. Confirm node VM sizes with the `apex-azure-quotas` [SKU availability](../apex-azure-quotas/references/sku-availability.md)
-   check. Price only through `cost-estimate-subagent`; don't quote discounts or savings percentages.
-6. Never run `az aks` or `kubectl` commands that change state. Hand the configuration to IaC Planner and
-   06b/06t; existing-cluster changes need an approved change owner.
+5. Confirm node VM sizes with the `apex-azure-quotas` SKU availability check (`$PLUGIN_ROOT/skills/apex-azure-quotas/references/sku-availability.md`).
+   Price only through `cost-estimate-subagent`; don't quote discounts or savings percentages.
+6. Never run `az aks` or `kubectl` commands that change state. Hand the configuration to `apex:iac-planner` and
+   `apex:codegen`; existing-cluster changes need an approved change owner.
 
 ## Required Inputs
 

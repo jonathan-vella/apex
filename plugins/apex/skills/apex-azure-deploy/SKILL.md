@@ -15,7 +15,7 @@ metadata:
 ## Workflow Routing
 
 Resolve workflow identity and requested action before the generic prerequisite chain, per
-[`apex-azure-validate`](../apex-azure-validate/SKILL.md#workflow-and-requested-action).
+`$PLUGIN_ROOT/skills/apex-azure-validate/SKILL.md` (§ Workflow and Requested Action).
 For APEX, route Bicep to `apex:deploy` and Terraform to `apex:deploy`, then stop this generic
 pipeline. Do not create a generic plan or use generic auto-prepare/checklist/recipe recovery for APEX.
 Missing APEX artifacts return to their owning step; a generic validation proof cannot replace the APEX handoff or L3.
@@ -85,7 +85,7 @@ The `azd` tool validates `azure.yaml` and returns troubleshooting guidance; it d
 
 ## References
 
-- [azd vs deploy.ps1 guide](../apex-iac-common/references/azd-vs-deploy-guide.md) - Comparison, conventions, workflow
+- `$PLUGIN_ROOT/skills/apex-iac-common/references/azd-vs-deploy-guide.md` - azd vs deploy.ps1 comparison, conventions, workflow
 - [Troubleshooting](references/troubleshooting.md) - Common issues and solutions
 - [Post-Deployment Steps](references/recipes/azd/post-deployment.md) - SQL + EF Core setup
 

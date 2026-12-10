@@ -21,7 +21,7 @@ and completion; templates never advance a step or authorize an operation.
 
 ## Rules
 
-For `workflow_mode=assessment`, use [standalone assessment](../apex-workflow-engine/references/standalone-assessment.md):
+For `workflow_mode=assessment`, use `$PLUGIN_ROOT/skills/apex-workflow-engine/references/standalone-assessment.md`:
 `templates/01-assessment-brief.template.md`, the existing WAF template and
 `templates/03-cost-management-report.template.md`. The root is Markdown-only; normalized cost evidence
 lives in `contracts/03-cost-management.json`. Do not require a deployment SKU manifest or synthesize
@@ -32,7 +32,7 @@ Register-capable runs also use
 The register is nonbinding financial-impact reporting, not an implementation gate.
 
 For ad hoc RFI, RFP, and BAFO pursuit packages authored with
-[`apex-rfi-rfp/SKILL.md`](../apex-rfi-rfp/SKILL.md), follow
+`$PLUGIN_ROOT/skills/apex-rfi-rfp/SKILL.md`, follow
 [`references/pursuit-advisory-packages.md`](references/pursuit-advisory-packages.md): keep the exact
 `PROJECT-README` H2 sequence in `README.md`, declare non-delivery workflow status, and avoid reserved
 delivery-step filenames so artifact and challenger validators remain clean without synthetic sidecars.
@@ -117,7 +117,7 @@ re-validate before continuing. Do **not** record the artifact in the
 project README or hand off to the next step until it passes.
 
 For incremental IaC, apply the readiness-aware build checkpoints in
-[`codegen-shared-workflow.md`](../apex-iac-common/references/codegen-shared-workflow.md).
+`$PLUGIN_ROOT/skills/apex-iac-common/references/codegen-shared-workflow.md`.
 An incomplete scaffold has deferred checks, not successful validation;
 all deferred checks must pass before completion or handoff. Use bounded validated batches
 under the shared workflow; no routine per-file approval is required.

@@ -28,9 +28,9 @@ Recommend Azure VM sizes, VM Scale Sets (VMSS), and configurations by analyzing 
 ## Rules
 
 - **Always verify against live docs** — call `web_fetch` against `learn.microsoft.com` before finalizing recommendations; warn the user when `web_fetch` fails. `web_fetch` means any available page-fetch tool; prefer `mcp_azure-mcp_documentation` (`microsoft_docs_fetch`) for Learn pages
-- **Availability and quota** — before recommending a size for a deployment, confirm SKU availability and quota headroom with `apex-azure-quotas` ([SKU availability](../apex-azure-quotas/references/sku-availability.md)); neither guarantees allocation capacity
+- **Availability and quota** — before recommending a size for a deployment, confirm SKU availability and quota headroom with `apex-azure-quotas` (`$PLUGIN_ROOT/skills/apex-azure-quotas/references/sku-availability.md`); neither guarantees allocation capacity
 - **Default to General Purpose D-series** when workload type is unclear
-- **Default region** follows the canonical declaration in [`canonical-defaults.md`](../apex-azure-defaults/references/canonical-defaults.md#azure-defaults-canonical); prices vary by region
+- **Default region** follows the canonical declaration in `$PLUGIN_ROOT/skills/apex-azure-defaults/references/canonical-defaults.md` (§ Azure Defaults (Canonical)); prices vary by region
 - **Default to single VM** when scaling needs are unclear; recommend VMSS only when autoscale, fleet, or mixed-size requirements are explicit
 - **VMSS pricing** = VM pricing × instance count (no extra VMSS charge)
 - **Reservation pricing** is recommended for long-lived production VMs (1y/3y commitments)
@@ -55,7 +55,7 @@ The full 6-step procedure (with all decision tables, dichotomy tree, and `web_fe
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | API returns empty results       | Broaden filters — check `armRegionName`, `serviceName`, `armSkuName` spelling                                                           |
 | User unsure of workload type    | Ask clarifying questions; default to General Purpose D-series                                                                           |
-| Region not specified            | Use the canonical default from [`canonical-defaults.md`](../apex-azure-defaults/references/canonical-defaults.md#azure-defaults-canonical); prices vary by region |
+| Region not specified            | Use the canonical default from `$PLUGIN_ROOT/skills/apex-azure-defaults/references/canonical-defaults.md` (§ Azure Defaults (Canonical)); prices vary by region |
 | Unclear if VM or VMSS needed    | Ask about scaling and instance count; default to single VM if unsure                                                                    |
 | User asks VMSS pricing directly | Use same VM pricing API — VMSS has no extra charge; multiply by instance count                                                          |
 

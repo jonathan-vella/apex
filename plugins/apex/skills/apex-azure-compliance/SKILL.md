@@ -24,7 +24,7 @@ metadata:
 
 - Authentication: user is logged in to Azure via `az login`
 - Permissions to read resource configuration and Key Vault metadata
-- Follow the [identity and permission boundary](../apex-entra-app-registration/references/auth-best-practices.md#identity-and-permission-boundary)
+- Follow the identity and permission boundary in `$PLUGIN_ROOT/skills/apex-entra-app-registration/references/auth-best-practices.md` (§ Identity and Permission Boundary)
 
 ## Assessments
 

@@ -46,7 +46,7 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 function isTextFile(filePath) {
-  return TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+  return path.basename(filePath) === "LICENSE" || TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 }
 
 function copyFileNormalized(srcPath, destPath) {
@@ -139,12 +139,14 @@ export function buildPlugins({ outputDir = DEFAULT_OUT, skipMcpBuild = false } =
   );
   copyFileNormalized(path.join(REPO_ROOT, "docs/plugin/README.md"), path.join(outRoot, "README.md"));
   copyFileNormalized(path.join(REPO_ROOT, "CHANGELOG.md"), path.join(outRoot, "CHANGELOG.md"));
+  copyFileNormalized(path.join(REPO_ROOT, "LICENSE"), path.join(outRoot, "LICENSE"));
   copyFileNormalized(path.join(REPO_ROOT, "docs/plugin/USER-GUIDE.md"), path.join(outRoot, "docs/USER-GUIDE.md"));
   copyDirNormalized(path.join(REPO_ROOT, "docs/plugin/scripts"), path.join(outRoot, "scripts"));
 
-  // 2. Copy consolidated plugin source (`plugins/apex/`)
+  // 2. Copy consolidated plugin source (`plugins/apex/`) + dedicated LICENSE
   const pluginOut = path.join(outRoot, "plugins/apex");
   copyDirNormalized(PLUGIN_SRC, pluginOut);
+  copyFileNormalized(path.join(REPO_ROOT, "LICENSE"), path.join(pluginOut, "LICENSE"));
 
   const agentFiles = fs
     .readdirSync(path.join(pluginOut, "com.github.copilot/agents"), { withFileTypes: true })

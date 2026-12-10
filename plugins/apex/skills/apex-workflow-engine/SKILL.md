@@ -40,8 +40,8 @@ Graph 3.0 adds the [practical contract](references/practical-workflow.md) for ne
 projects; known 2.x project semantics remain readable until explicit owner adoption.
 Specialists and stage approvals are unchanged. Preliminary policy feasibility is
 collection before Architecture approval, not early completion of Governance.
-New delivery projects additionally use the
-[policy-source contract](../apex-azure-governance-discovery/references/policy-source.md):
+New delivery projects additionally use the policy-source contract in
+`$PLUGIN_ROOT/skills/apex-azure-governance-discovery/references/policy-source.md`:
 explicit shared Corp assumptions can support Architecture; target-verified evidence remains mandatory
 before implementation completion. Existing projects adopt through an actual source choice, not source-file updates.
 
@@ -97,7 +97,7 @@ VS Code Copilot SDK entrypoints share
 read [native worker lifecycle](references/worker-readiness.md), then
 [execution-subagent.md](references/execution-subagent.md).
 Manual Host workflow entry uses
-[apex-workflow-start](../apex-workflow-start/SKILL.md), including
+`$PLUGIN_ROOT/skills/apex-workflow-start/SKILL.md`, including
 `resume [project]`. This skill requires explicit owner selection; it does not bind models/tools.
 
 Other operations load only their requested procedure:

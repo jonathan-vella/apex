@@ -13,8 +13,8 @@ Reusable infrastructure patterns for Azure Bicep templates. Complements
 
 > **Canonical sources** — the security baseline, AVM-first mandate, naming
 > conventions, required tags, and unique-suffix rule live in
-> [`apex-azure-defaults/SKILL.md`](../apex-azure-defaults/SKILL.md) and
-> [`iac-policy-compliance.md`](../apex-iac-common/references/iac-policy-compliance.md).
+> `$PLUGIN_ROOT/skills/apex-azure-defaults/SKILL.md` and
+> `$PLUGIN_ROOT/skills/apex-iac-common/references/iac-policy-compliance.md`.
 > Read [`references/rules/iac-bicep-best-practices.instructions.md`](references/rules/iac-bicep-best-practices.instructions.md)
 > for mandatory Bicep authoring rules.
 > This skill restates the rules tersely below for IaC-output convenience

@@ -58,7 +58,7 @@ or a lone manifest is not proof. Never synthesize approval state to select a bra
 
 1. Run after apex-azure-prepare, before apex-azure-deploy
 2. All checks must pass—do not deploy with failures
-3. ⛔ **Destructive actions require `ask_user`** — [global-rules](../apex-azure-prepare/references/global-rules.md)
+3. ⛔ **Destructive actions require `ask_user`** — `$PLUGIN_ROOT/skills/apex-azure-prepare/references/global-rules.md`
 
 ## Validation Commands (per recipe)
 

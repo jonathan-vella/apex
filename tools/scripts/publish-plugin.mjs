@@ -28,9 +28,9 @@ function runGit(args, cwd) {
   return (res.stdout || "").trim();
 }
 
-export function publishPlugins({ push = false, tag = null } = {}) {
+export async function publishPlugins({ push = false, tag = null } = {}) {
   const built = buildPlugins();
-  const validation = validateBuiltPlugins({ builtDir: built.outputDir });
+  const validation = await validateBuiltPlugins({ builtDir: built.outputDir });
   if (!validation.ok) {
     throw new Error(`Refusing to publish invalid payload:\n${validation.errors.join("\n")}`);
   }
@@ -75,5 +75,5 @@ if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process
   const push = argv.includes("--push");
   const tagIdx = argv.indexOf("--tag");
   const tag = tagIdx >= 0 ? argv[tagIdx + 1] : null;
-  console.log(JSON.stringify(publishPlugins({ push, tag }), null, 2));
+  console.log(JSON.stringify(await publishPlugins({ push, tag }), null, 2));
 }

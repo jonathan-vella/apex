@@ -341,7 +341,7 @@ Azure read scope:
 
 ### Immutable Version Pinning
 
-For regulated or team repositories, pin the marketplace to an exact release tag or commit SHA in `.github/copilot/settings.json`:
+For regulated or team repositories, pin the marketplace to an immutable peeled commit SHA (resolve via `git ls-remote https://github.com/jonathan-vella/apex-plugins 'refs/tags/v1.4.3^{}'`) or release tag in `.github/copilot/settings.json`:
 
 ```json
 {
@@ -349,7 +349,7 @@ For regulated or team repositories, pin the marketplace to an exact release tag 
     "apex-plugins": {
       "source": "github",
       "repo": "jonathan-vella/apex-plugins",
-      "ref": "v1.2.0"
+      "ref": "20fe6f34356f78f6ef66216d91c2bbaa92b6c6cf"
     }
   },
   "enabledPlugins": {

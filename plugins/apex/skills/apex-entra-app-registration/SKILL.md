@@ -62,8 +62,8 @@ extension for .NET. Azure Identity for other languages lives in `apex-azure-depl
 Never hardcode secrets · rotate regularly · prefer certificates over secrets in
 production · least-privilege API permissions · enable MFA · use managed
 identity for Azure-hosted apps · validate tokens (issuer / audience /
-expiration) · HTTPS-only redirect URIs (per the canonical
-[security baseline](../apex-azure-defaults/references/iac-security-baseline.md)) ·
+expiration) · HTTPS-only redirect URIs (per the canonical security baseline in
+`$PLUGIN_ROOT/skills/apex-azure-defaults/references/iac-security-baseline.md`) ·
 monitor sign-ins via Entra ID logs.
 
 Full details in

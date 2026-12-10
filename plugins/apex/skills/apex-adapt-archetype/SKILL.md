@@ -58,7 +58,7 @@ them, never runs APEX's drift routing and never triggers a Step 4 or Step 5 re-e
 member's deployment is this check, the read-only `preflight.ps1` and `azd provision --preview`.
 
 1. Run discovery against the member's tenant and subscription with the procedure in the
-   [apex-azure-governance-discovery](../apex-azure-governance-discovery/SKILL.md) skill. Write the result only to
+   `$PLUGIN_ROOT/skills/apex-azure-governance-discovery/SKILL.md` skill. Write the result only to
    `agent-output/university/tmp/`, which is gitignored. Never commit it and never write it to the tracked
    `04-governance-*` files.
 2. Compare the discovery's Deny-effect findings with the packaged `04-governance-constraints.json` and

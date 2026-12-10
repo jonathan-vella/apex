@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Approved / Ready for Implementation (Target release: `apex@apex-plugins` **v1.4.4**)
+- **State**: In Progress — Workstreams 1–3 implemented; Workstream 4 (`v1.4.4` release & submission) pending merge (Target release: `apex@apex-plugins` **v1.4.4**)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-10
 - **Updated**: 2026-12-10 (`rubber-duck` reviewed against `main` `e7222980` and `github/awesome-copilot` `fa4dd4cd`)

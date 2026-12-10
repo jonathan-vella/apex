@@ -69,14 +69,14 @@ Full procedure (`azd up` / `azd provision --preview`, environment preflight chec
 | **Placeholder scan protocol** | `references/placeholder-scan-protocol.md` (pre-handoff scan for unresolved tokens and placeholder values in generated IaC)              |
 | **Preflight policy checks**   | `references/preflight-policy-checks.md` (deploy-agent jq snippets, skip-validation shortcut, L3 precheck routing matrix, deprecation scan regex) |
 | **Azure Resource Graph primer** | [`references/azure-resource-graph-primer.md`](references/azure-resource-graph-primer.md) (canonical shared head used by `apex-azure-compliance` / `apex-azure-cost-optimization` / `apex-azure-diagnostics` resource-graph references) |
-| Preflight validation          | `apex-azure-validate/references/infraops-preflight.md`                                                                                     |
-| CLI auth validation procedure | `apex-azure-defaults/references/azure-cli-auth-validation.md`                                                                              |
-| Policy effect decision tree   | `apex-azure-defaults/references/policy-effect-decision-tree.md`                                                                            |
+| Preflight validation          | `$PLUGIN_ROOT/skills/apex-azure-validate/references/infraops-preflight.md`                                                                 |
+| CLI auth validation procedure | `$PLUGIN_ROOT/skills/apex-azure-defaults/references/azure-cli-auth-validation.md`                                                          |
+| Policy effect decision tree   | `$PLUGIN_ROOT/skills/apex-azure-defaults/references/policy-effect-decision-tree.md`                                                        |
 | **IaC plan best practices**   | [`references/rules/iac-plan-best-practices.instructions.md`](references/rules/iac-plan-best-practices.instructions.md) (mandatory `04-implementation-plan.md` authoring rules) |
 | **azure.yaml authoring rules**| [`references/rules/azure-yaml.instructions.md`](references/rules/azure-yaml.instructions.md) (mandatory `azure.yaml` schema, hooks, and infra path rules) |
-| IaC policy compliance         | [`iac-bicep-best-practices.instructions.md`](../apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md) / [`iac-terraform-best-practices.instructions.md`](../apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md) |
-| Bootstrap backend templates   | `apex-terraform-patterns/references/bootstrap-backend-template.md`                                                                         |
-| Deploy script templates       | `apex-terraform-patterns/references/deploy-script-template.md`                                                                             |
+| IaC policy compliance         | `$PLUGIN_ROOT/skills/apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md` / `$PLUGIN_ROOT/skills/apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md` |
+| Bootstrap backend templates   | `$PLUGIN_ROOT/skills/apex-terraform-patterns/references/bootstrap-backend-template.md`                                                     |
+| Deploy script templates       | `$PLUGIN_ROOT/skills/apex-terraform-patterns/references/deploy-script-template.md`                                                         |
 | Circuit breaker               | `references/circuit-breaker.md`                                                                                                       |
 
 ## Circuit Breaker

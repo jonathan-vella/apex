@@ -88,7 +88,7 @@ topic, or follow the links in [Service Details](#service-details).
 - **Pick redundancy by RPO/RTO** — LRS for dev, ZRS for regional HA, GRS/GZRS for DR
 - **Apply lifecycle management** to auto-tier blobs based on age and last access
 - **Premium tier** is for sub-millisecond latency / high-IOPS workloads; default is Standard
-- **Security baseline** is non-negotiable — see [iac-security-baseline.md](../apex-azure-defaults/references/iac-security-baseline.md) (TLS 1.2 minimum, HTTPS-only, public blob disabled, Managed Identity)
+- **Security baseline** is non-negotiable — see `$PLUGIN_ROOT/skills/apex-azure-defaults/references/iac-security-baseline.md` (TLS 1.2 minimum, HTTPS-only, public blob disabled, Managed Identity)
 - **Out of scope**: SQL / Cosmos DB (use `apex-azure-prepare`), messaging via Event Hubs / Service Bus
 
 ## Steps
@@ -96,7 +96,7 @@ topic, or follow the links in [Service Details](#service-details).
 1. **Identify the storage service** for the workload — see [Services](#services) (Blob / File / Queue / Table / Data Lake)
 2. **Choose redundancy** — LRS / ZRS / GRS / GZRS based on RPO/RTO requirements
 3. **Choose access tier** — Hot / Cool / Cold / Archive based on expected access frequency
-4. **Apply security baseline** — see [iac-security-baseline.md](../apex-azure-defaults/references/iac-security-baseline.md) (HTTPS-only, TLS 1.2, public blob disabled, Managed Identity)
+4. **Apply security baseline** — see `$PLUGIN_ROOT/skills/apex-azure-defaults/references/iac-security-baseline.md` (HTTPS-only, TLS 1.2, public blob disabled, Managed Identity)
 5. **Run routine operations via `az storage` CLI** — see [CLI commands](#cli-commands)
 6. **Wire lifecycle management** for long-lived data to auto-tier and reduce cost
 

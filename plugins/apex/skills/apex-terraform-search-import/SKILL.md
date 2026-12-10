@@ -90,7 +90,7 @@ or upgrades dependencies. A nonzero result means schema/initialization failure:
 stop and diagnose it, not "Search unsupported". Only a successful empty list means
 no list capability for the selected initialized provider.
 The canonical commands and source boundaries are in
-[`terraform-conventions.md`](../apex-azure-defaults/references/terraform-conventions.md).
+`$PLUGIN_ROOT/skills/apex-azure-defaults/references/terraform-conventions.md`.
 
 ---
 

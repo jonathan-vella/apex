@@ -113,10 +113,10 @@ Load these domain reference guides on demand:
 
 ### Composed APEX Skills
 
-- [`skills/apex-microsoft-docs/SKILL.md`](../apex-microsoft-docs/SKILL.md) — Official Microsoft Learn verification and `<title>` retrieval
-- [`skills/apex-python-diagrams/SKILL.md`](../apex-python-diagrams/SKILL.md) — 4K Azure architecture diagrams and cost/WAF charts (`dlib.py`)
-- [`skills/apex-mermaid/SKILL.md`](../apex-mermaid/SKILL.md) — Inline Mermaid sequence, swimlane, and RACI flowcharts
-- [`skills/apex-azure-adr/SKILL.md`](../apex-azure-adr/SKILL.md) — Architecture Decision Records for Keep-vs-Discard and SKU trade-offs
-- [`skills/apex-azure-quotas/SKILL.md`](../apex-azure-quotas/SKILL.md) — Live target-region and Availability Zone SKU availability checks
-- [`skills/apex-azure-artifacts/SKILL.md`](../apex-azure-artifacts/SKILL.md) — `PROJECT-README` H2 rules and [`pursuit-advisory-packages.md`](../apex-azure-artifacts/references/pursuit-advisory-packages.md) coexistence conventions
-- [`skills/apex-github-operations/SKILL.md`](../apex-github-operations/SKILL.md) — Explicitly authorized branch, commit, push, and PR workflows
+- `$PLUGIN_ROOT/skills/apex-microsoft-docs/SKILL.md` — Official Microsoft Learn verification and `<title>` retrieval
+- `$PLUGIN_ROOT/skills/apex-python-diagrams/SKILL.md` — 4K Azure architecture diagrams and cost/WAF charts (`dlib.py`)
+- `$PLUGIN_ROOT/skills/apex-mermaid/SKILL.md` — Inline Mermaid sequence, swimlane, and RACI flowcharts
+- `$PLUGIN_ROOT/skills/apex-azure-adr/SKILL.md` — Architecture Decision Records for Keep-vs-Discard and SKU trade-offs
+- `$PLUGIN_ROOT/skills/apex-azure-quotas/SKILL.md` — Live target-region and Availability Zone SKU availability checks
+- `$PLUGIN_ROOT/skills/apex-azure-artifacts/SKILL.md` — `PROJECT-README` H2 rules and `$PLUGIN_ROOT/skills/apex-azure-artifacts/references/pursuit-advisory-packages.md` coexistence conventions
+- `$PLUGIN_ROOT/skills/apex-github-operations/SKILL.md` — Explicitly authorized branch, commit, push, and PR workflows

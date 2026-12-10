@@ -24,18 +24,18 @@ or `/apex-workflow-start resume <project>`, run `apex_session(action="handoff", 
 unambiguous active project, target step, `next_owner`, current `checkpoint`, frozen upstream artifacts, and settled
 material inputs without requiring a multi-line user prompt. Supplied explicit values need no repeated confirmation;
 ambiguous operation/project requires a native question. No guessed new project on an empty recall result.
-Read [workflow entry](../apex-workflow-engine/references/workflow-entry.md) and
-[workflow engine](../apex-workflow-engine/SKILL.md) only for relevant domain prerequisites.
+Read `$PLUGIN_ROOT/skills/apex-workflow-engine/references/workflow-entry.md` and
+`$PLUGIN_ROOT/skills/apex-workflow-engine/SKILL.md` only for relevant domain prerequisites.
 For a `BLOCKED` delivery handoff, use `next_action`, `blocked_prerequisites` and the affected review-cycle summaries
 before formal downstream delegation. Recovery is not a new project or a blanket stop: continue only already-granted
 owned/preliminary work, reuse a saved scope-matching recovery grant, and batch genuinely missing authority once.
-Follow the [complete-stage work package](../apex-workflow-engine/references/practical-workflow.md#complete-stage-work-package);
+Follow the complete-stage work package in `$PLUGIN_ROOT/skills/apex-workflow-engine/references/practical-workflow.md` (§ Complete-Stage Work Package);
 do not end collector/draft recovery by suggesting that a bare `resume` clears stale evidence or exhausted reviews.
 Handoff `READY` and `permission_granted:false` remain orientation, never operation or stage approval.
 Recover `apex_session(action="show", args=[<project>, "--json"], workspace=<absWorkspace>)`, existing summary/artifacts and real review/approval evidence.
 Never read/write state JSON directly or infer completion from numbered files.
 
-Use [native task lifecycle](../apex-workflow-engine/references/worker-readiness.md)
+Use `$PLUGIN_ROOT/skills/apex-workflow-engine/references/worker-readiness.md`
 for authorized delegation and actual results. No handoff-button, handshake or log-path prerequisite.
 Missing tool/input/approval returns a precise blocker; do not widen scope or substitute model/owner.
 Decline/cancellation never approve; Autopilot form answers are not independent human authorization.

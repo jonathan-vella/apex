@@ -9,20 +9,22 @@
 
 ## Install
 
-> **Security note**: Piping a remote script directly into `bash` carries supply-chain risk.
-> For a more auditable approach, download the script first, review it, then execute:
->
-> ```bash
-> curl -fsSL https://aka.ms/install-azd.sh -o install-azd.sh
-> less install-azd.sh   # review before running
-> bash install-azd.sh
-> ```
->
-> Alternatively, use your OS package manager (`winget install microsoft.azd`, `brew install azd`).
+Prefer your OS package manager:
 
 ```bash
-# Quick install (trusts the remote script)
-curl -fsSL https://aka.ms/install-azd.sh | bash
+# Windows
+winget install microsoft.azd
+
+# macOS
+brew install azd
+```
+
+On Linux, download and inspect the installer script before executing it (avoid piping remote scripts directly to a shell):
+
+```bash
+curl -fsSL https://aka.ms/install-azd.sh -o install-azd.sh
+less install-azd.sh   # inspect before running
+bash install-azd.sh
 ```
 
 ## Quick Start

@@ -29,7 +29,9 @@ SCRIPTS = next(
             if _ROOT
             else []
         ),
+        Path.home() / ".copilot/installed-plugins/awesome-copilot/apex/skills/apex-python-diagrams/scripts",
         Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
+        *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex/skills/apex-python-diagrams/scripts")),
         Path("plugins/apex/skills/apex-python-diagrams/scripts"),
         Path(".github/skills/apex-python-diagrams/scripts"),
     ]
