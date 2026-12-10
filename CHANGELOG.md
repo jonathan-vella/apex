@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-10
+
 ### Added
 
 - Added dedicated plugin-root [`plugins/apex/README.md`](plugins/apex/README.md) with concrete runtime uplift, entrypoints, host prerequisites, coexistence guarantees, and execution/trust-boundary disclosures for catalog rendering (#648).
