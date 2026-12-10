@@ -4,17 +4,15 @@
  *
  * Checks:
  * - Closed Agent Plugins 1.0.0 manifest schemas (`plugin.json`, `mcp.json`) and `.github/plugin/marketplace.json`
- * - Semver sync across root `package.json`, `marketplace.json`, and all `plugin.json`
+ * - Semver sync across root `package.json`, `marketplace.json`, and `plugins/apex/plugin.json`
  * - Zero `PLUGIN_ROOT` or `PLUGIN_DATA` keys in `mcp.json` server `env`
- * - All 21 agents present in `apex-core/com.github.copilot/agents/`, each < 30,000 chars
+ * - All 13 consolidated agents present in `plugins/apex/com.github.copilot/agents/` (1 visible `APEX` + 12 hidden unnumbered specialists), each < 30,000 chars
  * - Zero deprecated/Local-only frontmatter (`agents:`, `handoffs:`, `infer:`, `argument-hint:`)
- * - Zero unprefixed `azure-mcp/*` references in plugin agents
- * - Strict least privilege: `challenger-review-subagent` has ONLY `tools: [read, search]` and `user-invocable: false`
- * - Zero `com.github.copilot/rules/` directory (Step 0 adjustment: folded into portable `skills/`)
- * - All 7 A-class rules folded into `skills/<skill>/references/rules/`
- * - Every `skills/<dir>/SKILL.md` declares kebab-case `name` matching `<dir>`
- * - Full bundled server closure (`server/dist/{index,launch-azure-mcp}.mjs`, `server/data`, `server/schemas`, `server/python/{apex_recall,discover.py}`)
- * - LF line endings on bundled scripts and `mcp.json`/`plugin.json`
+ * - Zero unprefixed `azure-mcp/*` references or retired agent/skill IDs
+ * - Adversarial reviews delegated to built-in read-only `rubber-duck`
+ * - Zero `com.github.copilot/rules/` directory (Step 0 adjustment: 7 A-class rules folded into portable `skills/`)
+ * - All 36 portable skills (`28` auto-loaded domain/engine + `8` user-invocable `/apex-*` workflows) pass `@microsoft/vally@0.20.0` `spec-compliance` + `valid-refs`
+ * - Full bundled server closure (`server/dist/{index,launch-azure-mcp}.mjs`, `server/{scripts,data,schemas,docs,python}`), `LICENSE`, `plugins/apex/README.md`, and LF line endings
  */
 
 import fs from "node:fs";

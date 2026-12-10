@@ -34,6 +34,9 @@ Verify host readiness from any workspace:
 | **`/apex-start`** | Start a gated 7-step greenfield or brownfield Azure delivery workflow |
 | **`/apex-resume`** | Resume an active project with deterministic FTS5 session recall and gate verification |
 | **`/apex-waf-assess`** | Run a read-only standalone 5-pillar Azure Well-Architected & Cost Management assessment (live Azure, offline IaC, or combined) |
+| **`/apex-rfi-rfp`** | Author and audit RFI/RFP/BAFO commercial & technical pursuit packages, `.xlsx` formulas, and Azure SKU deprecations |
+| **`/apex-github-operations`** | Branch, commit, push, and manage PRs/review threads following target-repository conventions |
+| **`/apex-adapt-archetype`** | Adapt and preview (`azd provision --preview`) the CoE Contoso University archetype in a vended spoke |
 
 ## Concrete Uplift Over Baseline Copilot & Bare MCP
 

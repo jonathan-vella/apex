@@ -2,10 +2,10 @@
 
 ## Status
 
-- **State**: In Progress — Workstreams 1–3 implemented; Workstream 4 (`v1.4.4` release & submission) pending merge (Target release: `apex@apex-plugins` **v1.4.4**)
+- **State**: Workstreams 1–3 Merged (`#648`–`#650`); Ready for Workstream 4 (`v1.4.4` release & `github/awesome-copilot` submission)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-10
-- **Updated**: 2026-12-10 (`rubber-duck` reviewed against `main` `e7222980` and `github/awesome-copilot` `fa4dd4cd`)
+- **Updated**: 2026-12-10 (Workstreams 1–3 + `36`-skill consolidation merged on `main`)
 - **Scope**: Close all automated quality-gate blockers, supply-chain/trust-rubric gaps, installed-subtree closure gaps,
   and admission-evidence requirements prior to cutting `v1.4.4` and submitting `apex` to `github/awesome-copilot`.
 
@@ -26,21 +26,20 @@ Audited against:
 
 ---
 
-## Current Readiness Matrix on `main` (`e7222980`, Post-PR `#646`)
+## Readiness Matrix on `main` (Post-PRs `#648`–`#650`)
 
 | Gate / Criterion | Status | Evidence & Impact |
 |---|---|---|
 | Plugin name `"apex"` availability | **PASS** | Unused in both `plugins/` and `plugins/external.json` in `github/awesome-copilot` |
 | Agent Plugins 1.0.0 `plugin.json` | **PASS** | Valid `$schema`, `name`, `version`, `description` (236/500 chars), `author`, `repository`, `homepage`, `license: "MIT"`, 10 valid lowercase `keywords` |
 | Root `mcp.json` schema & launch contract | **PASS** | Lives at `plugins/apex/mcp.json`, `stdio` transport, `node` command, `${PLUGIN_ROOT}` cwd |
-| `@microsoft/vally` `spec-compliance` | **PASS** | **41/41** skills pass Agent Skills spec compliance |
-| `@microsoft/vally` `valid-refs` | **BLOCKER** | **21/41** skills fail (`45` `outside-skill-dir` `../apex-*/...` links in `SKILL.md`) |
-| `LICENSE` inside `plugins/apex/` & `dist/plugins/` | **GAP** | `publish-plugin.mjs` preserves repo-root `LICENSE` on `apex-plugins`, **but** `build-plugins.mjs` omits `dist/plugins/LICENSE` and `dist/plugins/plugins/apex/LICENSE` (so users installing only `plugins/apex/` via `awesome-copilot` receive no `LICENSE` file) |
-| Calibration Case #4 — Movable Action Tag in `apex-onboard.mjs` | **HIGH RISK** | `apex-onboard.mjs:46,357` scaffolds `uses: jonathan-vella/apex-plugins/actions/governance-baseline@v1.2.0` (a movable tag alongside `id-token: write` + `contents: write`) **and** `apex-onboard.test.mjs` is omitted from `package.json` `test:phase1` / CI (`RD-06`) |
-| Calibration Case #4 — `curl \| bash` in `azd-deployment.md` | **MEDIUM RISK** | `apex-azure-prepare` (`azd-deployment.md:9`) and `apex-azure-deploy` (`azd-deployment.md:25`) contain `curl -fsSL https://aka.ms/install-azd.sh \| bash` |
-| Installed-subtree runtime smoke gap (`RD-04`) | **GAP** | `smoke-plugin-install.mjs:65–81` installs the plugin into `COPILOT_HOME` via `copilot plugin install`, then spawns `apex-mcp` from `dist/plugins/` rather than from the materialized `installed-plugins/<marketplace>/apex` directory |
-| Marketplace-agnostic installed path in `apex-python-diagrams` | **GAP** | Portable diagram fallback checks `~/.copilot/installed-plugins/apex-plugins/apex/...` — users installing via Awesome Copilot (`copilot plugin install apex@awesome-copilot`) get `~/.copilot/installed-plugins/awesome-copilot/apex/...` |
-| Dedicated `plugins/apex/README.md` + Admission Evidence (`RD-07`, `RD-08`) | **HIGH VALUE** | `external-plugin-readme.mjs` looks for `plugins/apex/README.md` first; adding `plugins/apex/README.md` with explicit uplift delta, entrypoints, prerequisites (`Node >= 26.13.1`, `Python >= 3.15`), and `@azure/mcp@3.0.0` trust-boundary disclosures directly answers `awesome-copilot-plugin-review` §§1–4 |
+| `@microsoft/vally@0.20.0` `spec-compliance` & `valid-refs` | **PASS (`#648`–`#650`)** | **36/36** consolidated skills (`28` auto-loaded domain/engine + `8` `/apex-*` slash workflows) pass `runLint` (`0` discovery/reference findings), enforced in `validate-plugins.mjs` & `publish-plugin.mjs` |
+| `LICENSE` inside `plugins/apex/` & `dist/plugins/` | **PASS (`#648`)** | `build-plugins.mjs` copies LF-normalized `LICENSE` to both `dist/plugins/LICENSE` and `dist/plugins/plugins/apex/LICENSE` |
+| Calibration Case #4 — Action SHA Pinning in `apex-onboard.mjs` | **PASS (`#648`)** | `DEFAULT_PLUGINS_REF` pinned to verified 40-char peeled commit SHA (`20fe6f34356f78f6ef66216d91c2bbaa92b6c6cf`) and `apex-onboard.test.mjs` wired into `test:phase1` CI |
+| Calibration Case #4 — Zero `curl \| bash` in Skills | **PASS (`#648`)** | Replaced pipe-to-shell snippets in `azd-deployment.md` with package managers / inspect-before-run steps, enforced by `validate-plugins.mjs` |
+| Installed-subtree runtime smoke (`RD-04`) | **PASS (`#648`)** | `smoke-plugin-install.mjs` isolates only `plugins/apex/` under `installed-plugins/awesome-copilot/apex` and verifies `apex-mcp`, `pretool-guard.mjs`, and `apex-onboard.mjs --dry-run` |
+| Marketplace-agnostic installed path in `apex-python-diagrams` | **PASS (`#648`)** | Portable diagram fallback supports `awesome-copilot`, `apex-plugins`, and `installed-plugins/*/apex/...` |
+| Dedicated `plugins/apex/README.md` + Admission Evidence (`RD-07`, `RD-08`) | **PASS (`#648`–`#650`)** | Shipped at `plugins/apex/README.md` with uplift delta, entrypoints, prerequisites (`Node >= 26.13.1`, `Python >= 3.15`), coexistence, and `@azure/mcp@3.0.0` trust-boundary disclosures |
 
 ---
 

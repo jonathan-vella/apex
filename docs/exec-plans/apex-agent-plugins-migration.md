@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Completed (Shipped `apex@apex-plugins` **v1.1.1**; see Post-Phase 5 Evolution below)
+- **State**: Completed (Shipped `apex@apex-plugins` **v1.1.1**; evolved through **v1.4.3+** — see [BACKLOG.md](../BACKLOG.md) and [ARCHITECTURE.md](../ARCHITECTURE.md) for current `13`-agent / `36`-skill architecture)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-11-27
 - **Updated**: 2026-12-04 (reconciled to shipped v1.1.1 single-plugin consolidation)

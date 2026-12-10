@@ -1,6 +1,6 @@
 # APEX Agent Plugins 1.0.0 — Operational Runbook
 
-Install, update, operate, and release APEX (`apex@apex-plugins`, v1.2.0+) across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** on Windows (native + WSL2), Linux, and macOS.
+Install, update, operate, and release APEX (`apex@apex-plugins` / `apex@awesome-copilot`, v1.4.3+) across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** on Windows (native + WSL2), Linux, and macOS.
 
 For day-to-day usage, workflows, and prompt examples, see the **[Plugin User Guide](./plugin/USER-GUIDE.md)**.
 
@@ -63,12 +63,12 @@ APEX separates state into three isolated stores (never writing inside `${PLUGIN_
 
 ## 5. Verified Sandboxing & Advisory Guardrail
 
-- **Copilot CLI `--sandbox`:** Verified in Step 0 (`#559`) to work out of the box with `apex-mcp` stdio transport and workspace read/write operations — **do not disable sandboxing by default**. Only live Azure deployment commands (`azd` / `terraform apply` in `07-deploy`) require explicit human preview approval and host network/credential access.
-- **Advisory `preToolUse` guardrail:** `com.github.copilot/hooks/hooks.json` runs `server/scripts/pretool-guard.mjs` across bash, PowerShell, Windows, macOS, and Linux. In APEX workspaces (`agent-output/` present), it blocks mutating `az` / `azd` / `terraform` commands unless Step 6 (`07-deploy`) is `in_progress`. Non-APEX workspaces and read-only/preview commands are unaffected.
+- **Copilot CLI `--sandbox`:** Verified in Step 0 (`#559`) to work out of the box with `apex-mcp` stdio transport and workspace read/write operations — **do not disable sandboxing by default**. Only live Azure deployment commands (`azd` / `terraform apply` in `apex:deploy`) require explicit human preview approval and host network/credential access.
+- **Advisory `preToolUse` guardrail:** `com.github.copilot/hooks/hooks.json` runs `server/scripts/pretool-guard.mjs` across bash, PowerShell, Windows, macOS, and Linux. In APEX workspaces (`agent-output/` present), it blocks mutating `az` / `azd` / `terraform` commands unless Step 6 (`apex:deploy`) is `in_progress`. Non-APEX workspaces and read-only/preview commands are unaffected.
 
 ## 6. Enterprise SHA-Pinned Configuration
 
-For locked-down enterprise repositories, pin the marketplace in `.github/copilot/settings.json` to an immutable tag or commit SHA of `jonathan-vella/apex-plugins`:
+For locked-down enterprise repositories, pin the marketplace in `.github/copilot/settings.json` to an immutable peeled commit SHA (resolve via `git ls-remote https://github.com/jonathan-vella/apex-plugins 'refs/tags/v1.4.3^{}'` — always peel annotated tags with `^{}` so `ref` uses the commit SHA, not the tag-object SHA):
 
 ```json
 {
@@ -76,7 +76,7 @@ For locked-down enterprise repositories, pin the marketplace in `.github/copilot
     "apex-plugins": {
       "source": "github",
       "repo": "jonathan-vella/apex-plugins",
-      "ref": "v1.2.0"
+      "ref": "20fe6f34356f78f6ef66216d91c2bbaa92b6c6cf"
     }
   },
   "enabledPlugins": {
@@ -87,18 +87,19 @@ For locked-down enterprise repositories, pin the marketplace in `.github/copilot
 
 ## 7. Maintainer Release Flow (`jonathan-vella/apex-plugins`)
 
-1. Bump the version consistently across `package.json`, `.github/plugin/marketplace.json`, and `plugins/apex/plugin.json`.
+1. Bump the version consistently across `package.json`, `.github/plugin/marketplace.json`, and `plugins/apex/plugin.json` (and update `DEFAULT_PLUGINS_REF` in `tools/scripts/apex-onboard.mjs` on subsequent releases when `actions/governance-baseline` changes).
 2. Build, validate, and run the full test & smoke suite locally:
    ```bash
    npm run test:all
    ```
-3. Dry-run stage against `jonathan-vella/apex-plugins` (verifies built payload + synced `README.md` and `docs/USER-GUIDE.md` without pushing):
+3. Dry-run stage against `jonathan-vella/apex-plugins` (verifies built payload + `@microsoft/vally` + synced `README.md`, `LICENSE`, and `docs/USER-GUIDE.md` without pushing):
    ```bash
-   node tools/scripts/publish-plugin.mjs
+   npm run publish:dry
    ```
-4. Publish & tag an immutable release:
+4. Publish & tag an immutable release, then verify the peeled commit SHA:
    ```bash
-   node tools/scripts/publish-plugin.mjs --push --tag v1.2.0
+   node tools/scripts/publish-plugin.mjs --push --tag v1.4.4
+   git ls-remote https://github.com/jonathan-vella/apex-plugins 'refs/tags/v1.4.4^{}'
    ```
 
 ## 8. End-to-End Verification, Bicep Canary & Self-Healing Runner

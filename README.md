@@ -9,7 +9,7 @@ APEX ships as a single self-contained plugin across **VS Code**, **GitHub Copilo
 - **Reusable Governance Action & Onboarding CLI** (`actions/governance-baseline/action.yml` + `scripts/apex-onboard.mjs` for least-privilege MG policy baseline collection and repo onboarding)
 - **Bundled offline `apex-mcp`** (MCP `2026-07-28`, `@modelcontextprotocol/server@2.4.0`, 8 action-routed tools + bundled Python 3.15 `apex-recall`)
 - **Collision-free read-only `apex-azure-mcp`** (pinned `@azure/mcp@3.0.0`, 44 allowlisted namespaces)
-- **Advisory `preToolUse` guardrail** (`pretool-guard.mjs`) blocking unapproved cloud writes outside Step 6 (`07-deploy`)
+- **Advisory `preToolUse` guardrail** (`pretool-guard.mjs`) blocking unapproved cloud writes outside Step 6 (`apex:deploy`)
 
 > **Installing or using APEX?** See the **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)**, **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)**, and **[Changelog](./CHANGELOG.md)**.
 
@@ -25,9 +25,9 @@ copilot plugin install apex@apex-plugins
 ```mermaid
 flowchart LR
     S["Source<br/>plugins/apex/ · tools/ · docs/plugin/"] --> B["npm run build:plugins<br/>(esbuild + LF normalize + SHA-256)"]
-    B --> D["dist/plugins/<br/>(Marketplace Payload)"]
-    D --> V["npm run validate:plugins<br/>(Schema · Closure · Least-Privilege)"]
-    D --> T["test:mcp + test:phase4 + smoke:plugins<br/>(MCP 2026-07-28 · Isolated COPILOT_HOME)"]
+    B --> D["dist/plugins/<br/>(Marketplace + Plugin Subtree)"]
+    D --> V["npm run validate:plugins<br/>(Schema · @microsoft/vally · Links · Least-Privilege)"]
+    D --> T["test:mcp + test:phase4 + smoke:plugins<br/>(MCP 2026-07-28 · Isolated Installed Subtree)"]
     T --> P["publish-plugin.mjs --push<br/>→ jonathan-vella/apex-plugins"]
 ```
 

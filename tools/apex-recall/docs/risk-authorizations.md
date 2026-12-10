@@ -53,7 +53,7 @@ different account, a read-only mount or CI secrets) wherever that matters, and t
 
 ## Signed Contracts
 
-Authoritative shapes are in [risk-authorization.schema.json](../../schemas/risk-authorization.schema.json).
+Authoritative shapes are in `$PLUGIN_ROOT/server/schemas/risk-authorization.schema.json` (`tools/schemas/risk-authorization.schema.json`).
 External authorized signers issue `risk-envelope-v1` files:
 
 ```json
@@ -224,6 +224,5 @@ Live deployment, native Agent Host behavior, instantaneous revocation and full C
 The accepted boundary remains operator-pinned offline trust, truthful independent attestations and immutable evidence
 publication. No real project state, university pass9, review files or Azure resources were changed during implementation.
 
-Working synthetic signed bundles are in
-[the evaluator tests](../../tests/scripts/test_risk_authorization.mjs) and
-[the real-CLI regression fixtures](../tests/test_risk_gate.py). Their generated keys are test-only and confer no authority.
+Working synthetic signed bundles are exercised in `tools/tests/phase1-inprocess-modules.test.mjs` and
+`tools/apex-recall/tests/test_risk_gate.py`. Their generated keys are test-only and confer no authority.

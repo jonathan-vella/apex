@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Added dedicated plugin-root [`plugins/apex/README.md`](plugins/apex/README.md) with concrete runtime uplift, entrypoints, host prerequisites, coexistence guarantees, and execution/trust-boundary disclosures for catalog rendering (#648).
+- Bundled LF-normalized `LICENSE` at both marketplace root (`LICENSE`) and plugin root (`plugins/apex/LICENSE`) (#648).
+- Integrated `@microsoft/vally@0.20.0` (`runLint`) into `validate-plugins.mjs` and `publish-plugin.mjs` alongside inline `$PLUGIN_ROOT/skills/...` path resolution, pipe-to-shell guardrails, and isolated installed-subtree closure checks in `smoke-plugin-install.mjs` (#648).
+- Added a pure-Python stdlib hierarchical layout engine in `topology_render.py` (`apex-python-diagrams`) and Phase 1 runtime portability regression tests (`skills-runtime-portability.test.mjs`) (#646).
+
+### Changed
+
+- Consolidated and pruned the bundled skill suite from `43` to **`36` portable skills** (`28` auto-loaded domain/engine skills with `user-invocable: false` + `8` intentional `/apex-*` user workflows: `/apex-start`, `/apex-resume`, `/apex-onboard`, `/apex-waf-assess`, `/apex-health`, `/apex-rfi-rfp`, `/apex-github-operations`, `/apex-adapt-archetype`):
+  - Retired maintainer/off-domain skills (`apex-context-management`, `apex-debug-log-export`, `apex-golden-principles`, `apex-unslop`) (#646, #650).
+  - Consolidated `apex-workflow-start` into first-class `/apex-start` and `/apex-resume` skills and updated `apex-recall` `resume_command` + `APEX` handoff copy blocks to emit `/apex-resume <project>` (#649).
+  - Folded `apex-terraform-test` (`.tftest.hcl` & mock providers) and `apex-terraform-search-import` (`az` CLI brownfield import & `list_resources.sh`) into `apex-terraform-patterns` (#650).
+- Modernized `apex-github-operations` with target-repo-adaptive branch naming, plugin-friendly commit scoping, cross-OS pager hygiene, and read-only vs. authorized PR review-thread handling (#645).
+- Updated portable diagram script resolvers in `apex-python-diagrams` to support `awesome-copilot`, `apex-plugins`, and wildcard `installed-plugins/*/apex/...` marketplace paths (#648).
+
+### Fixed
+
+- Fixed isolated-plugin `cost-estimate.mjs`, `azure-deprecations.json`, and workspace-relative pricing evidence resolution in `audit_pursuit_skus_and_rates.py` (`apex-rfi-rfp`), shell-safe `$PLUGIN_ROOT` invocations in `apex-azure-diagnostics`, consumer-layout artifact template links, and all cross-skill `SKILL.md` reference paths (#646, #648).
+- Registered `tools/tests/apex-onboard.test.mjs` in `test:phase1` CI (#648).
+
+### Security
+
+- Pinned `DEFAULT_PLUGINS_REF` in `apex-onboard.mjs` (`actions/governance-baseline`) to a verified 40-character peeled commit SHA by default (requiring `--allow-unpinned-plugins-ref` to override) and replaced `curl ... | bash` snippets in `azd-deployment.md` references with package-manager / inspect-before-run steps (#648).
+
 ## [1.4.3] - 2026-12-09
 
 ### Fixed

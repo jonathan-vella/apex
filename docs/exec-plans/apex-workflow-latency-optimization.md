@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Completed (Merged in `#629`, `#630`, `#631`, `#632`; staged for `apex@apex-plugins` **v1.2.1**)
+- **State**: Completed (Merged in `#629`–`#632` for **v1.2.1**; pricing hot path further upgraded to a 2-call deterministic Retail API engine in **v1.4.0** `#640`, and specialist agent filenames unnumbered in **v1.3.0** `#637`)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-06
 - **Updated**: 2026-12-06
@@ -44,8 +44,8 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
    with `0 must_fix` and `0 should_fix`.
 4. **Prompt & reference truncation (`>20 KB` files) inflating context to `140k–153k` tokens:**
    [`pricing-guidance.md`](../../plugins/apex/skills/apex-azure-defaults/references/pricing-guidance.md) (`39.8 KB`),
-   [`02-requirements.agent.md`](../../plugins/apex/com.github.copilot/agents/02-requirements.agent.md) (`28.9 KB`),
-   [`03-architect.agent.md`](../../plugins/apex/com.github.copilot/agents/03-architect.agent.md) (`28.4 KB`), and
+   [`requirements.agent.md`](../../plugins/apex/com.github.copilot/agents/requirements.agent.md) (`28.9 KB`),
+   [`architect.agent.md`](../../plugins/apex/com.github.copilot/agents/architect.agent.md) (`28.4 KB`), and
    [`cost-estimate-subagent.agent.md`](../../plugins/apex/com.github.copilot/agents/cost-estimate-subagent.agent.md)
    (`21.6 KB`) exceed the 20 KB single-read `view` cap, driving **98 plugin-doc `view` calls** in Steps 1–2 alone and
    stretching individual `gpt-6.1-sol` turns to `66s–162s`.
@@ -113,7 +113,7 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
    - **Files:**
      - New compact reference under `plugins/apex/skills/apex-azure-defaults/references/billing-applicability-baseline.md`
      - Reconciled with [`pricing-guidance.md`](../../plugins/apex/skills/apex-azure-defaults/references/pricing-guidance.md)
-     - Linked from [`03-architect.agent.md`](../../plugins/apex/com.github.copilot/agents/03-architect.agent.md) and
+     - Linked from [`architect.agent.md`](../../plugins/apex/com.github.copilot/agents/architect.agent.md) and
        [`cost-estimate-subagent.agent.md`](../../plugins/apex/com.github.copilot/agents/cost-estimate-subagent.agent.md)
    - **Changes:**
      - Verify each billing rule against current official Microsoft Learn documentation before authoring (recording
@@ -152,10 +152,10 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
 
 - **Files:**
   - [`plugins/apex/com.github.copilot/agents/apex.agent.md`](../../plugins/apex/com.github.copilot/agents/apex.agent.md)
-  - [`plugins/apex/com.github.copilot/agents/02-requirements.agent.md`](../../plugins/apex/com.github.copilot/agents/02-requirements.agent.md)
-  - [`plugins/apex/com.github.copilot/agents/03-architect.agent.md`](../../plugins/apex/com.github.copilot/agents/03-architect.agent.md)
-  - [`plugins/apex/com.github.copilot/agents/04g-governance.agent.md`](../../plugins/apex/com.github.copilot/agents/04g-governance.agent.md)
-  - [`plugins/apex/com.github.copilot/agents/05-iac-planner.agent.md`](../../plugins/apex/com.github.copilot/agents/05-iac-planner.agent.md)
+  - [`plugins/apex/com.github.copilot/agents/requirements.agent.md`](../../plugins/apex/com.github.copilot/agents/requirements.agent.md)
+  - [`plugins/apex/com.github.copilot/agents/architect.agent.md`](../../plugins/apex/com.github.copilot/agents/architect.agent.md)
+  - [`plugins/apex/com.github.copilot/agents/governance.agent.md`](../../plugins/apex/com.github.copilot/agents/governance.agent.md)
+  - [`plugins/apex/com.github.copilot/agents/iac-planner.agent.md`](../../plugins/apex/com.github.copilot/agents/iac-planner.agent.md)
   - [`plugins/apex/skills/apex-workflow-engine/references/practical-workflow.md`](../../plugins/apex/skills/apex-workflow-engine/references/practical-workflow.md)
 - **Changes:**
   - Define an explicit **per-step parent closure contract** (never a blanket "clean review closes any step" shortcut):
@@ -169,7 +169,7 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
       4. All step-specific deterministic checks (H2 order, manifest/contract/handoff checks) already passed on the
          current artifact hashes and are attested in the specialist's `REVIEW_REQUIRED` handoff receipt.
       5. Independent human approval / gate authorization is already evidenced and recorded per gate rules (e.g., Step 4
-         readiness and approval gates in [`05-iac-planner.agent.md`](../../plugins/apex/com.github.copilot/agents/05-iac-planner.agent.md)
+         readiness and approval gates in [`iac-planner.agent.md`](../../plugins/apex/com.github.copilot/agents/iac-planner.agent.md)
          remain mandatory; use existing atomic transition where applicable).
     - If **any** condition is unmet — `NEEDS_REVISION`/`BLOCKED`, unresolved `should_fix`, missing second review,
       unverified step-specific checks, or missing readiness/approval evidence — control **must** return to the
@@ -181,8 +181,8 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
 
 1. **Keep hot-path agent prompts under 20 KB & avoid unsafe validation caching**
    - Extract standalone brownfield assessment, multi-subscription intake, and rare recovery procedures from
-     [`02-requirements.agent.md`](../../plugins/apex/com.github.copilot/agents/02-requirements.agent.md) (`28.9 KB`) and
-     [`03-architect.agent.md`](../../plugins/apex/com.github.copilot/agents/03-architect.agent.md) (`28.4 KB`) into
+     [`requirements.agent.md`](../../plugins/apex/com.github.copilot/agents/requirements.agent.md) (`28.9 KB`) and
+     [`architect.agent.md`](../../plugins/apex/com.github.copilot/agents/architect.agent.md) (`28.4 KB`) into
      on-demand skill references loaded only when those modes are active.
    - Eliminate redundant mid-step `validate_sku_manifest` calls within a single turn, **without** caching validation
      results by manifest SHA-256 alone (since [`validate-sku-manifest.mjs`](../../tools/scripts/validate-sku-manifest.mjs)

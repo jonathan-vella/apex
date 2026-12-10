@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD): APEX Agent Plugins 1.0.0
 
-**Date**: 2026-11-27 *(Updated 2026-12-06 for v1.2.1 staged)*
-**Status**: Shipped (`apex@apex-plugins` v1.2.0; v1.2.1 staged)
+**Date**: 2026-11-27 *(Updated 2026-12-10 for v1.4.3 shipped; v1.4.4 staged for Awesome Copilot)*
+**Status**: Shipped (`apex@apex-plugins` v1.4.3; v1.4.4 readiness merged on `main`)
 **Owner**: Jonathan Vella (`@jonathan-vella`)
-**Execution Plans**: [apex-agent-plugins-migration.md](./exec-plans/apex-agent-plugins-migration.md) · [apex-repo-onboarding.md](./exec-plans/apex-repo-onboarding.md) · [apex-workflow-latency-optimization.md](./exec-plans/apex-workflow-latency-optimization.md)
+**Execution Plans**: [apex-agent-plugins-migration.md](./exec-plans/apex-agent-plugins-migration.md) · [apex-repo-onboarding.md](./exec-plans/apex-repo-onboarding.md) · [apex-workflow-latency-optimization.md](./exec-plans/apex-workflow-latency-optimization.md) · [apex-awesome-copilot-readiness.md](./exec-plans/apex-awesome-copilot-readiness.md)
 **Backlog**: [BACKLOG.md](./BACKLOG.md)
 **Architecture**: [ARCHITECTURE.md](./ARCHITECTURE.md)
 
@@ -42,17 +42,21 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
 
 ## 4. Functional Requirements
 
-1. **Single Consolidated Marketplace Plugin (`jonathan-vella/apex-plugins`):**
-   - `apex`: Self-contained APEX workflow (**1 visible `APEX` entry-point agent + 12 hidden specialist agents = 13
-     agents**, built-in read-only `rubber-duck` reviews, **41 portable skills** including folded A-class runtime rules,
-     `apex-python-diagrams`, `apex-rfi-rfp`, and `/apex-start`, `/apex-resume`, `/apex-health`, plus `apex-mcp`,
-     `apex-azure-mcp`, and the advisory `preToolUse` guardrail).
+1. **Single Consolidated Marketplace Plugin (`jonathan-vella/apex-plugins` & `github/awesome-copilot`):**
+   - `apex`: Self-contained APEX workflow (**1 visible `APEX` entry-point agent + 12 hidden unnumbered specialist
+     agents = 13 agents**, built-in read-only `rubber-duck` reviews, **36 portable skills** — `28` auto-loaded
+     domain/engine skills including folded A-class runtime rules and `apex-python-diagrams` + `8` user-invocable
+     `/apex-*` workflows: `/apex-start`, `/apex-resume`, `/apex-onboard`, `/apex-waf-assess`, `/apex-health`,
+     `/apex-rfi-rfp`, `/apex-github-operations`, `/apex-adapt-archetype` — plus `apex-mcp`, `apex-azure-mcp`,
+     bundled `LICENSE` + `README.md`, and the advisory `preToolUse` guardrail).
 2. **Bundled `apex-mcp` Server (`server/dist/index.mjs`):**
    - Coarse-grained (8 action-routed tools): `apex_session`, `apex_review`, `apex_requirements`, `apex_cost`,
      `apex_iac`, `apex_catalog`, `apex_governance`, `apex_health`.
-   - Imports runtime `.mjs` validators/renderers in-process; ports `validate_question_batching.py` to TypeScript;
-     serves bundled AVM/deprecation/workflow-graph data; bridges bundled Python 3.15 `apex-recall` (full 1:1 command
-     parity including `policy-source`, `check-gate`, `recover-state`) and `discover.py`.
+   - Includes a deterministic 2-call `apex_cost` pricing engine (`fetch_catalog` + `build_and_publish` backed by a
+     24h `~/.apex/pricing-cache` alongside `@azure/mcp` fallback), `.apex/defaults.json` loading via
+     `apex_requirements(repo_defaults)`, portable `roots.diagramScriptsDir` resolution in `apex_health`, in-process
+     `.mjs` validators/renderers, bundled AVM/deprecation/workflow-graph data, and Python 3.15 `apex-recall` +
+     `discover.py` bridges.
    - Enforces `realpath`-aware workspace containment on all workspace-scoped tools.
 3. **Collision-Free `apex-azure-mcp` (`server/dist/launch-azure-mcp.mjs`):**
    - Registered under `"apex-azure-mcp"` (zero collision with `microsoft/azure-skills` or workspace `.mcp.json`).
@@ -68,8 +72,10 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
 5. **Security & Least Privilege:**
    - Per-agent MCP tool grants: adversarial reviews delegate to built-in read-only `rubber-duck` (never granted
      `apex-mcp/*`); all 12 specialist agents declare `user-invocable: false`.
-   - Shell deployment gates (`azd`/`terraform` in `07-deploy`) preserve explicit human preview approval, reinforced by
+   - Shell deployment gates (`azd`/`terraform` in `apex:deploy`) preserve explicit human preview approval, reinforced by
      the lightweight cross-OS advisory `preToolUse` hook (`com.github.copilot/hooks/hooks.json` → `pretool-guard.mjs`).
+   - Scaffolded repository onboarding workflows (`apex-onboard.mjs`) pin external and `apex-plugins` GitHub Actions by
+     40-character commit SHA.
 
 ## 5. Non-Goals
 
@@ -89,7 +95,8 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
   approved deployment routing).
 - **Zero collisions** when installed alongside `microsoft/azure-skills`.
 - **Clean brownfield adoption** in a repo with zero APEX files.
-- **Responsive multi-agent execution** (planned in [apex-workflow-latency-optimization.md](./exec-plans/apex-workflow-latency-optimization.md)):
-  batched `apex_cost` / `apex_session` operations, parallel `pricing_get` fan-out, `<20 KB` hot-path agent/reference
-  prompts, single-pass parent closure on clean `APPROVED` reviews, and step-scoped agent-driven E2E canaries completing
-  Steps 1→5 without weakening any provenance, review, or approval gate.
+- **Responsive multi-agent execution & Agent Skills compliance** ([apex-workflow-latency-optimization.md](./exec-plans/apex-workflow-latency-optimization.md), [apex-awesome-copilot-readiness.md](./exec-plans/apex-awesome-copilot-readiness.md)):
+  2-call deterministic `apex_cost` engine (`fetch_catalog` + `build_and_publish`), batched `apex_session` operations,
+  `<20 KB` hot-path agent/reference prompts, single-pass parent closure on clean `APPROVED` reviews, step-scoped E2E
+  canaries, `36/36` `@microsoft/vally@0.20.0` `spec-compliance` + `valid-refs` pass rate, and isolated installed-subtree
+  runtime closure.

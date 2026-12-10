@@ -22,8 +22,8 @@ Complete guide to installing, configuring, and running **APEX** (`apex@apex-plug
 | **Node.js** | 26 LTS (`>=26.13.1`) | `apex-mcp`, `apex-azure-mcp`, `pretool-guard` | `node --version` |
 | **Python** | 3.15 (`>=3.15.0`) with `sqlite3` FTS5 | `apex-recall` session state & governance discovery | `python --version` |
 | **GitHub Copilot CLI** | `1.0.115+` | Single-store plugin install & CLI usage | `copilot --version` |
-| **Azure CLI** | `>=2.55.0` | Live governance discovery (`04g`), previews, deploys | `az version` |
-| **Bicep** or **Terraform** | Bicep `>=0.21.0` / Terraform `>=1.11.0` | IaC validation, preview, and deployment (`06`–`07`) | `bicep --version` / `terraform version` |
+| **Azure CLI** | `>=2.55.0` | Live governance discovery (Step 3.5), previews, deploys | `az version` |
+| **Bicep** or **Terraform** | Bicep `>=0.21.0` / Terraform `>=1.11.0` | IaC validation, preview, and deployment (Steps 5–6) | `bicep --version` / `terraform version` |
 | **Azure Developer CLI (`azd`)** | Latest GA *(optional)* | Bicep `azd provision` / `azd up` workflows | `azd version` |
 
 Verify Python FTS5 support:
@@ -174,7 +174,7 @@ Use the bundled `apex-onboard.mjs` script directly to automate onboarding across
 
 **Windows (PowerShell):**
 ```powershell
-$onboard = "$HOME\.copilot\installed-plugins\apex-plugins\apex\server\scripts\apex-onboard.mjs"
+$onboard = Get-Item "$HOME\.copilot\installed-plugins\*\apex\server\scripts\apex-onboard.mjs" | Select-Object -First 1 -ExpandProperty FullName
 
 # 1. Preview changes (writes nothing)
 node $onboard --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation --iac bicep --region swedencentral --dry-run
@@ -185,7 +185,7 @@ node $onboard --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation -
 
 **macOS / Linux / WSL2 (Bash):**
 ```bash
-ONBOARD="$HOME/.copilot/installed-plugins/apex-plugins/apex/server/scripts/apex-onboard.mjs"
+ONBOARD="$(ls "$HOME"/.copilot/installed-plugins/*/apex/server/scripts/apex-onboard.mjs | head -n 1)"
 
 # 1. Preview changes (writes nothing)
 node "$ONBOARD" --workspace . --modules repo-hygiene,git-hooks,ci-iac-validation --iac bicep --region swedencentral --dry-run
@@ -204,15 +204,15 @@ APEX coordinates a gated, evidence-backed delivery pipeline from initial require
 
 ```mermaid
 flowchart TD
-    S1["Step 1: Requirements<br/>(02-requirements)"] --> S2["Step 2: Architecture & Cost<br/>(03-architect + cost-estimate-subagent)"]
-    S2 --> S3["Step 3: Design Diagrams & ADRs (Optional)<br/>(04-design)"]
+    S1["Step 1: Requirements<br/>(apex:requirements)"] --> S2["Step 2: Architecture & Cost<br/>(apex:architect + cost-estimate-subagent)"]
+    S2 --> S3["Step 3: Design Diagrams & ADRs (Optional)<br/>(apex:design)"]
     S2 --> S35
-    S3 --> S35["Step 3.5: Azure Governance<br/>(04g-governance)"]
-    S35 --> S4["Step 4: IaC Planning<br/>(05-iac-planner)"]
-    S4 --> S5["Step 5: IaC CodeGen — Bicep or Terraform<br/>(06-codegen + iac-validate-subagent)"]
+    S3 --> S35["Step 3.5: Azure Governance<br/>(apex:governance)"]
+    S35 --> S4["Step 4: IaC Planning<br/>(apex:iac-planner)"]
+    S4 --> S5["Step 5: IaC CodeGen — Bicep or Terraform<br/>(apex:codegen + iac-validate-subagent)"]
     S5 --> G{"Human Approval Gate<br/>(Preview + Policy Precheck)"}
-    G -->|Approved| S6["Step 6: Deploy<br/>(07-deploy + iac-preview + policy-precheck)"]
-    S6 --> S7["Step 7: As-Built Documentation<br/>(08-as-built)"]
+    G -->|Approved| S6["Step 6: Deploy<br/>(apex:deploy + iac-preview + policy-precheck)"]
+    S6 --> S7["Step 7: As-Built Documentation<br/>(apex:as-built)"]
 
     S1 -.-> RD["rubber-duck Adversarial Review<br/>+ apex_review(record)"]
     S2 -.-> RD
@@ -224,14 +224,14 @@ flowchart TD
 
 | Step | Specialist Agent | What It Does | Primary Outputs (`agent-output/<project>/`) |
 |---|---|---|---|
-| **1 — Requirements** | `requirements` | Captures functional, NFR, security, compliance, and region requirements via structured `ask_user` forms | `01-requirements.md` |
-| **2 — Architecture** | `architect` + `cost-estimate-subagent` | Evaluates Azure Well-Architected Framework pillars, selects services/SKUs, and builds retail-priced cost estimates | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, `sku-manifest.md` |
-| **3 — Design** *(optional)* | `design` | Generates Python/Mermaid architecture diagrams and Architecture Decision Records (ADRs) | `03-des-adr-*.md`, `03-des-diagram-*.png/.svg` |
-| **3.5 — Governance** | `governance` | Queries live Azure Policy assignments (including management-group inherited policies), classifies `deny`/`modify`/`audit` effects | `04-governance-constraints.md`, `04-governance-constraints.json` |
-| **4 — IaC Planning** | `iac-planner` | Plans Azure Verified Modules (AVM) for Bicep or Terraform, subnetting, naming, and policy property mapping | `04-implementation-plan.md`, `04-iac-contract.json` |
-| **5 — IaC CodeGen** | `codegen` + `iac-validate-subagent` | Generates production-ready Bicep (AVM) or Terraform (AVM-TF), runs lint/validate gates, emits handoff manifest | `infra/` (Bicep or Terraform), `05-iac-handoff.json` |
-| **6 — Deploy** | `deploy` + `iac-preview-subagent` + `policy-precheck-subagent` | Runs live policy precheck and `what-if` / `terraform plan`, pauses for **explicit human approval**, then deploys | `06-deployment-summary.md` |
-| **7 — As-Built** | `as-built` | Queries live deployed resources, reports SKU drift and actual cost baselines without mutating infrastructure | `07-as-built-*.md` |
+| **1 — Requirements** | `requirements` | Captures functional, NFR, security, compliance, and region requirements via structured `ask_user` forms | `01-requirements.md`, `sku-manifest.{json,md}` |
+| **2 — Architecture** | `architect` + `cost-estimate-subagent` | Evaluates Azure Well-Architected Framework pillars, selects services/SKUs, builds deterministic retail-priced cost estimates, and renders WAF/cost charts | `02-architecture-assessment.md`, `03-des-cost-estimate.md`, `sku-manifest.{json,md}`, `assets/{02-waf-scores,03-des-cost-distribution,03-des-cost-projection}.png` |
+| **3 — Design** *(optional)* | `design` | Generates 4K Azure Architecture Center SVG/PNG diagrams (`dlib.py`) and Architecture Decision Records (ADRs) | `03-des-adr-*.md`, `assets/03-des-diagram.{png,svg}` |
+| **3.5 — Governance** | `governance` | Queries live Azure Policy assignments (including management-group inherited policies), classifies `deny`/`modify`/`deployIfNotExists`/`audit` effects | `04-governance-constraints.{md,json}`, `04-policy-property-map.json` |
+| **4 — IaC Planning** | `iac-planner` | Plans Azure Verified Modules (AVM) for Bicep or Terraform, subnetting, naming, runtime/dependency diagrams, and policy property mapping | `04-implementation-plan.md`, `04-iac-contract.json`, `04-environment-manifest.json` |
+| **5 — IaC CodeGen** | `codegen` + `iac-validate-subagent` | Generates production-ready Bicep (AVM) or Terraform (AVM-TF), runs lint/validate & security-baseline gates, emits handoff manifest | `infra/{bicep,terraform}/<project>/`, `05-implementation-reference.md`, `05-iac-handoff.json` |
+| **6 — Deploy** | `deploy` + `iac-preview-subagent` + `policy-precheck-subagent` | Runs live L3 policy precheck and `what-if` / `terraform plan`, pauses for **explicit human approval**, then deploys | `06-deployment-summary.md` |
+| **7 — As-Built** | `as-built` | Queries live deployed resources, renders as-built diagrams, and reports SKU drift and actual cost baselines without mutating infrastructure | `07-*.md` suite, `assets/07-ab-diagram.{png,svg}` |
 
 ### Gates, Checkpoints & Reviews
 
@@ -252,6 +252,9 @@ flowchart TD
 | `/apex-resume` | Resume an existing project from its latest verified checkpoint (`apex_session(action="handoff")`) |
 | `/apex-waf-assess` | Run a standalone Well-Architected Framework assessment on an existing workload (`azure`, `iac`, or `combined`) |
 | `/apex-health` | Check plugin version, Node 26 LTS, Python 3.15 + FTS5, `apex-mcp`, `apex-azure-mcp`, and optional `az` login |
+| `/apex-rfi-rfp` | Draft and audit customer RFI/RFP/BAFO pursuit packages, Excel financial models, and SKU deprecations |
+| `/apex-github-operations` | Create branches, conventional commits, pushes, and PRs following target-repository conventions |
+| `/apex-adapt-archetype` | Adapt and preview the CoE Contoso University archetype into a vended workload spoke (never deploys) |
 
 ### Example Prompts
 
@@ -327,7 +330,7 @@ Azure read scope:
 ### Other Standalone Workflows
 
 - **RFI / RFP / BAFO Pursuits (`apex-rfi-rfp`):** Analyze customer RFIs/RFPs, audit proposed SKUs against bundled Azure deprecation data, validate retail pricing, and draft grounded technical responses.
-- **Architecture Diagrams (`apex-python-diagrams`, `apex-mermaid`):** Generate editable Mermaid diagrams or high-resolution Python/Graphviz Azure architecture diagrams with official styling.
+- **Architecture Diagrams (`apex-python-diagrams`, `apex-mermaid`):** Generate editable Mermaid diagrams or zero-pip 4K SVG/PNG Azure Architecture Center diagrams (`dlib.py` + embedded official Azure v23 icons).
 - **Read-Only Azure Assessments:**
   - **Well-Architected & Reliability (`apex-azure-reliability`):** Zone redundancy, health probes, and failover readiness for App Service and Functions.
   - **Compliance & Security (`apex-azure-compliance`):** Security posture checks, Key Vault certificate/secret expiration audits, and orphaned resource detection.

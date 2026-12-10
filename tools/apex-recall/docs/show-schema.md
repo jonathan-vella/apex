@@ -76,7 +76,7 @@ select `action_register:true`, retain original review links and supply a distinc
 Dry-run shows output changes, preserved frozen inputs and review accounting. Actual adoption retains the
 prior run/acceptance in decision history and returns later phases to analysis without resetting allowance.
 This does not broaden read permission or silently upgrade an accepted historical bundle.
-See the [standalone contract](../../../.github/skills/apex-workflow-engine/references/standalone-assessment.md)
+See the standalone contract (`$PLUGIN_ROOT/skills/apex-workflow-engine/references/standalone-assessment.md`)
 and `session-state.schema.json#/$defs/assessmentRequest` for the exact request shape.
 
 Accepted assessment handoff is terminal with `next_owner: null`, even if all numeric delivery steps are pending.
@@ -102,7 +102,7 @@ supersession history. `--phase-scope <JSON> --step <step>` records actual bounde
 phase scope; neither proves independent human authority or Azure permission.
 For material inputs, `request_id` may be an APEX-local correlation key retained with the actual response receipt;
 it need not be returned by `ask_user`. Source-linked recovery receipts preserve earlier real answers without
-inventing native IDs. See [input request provenance](../../../.github/skills/apex-workflow-engine/references/practical-workflow.md#input-request-provenance).
+inventing native IDs. See `$PLUGIN_ROOT/skills/apex-workflow-engine/references/practical-workflow.md` (§ Input Request Provenance).
 `checkpoint ... --sync-assessment` generates consumed-input views. `complete-step`
 and `transition --complete` reject stale/inconsistent views and concurrent edits.
 Completed practical steps expose `completed_environments`; it is not an all-environment approval.
@@ -119,7 +119,7 @@ unchanged until an explicit source choice. Planning completion, CodeGen and depl
 repository material inputs retain `scope_ref` and `scope_sha256`, never identifying values.
 Private feasibility metadata uses `private: true`, a scope-relative `path`, and the usual exact evidence hashes.
 Python and Node contract resolvers select canonical Governance JSON in that owner-only store when scope is private.
-See the [source/capture contract](../../../.github/skills/apex-azure-governance-discovery/references/policy-source.md).
+See `$PLUGIN_ROOT/skills/apex-azure-governance-discovery/references/policy-source.md`.
 CodeGen/deployment entry requires that phase's actual scope to consume these policy inputs within their authorized
 environments. Review inputs identify private snapshots with `apex-private-policy://<project>/<scope_ref>/<filename>`
 supporting references and exact hashes; raw private paths are never persisted as public review identities.
@@ -130,7 +130,7 @@ request. Initial/closure attempts share a bounded lineage; `--closure-of` identi
 the original. `--review-result` selects only an attributed current published result.
 An explicit `decide --review-extension <JSON>` appends a bounded increase without
 erasing consumed calls. Every actual dispatch, including empty/failed output, counts.
-See the [practical contract](../../../.github/skills/apex-workflow-engine/references/practical-workflow.md)
+See `$PLUGIN_ROOT/skills/apex-workflow-engine/references/practical-workflow.md`
 for record shapes, commands, authority and migration examples.
 
 ```jsonc

@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Completed (Merged in `#626`, shipped in `apex@apex-plugins` **v1.2.0**)
+- **State**: Completed (Merged in `#626`, shipped in `apex@apex-plugins` **v1.2.0**; default action ref upgraded to 40-char peeled commit SHA in `#648`)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-05
 - **Updated**: 2026-12-05 (Completed & published in `v1.2.0`)
@@ -22,10 +22,9 @@ Policy assignments into a repo folder. In `apex-vnext`, the **consumption side**
   [`discover.py`](../../plugins/apex/skills/apex-azure-governance-discovery/scripts/discover.py),
   [`governance_baseline.py`](../../plugins/apex/skills/apex-azure-governance-discovery/scripts/governance_baseline.py),
   [`render_cached_governance.py`](../../plugins/apex/skills/apex-azure-governance-discovery/scripts/render_cached_governance.py)
-- Consumer: `04g-governance` Phase 0.45
+- Consumer: `governance` Phase 0.45
   ([`baseline-check.md`](../../plugins/apex/skills/apex-azure-governance-discovery/references/baseline-check.md))
-  short-circuits live Azure calls when `.github/data/governance-policy-baseline.json.gz` is present and complete
-  *(note: `baseline-check.md` currently has stale `.github/skills/...` and `/tmp` paths that Phase 1 must fix)*.
+  short-circuits live Azure calls when `.github/data/governance-policy-baseline.json.gz` is present and complete.
 
 What is missing is a first-class **adopter repository onboarding experience** that:
 

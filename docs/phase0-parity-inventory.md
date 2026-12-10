@@ -1,5 +1,7 @@
 # Phase 0 Parity Inventory & Decoupling Spec (`#560`)
 
+> **Historical Phase 0 Snapshot (2026-11-30):** This document records the pre-migration parity audit from `apex-legacy/` before Phase 1–3 implementation (when `apex-core` and `apex-rfi-rfp` were initially planned as two plugins with numbered agent names). For the current consolidated architecture (`1` `apex` plugin, `13` unnumbered agents, `36` portable skills), see [ARCHITECTURE.md](./ARCHITECTURE.md) and [PRD.md](./PRD.md).
+
 Authoritative inventory derived from `apex-legacy/` on 2026-11-30 before Phase 1–3 implementation.
 
 ## 0.1 Runtime Pins Audit (Target: Node 26 LTS `>=26.13.1`, Python 3.15 `>=3.15.0`)
