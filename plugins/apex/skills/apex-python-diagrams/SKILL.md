@@ -1,6 +1,6 @@
 ---
 name: apex-python-diagrams
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "diagram or chart type, project and output path"
 description: "**UTILITY SKILL** — Python diagram generation for Azure architectures, WAF/cost/compliance charts, ERDs, swimlanes, timelines, and wireframes. WHEN: 'architecture diagram', 'WAF bar chart', 'cost chart', 'ERD', 'swimlane', 'timeline', 'wireframe'. DO NOT USE FOR: inline Mermaid diagrams (apex-mermaid)."

@@ -92,13 +92,31 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
     check(!fs.existsSync(path.join(pDir, "com.github.copilot/rules")), `${pluginName} must not ship com.github.copilot/rules/ (Step 0 adjustment)`);
 
-    // Validate skills/*/SKILL.md (40 consolidated portable skills)
+    // Validate skills/*/SKILL.md (36 consolidated portable skills: 28 auto-loaded domain/engine + 8 slash workflows)
+    const ALLOWED_USER_INVOCABLE_SKILLS = new Set([
+      "apex-adapt-archetype",
+      "apex-github-operations",
+      "apex-health",
+      "apex-onboard",
+      "apex-resume",
+      "apex-rfi-rfp",
+      "apex-start",
+      "apex-waf-assess",
+    ]);
     const skillsDir = path.join(pDir, "skills");
     check(fs.existsSync(skillsDir), `${pluginName} missing skills/ directory`);
     if (fs.existsSync(skillsDir)) {
       const skillDirs = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory());
-      check(skillDirs.length === 40, `Expected 40 portable skills in ${pluginName}/skills/, found ${skillDirs.length}`);
-      for (const retiredSkill of ["apex-context-management", "apex-debug-log-export", "apex-workflow-start"]) {
+      check(skillDirs.length === 36, `Expected 36 portable skills in ${pluginName}/skills/, found ${skillDirs.length}`);
+      for (const retiredSkill of [
+        "apex-context-management",
+        "apex-debug-log-export",
+        "apex-workflow-start",
+        "apex-golden-principles",
+        "apex-unslop",
+        "apex-terraform-search-import",
+        "apex-terraform-test",
+      ]) {
         check(!skillDirs.some((d) => d.name === retiredSkill), `Retired/consolidated skill ${retiredSkill} must not be shipped`);
       }
       for (const sd of skillDirs) {
@@ -109,10 +127,24 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
           const fmBlock = /^---\n([\s\S]*?)\n---/m.exec(text)?.[1] ?? "";
           const m = /^name:\s*["']?([a-z0-9-]+)["']?\s*$/m.exec(fmBlock);
           check(Boolean(m && m[1] === sd.name), `${pluginName}/skills/${sd.name}/SKILL.md frontmatter name must match directory "${sd.name}"`);
+          const invMatch = /^user-invocable:\s*(true|false)\s*$/m.exec(fmBlock);
           check(
-            /^user-invocable:\s*(?:true|false)\s*$/m.test(fmBlock),
+            Boolean(invMatch),
             `${pluginName}/skills/${sd.name}/SKILL.md frontmatter must explicitly declare user-invocable: true|false`,
           );
+          if (invMatch) {
+            const isInvocable = invMatch[1] === "true";
+            check(
+              isInvocable === ALLOWED_USER_INVOCABLE_SKILLS.has(sd.name),
+              `${pluginName}/skills/${sd.name}/SKILL.md user-invocable must be ${ALLOWED_USER_INVOCABLE_SKILLS.has(sd.name)}`,
+            );
+            if (!isInvocable) {
+              check(
+                !/^disable-model-invocation:\s*true\s*$/m.test(fmBlock),
+                `${pluginName}/skills/${sd.name}/SKILL.md must not set both user-invocable: false and disable-model-invocation: true (unreachable deadlock)`,
+              );
+            }
+          }
         }
       }
     }
@@ -583,8 +615,8 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       `@microsoft/vally reported discovery errors: ${JSON.stringify(vallyRes.discoveryErrors)}`,
     );
     check(
-      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 40,
-      `Expected @microsoft/vally to evaluate 40 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
+      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 36,
+      `Expected @microsoft/vally to evaluate 36 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
     );
     for (const sr of vallyRes.skillResults ?? []) {
       if (!sr.passed) {

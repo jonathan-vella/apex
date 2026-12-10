@@ -1,6 +1,6 @@
 ---
 name: apex-azure-compliance
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "Azure resource scope and compliance checks"
 description: '**ANALYSIS SKILL** — Azure compliance and security auditing: best practices, Key Vault expiration monitoring, resource validation. WHEN: "compliance scan", "security audit", "Key Vault expiration check", "expired certificates", "orphaned resources". DO NOT USE FOR: cost analysis (apex-azure-cost-optimization), governance discovery (apex-azure-governance-discovery).'

@@ -1,6 +1,6 @@
 ---
 name: apex-mermaid
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "diagram type, subject and output path"
 description: '**UTILITY SKILL** — Mermaid diagrams for inline markdown: flowcharts, sequence, Gantt, class, state, ER. WHEN: "mermaid flowchart", "sequence diagram", "Gantt chart", "state diagram", "ER diagram", "inline markdown diagram". DO NOT USE FOR: rendered architecture diagrams or WAF/cost charts (apex-python-diagrams).'

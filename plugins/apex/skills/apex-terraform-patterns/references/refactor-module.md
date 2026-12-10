@@ -3,7 +3,7 @@
 # Module Refactoring Guide
 
 Transform monolithic Terraform configurations into reusable, maintainable modules.
-For testing refactored modules, see the `apex-terraform-test` skill.
+For testing refactored modules, see [`test-patterns.md`](test-patterns.md) and [`mock-providers.md`](mock-providers.md).
 
 ---
 
@@ -325,4 +325,4 @@ If changes appear, the migration mapping is incorrect.
 - [ ] Outputs provide sufficient information for consumers
 - [ ] State migration completed without resource recreation
 - [ ] `terraform plan` shows no changes after refactoring
-- [ ] Tests verify module behavior (see `apex-terraform-test` skill)
+- [ ] Tests verify module behavior (see [`test-patterns.md`](test-patterns.md))

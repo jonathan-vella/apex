@@ -1,6 +1,6 @@
 ---
 name: apex-microsoft-docs
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "query or documentation URL"
 description: '**ANALYSIS SKILL** — Query official Microsoft documentation to understand concepts, find tutorials, and learn how services work. WHEN: "Microsoft Learn", "Azure docs", "quickstart guide", "limits and quotas", "WAF reference", "architecture pattern docs". DO NOT USE FOR: Azure pricing; route pricing through the cost-estimate subagent.'

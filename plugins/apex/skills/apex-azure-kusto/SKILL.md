@@ -1,6 +1,6 @@
 ---
 name: apex-azure-kusto
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "cluster, database and query goal"
 description: '**ANALYSIS SKILL** — Query and analyze data in Azure Data Explorer (Kusto/ADX) using KQL. WHEN: "KQL queries", "Kusto database queries", "Azure Data Explorer", "ADX clusters", "time series data", "IoT telemetry", "anomaly detection". DO NOT USE FOR: App Insights / Log Analytics troubleshooting (apex-azure-diagnostics), cost analysis (apex-azure-cost-optimization).'

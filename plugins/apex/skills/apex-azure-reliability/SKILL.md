@@ -1,6 +1,6 @@
 ---
 name: apex-azure-reliability
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "resource group, subscription or app name to assess"
 description: '**ANALYSIS SKILL** — Read-only reliability assessment for App Service and Azure Functions: zone redundancy, ZRS storage, health probes and multi-region failover. WHEN: "assess reliability", "zone redundant", "multi-region failover", "single points of failure", "disaster recovery readiness". DO NOT USE FOR: fixes or deploys (06b/06t), troubleshooting (apex-azure-diagnostics).'

@@ -2,7 +2,7 @@
 name: apex-terraform-patterns
 user-invocable: false
 disable-model-invocation: false
-description: '**UTILITY SKILL** — Reusable Azure Terraform patterns: hub-spoke, private endpoints, diagnostics, AVM-TF modules. WHEN: "hub-spoke Terraform", "private endpoint module", "AVM-TF composition", "diagnostic settings", "plan interpretation". DO NOT USE FOR: Bicep code (apex-azure-bicep-patterns), ADRs (apex-azure-adr), diagrams (apex-python-diagrams).'
+description: '**UTILITY SKILL** — Reusable Azure Terraform patterns, module testing (.tftest.hcl), and brownfield resource import: hub-spoke, private endpoints, diagnostics, AVM-TF modules, mock providers, and import/moved blocks. WHEN: "hub-spoke Terraform", "private endpoint module", "AVM-TF composition", "diagnostic settings", "plan interpretation", "terraform test", ".tftest.hcl", "mock provider", "terraform import", "import existing Azure resources". DO NOT USE FOR: Bicep code (apex-azure-bicep-patterns), ADRs (apex-azure-adr), diagrams (apex-python-diagrams).'
 compatibility: Requires Terraform >= 1.11, azurerm ~> 4.0, Azure CLI
 ---
 
@@ -37,6 +37,8 @@ Composable architecture building blocks for Azure Terraform. Complements
 | AVM Pitfalls             | Set-type diffs, provider pins, 4.x changes       | `references/avm-pitfalls.md`               |
 | Provider Compatibility   | Why azurerm 4.x / Terraform 1.11 floors          | `references/avm-provider-compatibility.md` |
 | Module Refactoring       | Monolith → module extraction, state migration    | `references/refactor-module.md`            |
+| Module Testing           | `.tftest.hcl` plan/apply assertions & mocks      | `references/test-examples.md`              |
+| Brownfield Import        | `az resource list` → `import {}` → AVM `moved {}`| `references/manual-import.md`              |
 
 ---
 
@@ -101,6 +103,20 @@ Applying a Terraform pattern in a root module:
 
 ---
 
+## Module Testing (`.tftest.hcl`) & Mock Providers
+
+Organize tests under `tests/*_unit_test.tftest.hcl` (`command = plan` with `mock_provider "azurerm"` for fast offline CI) and `tests/*_integration_test.tftest.hcl` (`command = apply` — creates real Azure resources; obtain explicit deployment authorization before running apply-mode tests). Use `expect_failures` to cover variable validation rules and `terraform test -filter=tests/<file>.tftest.hcl` (`-filter` targets files, not `run` blocks). Full examples and patterns live in [`references/test-examples.md`](references/test-examples.md), [`references/test-patterns.md`](references/test-patterns.md), [`references/mock-providers.md`](references/mock-providers.md), and [`references/test-execution.md`](references/test-execution.md).
+
+## Brownfield Resource Discovery & Import
+
+Use manual discovery via Azure CLI (`az resource list`) + declarative `import {}` blocks as the primary workflow (`azurerm ~> 4.0`):
+
+1. Discover resource IDs read-only via `az resource list`, generate `resource` + `import` blocks per [`references/manual-import.md`](references/manual-import.md), and save an **import-only** `terraform plan` (zero creates, updates, deletes, or replacements) before requesting human approval for state adoption.
+2. After importing raw `azurerm_*` resources, refactor into AVM modules using `moved {}` blocks per [`references/refactor-module.md`](references/refactor-module.md).
+3. To inspect experimental Terraform 1.14+ `list_resource_schemas` support after caller-approved `terraform init` (preserving `.terraform.lock.hcl`), run `bash "$PLUGIN_ROOT/skills/apex-terraform-patterns/scripts/list_resources.sh"` ([`scripts/list_resources.sh`](scripts/list_resources.sh)). Canonical provider/registry metadata boundaries are in `$PLUGIN_ROOT/skills/apex-azure-defaults/references/terraform-conventions.md`.
+
+---
+
 ## Reference Index
 
 | File                                       | Contents                                                          |
@@ -118,3 +134,9 @@ Applying a Terraform pattern in a root module:
 | `references/project-scaffold.md`           | Project scaffolding structure                                     |
 | `references/refactor-module.md`            | Module extraction, state migration, refactoring patterns          |
 | `references/module-composition.md`         | Canonical AVM module composition example with output wiring       |
+| `references/test-examples.md`              | Canonical `.tftest.hcl` unit tests, tag assertions, `expect_failures` |
+| `references/test-patterns.md`              | Unit vs. integration `.tftest.hcl` patterns and CI workflows      |
+| `references/mock-providers.md`             | `mock_provider`, `mock_resource`, `mock_data`, and override files |
+| `references/test-execution.md`             | `terraform test` CLI flags, parallel runs, verbose diagnostics    |
+| `references/manual-import.md`              | `az` CLI discovery, `import {}` blocks, Azure→azurerm mapping     |
+| `scripts/list_resources.sh`                | Inspect initialized provider `list_resource_schemas` support      |

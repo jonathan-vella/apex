@@ -1,6 +1,6 @@
 ---
 name: apex-azure-storage
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "storage service, resource scope and task"
 description: '**UTILITY SKILL** — Azure Storage: Blob, File Shares, Queue, Table and Data Lake, including access tiers and lifecycle management. WHEN: "blob storage", "file shares", "queue storage", "table storage", "data lake", "which storage tier", "hot vs cool vs archive", "lifecycle management". DO NOT USE FOR: SQL databases, Cosmos DB (use apex-azure-prepare), Event Hubs / Service Bus messaging.'

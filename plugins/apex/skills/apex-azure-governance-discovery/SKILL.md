@@ -1,6 +1,6 @@
 ---
 name: apex-azure-governance-discovery
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "project, subscription scope and discovery or refresh"
 description: "**ANALYSIS SKILL** — Azure Policy discovery: effective assignments (incl. MG-inherited), definitions/exemptions, effect classification, emits governance-constraints JSON. WHEN: 'Azure policy discovery', 'effective policy assignments', 'governance constraints', 'Governance Phase 1', 'refresh governance JSON'. DO NOT USE FOR: artifact writing, architecture mapping."

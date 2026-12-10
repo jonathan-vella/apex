@@ -161,7 +161,7 @@ on:
     branches: [main]
 
 jobs:
-  apex-terraform-test:
+  terraform-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -182,7 +182,7 @@ jobs:
 ### GitLab CI
 
 ```yaml
-apex-terraform-test:
+terraform-test:
   image: hashicorp/terraform:1.9
   stage: test
   before_script:

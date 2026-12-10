@@ -1,6 +1,6 @@
 ---
 name: apex-azure-cost-optimization
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "subscription scope and analysis period"
 description: '**ANALYSIS SKILL** — Query, forecast and optimize Azure costs via cost + utilization analysis. WHEN: "optimize Azure costs", "find cost savings", "what did we spend", "cost forecast", "rightsize VMs", "find orphaned resources", "optimize Redis costs". DO NOT USE FOR: deploying (apex-azure-deploy), general diagnostics (apex-azure-diagnostics), security issues (apex-azure-compliance).'

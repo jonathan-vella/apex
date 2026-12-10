@@ -1,6 +1,6 @@
 ---
 name: apex-azure-quotas
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "subscription, region, services and planned quantities"
 description: '**UTILITY SKILL** — Check Azure quota headroom and SKU availability (region, zones, restrictions) for deployment planning; neither proves allocation capacity. WHEN: "check quotas", "service limits", "request quota increase", "quota exceeded", "SKU availability", "SKU restrictions", "vCPU limit". DO NOT USE FOR: deployment execution (apex-azure-deploy), cost analysis (apex-azure-cost-optimization).'

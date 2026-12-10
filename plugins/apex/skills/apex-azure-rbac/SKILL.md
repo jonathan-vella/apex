@@ -1,6 +1,6 @@
 ---
 name: apex-azure-rbac
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "identity, resource scope and required access"
 description: '**ANALYSIS SKILL** — Find the right Azure RBAC role for an identity with least-privilege access; generate CLI, Bicep, and Terraform code to assign it. WHEN: "what role should I assign", "least privilege role", "RBAC role for", "role for managed identity", "custom role definition", "assign role to identity". DO NOT USE FOR: deploying (apex-azure-deploy), security audits (apex-azure-compliance).'

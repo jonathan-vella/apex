@@ -1,6 +1,6 @@
 ---
 name: apex-azure-upgrade
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "existing app or cache, current plan or SKU, and target"
 description: '**ANALYSIS SKILL** — Assess in-Azure upgrades of existing workloads: Functions Consumption to Flex Consumption, and Azure Cache for Redis to Azure Managed Redis. WHEN: "upgrade Consumption to Flex", "Flex Consumption readiness", "Linux Consumption retirement", "migrate Redis to AMR", "Redis retirement". DO NOT USE FOR: cross-cloud migration (apex-azure-cloud-migrate), deploying (07b/07t).'

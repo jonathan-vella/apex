@@ -1,6 +1,6 @@
 ---
 name: apex-azure-kubernetes
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "workload requirements, environment type, region and constraints"
 description: '**ANALYSIS SKILL** — Day-0 AKS design advice: Automatic vs Standard, networking, identity, observability, upgrades, node pools, autoscaling and Spot. WHEN: "design AKS", "AKS Automatic or Standard", "AKS networking", "AKS node pools", "rightsize AKS pods", "AKS spot nodes". DO NOT USE FOR: AKS troubleshooting (apex-azure-diagnostics), provisioning or IaC (IaC Planner, 06b/06t).'

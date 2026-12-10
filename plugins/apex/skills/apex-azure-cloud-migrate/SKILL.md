@@ -1,6 +1,6 @@
 ---
 name: apex-azure-cloud-migrate
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 argument-hint: "source provider, workload path and migration scope"
 description: '**WORKFLOW SKILL** — Assess and migrate cross-cloud workloads to Azure: assessments and code conversion from AWS, GCP, Heroku, Kubernetes or Spring. WHEN: "migrate Lambda to Azure Functions", "migrate AWS to Azure", "migrate Heroku to App Service", "migrate GKE to Container Apps", "migration readiness report". DO NOT USE FOR: greenfield deployment or Azure-only refactor (apex-azure-prepare).'
