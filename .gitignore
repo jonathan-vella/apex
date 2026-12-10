@@ -64,8 +64,6 @@ bin/
 obj/
 dist/
 build/
-packages/*/dist/
-packages/cli/assets/
 !plugins/*/server/dist/
 !plugins/*/server/dist/**
 
