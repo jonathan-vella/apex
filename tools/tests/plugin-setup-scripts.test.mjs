@@ -19,11 +19,13 @@ test("Linux setup uses user-local runtimes and does not require distro package v
 
   assert.match(script, /nodejs\.org\/dist\/v\$MIN_NODE/);
   assert.match(script, /SHASUMS256\.txt.*sha256sum -c -/s);
+  assert.match(script, /if ! \(cd "\$tmp_dir" && grep -F "  \$archive_name" SHASUMS256\.txt \| sha256sum -c -\); then/);
   assert.match(script, /dnf download --destdir "\$tmp_dir" libatomic/);
   assert.match(script, /dnf install -y libatomic/);
   assert.match(script, /python install "\$MIN_PYTHON"/);
   assert.match(script, /npm install --global --prefix "\$LOCAL_PREFIX" "lefthook@\$MIN_LEFTHOOK"/);
   assert.match(script, /terraform_\$\{MIN_TERRAFORM\}_SHA256SUMS.*sha256sum -c -/s);
+  assert.match(script, /if ! \(cd "\$tmp_dir" && grep -F "  \$archive_name" SHA256SUMS \| sha256sum -c -\); then/);
   assert.match(script, /\$\{LD_LIBRARY_PATH:\+:\$LD_LIBRARY_PATH\}/);
   assert.doesNotMatch(script, /\$\{LD_LIBRARY_PATH:-\}/);
   assert.match(script, /find_bicep/);

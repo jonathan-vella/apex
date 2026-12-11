@@ -171,10 +171,22 @@ install_node_26() {
   install_node_runtime_dependencies
   persist_local_bin
   mkdir -p "$install_dir"
-  curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"
-  curl -fSLo "$tmp_dir/SHASUMS256.txt" "$release_url/SHASUMS256.txt"
-  (cd "$tmp_dir" && grep -F "  $archive_name" SHASUMS256.txt | sha256sum -c -)
-  tar -xJf "$tmp_dir/$archive_name" -C "$install_dir" --strip-components=1
+  if ! curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if ! curl -fSLo "$tmp_dir/SHASUMS256.txt" "$release_url/SHASUMS256.txt"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if ! (cd "$tmp_dir" && grep -F "  $archive_name" SHASUMS256.txt | sha256sum -c -); then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if ! tar -xJf "$tmp_dir/$archive_name" -C "$install_dir" --strip-components=1; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
   ln -sf "$install_dir/bin/node" "$LOCAL_BIN/node"
   ln -sf "$install_dir/bin/npm" "$LOCAL_BIN/npm"
   ln -sf "$install_dir/bin/npx" "$LOCAL_BIN/npx"
@@ -244,10 +256,22 @@ install_azure_tools() {
     archive_name="terraform_${MIN_TERRAFORM}_linux_${arch}.zip"
     release_url="https://releases.hashicorp.com/terraform/$MIN_TERRAFORM"
     persist_local_bin
-    curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"
-    curl -fSLo "$tmp_dir/SHA256SUMS" "$release_url/terraform_${MIN_TERRAFORM}_SHA256SUMS"
-    (cd "$tmp_dir" && grep -F "  $archive_name" SHA256SUMS | sha256sum -c -)
-    python3 -m zipfile -e "$tmp_dir/$archive_name" "$LOCAL_BIN"
+    if ! curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"; then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    if ! curl -fSLo "$tmp_dir/SHA256SUMS" "$release_url/terraform_${MIN_TERRAFORM}_SHA256SUMS"; then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    if ! (cd "$tmp_dir" && grep -F "  $archive_name" SHA256SUMS | sha256sum -c -); then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    if ! python3 -m zipfile -e "$tmp_dir/$archive_name" "$LOCAL_BIN"; then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
     chmod +x "$LOCAL_BIN/terraform"
     rm -rf "$tmp_dir"
   fi
