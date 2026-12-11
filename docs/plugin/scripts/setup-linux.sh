@@ -42,7 +42,7 @@ for arg in "$@"; do
 done
 
 export PATH="$LOCAL_BIN:$PATH"
-export LD_LIBRARY_PATH="$LOCAL_LIB:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$LOCAL_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 # Override from local prereqs.json when run from a checkout
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
@@ -104,13 +104,24 @@ terraform_arch() {
   esac
 }
 
+login_profile() {
+  if [[ -f "$HOME/.bash_profile" ]]; then
+    echo "$HOME/.bash_profile"
+  elif [[ -f "$HOME/.bash_login" ]]; then
+    echo "$HOME/.bash_login"
+  else
+    echo "$HOME/.profile"
+  fi
+}
+
 persist_local_bin() {
   mkdir -p "$LOCAL_BIN"
-  local profile="$HOME/.profile"
+  local profile
+  profile="$(login_profile)"
   local line
   for line in \
     'export PATH="$HOME/.local/bin:$PATH"' \
-    'export LD_LIBRARY_PATH="$HOME/.local/lib:${LD_LIBRARY_PATH:-}"'; do
+    'export LD_LIBRARY_PATH="$HOME/.local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"'; do
     if [[ ! -f "$profile" ]] || ! grep -Fqx "$line" "$profile"; then
       printf '\n%s\n' "$line" >> "$profile"
     fi
@@ -151,16 +162,19 @@ install_node_runtime_dependencies() {
 }
 
 install_node_26() {
-  local arch tmp_dir install_dir
+  local arch tmp_dir install_dir archive_name release_url
   arch="$(machine_arch)" || return 1
   tmp_dir="$(mktemp -d)"
   install_dir="$LOCAL_PREFIX/opt/node-v$MIN_NODE-linux-$arch"
+  archive_name="node-v$MIN_NODE-linux-$arch.tar.xz"
+  release_url="https://nodejs.org/dist/v$MIN_NODE"
   install_node_runtime_dependencies
   persist_local_bin
   mkdir -p "$install_dir"
-  curl -fSLo "$tmp_dir/node.tar.xz" \
-    "https://nodejs.org/dist/v$MIN_NODE/node-v$MIN_NODE-linux-$arch.tar.xz"
-  tar -xJf "$tmp_dir/node.tar.xz" -C "$install_dir" --strip-components=1
+  curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"
+  curl -fSLo "$tmp_dir/SHASUMS256.txt" "$release_url/SHASUMS256.txt"
+  (cd "$tmp_dir" && grep -F "  $archive_name" SHASUMS256.txt | sha256sum -c -)
+  tar -xJf "$tmp_dir/$archive_name" -C "$install_dir" --strip-components=1
   ln -sf "$install_dir/bin/node" "$LOCAL_BIN/node"
   ln -sf "$install_dir/bin/npm" "$LOCAL_BIN/npm"
   ln -sf "$install_dir/bin/npx" "$LOCAL_BIN/npx"
@@ -194,6 +208,17 @@ install_lefthook() {
   fi
 }
 
+find_bicep() {
+  local azure_config_dir="${AZURE_CONFIG_DIR:-$HOME/.azure}"
+  if command -v bicep >/dev/null 2>&1; then
+    command -v bicep
+  elif [[ -x "$azure_config_dir/bin/bicep" ]]; then
+    echo "$azure_config_dir/bin/bicep"
+  else
+    echo "bicep"
+  fi
+}
+
 install_azure_tools() {
   if ! check_tool "Azure CLI" "az" "version" "$MIN_AZURE_CLI"; then
     if command -v apt-get >/dev/null 2>&1; then
@@ -213,13 +238,16 @@ install_azure_tools() {
     fi
   fi
   if ! check_tool "Terraform" "terraform" "version" "$MIN_TERRAFORM"; then
-    local arch tmp_dir
+    local arch tmp_dir archive_name release_url
     arch="$(terraform_arch)" || return 1
     tmp_dir="$(mktemp -d)"
+    archive_name="terraform_${MIN_TERRAFORM}_linux_${arch}.zip"
+    release_url="https://releases.hashicorp.com/terraform/$MIN_TERRAFORM"
     persist_local_bin
-    curl -fSLo "$tmp_dir/terraform.zip" \
-      "https://releases.hashicorp.com/terraform/$MIN_TERRAFORM/terraform_${MIN_TERRAFORM}_linux_${arch}.zip"
-    python3 -m zipfile -e "$tmp_dir/terraform.zip" "$LOCAL_BIN"
+    curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"
+    curl -fSLo "$tmp_dir/SHA256SUMS" "$release_url/terraform_${MIN_TERRAFORM}_SHA256SUMS"
+    (cd "$tmp_dir" && grep -F "  $archive_name" SHA256SUMS | sha256sum -c -)
+    python3 -m zipfile -e "$tmp_dir/$archive_name" "$LOCAL_BIN"
     chmod +x "$LOCAL_BIN/terraform"
     rm -rf "$tmp_dir"
   fi
@@ -299,12 +327,12 @@ check_tool "Lefthook" "lefthook" "version" "$MIN_LEFTHOOK" >/dev/null || ALL_OK=
 if $WITH_AZURE_TOOLS; then
   if $VERIFY_ONLY; then
     check_tool "Azure CLI"  "az"        "version"   "$MIN_AZURE_CLI" || ALL_OK=false
-    check_tool "Bicep"      "bicep"     "--version" "$MIN_BICEP"     || ALL_OK=false
+    check_tool "Bicep"      "$(find_bicep)" "--version" "$MIN_BICEP"  || ALL_OK=false
     check_tool "Terraform"  "terraform" "version"   "$MIN_TERRAFORM" || ALL_OK=false
   else
     install_azure_tools || ALL_OK=false
     check_tool "Azure CLI"  "az"        "version"   "$MIN_AZURE_CLI" || ALL_OK=false
-    check_tool "Bicep"      "bicep"     "--version" "$MIN_BICEP"     || ALL_OK=false
+    check_tool "Bicep"      "$(find_bicep)" "--version" "$MIN_BICEP"  || ALL_OK=false
     check_tool "Terraform"  "terraform" "version"   "$MIN_TERRAFORM" || ALL_OK=false
   fi
 fi
