@@ -13,14 +13,16 @@ import {
   loadRepoDefaults,
   mergeLefthookYaml,
   planOnboarding,
+  sanitizedGitEnv,
   validateRepoDefaults,
 } from "../scripts/apex-onboard.mjs";
 
 function makeTempRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-onboard-test-"));
-  spawnSync("git", ["init", "-b", "main"], { cwd: dir, encoding: "utf8" });
-  spawnSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, encoding: "utf8" });
-  spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir, encoding: "utf8" });
+  const env = sanitizedGitEnv();
+  spawnSync("git", ["init", "-b", "main"], { cwd: dir, env, encoding: "utf8" });
+  spawnSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, env, encoding: "utf8" });
+  spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir, env, encoding: "utf8" });
   return dir;
 }
 
@@ -309,20 +311,21 @@ test("staged-content secret guard and repo Copilot hook block sensitive writes",
     applyOnboarding(plan);
 
     // 1. Staged-content secret guard catches raw rule_evidence AND renames to .env
+    const gitEnv = sanitizedGitEnv();
     fs.writeFileSync(path.join(dir, "leak.json"), '{"rule_evidence": {"raw": []}}\n', "utf8");
-    spawnSync("git", ["add", "leak.json"], { cwd: dir, encoding: "utf8" });
-    const guardFail = spawnSync(process.execPath, ["scripts/hooks/apex-secret-guard.mjs"], { cwd: dir, encoding: "utf8" });
+    spawnSync("git", ["add", "leak.json"], { cwd: dir, env: gitEnv, encoding: "utf8" });
+    const guardFail = spawnSync(process.execPath, ["scripts/hooks/apex-secret-guard.mjs"], { cwd: dir, env: gitEnv, encoding: "utf8" });
     assert.equal(guardFail.status, 1);
     assert.match(guardFail.stderr, /rule_evidence/);
 
     // Commit a benign file, then rename it to .env to verify rename (R) filter catches it
-    spawnSync("git", ["reset", "HEAD", "leak.json"], { cwd: dir, encoding: "utf8" });
+    spawnSync("git", ["reset", "HEAD", "leak.json"], { cwd: dir, env: gitEnv, encoding: "utf8" });
     fs.unlinkSync(path.join(dir, "leak.json"));
     fs.writeFileSync(path.join(dir, "sample.txt"), "hello\n", "utf8");
-    spawnSync("git", ["add", "sample.txt"], { cwd: dir, encoding: "utf8" });
-    spawnSync("git", ["commit", "-m", "add sample"], { cwd: dir, encoding: "utf8" });
-    spawnSync("git", ["mv", "sample.txt", ".env"], { cwd: dir, encoding: "utf8" });
-    const renameFail = spawnSync(process.execPath, ["scripts/hooks/apex-secret-guard.mjs"], { cwd: dir, encoding: "utf8" });
+    spawnSync("git", ["add", "sample.txt"], { cwd: dir, env: gitEnv, encoding: "utf8" });
+    spawnSync("git", ["commit", "-m", "add sample"], { cwd: dir, env: gitEnv, encoding: "utf8" });
+    spawnSync("git", ["mv", "sample.txt", ".env"], { cwd: dir, env: gitEnv, encoding: "utf8" });
+    const renameFail = spawnSync(process.execPath, ["scripts/hooks/apex-secret-guard.mjs"], { cwd: dir, env: gitEnv, encoding: "utf8" });
     assert.equal(renameFail.status, 1);
     assert.match(renameFail.stderr, /\.env/);
 
@@ -488,7 +491,7 @@ test("converts a plain non-git folder into a Git repo with --init-git and stays 
     assert.equal(applyRes.ok, true);
     assert.equal(applyRes.gitInitialized, true);
     assert.equal(fs.existsSync(path.join(plainDir, ".git")), true);
-    const headBranch = spawnSync("git", ["symbolic-ref", "--short", "HEAD"], { cwd: plainDir, encoding: "utf8" }).stdout.trim();
+    const headBranch = spawnSync("git", ["symbolic-ref", "--short", "HEAD"], { cwd: plainDir, env: sanitizedGitEnv(), encoding: "utf8" }).stdout.trim();
     assert.equal(headBranch, "main");
 
     // Re-running with initGit on the now-initialized repo is a pure no-op

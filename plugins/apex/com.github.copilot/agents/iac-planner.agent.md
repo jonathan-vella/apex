@@ -9,7 +9,7 @@ tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_u
 
 # IaC Planner
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`, `apex-mcp/apex_catalog`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. For post-write JSON validation and file inspection, use `apex-mcp` tools and direct `view`/`grep` reads — never fall back to shell or PowerShell when shell is unavailable or denied. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
 ## Role
 
@@ -220,7 +220,9 @@ Mirror Architect subnet planning; live existing-VNet divergence is an explicit e
 Load [apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md) (resolve `dlib.py` via `roots.diagramScriptsDir`
 from `apex_health`); generate and execute `assets/04-dependency-diagram.{py,png,svg}` and
 `assets/04-runtime-diagram.{py,png,svg}` using `dlib.py` (`style="aac"`), with embedded official Azure SVG
-icons and legible 4K PNG renders.
+icons and legible 4K PNG renders. If local shell execution is unavailable or denied (e.g., shell-free preview
+sessions), author the `.py` diagram source scripts under `assets/`, note PNG/SVG rendering deferred, and
+continue through Step 4 validation and review without blocking.
 Checkpoint `phase_4_diagrams`.
 
 Before review and after each repair, run explicit-path validators from the feasibility reference:

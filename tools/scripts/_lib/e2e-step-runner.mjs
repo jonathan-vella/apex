@@ -57,6 +57,35 @@ function listPosixDescendants(rootPid) {
   return descendants;
 }
 
+function quoteWinCmdArg(arg) {
+  const s = String(arg);
+  if (/[\r\n]/.test(s)) {
+    throw new Error("Windows .cmd/.bat arguments cannot contain newline characters");
+  }
+  if (s === "") return '""';
+  if (!/[\s"&|<>^()%!]/.test(s)) return s;
+  return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+}
+
+/**
+ * Resolves a command + args for cross-OS execution without `shell: true`
+ * (avoiding Node DEP0190 on Windows `.cmd`/`.bat` shims).
+ */
+export function resolveSpawnCommand(cmd, args = [], platform = process.platform) {
+  const isWinCmd = platform === "win32" && /\.(cmd|bat)$/i.test(cmd);
+  if (!isWinCmd) {
+    return { cmd, args, shell: false, windowsVerbatimArguments: false };
+  }
+  const comSpec = process.env.ComSpec || "cmd.exe";
+  const cmdLine = [quoteWinCmdArg(cmd), ...args.map(quoteWinCmdArg)].join(" ");
+  return {
+    cmd: comSpec,
+    args: ["/d", "/s", "/c", `"${cmdLine}"`],
+    shell: false,
+    windowsVerbatimArguments: true,
+  };
+}
+
 /**
  * Spawns a command and terminates its entire process tree on timeout (including
  * descendants that created their own process group/session on POSIX), awaiting
@@ -69,11 +98,12 @@ export function runProcessTreeSafe(
 ) {
   return new Promise((resolve) => {
     const isWin = process.platform === "win32";
-    const isWinCmd = isWin && /\.(cmd|bat)$/i.test(cmd);
-    const child = spawn(cmd, args, {
+    const resolved = resolveSpawnCommand(cmd, args);
+    const child = spawn(resolved.cmd, resolved.args, {
       cwd,
       env,
-      shell: isWinCmd,
+      shell: resolved.shell,
+      windowsVerbatimArguments: resolved.windowsVerbatimArguments,
       detached: !isWin,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],

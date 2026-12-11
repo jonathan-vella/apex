@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { resolveSpawnCommand } from "./_lib/e2e-step-runner.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const TAIL_LIMIT = 4000;
@@ -71,11 +72,13 @@ export function classifyCheckFailure(stepId, combinedOutput) {
 function runStep({ id, label, cmd, args, cwd, env = process.env, timeoutMs = 600_000 }) {
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
-  const res = spawnSync(cmd, args, {
+  const resolved = resolveSpawnCommand(cmd, args);
+  const res = spawnSync(resolved.cmd, resolved.args, {
     cwd,
     env,
     encoding: "utf8",
-    shell: process.platform === "win32" && cmd.endsWith(".cmd"),
+    shell: resolved.shell,
+    windowsVerbatimArguments: resolved.windowsVerbatimArguments,
     windowsHide: true,
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,
