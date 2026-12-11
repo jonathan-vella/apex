@@ -50,8 +50,8 @@ export const PINNED_ACTIONS = {
 
 const BEGIN_MARKER = "# BEGIN APEX MANAGED";
 const END_MARKER = "# END APEX MANAGED";
-export const DEFAULT_PLUGINS_REF = "20fe6f34356f78f6ef66216d91c2bbaa92b6c6cf";
-const DEFAULT_PLUGINS_TAG_COMMENT = " # v1.4.3";
+export const DEFAULT_PLUGINS_REF = "8e8753f0646ecdc903f3d3b9e7bffb6a7abe765b";
+const DEFAULT_PLUGINS_TAG_COMMENT = " # v1.4.4";
 const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const REGION_RE = /^[a-z0-9]{2,32}$/;
 const PREFIX_RE = /^[a-z0-9-]{0,16}$/;
