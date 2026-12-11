@@ -61,18 +61,12 @@ function normalizeLf(text) {
   return String(text).replace(/\r\n/g, "\n");
 }
 
-const GIT_ENV_VARS = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_COMMON_DIR",
-];
-
 export function sanitizedGitEnv(baseEnv = process.env) {
-  const env = { ...baseEnv };
-  for (const key of GIT_ENV_VARS) delete env[key];
+  const env = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (/^GIT_/i.test(key)) continue;
+    env[key] = value;
+  }
   return env;
 }
 
