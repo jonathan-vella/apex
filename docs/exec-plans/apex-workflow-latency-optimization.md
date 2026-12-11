@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Completed (Merged in `#629`–`#632` for **v1.2.1**; pricing hot path further upgraded to a 2-call deterministic Retail API engine in **v1.4.0** `#640`, and specialist agent filenames unnumbered in **v1.3.0** `#637`)
+- **State**: Completed (Merged in `jonathan-vella/apex-vnext#629`–`jonathan-vella/apex-vnext#632` for **v1.2.1**; pricing hot path further upgraded to a 2-call deterministic Retail API engine in **v1.4.0** `jonathan-vella/apex-vnext#640`, and specialist agent filenames unnumbered in **v1.3.0** `jonathan-vella/apex-vnext#637`)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-06
 - **Updated**: 2026-12-06
@@ -12,7 +12,7 @@
 
 ## Motivation & Measured Baseline
 
-Post-`#627`/`#628` end-to-end telemetry from isolated `copilot -p` `events.jsonl` logs showed that **~91% of
+Post-`jonathan-vella/apex-vnext#627`/`jonathan-vella/apex-vnext#628` end-to-end telemetry from isolated `copilot -p` `events.jsonl` logs showed that **~91% of
 wall-clock time is LLM inference and multi-turn orchestration overhead**, not Azure APIs or local MCP tools:
 
 | Metric | Bicep iter 3 (`run-mxasx00f-1b0695`) | Terraform iter 2 (`run-mxavqj2q-09658a`) |
@@ -229,7 +229,7 @@ wall-clock time is LLM inference and multi-turn orchestration overhead**, not Az
 
 ## Verification & Success Metrics
 
-| Gate / Target | Baseline (Post-`#628`) | Target (After Phases 1–4) |
+| Gate / Target | Baseline (Post-`jonathan-vella/apex-vnext#628`) | Target (After Phases 1–4) |
 |---|---|---|
 | Pricing subagent turns (6 resources) | ~30 sequential turns (`~3–4m` + bounce-back) | **≤6 turns** (`<60s`, 1 pass, 0 bounce-backs) |
 | Interactive Step 1 (`02-requirements`) | ~6–8 minutes (2 cold starts) | **≤3 minutes** (1 specialist pass on clean `APPROVED`) |

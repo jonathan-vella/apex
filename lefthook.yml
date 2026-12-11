@@ -1,4 +1,4 @@
-# lefthook.yml - Authoring-repo Git hooks for apex-vnext
+# lefthook.yml - Authoring-repo Git hooks for apex
 # Never packaged into dist/plugins/ or apex@apex-plugins.
 # Keep run entries single-line with no double quotes (Windows lefthook compatibility).
 

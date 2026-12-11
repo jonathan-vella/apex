@@ -69,7 +69,7 @@ flowchart LR
 ## Documentation
 
 - **[User Guide](./docs/USER-GUIDE.md)** — Setup across VS Code / CLI / Copilot App, 7-step workflow walkthrough, prompt examples, standalone modes, enterprise SHA pinning, and troubleshooting.
-- **[Source Repository (`jonathan-vella/apex-vnext`)](https://github.com/jonathan-vella/apex-vnext)** — Runtime source, validators, tests, operational runbook, and contribution guide.
+- **[Source Repository (`jonathan-vella/apex`)](https://github.com/jonathan-vella/apex)** — Runtime source, validators, tests, operational runbook, and contribution guide.
 
 ## Enterprise Pinning
 

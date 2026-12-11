@@ -1,4 +1,4 @@
-# APEX vNext — Authoring & Build Repository
+# APEX — Authoring & Build Repository
 
 Authoring, build, validation, and release repository for the **APEX** [Agent Plugins 1.0.0](https://agent-plugins.org) distribution (`apex@apex-plugins`, published to [`jonathan-vella/apex-plugins`](https://github.com/jonathan-vella/apex-plugins)).
 
@@ -12,6 +12,12 @@ APEX ships as a single self-contained plugin across **VS Code**, **GitHub Copilo
 - **Advisory `preToolUse` guardrail** (`pretool-guard.mjs`) blocking unapproved cloud writes outside Step 6 (`apex:deploy`)
 
 > **Installing or using APEX?** See the **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)**, **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)**, and **[Changelog](./CHANGELOG.md)**.
+
+> **Upgrading from Legacy APEX (v1)?** Legacy template-repo APEX is preserved on the [`legacy-v1`](https://github.com/jonathan-vella/apex/tree/legacy-v1) branch (upstream only — it does not include your local edits). **Warning:** `git reset --hard origin/main` discards uncommitted changes to tracked files and moves your current branch off any local-only commits. Commit any local changes and save a backup branch first (for example, `git branch backup-legacy-v1`), then reset an existing local clone of `jonathan-vella/apex` to `main`:
+>
+> ```bash
+> git fetch origin && git reset --hard origin/main
+> ```
 
 ## Quick Install (End Users)
 

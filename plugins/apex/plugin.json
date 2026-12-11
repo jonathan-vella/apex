@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "apex",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "APEX — Agentic Platform Engineering eXperience for Azure: full multi-agent architecture, governance, IaC, cost, diagrams, RFI/RFP, and deployment workflow with bundled apex-mcp and collision-free read-only apex-azure-mcp.",
   "author": {
     "name": "Jonathan Vella",
     "url": "https://github.com/jonathan-vella"
   },
-  "homepage": "https://github.com/jonathan-vella/apex-vnext",
+  "homepage": "https://github.com/jonathan-vella/apex",
   "repository": "https://github.com/jonathan-vella/apex-plugins",
   "license": "MIT",
   "keywords": [

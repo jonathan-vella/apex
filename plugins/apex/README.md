@@ -78,5 +78,5 @@ APEX ships deterministic local engines and schema-enforced contracts rather than
 
 - **[User Guide](https://github.com/jonathan-vella/apex-plugins/blob/main/docs/USER-GUIDE.md)** — End-to-end setup, 7-step workflow walkthrough, standalone modes, and troubleshooting
 - **[Changelog](https://github.com/jonathan-vella/apex-plugins/blob/main/CHANGELOG.md)** — Release history
-- **[Source Repository (`jonathan-vella/apex-vnext`)](https://github.com/jonathan-vella/apex-vnext)** — TypeScript/Python source, schemas, validators, and test suites
+- **[Source Repository (`jonathan-vella/apex`)](https://github.com/jonathan-vella/apex)** — TypeScript/Python source, schemas, validators, and test suites
 - **[License (MIT)](https://github.com/jonathan-vella/apex-plugins/blob/main/LICENSE)**

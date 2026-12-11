@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Workstreams 1–3 Merged (`#648`–`#650`); Ready for Workstream 4 (`v1.4.4` release & `github/awesome-copilot` submission)
+- **State**: Workstreams 1–3 Merged (`jonathan-vella/apex-vnext#648`–`jonathan-vella/apex-vnext#650`); Ready for Workstream 4 (`v1.4.4` release & `github/awesome-copilot` submission)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-10
 - **Updated**: 2026-12-10 (Workstreams 1–3 + `36`-skill consolidation merged on `main`)
@@ -26,20 +26,20 @@ Audited against:
 
 ---
 
-## Readiness Matrix on `main` (Post-PRs `#648`–`#650`)
+## Readiness Matrix on `main` (Post-PRs `jonathan-vella/apex-vnext#648`–`jonathan-vella/apex-vnext#650`)
 
 | Gate / Criterion | Status | Evidence & Impact |
 |---|---|---|
 | Plugin name `"apex"` availability | **PASS** | Unused in both `plugins/` and `plugins/external.json` in `github/awesome-copilot` |
 | Agent Plugins 1.0.0 `plugin.json` | **PASS** | Valid `$schema`, `name`, `version`, `description` (236/500 chars), `author`, `repository`, `homepage`, `license: "MIT"`, 10 valid lowercase `keywords` |
 | Root `mcp.json` schema & launch contract | **PASS** | Lives at `plugins/apex/mcp.json`, `stdio` transport, `node` command, `${PLUGIN_ROOT}` cwd |
-| `@microsoft/vally@0.20.0` `spec-compliance` & `valid-refs` | **PASS (`#648`–`#650`, upstream port)** | **41/41** consolidated skills (`33` auto-loaded domain/engine + `8` `/apex-*` slash workflows) pass `runLint` (`0` discovery/reference findings), enforced in `validate-plugins.mjs` & `publish-plugin.mjs` |
-| `LICENSE` inside `plugins/apex/` & `dist/plugins/` | **PASS (`#648`)** | `build-plugins.mjs` copies LF-normalized `LICENSE` to both `dist/plugins/LICENSE` and `dist/plugins/plugins/apex/LICENSE` |
-| Calibration Case #4 — Action SHA Pinning in `apex-onboard.mjs` | **PASS (`#648`)** | `DEFAULT_PLUGINS_REF` pinned to verified 40-char peeled commit SHA (`20fe6f34356f78f6ef66216d91c2bbaa92b6c6cf`) and `apex-onboard.test.mjs` wired into `test:phase1` CI |
-| Calibration Case #4 — Zero `curl \| bash` in Skills | **PASS (`#648`)** | Replaced pipe-to-shell snippets in `azd-deployment.md` with package managers / inspect-before-run steps, enforced by `validate-plugins.mjs` |
-| Installed-subtree runtime smoke (`RD-04`) | **PASS (`#648`)** | `smoke-plugin-install.mjs` isolates only `plugins/apex/` under `installed-plugins/awesome-copilot/apex` and verifies `apex-mcp`, `pretool-guard.mjs`, and `apex-onboard.mjs --dry-run` |
-| Marketplace-agnostic installed path in `apex-python-diagrams` | **PASS (`#648`)** | Portable diagram fallback supports `awesome-copilot`, `apex-plugins`, and `installed-plugins/*/apex/...` |
-| Dedicated `plugins/apex/README.md` + Admission Evidence (`RD-07`, `RD-08`) | **PASS (`#648`–`#650`)** | Shipped at `plugins/apex/README.md` with uplift delta, entrypoints, prerequisites (`Node >= 26.13.1`, `Python >= 3.15`), coexistence, and `@azure/mcp@3.0.0` trust-boundary disclosures |
+| `@microsoft/vally@0.20.0` `spec-compliance` & `valid-refs` | **PASS (`jonathan-vella/apex-vnext#648`–`jonathan-vella/apex-vnext#650`, upstream port)** | **41/41** consolidated skills (`33` auto-loaded domain/engine + `8` `/apex-*` slash workflows) pass `runLint` (`0` discovery/reference findings), enforced in `validate-plugins.mjs` & `publish-plugin.mjs` |
+| `LICENSE` inside `plugins/apex/` & `dist/plugins/` | **PASS (`jonathan-vella/apex-vnext#648`)** | `build-plugins.mjs` copies LF-normalized `LICENSE` to both `dist/plugins/LICENSE` and `dist/plugins/plugins/apex/LICENSE` |
+| Calibration Case #4 — Action SHA Pinning in `apex-onboard.mjs` | **PASS (`jonathan-vella/apex-vnext#648`)** | `DEFAULT_PLUGINS_REF` pinned to verified 40-char peeled commit SHA (`20fe6f34356f78f6ef66216d91c2bbaa92b6c6cf`) and `apex-onboard.test.mjs` wired into `test:phase1` CI |
+| Calibration Case #4 — Zero `curl \| bash` in Skills | **PASS (`jonathan-vella/apex-vnext#648`)** | Replaced pipe-to-shell snippets in `azd-deployment.md` with package managers / inspect-before-run steps, enforced by `validate-plugins.mjs` |
+| Installed-subtree runtime smoke (`RD-04`) | **PASS (`jonathan-vella/apex-vnext#648`)** | `smoke-plugin-install.mjs` isolates only `plugins/apex/` under `installed-plugins/awesome-copilot/apex` and verifies `apex-mcp`, `pretool-guard.mjs`, and `apex-onboard.mjs --dry-run` |
+| Marketplace-agnostic installed path in `apex-python-diagrams` | **PASS (`jonathan-vella/apex-vnext#648`)** | Portable diagram fallback supports `awesome-copilot`, `apex-plugins`, and `installed-plugins/*/apex/...` |
+| Dedicated `plugins/apex/README.md` + Admission Evidence (`RD-07`, `RD-08`) | **PASS (`jonathan-vella/apex-vnext#648`–`jonathan-vella/apex-vnext#650`)** | Shipped at `plugins/apex/README.md` with uplift delta, entrypoints, prerequisites (`Node >= 26.13.1`, `Python >= 3.15`), coexistence, and `@azure/mcp@3.0.0` trust-boundary disclosures |
 
 ---
 

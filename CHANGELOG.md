@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-11
+
+### Changed
+
+- Reconciled authoring repository references from `jonathan-vella/apex-vnext` to `jonathan-vella/apex` across package manifests, plugin metadata, documentation, and the project README template (`[Report Issue]` link).
+- Qualified historical `#NNN` issue and PR references in `CHANGELOG.md`, `docs/BACKLOG.md`, and `docs/exec-plans/*.md` as `jonathan-vella/apex-vnext#NNN`.
+- Pinned `DEFAULT_PLUGINS_REF` in `apex-onboard.mjs` to `v1.5.0`'s peeled commit SHA (`dbfd75434133627ebf6fa2b90f1497acd64fb9ea`).
+- Added an "Upgrading from Legacy APEX (v1)" callout to `README.md`.
+
 ## [1.5.0] - 2026-12-11
 
 ### Added
@@ -17,115 +26,115 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Added dedicated plugin-root [`plugins/apex/README.md`](plugins/apex/README.md) with concrete runtime uplift, entrypoints, host prerequisites, coexistence guarantees, and execution/trust-boundary disclosures for catalog rendering (#648).
-- Bundled LF-normalized `LICENSE` at both marketplace root (`LICENSE`) and plugin root (`plugins/apex/LICENSE`) (#648).
-- Integrated `@microsoft/vally@0.20.0` (`runLint`) into `validate-plugins.mjs` and `publish-plugin.mjs` alongside inline `$PLUGIN_ROOT/skills/...` path resolution, pipe-to-shell guardrails, and isolated installed-subtree closure checks in `smoke-plugin-install.mjs` (#648).
-- Added a pure-Python stdlib hierarchical layout engine in `topology_render.py` (`apex-python-diagrams`) and Phase 1 runtime portability regression tests (`skills-runtime-portability.test.mjs`) (#646).
+- Added dedicated plugin-root [`plugins/apex/README.md`](plugins/apex/README.md) with concrete runtime uplift, entrypoints, host prerequisites, coexistence guarantees, and execution/trust-boundary disclosures for catalog rendering (jonathan-vella/apex-vnext#648).
+- Bundled LF-normalized `LICENSE` at both marketplace root (`LICENSE`) and plugin root (`plugins/apex/LICENSE`) (jonathan-vella/apex-vnext#648).
+- Integrated `@microsoft/vally@0.20.0` (`runLint`) into `validate-plugins.mjs` and `publish-plugin.mjs` alongside inline `$PLUGIN_ROOT/skills/...` path resolution, pipe-to-shell guardrails, and isolated installed-subtree closure checks in `smoke-plugin-install.mjs` (jonathan-vella/apex-vnext#648).
+- Added a pure-Python stdlib hierarchical layout engine in `topology_render.py` (`apex-python-diagrams`) and Phase 1 runtime portability regression tests (`skills-runtime-portability.test.mjs`) (jonathan-vella/apex-vnext#646).
 
 ### Changed
 
 - Consolidated and pruned the bundled skill suite from `43` to **`36` portable skills** (`28` auto-loaded domain/engine skills with `user-invocable: false` + `8` intentional `/apex-*` user workflows: `/apex-start`, `/apex-resume`, `/apex-onboard`, `/apex-waf-assess`, `/apex-health`, `/apex-rfi-rfp`, `/apex-github-operations`, `/apex-adapt-archetype`):
-  - Retired maintainer/off-domain skills (`apex-context-management`, `apex-debug-log-export`, `apex-golden-principles`, `apex-unslop`) (#646, #650).
-  - Consolidated `apex-workflow-start` into first-class `/apex-start` and `/apex-resume` skills and updated `apex-recall` `resume_command` + `APEX` handoff copy blocks to emit `/apex-resume <project>` (#649).
-  - Folded `apex-terraform-test` (`.tftest.hcl` & mock providers) and `apex-terraform-search-import` (`az` CLI brownfield import & `list_resources.sh`) into `apex-terraform-patterns` (#650).
-- Modernized `apex-github-operations` with target-repo-adaptive branch naming, plugin-friendly commit scoping, cross-OS pager hygiene, and read-only vs. authorized PR review-thread handling (#645).
-- Updated portable diagram script resolvers in `apex-python-diagrams` to support `awesome-copilot`, `apex-plugins`, and wildcard `installed-plugins/*/apex/...` marketplace paths (#648).
+  - Retired maintainer/off-domain skills (`apex-context-management`, `apex-debug-log-export`, `apex-golden-principles`, `apex-unslop`) (jonathan-vella/apex-vnext#646, jonathan-vella/apex-vnext#650).
+  - Consolidated `apex-workflow-start` into first-class `/apex-start` and `/apex-resume` skills and updated `apex-recall` `resume_command` + `APEX` handoff copy blocks to emit `/apex-resume <project>` (jonathan-vella/apex-vnext#649).
+  - Folded `apex-terraform-test` (`.tftest.hcl` & mock providers) and `apex-terraform-search-import` (`az` CLI brownfield import & `list_resources.sh`) into `apex-terraform-patterns` (jonathan-vella/apex-vnext#650).
+- Modernized `apex-github-operations` with target-repo-adaptive branch naming, plugin-friendly commit scoping, cross-OS pager hygiene, and read-only vs. authorized PR review-thread handling (jonathan-vella/apex-vnext#645).
+- Updated portable diagram script resolvers in `apex-python-diagrams` to support `awesome-copilot`, `apex-plugins`, and wildcard `installed-plugins/*/apex/...` marketplace paths (jonathan-vella/apex-vnext#648).
 
 ### Fixed
 
-- Fixed isolated-plugin `cost-estimate.mjs`, `azure-deprecations.json`, and workspace-relative pricing evidence resolution in `audit_pursuit_skus_and_rates.py` (`apex-rfi-rfp`), shell-safe `$PLUGIN_ROOT` invocations in `apex-azure-diagnostics`, consumer-layout artifact template links, and all cross-skill `SKILL.md` reference paths (#646, #648).
-- Registered `tools/tests/apex-onboard.test.mjs` in `test:phase1` CI (#648).
+- Fixed isolated-plugin `cost-estimate.mjs`, `azure-deprecations.json`, and workspace-relative pricing evidence resolution in `audit_pursuit_skus_and_rates.py` (`apex-rfi-rfp`), shell-safe `$PLUGIN_ROOT` invocations in `apex-azure-diagnostics`, consumer-layout artifact template links, and all cross-skill `SKILL.md` reference paths (jonathan-vella/apex-vnext#646, jonathan-vella/apex-vnext#648).
+- Registered `tools/tests/apex-onboard.test.mjs` in `test:phase1` CI (jonathan-vella/apex-vnext#648).
 
 ### Security
 
-- Pinned `DEFAULT_PLUGINS_REF` in `apex-onboard.mjs` (`actions/governance-baseline`) to a verified 40-character peeled commit SHA by default (requiring `--allow-unpinned-plugins-ref` to override) and replaced `curl ... | bash` snippets in `azd-deployment.md` references with package-manager / inspect-before-run steps (#648).
+- Pinned `DEFAULT_PLUGINS_REF` in `apex-onboard.mjs` (`actions/governance-baseline`) to a verified 40-character peeled commit SHA by default (requiring `--allow-unpinned-plugins-ref` to override) and replaced `curl ... | bash` snippets in `azd-deployment.md` references with package-manager / inspect-before-run steps (jonathan-vella/apex-vnext#648).
 
 ## [1.4.3] - 2026-12-09
 
 ### Fixed
 
-- Exposed `roots.diagramScriptsDir` from `apex_health` (resolving both installed plugin and source-checkout layouts), updated `architect`, `design`, `iac-planner`, and `apex-python-diagrams` docs to use portable plugin-path resolution, required inline WAF and cost charts (`02-waf-scores`, `03-des-cost-distribution`, `03-des-cost-projection`) in Step 2, and mandated `dlib.py` (`style="aac"`, zero-pip pure Python stdlib + headless Edge/Chromium) while forbidding hand-drawn `matplotlib` `FancyBboxPatch` architecture diagrams in Step 3 (#643).
-- Eliminated remaining repo-local `.github/skills/`, `.github/data/`, and `tools/scripts/` invocations across all built agents and skill references (routing `governance`, `design`, `iac-planner`, `cost-estimate-subagent`, `as-built`, `apex-azure-governance-discovery`, `apex-rfi-rfp`, and `apex-context-management` to `apex-mcp` tools or bundled `$PLUGIN_ROOT/server/...` paths), added a stdlib JSONL fallback profiler to `parse-chat-logs.py`, and broadened `validate-plugins.mjs` recursively across all agents and skill Markdown files to block regressions (#644).
-- Gated the `macos-latest` CI matrix leg in `plugin-ci.yml` to `push` on `main` and `workflow_dispatch` to prevent GitHub arm64 runner-acquisition timeouts from failing PRs (#643).
+- Exposed `roots.diagramScriptsDir` from `apex_health` (resolving both installed plugin and source-checkout layouts), updated `architect`, `design`, `iac-planner`, and `apex-python-diagrams` docs to use portable plugin-path resolution, required inline WAF and cost charts (`02-waf-scores`, `03-des-cost-distribution`, `03-des-cost-projection`) in Step 2, and mandated `dlib.py` (`style="aac"`, zero-pip pure Python stdlib + headless Edge/Chromium) while forbidding hand-drawn `matplotlib` `FancyBboxPatch` architecture diagrams in Step 3 (jonathan-vella/apex-vnext#643).
+- Eliminated remaining repo-local `.github/skills/`, `.github/data/`, and `tools/scripts/` invocations across all built agents and skill references (routing `governance`, `design`, `iac-planner`, `cost-estimate-subagent`, `as-built`, `apex-azure-governance-discovery`, `apex-rfi-rfp`, and `apex-context-management` to `apex-mcp` tools or bundled `$PLUGIN_ROOT/server/...` paths), added a stdlib JSONL fallback profiler to `parse-chat-logs.py`, and broadened `validate-plugins.mjs` recursively across all agents and skill Markdown files to block regressions (jonathan-vella/apex-vnext#644).
+- Gated the `macos-latest` CI matrix leg in `plugin-ci.yml` to `push` on `main` and `workflow_dispatch` to prevent GitHub arm64 runner-acquisition timeouts from failing PRs (jonathan-vella/apex-vnext#643).
 
 ## [1.4.2] - 2026-12-09
 
 ### Fixed
 
-- Eliminated 95 KB `apex_session(show)` artifact bloat by pruning `pricing-evidence/`, `*.retail-evidence/`, and `_meta/archive/` from both `indexer.py` and `commands/show.py` (#642).
-- Auto-archived prior `FAILED` `02-cost-estimate*.json` project-root residue into `_meta/archive/` (with safe `project_name` containment, symlink guards, and unique suffixed destinations) when `buildAndPublishEstimate` commits a `COMPLETE` estimate (#642).
-- Added explicit `apex_session` CLI flag patterns (`decide`, `decisions=['--project', '<project>']`, `checkpoint`, `transition`) and auto-inferred `requestPath` in `apex_cost(action="validate_estimate")` from bound evidence when omitted (#642).
-- Added Step 2 H2-emoji and mutable `sku-manifest.json` reminders to `architect.agent.md` (#642).
+- Eliminated 95 KB `apex_session(show)` artifact bloat by pruning `pricing-evidence/`, `*.retail-evidence/`, and `_meta/archive/` from both `indexer.py` and `commands/show.py` (jonathan-vella/apex-vnext#642).
+- Auto-archived prior `FAILED` `02-cost-estimate*.json` project-root residue into `_meta/archive/` (with safe `project_name` containment, symlink guards, and unique suffixed destinations) when `buildAndPublishEstimate` commits a `COMPLETE` estimate (jonathan-vella/apex-vnext#642).
+- Added explicit `apex_session` CLI flag patterns (`decide`, `decisions=['--project', '<project>']`, `checkpoint`, `transition`) and auto-inferred `requestPath` in `apex_cost(action="validate_estimate")` from bound evidence when omitted (jonathan-vella/apex-vnext#642).
+- Added Step 2 H2-emoji and mutable `sku-manifest.json` reminders to `architect.agent.md` (jonathan-vella/apex-vnext#642).
 
 ## [1.4.1] - 2026-12-09
 
 ### Fixed
 
-- Routed `Private Link` `egress_gb` to native `Virtual Network Private Link` (`Standard Data Processed - Egress`) instead of companion `Bandwidth` and skipped unused Bandwidth queries for Private Link lines, while preserving companion `Bandwidth` routing for `Public IP` (`IP Addresses`) products (#641).
-- Added `ingested_gb` to the `1 GB` unit conversion lists in `deterministic-pricer.mjs` and `cost-estimate.mjs` so Log Analytics ingestion meters auto-match cleanly (#641).
-- Excluded `Data Transfer In` from Bandwidth `egress_gb` candidates, filtered `Azure DNS` Private Zones to global `armRegionName === ""`, and added `arm_region_name` to `needs_selection[].candidates[]` and `apex_cost(action="build_and_publish", selections=[...])` (#641).
+- Routed `Private Link` `egress_gb` to native `Virtual Network Private Link` (`Standard Data Processed - Egress`) instead of companion `Bandwidth` and skipped unused Bandwidth queries for Private Link lines, while preserving companion `Bandwidth` routing for `Public IP` (`IP Addresses`) products (jonathan-vella/apex-vnext#641).
+- Added `ingested_gb` to the `1 GB` unit conversion lists in `deterministic-pricer.mjs` and `cost-estimate.mjs` so Log Analytics ingestion meters auto-match cleanly (jonathan-vella/apex-vnext#641).
+- Excluded `Data Transfer In` from Bandwidth `egress_gb` candidates, filtered `Azure DNS` Private Zones to global `armRegionName === ""`, and added `arm_region_name` to `needs_selection[].candidates[]` and `apex_cost(action="build_and_publish", selections=[...])` (jonathan-vella/apex-vnext#641).
 
 ## [1.4.0] - 2026-12-08
 
 ### Added
 
-- Added a **deterministic 2-call `apex_cost` pricing engine** (`fetch_catalog` + `build_and_publish`) in `apex-mcp` backed by a hardened 24h local catalog cache (`~/.apex/pricing-cache`, symlink-rejecting, atomic locked writes, full hash/pagination/TTL revalidation) (#640).
-- Added `tools/scripts/_lib/retail-catalog.mjs` to query Microsoft's public Azure Retail Prices API (`https://prices.azure.com/api/retail/prices`) directly with `tierMinimumUnits` intact, strict `$skip`/`$top`/origin pagination checks, cross-process 250ms pacing, HTTP 429/503 `Retry-After` backoff, and `network_blocked` classification for corporate-proxy fallback (#640).
-- Added `tools/scripts/_lib/deterministic-pricer.mjs` with service-specific query planning, automatic unambiguous meter matching, immutable `pricing-selection-binding-v1` records for ambiguous selections, automatic `row_sha256` / `request_line_sha256` / `tier_bands` / `unit_conversion` computation, and full `publishEstimate` / `validateEstimate` publication (#640).
-- Added `retail-catalog-evidence-v1` validation in `cost-estimate.mjs` and `source: "cache"` ledger accounting in `pricing-evidence.mjs` (0 outbound HTTP budget slots consumed on cache hits) (#640).
+- Added a **deterministic 2-call `apex_cost` pricing engine** (`fetch_catalog` + `build_and_publish`) in `apex-mcp` backed by a hardened 24h local catalog cache (`~/.apex/pricing-cache`, symlink-rejecting, atomic locked writes, full hash/pagination/TTL revalidation) (jonathan-vella/apex-vnext#640).
+- Added `tools/scripts/_lib/retail-catalog.mjs` to query Microsoft's public Azure Retail Prices API (`https://prices.azure.com/api/retail/prices`) directly with `tierMinimumUnits` intact, strict `$skip`/`$top`/origin pagination checks, cross-process 250ms pacing, HTTP 429/503 `Retry-After` backoff, and `network_blocked` classification for corporate-proxy fallback (jonathan-vella/apex-vnext#640).
+- Added `tools/scripts/_lib/deterministic-pricer.mjs` with service-specific query planning, automatic unambiguous meter matching, immutable `pricing-selection-binding-v1` records for ambiguous selections, automatic `row_sha256` / `request_line_sha256` / `tier_bands` / `unit_conversion` computation, and full `publishEstimate` / `validateEstimate` publication (jonathan-vella/apex-vnext#640).
+- Added `retail-catalog-evidence-v1` validation in `cost-estimate.mjs` and `source: "cache"` ledger accounting in `pricing-evidence.mjs` (0 outbound HTTP budget slots consumed on cache hits) (jonathan-vella/apex-vnext#640).
 
 ### Changed
 
-- Updated `cost-estimate-subagent.agent.md` to default to the 2-call `fetch_catalog` → `build_and_publish` engine (eliminating 100+ tool-call LLM pricing loops and `powershell` SHA-256 hashing scripts) while retaining `apex-azure-mcp/pricing` as operational fallback for corporate proxies and `rate-quote` requests (#640).
+- Updated `cost-estimate-subagent.agent.md` to default to the 2-call `fetch_catalog` → `build_and_publish` engine (eliminating 100+ tool-call LLM pricing loops and `powershell` SHA-256 hashing scripts) while retaining `apex-azure-mcp/pricing` as operational fallback for corporate proxies and `rate-quote` requests (jonathan-vella/apex-vnext#640).
 
 ## [1.3.2] - 2026-12-08
 
 ### Fixed
 
-- Added exact product-scoped Azure Retail Prices catalog mappings in `skuMatchesNative()` (`cost-estimate.mjs`) for Application Gateway v2 (`WAF_v2`, `Standard_v2`, `Basic_v2`) and Azure Cosmos DB `Serverless` (`RUs` / `Data Stored`), without overmatching discounted or provisioned meters (#639).
+- Added exact product-scoped Azure Retail Prices catalog mappings in `skuMatchesNative()` (`cost-estimate.mjs`) for Application Gateway v2 (`WAF_v2`, `Standard_v2`, `Basic_v2`) and Azure Cosmos DB `Serverless` (`RUs` / `Data Stored`), without overmatching discounted or provisioned meters (jonathan-vella/apex-vnext#639).
 
 ## [1.3.1] - 2026-12-08
 
 ### Fixed
 
-- Honored `request_snapshot.budget_tier === "portfolio"` in `maxRequestsFor()` (`cost-estimate.mjs`) so drafts omitting top-level `budget_tier` are not rejected against the 20-request standard ceiling (#638).
-- Emitted `PRIOR_DIRECT_EVIDENCE_EXISTS` (with `prior_call_id`, `prior_evidence_path`, and CLI `main()` forwarding) in `fetch-retail-price-evidence.mjs` when a verified COMPLETE `retail-price-evidence-v1` bundle already exists for a colliding direct query, distinguishing same-input retries (reuse without `historical-import`) from changed-input retries (reuse with `provenance: "historical-import"`) (#638).
-- Documented `budget_tier` and `provenance: "historical-import"` in `cost-estimate-subagent.agent.md`'s publish draft skeleton (#638).
+- Honored `request_snapshot.budget_tier === "portfolio"` in `maxRequestsFor()` (`cost-estimate.mjs`) so drafts omitting top-level `budget_tier` are not rejected against the 20-request standard ceiling (jonathan-vella/apex-vnext#638).
+- Emitted `PRIOR_DIRECT_EVIDENCE_EXISTS` (with `prior_call_id`, `prior_evidence_path`, and CLI `main()` forwarding) in `fetch-retail-price-evidence.mjs` when a verified COMPLETE `retail-price-evidence-v1` bundle already exists for a colliding direct query, distinguishing same-input retries (reuse without `historical-import`) from changed-input retries (reuse with `provenance: "historical-import"`) (jonathan-vella/apex-vnext#638).
+- Documented `budget_tier` and `provenance: "historical-import"` in `cost-estimate-subagent.agent.md`'s publish draft skeleton (jonathan-vella/apex-vnext#638).
 
 ## [1.3.0] - 2026-12-07
 
 ### Changed
 
-- Dropped numeric prefixes from all 8 APEX specialist agent IDs (`apex:requirements`, `apex:architect`, `apex:design`, `apex:governance`, `apex:iac-planner`, `apex:codegen`, `apex:deploy`, `apex:as-built`) and display names (`Requirements`, `Architect`, `Design`, `Governance`, `IaC Planner`, `CodeGen`, `Deploy`, `As-Built`), while preserving all numbered artifact filenames (`01-requirements.md`..`07-*.md`) and review-contract hashes (#637).
-- Updated `apex-recall` (`handoff.py`, `state_writer.py`), `render-session-handoff.mjs`, `workflow-graph.json`, `validate-plugins.mjs`, and E2E/guard scripts to use unnumbered agent IDs with legacy-label compatibility (#637).
+- Dropped numeric prefixes from all 8 APEX specialist agent IDs (`apex:requirements`, `apex:architect`, `apex:design`, `apex:governance`, `apex:iac-planner`, `apex:codegen`, `apex:deploy`, `apex:as-built`) and display names (`Requirements`, `Architect`, `Design`, `Governance`, `IaC Planner`, `CodeGen`, `Deploy`, `As-Built`), while preserving all numbered artifact filenames (`01-requirements.md`..`07-*.md`) and review-contract hashes (jonathan-vella/apex-vnext#637).
+- Updated `apex-recall` (`handoff.py`, `state_writer.py`), `render-session-handoff.mjs`, `workflow-graph.json`, `validate-plugins.mjs`, and E2E/guard scripts to use unnumbered agent IDs with legacy-label compatibility (jonathan-vella/apex-vnext#637).
 
 ### Security
 
-- Removed the Windows `cmd.exe /d /s /c` shell spawn in `apex-onboard.mjs` by invoking local `lefthook` directly via `process.execPath` (`node_modules/lefthook/bin/index.js`, `shell: false`), resolving CodeQL alert `js/shell-command-injection-from-environment` (#637).
+- Removed the Windows `cmd.exe /d /s /c` shell spawn in `apex-onboard.mjs` by invoking local `lefthook` directly via `process.execPath` (`node_modules/lefthook/bin/index.js`, `shell: false`), resolving CodeQL alert `js/shell-command-injection-from-environment` (jonathan-vella/apex-vnext#637).
 
 ## [1.2.4] - 2026-12-07
 
 ### Added
 
-- Returned deterministic `dispatch_parameters` (`currency` + canonical conjunctive OData `filter` with `priceType eq '<query.priceType>'`) from `prepare_queries` while preserving stored query hashes and accepting both original and canonical filters during capture (#636).
-- Added a compact valid `publish` draft JSON skeleton and verbatim `dispatch_parameters` instructions to `cost-estimate-subagent.agent.md` (#636).
+- Returned deterministic `dispatch_parameters` (`currency` + canonical conjunctive OData `filter` with `priceType eq '<query.priceType>'`) from `prepare_queries` while preserving stored query hashes and accepting both original and canonical filters during capture (jonathan-vella/apex-vnext#636).
+- Added a compact valid `publish` draft JSON skeleton and verbatim `dispatch_parameters` instructions to `cost-estimate-subagent.agent.md` (jonathan-vella/apex-vnext#636).
 
 ### Fixed
 
-- Rebuilt MCP capture meters from hashed raw bytes in `loadExactEvidence` while skipping demonstrably unrelated `Reservation`/missing-tier non-hourly rows and failing closed on any skipped row that shares identity or potential applicability with a selected component (#636).
-- Aligned `preflight` and `validateNativeConversion` for Application Gateway v2 (`hours` + `cu_hours`, rejecting `processed_gb` and average `capacity_units`, excluding `cu_hours` from elapsed-hours checks, preserving v1) and fixed-size flat-monthly Managed Disk SKUs (`E*`/`P*`/`S*`, preserving Ultra Disk and Premium SSD v2) (#636).
-- Aggregated all component- and resource-indexed `calculateLineCost` errors alongside structural `validateEstimate` errors in `publishLocked` with null/non-array `resources` guards (#636).
-- Inherited `portfolio` (`60`) budget ceilings in `fetch-retail-price-evidence.mjs` from verified `request-ledger.json` files while rejecting `standard` → `portfolio` escalation (#636).
+- Rebuilt MCP capture meters from hashed raw bytes in `loadExactEvidence` while skipping demonstrably unrelated `Reservation`/missing-tier non-hourly rows and failing closed on any skipped row that shares identity or potential applicability with a selected component (jonathan-vella/apex-vnext#636).
+- Aligned `preflight` and `validateNativeConversion` for Application Gateway v2 (`hours` + `cu_hours`, rejecting `processed_gb` and average `capacity_units`, excluding `cu_hours` from elapsed-hours checks, preserving v1) and fixed-size flat-monthly Managed Disk SKUs (`E*`/`P*`/`S*`, preserving Ultra Disk and Premium SSD v2) (jonathan-vella/apex-vnext#636).
+- Aggregated all component- and resource-indexed `calculateLineCost` errors alongside structural `validateEstimate` errors in `publishLocked` with null/non-array `resources` guards (jonathan-vella/apex-vnext#636).
+- Inherited `portfolio` (`60`) budget ceilings in `fetch-retail-price-evidence.mjs` from verified `request-ledger.json` files while rejecting `standard` → `portfolio` escalation (jonathan-vella/apex-vnext#636).
 
 ## [1.2.3] - 2026-12-07
 
 ### Fixed
 
-- Unblocked direct Retail API fallback (`fetch-retail-price-evidence.mjs`) for captured MCP attempts carrying conjunctive OData `filter` predicates across `missing_tier_metadata`, `single_non_hourly_missing_tier_metadata`, `empty_result`, and `transient_exhausted` while keeping outbound Retail API URLs filterless and rejecting disjunctive/contradictory/mismatched predicates (#635).
-- Added missing `SERVICE_QUERY_GROUP_ALIASES` (`App Service`, `Azure Container Registry`, `Azure Application Gateway`, `Azure Virtual Machines`), separated NAT Gateway catalog discovery (`Virtual Network`) from strict line-level NAT meter matching, and emitted field-specific `assertQueryAppliesToPreflight` diagnostics (#635).
-- Enabled verified same-request versioned retry evidence reuse (e.g. `02-cost-estimate-r2.json` reusing completed captures from `02-cost-estimate.json`) without resetting `request-ledger.json` (#635).
-- Documented canonical `queries[].query` keys in `apex_cost`, accepted `outputPath` fallback in `validate_estimate`, and supported `manifestPath` + `outputPath` in `render_sku_manifest` while rejecting identical resolved paths (#635).
-- Updated `cost-estimate-subagent.agent.md` to serialize `pricing_get` in small bounded cycles (mitigating `@azure/mcp@3.0.0`'s non-concurrent collection crash) and invoke `apex_cost(action="publish", ...)` instead of a repo-relative CLI path (#635).
+- Unblocked direct Retail API fallback (`fetch-retail-price-evidence.mjs`) for captured MCP attempts carrying conjunctive OData `filter` predicates across `missing_tier_metadata`, `single_non_hourly_missing_tier_metadata`, `empty_result`, and `transient_exhausted` while keeping outbound Retail API URLs filterless and rejecting disjunctive/contradictory/mismatched predicates (jonathan-vella/apex-vnext#635).
+- Added missing `SERVICE_QUERY_GROUP_ALIASES` (`App Service`, `Azure Container Registry`, `Azure Application Gateway`, `Azure Virtual Machines`), separated NAT Gateway catalog discovery (`Virtual Network`) from strict line-level NAT meter matching, and emitted field-specific `assertQueryAppliesToPreflight` diagnostics (jonathan-vella/apex-vnext#635).
+- Enabled verified same-request versioned retry evidence reuse (e.g. `02-cost-estimate-r2.json` reusing completed captures from `02-cost-estimate.json`) without resetting `request-ledger.json` (jonathan-vella/apex-vnext#635).
+- Documented canonical `queries[].query` keys in `apex_cost`, accepted `outputPath` fallback in `validate_estimate`, and supported `manifestPath` + `outputPath` in `render_sku_manifest` while rejecting identical resolved paths (jonathan-vella/apex-vnext#635).
+- Updated `cost-estimate-subagent.agent.md` to serialize `pricing_get` in small bounded cycles (mitigating `@azure/mcp@3.0.0`'s non-concurrent collection crash) and invoke `apex_cost(action="publish", ...)` instead of a repo-relative CLI path (jonathan-vella/apex-vnext#635).
 
 ## [1.2.2] - 2026-12-07
 
@@ -133,67 +142,67 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Included `lefthook` (`>=2.2.4`) in `scripts/prereqs.json` and the Windows/macOS/Linux setup scripts, and auto-run `lefthook install` during `/apex-onboard` apply when `lefthook` is available (with OS-specific install prompt when missing).
 - Added GitHub repository creation (`--create-github-repo --repo-visibility <private|public>`, defaulting to `private`) to `/apex-onboard` and `apex-onboard.mjs` when onboarding a local folder without an `origin` remote.
-- Added post-build bundled-reference validation in `build-plugins.mjs` and bundled `tools/apex-recall/docs/` under `server/docs/` (#634).
+- Added post-build bundled-reference validation in `build-plugins.mjs` and bundled `tools/apex-recall/docs/` under `server/docs/` (jonathan-vella/apex-vnext#634).
 
 ### Changed
 
 - Removed the interactive `naming_prefix` prompt from `/apex-onboard` — CAF resource prefixes and deterministic unique suffixes are automated at IaC generation time (`naming_prefix` remains an optional manual override in `.apex/defaults.json` and `--naming-prefix`).
-- Updated `one-shot-review.md` and `02-requirements.agent.md` with MCP `apex_review` / `apex_session` call shapes, mutable `sku-manifest.json` exclusion, and `rubber-duck` required top-level keys (`schema_version`, `risk_level`) (#634).
+- Updated `one-shot-review.md` and `02-requirements.agent.md` with MCP `apex_review` / `apex_session` call shapes, mutable `sku-manifest.json` exclusion, and `rubber-duck` required top-level keys (`schema_version`, `risk_level`) (jonathan-vella/apex-vnext#634).
 
 ### Fixed
 
-- Unblocked multi-pass review cycles in `apex-recall` by keying `cycle_identity` on `(step, artifact_path, review_focus)` with legacy cycle-ID fallback, fail-closed legacy split-cycle resolution in `cycle_paths()`, and attributed closure-pass acceptance in `complete_step.py` (#634).
-- Fixed `apex_iac(action="check_h2_order")` to accept `targetPath` directly and improved `validateQuestionPayload` type diagnostics while preserving unknown-key validation (#634).
-- Fixed 26 broken repo-relative schema/doc/script links across `plugins/apex/` to point to bundled `server/` assets (#634).
+- Unblocked multi-pass review cycles in `apex-recall` by keying `cycle_identity` on `(step, artifact_path, review_focus)` with legacy cycle-ID fallback, fail-closed legacy split-cycle resolution in `cycle_paths()`, and attributed closure-pass acceptance in `complete_step.py` (jonathan-vella/apex-vnext#634).
+- Fixed `apex_iac(action="check_h2_order")` to accept `targetPath` directly and improved `validateQuestionPayload` type diagnostics while preserving unknown-key validation (jonathan-vella/apex-vnext#634).
+- Fixed 26 broken repo-relative schema/doc/script links across `plugins/apex/` to point to bundled `server/` assets (jonathan-vella/apex-vnext#634).
 - Added an explicit `modules` multi-select JSON Schema example in `/apex-onboard` (`SKILL.md`) to prevent malformed `items` arrays in `ask_user` calls on GitHub Copilot App.
 
 ## [1.2.1] - 2026-12-07
 
 ### Added
 
-- Batched pricing query preparation and response capture (`prepare_queries` / `capture_responses`) with parallel fan-out in `apex_cost` (#629).
-- Per-step parent closure contract for clean `rubber-duck` reviews, eliminating redundant closeout round-trips (#630).
-- `apex_session(action="batch")` for sequential routine state-recording operations in a single MCP call (#631).
-- Step-scoped agent-driven E2E canaries with reconciliation (#632).
+- Batched pricing query preparation and response capture (`prepare_queries` / `capture_responses`) with parallel fan-out in `apex_cost` (jonathan-vella/apex-vnext#629).
+- Per-step parent closure contract for clean `rubber-duck` reviews, eliminating redundant closeout round-trips (jonathan-vella/apex-vnext#630).
+- `apex_session(action="batch")` for sequential routine state-recording operations in a single MCP call (jonathan-vella/apex-vnext#631).
+- Step-scoped agent-driven E2E canaries with reconciliation (jonathan-vella/apex-vnext#632).
 
 ### Changed
 
-- Trimmed hot-path specialist agents under 20 KB and streamlined pricing guidance to reduce workflow latency (#629, #631).
+- Trimmed hot-path specialist agents under 20 KB and streamlined pricing guidance to reduce workflow latency (jonathan-vella/apex-vnext#629, jonathan-vella/apex-vnext#631).
 
 ### Fixed
 
-- Restored agent/skill parity gates, `apex_iac` validators, and markdown link checks (#627).
-- Hardened `policy_source` promotion, review dispatch, and E2E canaries (#628).
+- Restored agent/skill parity gates, `apex_iac` validators, and markdown link checks (jonathan-vella/apex-vnext#627).
+- Hardened `policy_source` promotion, review dispatch, and E2E canaries (jonathan-vella/apex-vnext#628).
 
 ## [1.2.0] - 2026-12-05
 
 ### Added
 
-- APEX repository onboarding: interactive `/apex-onboard` skill, standalone `scripts/apex-onboard.mjs` CLI, and reusable `actions/governance-baseline` composite GitHub Action with least-privilege OIDC RBAC (#626).
+- APEX repository onboarding: interactive `/apex-onboard` skill, standalone `scripts/apex-onboard.mjs` CLI, and reusable `actions/governance-baseline` composite GitHub Action with least-privilege OIDC RBAC (jonathan-vella/apex-vnext#626).
 - Synced documentation across 43 portable skills and pinned runtime versions.
 
 ## [1.1.6] - 2026-12-05
 
 ### Fixed
 
-- Tolerated trailing `APEX_REVIEW` prompt text and whitespace-split hex SHAs during review recording (#624, #625).
+- Tolerated trailing `APEX_REVIEW` prompt text and whitespace-split hex SHAs during review recording (jonathan-vella/apex-vnext#624, jonathan-vella/apex-vnext#625).
 
 ## [1.1.5] - 2026-12-05
 
 ### Added
 
-- Read-only policy discovery allowance, Terraform local-state override, and `storage_use_azuread` support for E2E canaries (#621, #623).
+- Read-only policy discovery allowance, Terraform local-state override, and `storage_use_azuread` support for E2E canaries (jonathan-vella/apex-vnext#621, jonathan-vella/apex-vnext#623).
 
 ### Fixed
 
-- Resolved markdownlint warnings in agent and Terraform rule files (#622).
+- Resolved markdownlint warnings in agent and Terraform rule files (jonathan-vella/apex-vnext#622).
 
 ## [1.1.4] - 2026-12-05
 
 ### Added
 
-- `validate_sku_manifest` action in `apex_cost` MCP tool (#620).
-- Unified E2E bug-check, Bicep/Terraform agent-driven canaries, and self-healing runner (#618, #619).
+- `validate_sku_manifest` action in `apex_cost` MCP tool (jonathan-vella/apex-vnext#620).
+- Unified E2E bug-check, Bicep/Terraform agent-driven canaries, and self-healing runner (jonathan-vella/apex-vnext#618, jonathan-vella/apex-vnext#619).
 
 ## [1.1.3] - 2026-12-04
 
@@ -203,7 +212,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Authorized Bandwidth egress queries for Storage lines, matched deployment-to-native SKUs, and supported semicolon meter lists in retail pricing (#616).
+- Authorized Bandwidth egress queries for Storage lines, matched deployment-to-native SKUs, and supported semicolon meter lists in retail pricing (jonathan-vella/apex-vnext#616).
 
 ## [1.1.2] - 2026-12-04
 
@@ -217,29 +226,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Allowed `grant_phase` to bind `policy_source` / `azure_read_scope` recorded under the same approval `request_id` (#615).
+- Allowed `grant_phase` to bind `policy_source` / `azure_read_scope` recorded under the same approval `request_id` (jonathan-vella/apex-vnext#615).
 
 ## [1.1.1] - 2026-12-04
 
 ### Fixed
 
-- Added cross-OS hook keys (`bash`/`powershell`/`windows`/`osx`/`linux`) and handled Copilot App `toolCalls[]` plus Windows extended `cwd` paths in `pretool-guard.mjs` (#614).
+- Added cross-OS hook keys (`bash`/`powershell`/`windows`/`osx`/`linux`) and handled Copilot App `toolCalls[]` plus Windows extended `cwd` paths in `pretool-guard.mjs` (jonathan-vella/apex-vnext#614).
 
 ## [1.1.0] - 2026-12-04
 
 ### Added
 
-- MCP-native review and cost actions, slash-command skills (`/apex-start`, `/apex-resume`, `/apex-health`), and advisory `preToolUse` guardrail (`pretool-guard.mjs`) (#613).
-- Authoring-repo Lefthook pre-commit and pre-push hooks (#612).
+- MCP-native review and cost actions, slash-command skills (`/apex-start`, `/apex-resume`, `/apex-health`), and advisory `preToolUse` guardrail (`pretool-guard.mjs`) (jonathan-vella/apex-vnext#613).
+- Authoring-repo Lefthook pre-commit and pre-push hooks (jonathan-vella/apex-vnext#612).
 
 ## [1.0.1] - 2026-12-04
 
 ### Fixed
 
-- Resolved `tmpdir` `realpath` in Phase 4 lifecycle tests and tolerated Windows 8.3 short paths in `discover.py` (#611).
+- Resolved `tmpdir` `realpath` in Phase 4 lifecycle tests and tolerated Windows 8.3 short paths in `discover.py` (jonathan-vella/apex-vnext#611).
 
 ## [1.0.0] - 2026-12-04
 
 ### Added
 
-- Initial Agent Plugins 1.0.0 release (`apex@apex-plugins`): consolidated single visible `APEX` entry-point agent orchestrating 12 hidden specialist agents (`user-invocable: false`), built-in `rubber-duck` reviews, bundled offline `apex-mcp` + Python 3.15 `apex-recall`, and collision-free read-only `apex-azure-mcp` (`@azure/mcp@3.0.0`) (#610).
+- Initial Agent Plugins 1.0.0 release (`apex@apex-plugins`): consolidated single visible `APEX` entry-point agent orchestrating 12 hidden specialist agents (`user-invocable: false`), built-in `rubber-duck` reviews, bundled offline `apex-mcp` + Python 3.15 `apex-recall`, and collision-free read-only `apex-azure-mcp` (`@azure/mcp@3.0.0`) (jonathan-vella/apex-vnext#610).

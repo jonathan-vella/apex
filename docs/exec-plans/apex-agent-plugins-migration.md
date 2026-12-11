@@ -150,8 +150,8 @@ refactoring APEX.
     approved `write_probe` without disabling sandboxing.
 
 **Exit Gate:** Passed on 2026-11-30 with two approved architectural adjustments (qualified `<plugin>:<agent-stem>` IDs
-and folding the 7 A-class runtime rules into portable `skills/`). Phase 0 (`#560`) is unblocked. (Linux/macOS/WSL2-GA
-matrix cells will be validated in Phase 4 `#564`.)
+and folding the 7 A-class runtime rules into portable `skills/`). Phase 0 (`jonathan-vella/apex-vnext#560`) is unblocked. (Linux/macOS/WSL2-GA
+matrix cells will be validated in Phase 4 `jonathan-vella/apex-vnext#564`.)
 
 ---
 
@@ -166,9 +166,9 @@ runtime baselines without breaking existing CI or workflows.
 - [x] **0.4 Decouple runtime instructions from repo-dev instructions:** Mapped all 7 A-class runtime rules (to fold into portable `skills/` per Step 0) and 5 B-class runtime references to inline/move in Phase 3 (`docs/phase0-parity-inventory.md`).
 - [x] **0.5 Resolve optional `apex-diagrams` contract:** Owner decided `keep_in_core` — `apex-python-diagrams` stays inside `apex-core` (2 marketplace plugins: `apex-core` and `apex-rfi-rfp`).
 - [x] **0.6 Fix hardcoded repo-depth and cwd paths in skill scripts:** Documented exact `--deprecations-file` / `--out` / `APEX_DATA_DIR` fixes in `docs/phase0-parity-inventory.md` for Phase 3 skill migration (`apex-legacy/` kept read-only).
-- [x] **0.7 Audit `apex-recall` `--json` parity & `.gitattributes`:** Verified all 20 subcommands emit clean JSON on `stdout` with `--json` and log only to `stderr`; `.gitattributes` already preserves `agent-output/** -text` and `plugins/**/server/dist/** text eol=lf` (`#569`).
+- [x] **0.7 Audit `apex-recall` `--json` parity & `.gitattributes`:** Verified all 20 subcommands emit clean JSON on `stdout` with `--json` and log only to `stderr`; `.gitattributes` already preserves `agent-output/** -text` and `plugins/**/server/dist/** text eol=lf` (`jonathan-vella/apex-vnext#569`).
 
-**Exit Gate:** Passed on 2026-11-30 — `pytest tests/test_brownfield_plugin_split.py` passes on Python 3.15.2 against a brownfield workspace containing zero APEX repo files. Phase 1 (`#561`) is unblocked.
+**Exit Gate:** Passed on 2026-11-30 — `pytest tests/test_brownfield_plugin_split.py` passes on Python 3.15.2 against a brownfield workspace containing zero APEX repo files. Phase 1 (`jonathan-vella/apex-vnext#561`) is unblocked.
 
 ---
 
@@ -196,7 +196,7 @@ or child-process spawns.
   `tools/tests/workspace-containment.test.mjs` and `tools/tests/phase1-inprocess-modules.test.mjs`.
 
 **Exit Gate:** Passed on 2026-11-30 (`npm run test:phase1` — 6/6 passed, including arbitrary non-repo `cwd`, symlink/junction
-escapes, and Windows drive/case boundaries). Phase 2 (`#562`) is unblocked.
+escapes, and Windows drive/case boundaries). Phase 2 (`jonathan-vella/apex-vnext#562`) is unblocked.
 
 ---
 
@@ -223,7 +223,7 @@ Goal: Build a fast, offline-capable, cross-OS MCP server package under `tools/mc
     bump auto-rebuild, and `launch-azure-mcp` version-pin/Windows/Linux launch plans.
 
 **Exit Gate:** Passed on 2026-11-30 (`npm run test:all` — 6/6 Phase 1 + 3/3 Phase 2 MCP tests + strict `tsc --noEmit` +
-`esbuild` bundle). Phase 3 (`#563`) is unblocked.
+`esbuild` bundle). Phase 3 (`jonathan-vella/apex-vnext#563`) is unblocked.
 
 ---
 
@@ -258,7 +258,7 @@ Goal: Package APEX into clean, valid Agent Plugins 1.0.0 directories and `.githu
     `tools/scripts/smoke-plugin-install.mjs` (`npm run smoke:plugins`), and `tools/scripts/publish-plugin.mjs`.
 
 **Exit Gate:** Passed on 2026-11-30 (`npm run test:all` — Phase 1 + `typecheck:mcp` + `build:plugins` +
-`validate:plugins` + `test:mcp` + `smoke:plugins` all green). Phase 4 (`#564`) is unblocked.
+`validate:plugins` + `test:mcp` + `smoke:plugins` all green). Phase 4 (`jonathan-vella/apex-vnext#564`) is unblocked.
 
 ---
 
@@ -301,7 +301,7 @@ Live Azure write deployments remain separately gated behind human preview approv
 
 ### Post-Phase 5 Evolution (v1.0.0 – v1.1.1)
 
-Following the initial `v0.1.0` publish, APEX was consolidated and hardened across `#605`–`#614`:
+Following the initial `v0.1.0` publish, APEX was consolidated and hardened across `jonathan-vella/apex-vnext#605`–`jonathan-vella/apex-vnext#614`:
 
 - **Single consolidated plugin (`apex@apex-plugins`):** Merged `apex-core` and `apex-rfi-rfp` into one self-contained
   plugin (`plugins/apex/`) exposing **13 agents** (1 visible `APEX` entry point + 12 hidden specialists) and **41

@@ -1,14 +1,14 @@
-# APEX vNext — Architecture & Contributor Guide
+# APEX — Architecture & Contributor Guide
 
-Technical reference for maintaining, extending, testing, and releasing `apex@apex-plugins` from `jonathan-vella/apex-vnext`.
+Technical reference for maintaining, extending, testing, and releasing `apex@apex-plugins` from `jonathan-vella/apex`.
 
 ## 1. System Architecture
 
-`apex-vnext` packages APEX into a deterministic **Agent Plugins 1.0.0** payload (`dist/plugins/`) with zero runtime `node_modules` dependencies in target workspaces.
+`jonathan-vella/apex` packages APEX into a deterministic **Agent Plugins 1.0.0** payload (`dist/plugins/`) with zero runtime `node_modules` dependencies in target workspaces.
 
 ```mermaid
 flowchart TB
-    subgraph Authoring["apex-vnext (Authoring Repo)"]
+    subgraph Authoring["jonathan-vella/apex (Authoring Repo)"]
         M["Plugin Source<br/>plugins/apex/{agents,skills,hooks,data,README.md} · .github/plugin/marketplace.json"]
         T["Runtime Tooling & Action<br/>tools/mcp-servers/apex-mcp · tools/scripts · tools/schemas · actions/governance-baseline"]
         P["Bundled Python<br/>tools/apex-recall"]
@@ -92,5 +92,5 @@ What `test:all` runs in order:
 
 - **Git hooks (`lefthook.yml`):** Installed automatically via `npm ci` (`prepare`). `pre-commit` runs `typecheck:mcp`, `validate-plugin.sh`, and `test:phase1`; `pre-push` runs `npm run test:all`. Keep `lefthook.yml` `run:` lines single-line with no double quotes for Windows compatibility.
 - **Edit plugin assets directly in `plugins/apex/`:** Agents, skills, hooks, and static data live directly under `plugins/apex/`.
-- **Plugin docs live in `docs/plugin/`:** Edit `docs/plugin/README.md` and `docs/plugin/USER-GUIDE.md` in `apex-vnext`. `build-plugins.mjs` packages them into `dist/plugins/`, and `publish-plugin.mjs` publishes them to `jonathan-vella/apex-plugins`.
+- **Plugin docs live in `docs/plugin/`:** Edit `docs/plugin/README.md` and `docs/plugin/USER-GUIDE.md` in `jonathan-vella/apex`. `build-plugins.mjs` packages them into `dist/plugins/`, and `publish-plugin.mjs` publishes them to `jonathan-vella/apex-plugins`.
 - **Version bumps:** Keep `version` synchronized across `package.json`, `.github/plugin/marketplace.json`, and `plugins/apex/plugin.json` (`validate:plugins` enforces exact parity).

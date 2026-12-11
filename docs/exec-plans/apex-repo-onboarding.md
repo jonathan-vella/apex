@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State**: Completed (Merged in `#626`, shipped in `apex@apex-plugins` **v1.2.0**; default action ref upgraded to 40-char peeled commit SHA in `#648`)
+- **State**: Completed (Merged in `jonathan-vella/apex-vnext#626`, shipped in `apex@apex-plugins` **v1.2.0**; default action ref upgraded to 40-char peeled commit SHA in `jonathan-vella/apex-vnext#648`)
 - **Owner**: Jonathan Vella ([@jonathan-vella](https://github.com/jonathan-vella)) with GitHub Copilot
 - **Created**: 2026-12-05
 - **Updated**: 2026-12-05 (Completed & published in `v1.2.0`)
