@@ -1,7 +1,7 @@
 # Azure App Service — Reliability Reference
 
 Assessment rules for App Service plans and web apps. The commands here are read-only. Record gaps as findings
-and hand the target settings to the IaC owner (06b/06t).
+and hand the target settings to the IaC owner (`apex:codegen`).
 
 ## Supported Plans & Zone Redundancy
 

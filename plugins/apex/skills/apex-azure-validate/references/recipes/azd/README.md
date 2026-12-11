@@ -159,6 +159,7 @@ azd env set MANAGED_IDENTITY_CLIENT_ID (az identity list --resource-group $rgNam
 ## References
 
 - [Environment Setup](environment.md)
+- [Aspire Validation](aspire.md) (including [scripts/set-aspire-aca-env.sh](scripts/set-aspire-aca-env.sh) / [scripts/set-aspire-aca-env.ps1](scripts/set-aspire-aca-env.ps1))
 - [Error Handling](./errors.md)
 
 ## Next

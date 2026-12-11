@@ -22,6 +22,9 @@ These errors occur **during** `azd up` execution:
 | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
 | `PrincipalId '...' has type 'ServicePrincipal', which is different from specified PrincipalType 'User'` | A template assigns roles to the deploying identity with `principalType: 'User'`, but CI/CD deploys as a service principal | See [Principal Type Mismatch](#principal-type-mismatch) |
 | `Operation expired` or a Container App revision timeout (about 900 s)                             | The app's managed identity doesn't have `AcrPull` on the registry yet | See [Container App Revision Timeout](#container-app-revision-timeout) |
+| `ImagePullBackOff` or `azd up` hangs during provision for Container Apps                          | Container App references an image that doesn't exist in ACR yet | See [Container Apps Bootstrap Problem](#container-apps-bootstrap-problem) |
+| `unauthorized: authentication required` on `docker push` to ACR                                   | ACR auth token expired or scoped incorrectly                  | See [ACR Authentication Failures](#acr-authentication-failures) |
+| `Invalid value for variable ... "{{ .Env.AZURE_ENV_NAME }}"`                                      | Go-style `{{ .Env.* }}` template strings in Terraform `.tfvars.json` | See [Unresolved Terraform Template Variables](#unresolved-terraform-template-variables) |
 
 ## Principal Type Mismatch
 
@@ -122,6 +125,28 @@ azd deploy --no-prompt
 ```
 
 > 💡 **Tip:** This issue is specific to Aspire limited mode. Manually setting these environment variables after `azd provision` is the recommended workaround.
+
+## Container Apps Bootstrap Problem
+
+**Symptom:** `azd up` hangs or fails during provisioning with `ImagePullBackOff`, or the Container App cannot start because the referenced image doesn't exist in ACR yet.
+
+**Cause:** The IaC creates the Container App referencing an ACR image before `azd deploy` builds and pushes it.
+
+**Resolution:** Use a two-phase deployment (`azd provision --no-prompt` with a public placeholder image such as `mcr.microsoft.com/azuredocs/containerapps-helloworld:latest`, wait for `AcrPull` propagation, then `azd deploy --no-prompt`). Do **not** keep polling a hanging `azd up`.
+
+## ACR Authentication Failures
+
+**Symptom:** `docker push` fails with `unauthorized: authentication required` even after `az acr login` succeeds.
+
+**Resolution:** Prefer `azd deploy` over manual `docker push` (azd handles Entra ACR authentication automatically). If pushing manually, re-authenticate via Entra (`az acr login --name <acr-name>`) and verify the caller holds `AcrPush` on the registry. Do not enable ACR admin credentials in governed environments.
+
+## Unresolved Terraform Template Variables
+
+**Symptom:** Terraform receives literal Go-style template strings (e.g., `"{{ .Env.AZURE_ENV_NAME }}"`) during `azd provision`.
+
+**Cause:** `azd` substitutes `${VAR}` in `main.tfvars.json` via envsubst, whereas Go-style `{{ .Env.* }}` expressions are only interpolated in `azure.yaml`.
+
+**Resolution:** Return to the IaC owner (**apex-azure-prepare** / `apex:codegen`) to replace `{{ .Env.VAR }}` with `${VAR}` in `main.tfvars.json` (or `TF_VAR_*` environment variables), ensure `variables.tf` declares all variables, and re-run **apex-azure-validate** before deploying.
 
 ## Retry
 

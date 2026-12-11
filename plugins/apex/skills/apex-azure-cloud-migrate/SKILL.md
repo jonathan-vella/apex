@@ -7,7 +7,7 @@ description: '**WORKFLOW SKILL** — Assess and migrate cross-cloud workloads to
 license: MIT
 metadata:
   author: Microsoft
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Azure Cloud Migrate
@@ -46,10 +46,10 @@ adapt the AWS-Lambda assessment workflow as a template.
 | AWS Elastic Beanstalk | Azure App Service | [beanstalk-to-app-service.md](references/services/app-service/beanstalk-to-app-service.md) |
 | Heroku | Azure App Service | [heroku-to-app-service.md](references/services/app-service/heroku-to-app-service.md) |
 | Google App Engine | Azure App Service | [app-engine-to-app-service.md](references/services/app-service/app-engine-to-app-service.md) |
-| AWS Fargate (ECS) | Azure Container Apps | [fargate-to-container-apps.md](references/services/container-apps/fargate-to-container-apps.md) |
-| Kubernetes (GKE, EKS, self-hosted) | Azure Container Apps | [k8s-to-container-apps.md](references/services/container-apps/k8s-to-container-apps.md) |
-| GCP Cloud Run | Azure Container Apps | [cloudrun-to-container-apps.md](references/services/container-apps/cloudrun-to-container-apps.md) |
-| Spring Boot (Azure Spring Apps, VMs) | Azure Container Apps | [spring-apps-to-aca.md](references/services/container-apps/spring-apps-to-aca.md) |
+| AWS Fargate (ECS) | Azure Container Apps | [fargate-to-container-apps.md](references/services/container-apps/fargate-to-container-apps.md) · [fargate-deployment-guide.md](references/services/container-apps/fargate-deployment-guide.md) |
+| Kubernetes (GKE, EKS, self-hosted) | Azure Container Apps | [k8s-to-container-apps.md](references/services/container-apps/k8s-to-container-apps.md) · [deployment-guide.md](references/services/container-apps/deployment-guide.md) |
+| GCP Cloud Run | Azure Container Apps | [cloudrun-to-container-apps.md](references/services/container-apps/cloudrun-to-container-apps.md) · [cloudrun-deployment-guide.md](references/services/container-apps/cloudrun-deployment-guide.md) |
+| Spring Boot (Azure Spring Apps, VMs) | Azure Container Apps | [spring-apps-to-aca.md](references/services/container-apps/spring-apps-to-aca.md) · [spring-deployment-guide.md](references/services/container-apps/spring-deployment-guide.md) |
 
 App Service scenarios share [assessment](references/services/app-service/assessment.md),
 [code migration](references/services/app-service/code-migration.md) and

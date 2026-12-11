@@ -108,6 +108,7 @@ confirms `variables.tf` declares every variable. Re-run validation afterwards.
 ## References
 
 - [Error handling](./errors.md)
+- Automated preflight runner: [scripts/validate-terraform.sh](scripts/validate-terraform.sh) / [scripts/validate-terraform.ps1](scripts/validate-terraform.ps1) (`./scripts/validate-terraform.sh infra/terraform/<project>`)
 
 ## Next
 

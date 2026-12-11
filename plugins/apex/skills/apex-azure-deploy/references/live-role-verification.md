@@ -55,6 +55,20 @@ Use the service-to-role mapping in
 | Missing role                         | No assignment for the identity on the target resource    |
 | Stale role from a previous identity  | Roles on an old principal ID, none on the current one    |
 
+## Decision Tree
+
+```
+Resources provisioned?
+├── No → Skip live check (nothing to query yet)
+└── Yes → For each app identity:
+    ├── Query role assignments on target resources
+    ├── Compare against expected roles from plan
+    │   ├── All roles present and correct → ✅ Pass
+    │   ├── Missing roles → ❌ Fail — report to IaC owner and redeploy
+    │   └── Wrong scope or generic roles → ⚠️ Warning — fix in IaC and redeploy
+    └── Record results in deployment verification
+```
+
 ## Report
 
 Record `Pass` or `Fail` with the commands and results. Fixes go into the IaC

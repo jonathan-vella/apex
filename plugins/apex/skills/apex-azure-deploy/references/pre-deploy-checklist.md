@@ -151,6 +151,22 @@ azd env get-value AZURE_SUBSCRIPTION_ID
 azd env get-value AZURE_LOCATION
 ```
 
+## Step 7a: Verify Terraform Variable Resolution (AZD+Terraform Only)
+
+> ⚠️ **MANDATORY for azd+Terraform projects.** Skip this step for Bicep or pure Terraform deployments.
+
+Before running `azd up`, verify no Go-style template variables exist in Terraform files (`azd` only substitutes `${VAR}` in `main.tfvars.json`, not `{{ .Env.* }}`):
+
+```bash
+# Fail if Go-style template variables found in Terraform files
+if grep -rn '{{ *\.Env\.' infra/terraform/<project>/ --include='*.tf' --include='*.tfvars.json'; then
+  echo "ERROR: Unresolved Go-style template variables found"
+  exit 1
+fi
+```
+
+If found, report to preparation/IaC owner to replace `{{ .Env.VAR }}` with `${VAR}` in `main.tfvars.json` (or `TF_VAR_*` env vars) and re-run **apex-azure-validate**.
+
 ## Step 8: Complete Service Checks Before Handoff
 
 Complete the service-specific checks below and verify that approval still covers these exact artifacts and target.
@@ -197,10 +213,25 @@ When a Container App pulls from Azure Container Registry with a managed identity
 confirm the IaC declares `AcrPull` on the registry with
 `principalType: 'ServicePrincipal'`, then deploy in two phases:
 
-1. `azd provision --no-prompt` (the app starts from a placeholder image).
-2. Confirm `AcrPull` has propagated with the read-only check in
-   [Container App Revision Timeout](recipes/azd/errors.md#container-app-revision-timeout).
-3. `azd deploy --no-prompt`.
+1. `azd provision --no-prompt` (the app starts from a placeholder image such as `mcr.microsoft.com/azuredocs/containerapps-helloworld:latest`).
+2. Poll until `AcrPull` has propagated (up to 5 minutes; see also [Container App Revision Timeout](recipes/azd/errors.md#container-app-revision-timeout)):
+
+   ```bash
+   PRINCIPAL_ID=$(az containerapp identity show --name <app-name> --resource-group rg-<env-name> --query principalId -o tsv)
+   ACR_ID=$(az acr show --name <acr-name> --resource-group rg-<env-name> --query id -o tsv)
+   for attempt in 1 2 3 4 5; do
+     ROLE=$(az role assignment list --scope "$ACR_ID" --assignee-object-id "$PRINCIPAL_ID" \
+       --query "[?roleDefinitionName=='AcrPull'].roleDefinitionName" -o tsv 2>/dev/null)
+     if printf '%s\n' "$ROLE" | grep -qx 'AcrPull'; then
+       echo "AcrPull role confirmed."
+       break
+     fi
+     [ "$attempt" -eq 5 ] && { echo "AcrPull role not found after 5 minutes."; exit 1; }
+     sleep 60
+   done
+   ```
+
+3. `azd deploy --no-prompt` (or for pure Terraform: `az acr build`, `az containerapp registry set --identity system`, and `az containerapp update`).
 
 APEX deploy agents apply the same order inside their already-approved phases; the
 check adds no approval gate.

@@ -37,6 +37,20 @@ For each row in the result, dispatch to the matching service reference:
 - `microsoft.web/serverfarms` (other kinds) → App Service reference
 - `microsoft.app/managedenvironments` → _planned (Container Apps)_ — surface in the discovery summary, do not deep-dive
 
+> **Assess storage redundancy alongside compute:** Zone-redundant compute backed by LRS/GRS storage still suffers downtime in a zone failure. Always pair compute checks with [storage-redundancy-checks.md](storage-redundancy-checks.md) during Phase 2 so both gaps surface in one checklist (compute ZR is a fast in-place IaC change, whereas LRS→ZRS storage migration takes hours to days and is sequenced separately by the IaC owner).
+
+To verify compute zone redundancy for a specific resource group:
+
+```bash
+az graph query -q "
+Resources
+| where resourceGroup =~ '<rg>'
+| where type =~ 'microsoft.web/serverfarms' or type =~ 'microsoft.app/managedenvironments'
+| extend zoneRedundant = tobool(properties.zoneRedundant)
+| project name, type, zoneRedundant
+" --query "data[]" -o json
+```
+
 ## Regions Supporting Availability Zones
 
 ```bash

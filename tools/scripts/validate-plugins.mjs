@@ -11,7 +11,7 @@
  * - Zero unprefixed `azure-mcp/*` references or retired agent/skill IDs
  * - Adversarial reviews delegated to built-in read-only `rubber-duck`
  * - Zero `com.github.copilot/rules/` directory (Step 0 adjustment: 7 A-class rules folded into portable `skills/`)
- * - All 36 portable skills (`28` auto-loaded domain/engine + `8` user-invocable `/apex-*` workflows) pass `@microsoft/vally@0.20.0` `spec-compliance` + `valid-refs`
+ * - All 41 portable skills (`33` auto-loaded domain/engine + `8` user-invocable `/apex-*` workflows) pass `@microsoft/vally@0.20.0` `spec-compliance` + `valid-refs`
  * - Full bundled server closure (`server/dist/{index,launch-azure-mcp}.mjs`, `server/{scripts,data,schemas,docs,python}`), `LICENSE`, `plugins/apex/README.md`, and LF line endings
  */
 
@@ -90,7 +90,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
     check(!fs.existsSync(path.join(pDir, "com.github.copilot/rules")), `${pluginName} must not ship com.github.copilot/rules/ (Step 0 adjustment)`);
 
-    // Validate skills/*/SKILL.md (36 consolidated portable skills: 28 auto-loaded domain/engine + 8 slash workflows)
+    // Validate skills/*/SKILL.md (41 consolidated portable skills: 33 auto-loaded domain/engine + 8 slash workflows)
     const ALLOWED_USER_INVOCABLE_SKILLS = new Set([
       "apex-adapt-archetype",
       "apex-github-operations",
@@ -105,7 +105,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     check(fs.existsSync(skillsDir), `${pluginName} missing skills/ directory`);
     if (fs.existsSync(skillsDir)) {
       const skillDirs = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory());
-      check(skillDirs.length === 36, `Expected 36 portable skills in ${pluginName}/skills/, found ${skillDirs.length}`);
+      check(skillDirs.length === 41, `Expected 41 portable skills in ${pluginName}/skills/, found ${skillDirs.length}`);
       for (const retiredSkill of [
         "apex-context-management",
         "apex-debug-log-export",
@@ -511,7 +511,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     for (const f of walkSkillsMd(apexSkillsDir)) {
       const rel = path.relative(coreDir, f).replaceAll("\\", "/");
       const raw = fs.readFileSync(f, "utf8");
-      check(!/(?<!apex-)azure-mcp\/[a-z0-9_*-]+/.test(raw), `Skill file ${rel} still contains unprefixed azure-mcp/ reference`);
+      check(!/(?<!apex-)azure-mcp\/[a-z0-9_*-]+|\bmcp_azure_mcp_[a-z0-9_-]+\b/.test(raw), `Skill file ${rel} still contains unprefixed azure-mcp/ or mcp_azure_mcp_ reference`);
       if (!HASHED_REVIEW_CONTRACTS.has(rel)) {
         check(!/\b(?:python3?|node|bash|sh)\s+\.github\/skills\//i.test(raw), `Skill file ${rel} invokes repo-local .github/skills/ script (use apex-mcp tool or $PLUGIN_ROOT/skills/...)`);
         check(!/\b(?:python3?|node|bash|sh)\s+tools\/scripts\//i.test(raw), `Skill file ${rel} invokes repo-local tools/scripts/ command (use apex-mcp tool or $PLUGIN_ROOT/server/...)`);
@@ -613,8 +613,8 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       `@microsoft/vally reported discovery errors: ${JSON.stringify(vallyRes.discoveryErrors)}`,
     );
     check(
-      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 36,
-      `Expected @microsoft/vally to evaluate 36 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
+      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 41,
+      `Expected @microsoft/vally to evaluate 41 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
     );
     for (const sr of vallyRes.skillResults ?? []) {
       if (!sr.passed) {

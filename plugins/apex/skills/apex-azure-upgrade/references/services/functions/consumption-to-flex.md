@@ -64,7 +64,7 @@ Run all checks from [assessment.md](assessment.md). Automated eligibility check 
 az functionapp flex-migration list
 ```
 
-Windows Consumption apps don't appear in that output. List them with Resource Graph:
+Windows Consumption apps don't appear in that output. List them with Resource Graph, and run the read-only [Source Code Windows Dependency Scan](dependency-scan.md) to flag Win32/COM/registry/RID/PowerShell blockers before targeting Linux Flex Consumption:
 
 ```bash
 az graph query -q "resources | where type == 'microsoft.web/sites' | where ['kind'] == 'functionapp' \

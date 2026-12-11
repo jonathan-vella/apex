@@ -54,8 +54,7 @@ Recommended library for integrating with the Microsoft identity platform:
 - Python — `msal`
 
 Examples: [`references/console-app-example.md`](references/console-app-example.md).
-SDK quick references in `references/sdk/`: Azure Identity for Rust and the Functions authentication-events
-extension for .NET. Azure Identity for other languages lives in `apex-azure-deploy/references/sdk/`.
+SDK quick references in `references/sdk/`: Azure Identity (`.NET`, `Java`, `Python`, `TypeScript`, `Rust`), Key Vault (`Python`, `TypeScript`), and the Functions authentication-events extension for `.NET`.
 
 ## Security Best Practices
 

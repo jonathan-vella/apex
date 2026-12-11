@@ -76,3 +76,4 @@ For common errors (`ExtensionNotFound`, `BadRequest`, `QuotaExceeded`,
 | `references/troubleshooting.md`       | Common errors and unsupported providers                     |
 | `references/resource-name-mapping.md` | ARM-to-quota resource name mapping and discovery            |
 | `references/sku-availability.md`      | SKU availability by region and zone, statuses and helper    |
+| `scripts/check-quota.sh` · `scripts/check-quota.ps1` | Read-only limit + usage + available capacity table runner |

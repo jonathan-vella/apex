@@ -17,6 +17,14 @@ Maintain a `migration-status.md` file in the output directory (`<source-folder>-
 
 Update status: ⬜ Not Started → 🔄 In Progress → ✅ Complete → ❌ Failed
 
+## User Progress Updates
+
+During long-running operations, proactively report progress:
+
+1. **Resource-level status table** — Poll `az resource list` or `az deployment operation group list` and show per-resource status (`✅ Created` / `🔄 Provisioning` / `⬜ Waiting`).
+2. **Explain slow steps** — Note when VNet integration or internal load balancers take 3–5 minutes.
+3. **Announce phase transitions** — Clearly state when moving across assess → migrate → hand off.
+
 ## Error Handling
 
 | Error                                  | Cause                                                | Remediation                                                                                           |

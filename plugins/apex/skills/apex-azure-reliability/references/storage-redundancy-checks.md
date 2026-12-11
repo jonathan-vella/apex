@@ -93,7 +93,7 @@ Resources
 
 ## Target Settings For The IaC Owner
 
-Record the target replication as a finding; the change ships through IaC (06b/06t), not from this skill.
+Record the target replication as a finding; the change ships through IaC (`apex:codegen`), not from this skill.
 
 | Finding | Target | AVM Bicep (`avm/res/storage/storage-account`) | Terraform |
 |---|---|---|---|

@@ -93,6 +93,7 @@ See [Policy Validation Guide](../../policy-validation.md) for instructions on re
 ## References
 
 - [Error handling](./errors.md)
+- Automated preflight runner: [../scripts/validate-deployment.sh](../scripts/validate-deployment.sh) / [../scripts/validate-deployment.ps1](../scripts/validate-deployment.ps1) (`--template infra/bicep/<project>/main.bicep`)
 
 ## Next
 

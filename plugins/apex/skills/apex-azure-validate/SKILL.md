@@ -7,7 +7,7 @@ description: "**WORKFLOW SKILL** — Pre-deployment validation for Azure: config
 license: MIT
 metadata:
   author: Microsoft
-  version: "1.0.0"
+  version: "1.2.5"
 ---
 
 # Azure Validate
@@ -109,17 +109,18 @@ project's IaC tool.
 ## APEX-Specific References
 
 - [InfraOps Preflight Validation](references/infraops-preflight.md) — CLI auth checks, known issues, governance-to-code mapping, stop rules
-- [Role Assignment Verification](references/role-verification.md) — report-only role review; APEX findings return to 06b/06t
+- [Role Assignment Verification](references/role-verification.md) — report-only role review; APEX findings return to `apex:codegen`
   > If any validation failed, fix the issues and re-run apex-azure-validate before proceeding.
 
 ## Reference Index
 
 Load these on demand — do NOT read all at once:
 
-| Reference                           | When to Load        |
-| ----------------------------------- | ------------------- |
-| `../apex-azure-prepare/references/global-rules.md` | Global Rules        |
-| `references/infraops-preflight.md`  | Infraops Preflight  |
-| `references/policy-validation.md`   | Policy Validation   |
-| `references/region-availability.md` | Region Availability |
-| `references/role-verification.md`   | Role Verification   |
+| Reference                                  | When to Load                          |
+| ------------------------------------------ | ------------------------------------- |
+| `../apex-azure-prepare/references/global-rules.md` | Global Rules                   |
+| `references/aspire-functions-secrets.md`   | .NET Aspire + Azure Functions Secrets |
+| `references/infraops-preflight.md`         | InfraOps Preflight                    |
+| `references/policy-validation.md`          | Policy Validation                     |
+| `references/region-availability.md`        | Region Availability                   |
+| `references/role-verification.md`          | Role Verification                     |

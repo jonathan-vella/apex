@@ -79,6 +79,15 @@ deployment-time access. Likewise, price only project-deployed billable Azure res
 (never subscription/management-group Defender plans, external policy-owned Log Analytics workspaces, email
 notification sub-meters, or free control-plane constructs).
 
+## Cross-Resource Property & Pairing Checks
+
+Verify connected resources satisfy these pairing rules before freezing the design:
+
+- **SKU & Tier Compatibility**: Public IP SKU matches Load Balancer SKU (Standard); App Service Plan tier supports required features (VNet integration ≥ Basic, slots ≥ Standard, isolation ≥ Isolated v2); Redis tier matches VNet/clustering needs; SQL DTU Basic/Standard never paired with zone redundancy (use GP/BC vCore or Premium).
+- **Subnets & Delegations**: Exclusive subnets are never shared; App Service VNet Integration subnet is distinct from Private Endpoint subnet; `GatewaySubnet` has **no** NSG while `AzureBastionSubnet` has its required NSG; minimum CIDRs hold (`/26` Firewall/Bastion, `/27` Gateway/ACA Workload Profiles, `/23` ACA Consumption-only).
+- **Storage & CMK Pairing**: Functions host storage uses `StorageV2` (`Standard_ZRS`/`GZRS` when compute is zone-redundant, never network-locked on Y1 Consumption); VM boot diagnostics never uses Premium/ZRS storage; CMK at resource creation uses a **user-assigned** managed identity against a Key Vault with both `enableSoftDelete: true` and `enablePurgeProtection: true`.
+- **Cosmos DB & AKS Networking**: Cosmos DB never combines multi-region writes with `Strong` consistency, nor multi-region with Serverless; AKS pod/service CIDRs never overlap VNet/peered/gateway ranges or reserved ranges (`169.254.0.0/16`, `172.30.0.0/16`, `172.31.0.0/16`, `192.0.2.0/24`), and CNI Overlay is never paired with availability sets or DCsv2 VMs.
+
 ## WAF scoring table format
 
 Illustrative structure only; compute every score and confidence from project evidence, never from examples.

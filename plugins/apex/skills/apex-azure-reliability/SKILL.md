@@ -3,11 +3,11 @@ name: apex-azure-reliability
 user-invocable: false
 disable-model-invocation: false
 argument-hint: "resource group, subscription or app name to assess"
-description: '**ANALYSIS SKILL** — Read-only reliability assessment for App Service and Azure Functions: zone redundancy, ZRS storage, health probes and multi-region failover. WHEN: "assess reliability", "zone redundant", "multi-region failover", "single points of failure", "disaster recovery readiness". DO NOT USE FOR: fixes or deploys (06b/06t), troubleshooting (apex-azure-diagnostics).'
+description: '**ANALYSIS SKILL** — Read-only reliability assessment for App Service and Azure Functions: zone redundancy, ZRS storage, health probes and multi-region failover. WHEN: "assess reliability", "zone redundant", "multi-region failover", "single points of failure", "disaster recovery readiness". DO NOT USE FOR: fixes or deploys (apex:codegen), troubleshooting (apex-azure-diagnostics).'
 license: MIT
 metadata:
   author: Microsoft
-  version: "1.1.1"
+  version: "1.2.0"
 ---
 
 # Azure Reliability Assessment
@@ -15,7 +15,7 @@ metadata:
 Adapted from upstream `azure-reliability`. This skill assesses the reliability
 posture of deployed **App Service** and **Azure Functions** resources and returns
 findings. It never changes resources, patches IaC or deploys: fixes flow through
-IaC Planner and 06b/06t.
+`apex:iac-planner` and `apex:codegen`.
 
 ## Quick Reference
 
@@ -29,11 +29,11 @@ IaC Planner and 06b/06t.
 
 ## MCP Tools
 
-| Tool                                   | Purpose                                             |
-| -------------------------------------- | --------------------------------------------------- |
-| `mcp_azure-mcp_extension_cli_generate` | Generate read-only `az` commands for resource queries |
-| `mcp_azure-mcp_subscription_list`      | List available subscriptions                        |
-| `mcp_azure-mcp_group_list`             | List resource groups                                |
+| Tool                              | Purpose                                                       |
+| --------------------------------- | ------------------------------------------------------------- |
+| `apex-azure-mcp-subscription_list` | List available subscriptions                                  |
+| `apex-azure-mcp-group_list`       | List resource groups                                          |
+| `apex-azure-mcp-documentation`    | Microsoft Learn reliability guidance (`learn: false`)         |
 
 ## Rules
 

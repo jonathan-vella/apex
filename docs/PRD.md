@@ -44,7 +44,7 @@ Zero legacy formats, zero deprecated APIs, zero preview/beta dependencies (basel
 
 1. **Single Consolidated Marketplace Plugin (`jonathan-vella/apex-plugins` & `github/awesome-copilot`):**
    - `apex`: Self-contained APEX workflow (**1 visible `APEX` entry-point agent + 12 hidden unnumbered specialist
-     agents = 13 agents**, built-in read-only `rubber-duck` reviews, **36 portable skills** — `28` auto-loaded
+     agents = 13 agents**, built-in read-only `rubber-duck` reviews, **41 portable skills** — `33` auto-loaded
      domain/engine skills including folded A-class runtime rules and `apex-python-diagrams` + `8` user-invocable
      `/apex-*` workflows: `/apex-start`, `/apex-resume`, `/apex-onboard`, `/apex-waf-assess`, `/apex-health`,
      `/apex-rfi-rfp`, `/apex-github-operations`, `/apex-adapt-archetype` — plus `apex-mcp`, `apex-azure-mcp`,

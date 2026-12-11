@@ -1,7 +1,7 @@
 # Azure Functions — Reliability Reference
 
 Assessment rules for Function App plans. The commands here are read-only. Record gaps as findings and hand the
-target settings to the IaC owner (06b/06t).
+target settings to the IaC owner (`apex:codegen`).
 
 ## Supported Plans & Zone Redundancy
 

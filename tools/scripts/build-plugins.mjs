@@ -5,7 +5,7 @@
  * Builds `dist/plugins/` with:
  * - `.github/plugin/marketplace.json`
  * - `README.md`, `CHANGELOG.md`, & `docs/USER-GUIDE.md`
- * - `plugins/apex/` (manifests, 13 consolidated agents, 36 portable skills,
+ * - `plugins/apex/` (manifests, 13 consolidated agents, 41 portable skills,
  *   advisory `preToolUse` hook, bundled `apex-mcp` & `launch-azure-mcp.mjs`,
  *   bundled standalone CLI scripts, runtime data, schemas, and Python 3.15
  *   `apex_recall` + governance scripts)
@@ -43,6 +43,7 @@ const TEXT_EXTENSIONS = new Set([
   ".tfvars",
   ".sql",
   ".svg",
+  ".jq",
 ]);
 
 function isTextFile(filePath) {

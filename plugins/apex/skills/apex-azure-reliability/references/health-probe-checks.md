@@ -8,12 +8,15 @@ Health probes enable automated failover and recovery. Without them, load balance
 
 This file covers **global / platform-level** probe checks (Azure Front Door, Traffic Manager, Application Insights connectivity). For service-specific health-probe checks and target settings, see:
 
-| Service | Reference |
-|---|---|
-| Azure App Service | [services/app-service/reliability.md](services/app-service/reliability.md) |
-| Azure Functions | [services/functions/reliability.md](services/functions/reliability.md) |
+| Service | Mechanism | Reference |
+|---|---|---|
+| Azure App Service (Basic / Standard / Premium / Isolated) | `siteConfig.healthCheckPath` (platform health check) | [services/app-service/reliability.md](services/app-service/reliability.md) |
+| Azure Functions Premium / Dedicated | `siteConfig.healthCheckPath` (platform health check) | [services/functions/reliability.md](services/functions/reliability.md) |
+| Azure Functions Flex Consumption (FC1) / Consumption (Y1) | HTTP-triggered `/api/health` function in **app code** (`healthCheckPath` unsupported) | [services/functions/reliability.md](services/functions/reliability.md) |
+| Azure Front Door | `healthProbeSettings` on origin group | Checked below |
+| Traffic Manager | `monitorConfig` on profile | Checked below |
 
-> Azure Container Apps per-service references are planned upstream but not yet shipped.
+> Azure Container Apps (`liveness` / `readiness` probes) per-service references are planned upstream but not yet shipped.
 
 > **⚠️ Output format:** Use `--query "data[]" -o json` for `az graph query`. Standard `az afd` / `az network traffic-manager` commands work fine with `-o table`.
 
@@ -79,4 +82,4 @@ For the `Multi-region failover` row of the assessment table:
 - ⚠️ Partial — global load balancer exists but has no health probe configured (manual failover only)
 - ❌ — no global load balancer
 
-Per-service `Health probes` row reporting for Azure Functions is documented in [services/functions/reliability.md](services/functions/reliability.md). App Service and Container Apps per-service reporting is planned but not yet available.
+Per-service `Health probes` row reporting is documented in [services/app-service/reliability.md](services/app-service/reliability.md) and [services/functions/reliability.md](services/functions/reliability.md). Container Apps per-service reporting is planned but not yet available.

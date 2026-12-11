@@ -7,7 +7,7 @@ description: "**WORKFLOW SKILL** — Execute Azure deployments (azd up, azd depl
 license: MIT
 metadata:
   author: Microsoft
-  version: "1.0.5"
+  version: "1.2.2"
 ---
 
 # Azure Deploy
@@ -37,7 +37,7 @@ Activate this skill when user wants to:
 
 > **Scope**: deployments only. For app/infra creation use **apex-azure-prepare**.
 > APIM/AI gateway infra changes: see
-> [APIM docs](https://learn.microsoft.com/azure/api-management/get-started-create-service-instance).
+> [APIM docs](https://learn.microsoft.com/azure/api-management/get-started-create-service-instance). For AI Gateway governance policies, use **apex-azure-aigateway**.
 
 ## Rules
 
@@ -104,7 +104,7 @@ Load these on demand — do NOT read all at once:
 
 | Reference                            | When to Load         |
 | ------------------------------------ | -------------------- |
-| `../apex-entra-app-registration/references/auth-best-practices.md` | Auth Best Practices  |
+| `references/auth-best-practices.md`  | Auth Best Practices  |
 | `references/global-rules.md`         | Global Rules         |
 | `references/live-role-verification.md` | Live Role Verification |
 | `references/pre-deploy-checklist.md` | Pre Deploy Checklist |

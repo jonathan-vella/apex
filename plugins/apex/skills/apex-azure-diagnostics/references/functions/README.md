@@ -79,3 +79,10 @@ az rest --method get \
 ```
 
 Compare deployment timestamps against when errors started appearing in App Insights to identify if a deployment caused the issue.
+
+---
+
+## Trigger, Binding & Durable Functions Guides
+
+- [Trigger & Binding Troubleshooting](triggers.md) — HTTP, Timer, Blob (EventGrid vs polling), Service Bus, Event Hubs, and Cosmos DB triggers
+- [Durable Functions Troubleshooting](durable.md) — Stuck orchestrations, EternalOrchestration warnings, DTS vs Storage hub diagnostics, and activity timeouts

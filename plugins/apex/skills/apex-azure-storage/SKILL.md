@@ -126,5 +126,5 @@ Load these on demand — do NOT read all at once:
 
 | Reference                           | When to Load        |
 | ----------------------------------- | ------------------- |
-| `../apex-entra-app-registration/references/auth-best-practices.md` | Auth Best Practices |
+| `references/auth-best-practices.md` | Auth Best Practices |
 | `references/sdk-usage.md`           | Sdk Usage           |

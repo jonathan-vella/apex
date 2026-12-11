@@ -258,14 +258,23 @@ test("topology_render.py builtin layout renders nested groups, non-overlapping t
   assert.match(svgText, /data-apex-role="zone"/);
 });
 
-test("skill inventory count (36), retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
+test("skill inventory count (41), retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
   const skillsDir = path.join(REPO_ROOT, "plugins/apex/skills");
   const skillNames = fs
     .readdirSync(skillsDir, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
-  assert.equal(skillNames.length, 36);
-  assert.equal(skillNames.includes("apex-adapt-archetype"), true);
+  assert.equal(skillNames.length, 41);
+  for (const expectedNew of [
+    "apex-adapt-archetype",
+    "apex-airunway-aks-setup",
+    "apex-azure-aigateway",
+    "apex-discover-skills",
+    "apex-entra-agent-id",
+    "apex-microsoft-foundry",
+  ]) {
+    assert.equal(skillNames.includes(expectedNew), true, `Missing expected skill: ${expectedNew}`);
+  }
   for (const retired of [
     "apex-context-management",
     "apex-debug-log-export",

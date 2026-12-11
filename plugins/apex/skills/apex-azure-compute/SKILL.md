@@ -3,11 +3,11 @@ name: apex-azure-compute
 user-invocable: false
 disable-model-invocation: false
 argument-hint: "workload requirements, region and budget"
-description: '**ANALYSIS SKILL** — Recommend Azure VM sizes and VMSS for workload, performance, and budget. Uses public docs and the Azure Retail Prices API. WHEN: "recommend VM size", "choose Azure VM", "GPU VM", "compare VM sizes", "VMSS vs VM", "autoscale VMs". DO NOT USE FOR: provisioning VMs (apex-azure-prepare), VM pricing for budgets (Azure MCP pricing).'
+description: '**ANALYSIS SKILL** — Recommend Azure VM sizes, VMSS, Capacity Reservations, and Essential Machine Management (EMM) for workload, performance, and budget. Uses public docs and the Azure Retail Prices API. WHEN: "recommend VM size", "choose Azure VM", "GPU VM", "compare VM sizes", "VMSS vs VM", "autoscale VMs", "capacity reservation", "essential machine management". DO NOT USE FOR: provisioning VMs (apex-azure-prepare), VM pricing for budgets (Azure MCP pricing).'
 license: MIT
 metadata:
   author: Microsoft
-  version: "1.0.2"
+  version: "1.1.0"
 ---
 
 # Azure Compute Skill
@@ -66,5 +66,8 @@ source catalog, not a requirement to load every file.
 
 - [Recommendation Workflow](references/recommendation-workflow.md) — Full 6-step procedure with decision tables and `web_fetch` URLs
 - [VM Family Guide](references/vm-families.md) — Family-to-workload mapping and selection
+- [VM Quota Validation Guide](references/vm-quotas.md) — Family/regional vCPU quota structure and headroom checks
 - [Retail Prices API Guide](references/retail-prices-api.md) — Query patterns, filters, and examples
 - [VMSS Guide](references/vmss-guide.md) — When to use VMSS, orchestration modes, and autoscale patterns
+- [Capacity Reservation](references/capacity-reservation/capacity-reservation.md) — Advisory planning for Capacity Reservation Groups and VM/VMSS association
+- [Essential Machine Management (EMM)](references/essential-machine-management/essential-machine-management.md) — Advisory planning and prerequisites for Azure Essential Machine Management

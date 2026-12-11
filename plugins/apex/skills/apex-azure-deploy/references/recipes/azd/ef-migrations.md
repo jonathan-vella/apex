@@ -67,6 +67,7 @@ bash ./scripts/run-sql.sh approved-grants-and-migrations.sql
 ```
 
 Review the combined file as one operation. Use a distinct migration identity for DDL; do not grant runtime DDL by default.
+For generic non-APEX development apps using `azd`, template hook helpers are also available in [scripts/apply-migrations.sh](scripts/apply-migrations.sh) / [scripts/apply-migrations.ps1](scripts/apply-migrations.ps1) and [scripts/grant-and-migrate.sh](scripts/grant-and-migrate.sh) / [scripts/grant-and-migrate.ps1](scripts/grant-and-migrate.ps1).
 
 ## Prerequisites
 

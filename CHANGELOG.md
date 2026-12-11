@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Ported 5 auto-loaded (`user-invocable: false`) skills bringing APEX to **41 portable skills** (`33` auto-loaded + `8` `/apex-*` slash workflows): `apex-azure-aigateway` (APIM AI Gateway governance), `apex-entra-agent-id` (Entra Agent Identity Blueprints & `fmi_path`/OBO token flows), `apex-airunway-aks-setup` (AI Runway GPU/model serving on AKS), `apex-discover-skills` (APEX catalog + collision-free per-skill upstream discovery), and `apex-microsoft-foundry` (precedence-guarded upstream Foundry pointer + APEX enterprise-infra routing).
+- Ported upstream `microsoft/azure-skills` (`6ba8673`) improvements across `apex-azure-reliability` (read-only platform checks), `apex-azure-deploy`, `apex-azure-validate` (Terraform cycle fixes, Aspire validation & preflight scripts), `apex-azure-kubernetes` (AKS Automatic & NAP readiness), `apex-azure-compute` (VM quotas, Capacity Reservation & EMM planning), `apex-azure-cloud-migrate` (Container Apps deployment guides), `apex-azure-prepare` (composable App Service recipes, Static Web Apps Terraform, SQL MI grants, Aspire checks), `apex-azure-diagnostics` (Functions triggers & Durable Functions), `apex-azure-upgrade` (read-only Windows-to-Linux dependency scan), `apex-azure-quotas` (read-only `check-quota` runners), `apex-azure-storage`, `apex-azure-compliance`, `apex-entra-app-registration`, and `apex-azure-defaults` (cross-resource pairing checks).
+
 ## [1.4.4] - 2026-12-10
 
 ### Added

@@ -18,6 +18,7 @@ Generate an upgrade assessment report before any change to Azure resources. The 
 6. **Check Certificates** — Determine if TLS/SSL certificates are in use (Flex Consumption supports site-scoped certificates only)
 7. **Check Blob Triggers** — Verify blob triggers use EventGrid source (container polling not supported in Flex Consumption)
 8. **Assess Dependencies** — Review upstream and downstream service dependencies and plan mitigation strategies
+8a. **Source Code Windows Dependency Scan (Windows Consumption Only)** — Run the read-only static scan in [dependency-scan.md](dependency-scan.md) when migrating a Windows Function App to Linux Flex Consumption
 9. **Generate Report** — Create `agent-output/{project}/upgrade-assessment-report.md`
 
 List app settings by name only (`--query "[].name" -o tsv`). Never copy setting values into the report:
@@ -114,6 +115,10 @@ connection strings and keys move to managed identity connections or Key Vault re
 - [ ] Review and approve this assessment
 - [ ] Address any blockers listed above
 - [ ] Record the target plan decision with Architect and hand the IaC target mapping to IaC Planner
+
+## 11. Source Code Windows Dependency Scan (Windows Source Apps Only)
+
+Include findings from [dependency-scan.md](dependency-scan.md) (`category`, `severity`, `file`, `line`, `match`, `remediation`), or note if skipped / Linux source.
 ```
 
 > 💡 **Tip:** Use `mcp_azure-mcp_get_azure_bestpractices` to get the latest recommendations for the target hosting plan.

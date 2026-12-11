@@ -68,7 +68,7 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR } = {}) {
   try {
     runCmd("copilot", ["plugin", "marketplace", "add", mktRoot], cliEnv);
     const installOut = runCmd("copilot", ["plugin", "install", "apex@apex-plugins"], cliEnv);
-    assert.match(installOut, /Installed 36 skills|installed successfully/i, `Unexpected install output:\n${installOut}`);
+    assert.match(installOut, /Installed 41 skills|installed successfully/i, `Unexpected install output:\n${installOut}`);
     const listOut = runCmd("copilot", ["plugin", "list"], cliEnv);
     assert.ok(listOut.includes("apex@apex-plugins"), `apex missing from plugin list:\n${listOut}`);
 

@@ -7,7 +7,7 @@ description: '**WORKFLOW SKILL** — Prepare Azure apps for deployment (Bicep/Te
 license: MIT
 metadata:
   author: Microsoft
-  version: "1.0.6"
+  version: "1.2.0"
 ---
 
 # Azure Prepare
@@ -104,8 +104,7 @@ Two-phase workflow (full step tables in [`references/phases.md`](references/phas
 
 ## SDK References
 
-See [references/sdk/](references/sdk/) for `azd` deployment and App Configuration (Java, Python, TypeScript).
-Azure Identity quick references live in `$PLUGIN_ROOT/skills/apex-azure-deploy/references/sdk/`.
+See [references/sdk/](references/sdk/) for `azd` deployment, Azure Identity (`.NET`, `Java`, `Python`, `TypeScript`), and App Configuration (`Java`, `Python`, `TypeScript`), plus [references/auth-best-practices.md](references/auth-best-practices.md).
 
 ---
 
@@ -131,5 +130,10 @@ Load on demand. All references live under [`references/`](references/).
 | Phase 1 — Plan template    | [`references/plan-template.md`](references/plan-template.md)                    |
 | Phase 2 — Generate code    | [`references/generate.md`](references/generate.md)                              |
 | Phase 2 — Harden security  | [`references/security.md`](references/security.md)                              |
+| Functional verification    | [`references/functional-verification.md`](references/functional-verification.md) |
+| Auth best practices        | [`references/auth-best-practices.md`](references/auth-best-practices.md)        |
+| App Service templates      | [`references/services/app-service/templates/selection.md`](references/services/app-service/templates/selection.md) |
+| Static Web Apps Terraform  | [`references/services/static-web-apps/terraform.md`](references/services/static-web-apps/terraform.md) |
+| SQL Managed Identity grant | [`references/services/sql-database/scripts/grant-sql-access.sh`](references/services/sql-database/scripts/grant-sql-access.sh) |
 | .NET Aspire integration    | [`references/aspire.md`](references/aspire.md)                                  |
 | Service limits + quotas    | [`references/resources-limits-quotas.md`](references/resources-limits-quotas.md) |
