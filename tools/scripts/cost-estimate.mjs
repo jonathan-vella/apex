@@ -359,6 +359,10 @@ export function skuMatchesNative(requestedSku, row, serviceName) {
   if (svc === "Virtual Network") {
     if (/^(?:standard\s+)?private\s+(?:endpoint|link)$/i.test(req) && nativeSku === "Standard") return true;
   }
+  if (svc === "Azure DNS") {
+    if (/^private(?:\s+dns)?(?:\s+zones?)?$/i.test(req) && nativeSku === "Private") return true;
+    if (/^public(?:\s+dns)?(?:\s+zones?)?$/i.test(req) && nativeSku === "Public") return true;
+  }
   if (svc === "Azure Monitor") {
     if (/metric\s+alerts?/i.test(req) && /^(?:metric alerts|standard|alerts)$/i.test(nativeSku)) return true;
     if (/log\s+alerts?/i.test(req) && /^(?:log alerts|standard|alerts)$/i.test(nativeSku)) return true;

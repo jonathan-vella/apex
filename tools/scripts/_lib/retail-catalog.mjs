@@ -316,12 +316,16 @@ export async function fetchRetailCatalogQuery({
   remainingRequests = 20,
   budgetTier = "standard",
   bypassCache = false,
+  cacheOnly = false,
   cacheDir = null,
   cacheTtlMs = CACHE_TTL_MS,
   minDelayMs = null,
   fetcher = fetch,
   cwd = process.cwd(),
 }) {
+  if (cacheOnly && bypassCache) {
+    throw new Error("cacheOnly and bypassCache cannot both be true");
+  }
   const allowReservation = query?.priceType === "Reservation";
   const queryOpts = { allowReservation };
   const initial = buildRetailCatalogUrl(query, queryOpts);
@@ -399,6 +403,10 @@ export async function fetchRetailCatalogQuery({
       }
       return { evidence, evidencePath: bundlePath, relativeEvidencePath: relBundlePath, cacheHit: true, httpCalls: 0 };
     }
+  }
+
+  if (cacheOnly) {
+    throw new Error("cacheOnly=true: no verified workspace evidence or cached catalog entry found for query");
   }
 
   // 2. Live fetch from official Azure Retail Prices API with pacing, retry-after backoff, and ledger reservation.

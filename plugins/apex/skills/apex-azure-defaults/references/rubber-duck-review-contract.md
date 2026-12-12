@@ -24,6 +24,11 @@ Required request fields: `request_id`, `step`, `review_depth`, `artifact_path`, 
 - Single mode requires `review_focus` (`comprehensive`, `security-governance`, `architecture-reliability`,
   `cost-feasibility`, or `governance-reconciliation`) and positive `pass_number`.
 - Batch mode uses ordered `lenses` (mutually exclusive with single focus/pass).
+- **Focused `supporting_inputs`:** Keep `supporting_inputs` compact (typically 3–6 directly reviewed files, such as
+  `01-requirements.md`, validated `contracts/02-cost-estimate*.json`, `_meta/assessment-step-*.json`, and the
+  `apex-private-policy://` index). Never include raw `contracts/pricing-evidence/*` (`catalog-*.json`, `request-*.json`,
+  `selection-*.json`, `request-ledger.json`) or chart `.py` scripts in `supporting_inputs` — `apex_cost(action="validate_estimate")`
+  already cryptographically verifies them, and packing 15–20+ raw evidence files exceeds `rubber-duck`'s single-pass read budget.
 
 ## Strict Reviewer Constraints (Include in Every `rubber-duck` Dispatch)
 

@@ -902,7 +902,7 @@ test("matcher handles semicolon-separated PE/DNS meter_name, list_operations, mo
       {
         name: "dev-project-private-dns",
         service_name: "Azure DNS",
-        sku: "Private",
+        sku: "Private DNS",
         region: "swedencentral",
         quantity: 1,
         meter_name: "Private Zone;Private Queries",
@@ -960,6 +960,7 @@ test("matcher handles semicolon-separated PE/DNS meter_name, list_operations, mo
   const cat2 = await fetchCatalogForRequest({
     requestPath: req2Path,
     cacheDir: emptyExternalCache,
+    cacheOnly: true,
     fetcher: async () => {
       throw new Error("Unexpected HTTP call during workspace-evidence replay");
     },
@@ -970,6 +971,25 @@ test("matcher handles semicolon-separated PE/DNS meter_name, list_operations, mo
   assert.equal(cat2.cache_hits, cat2.queries_planned);
   assert.equal(cat2.unresolved.length, 0, JSON.stringify(cat2.unresolved));
   assert.equal(cat2.needs_selection.length, 0, JSON.stringify(cat2.needs_selection));
+
+  // cacheOnly=true must fail closed without issuing HTTP calls when a query is missing from workspace/cache
+  const wsMiss = makeTempWorkspace(t);
+  const missReq = path.join(wsMiss.metaDir, "cost-miss.json");
+  fs.writeFileSync(missReq, JSON.stringify(req1Payload), "utf8");
+  let missHttpCalls = 0;
+  const catMiss = await fetchCatalogForRequest({
+    requestPath: missReq,
+    cacheDir: wsMiss.cacheDir,
+    cacheOnly: true,
+    fetcher: async () => {
+      missHttpCalls++;
+      throw new Error("HTTP must not be called in cacheOnly mode");
+    },
+    cwd: wsMiss.dir,
+  });
+  assert.equal(catMiss.ok, false);
+  assert.equal(missHttpCalls, 0);
+  assert.match(catMiss.fetch_errors[0].error, /cacheOnly=true/i);
 
   const pub2 = buildAndPublishEstimate({ requestPath: req2Path, cwd: dir });
   assert.equal(pub2.estimate.status, "COMPLETE");
