@@ -1389,5 +1389,80 @@ test("confirmed-zero egress skips Bandwidth ambiguity, StorageV2 resolves to Blo
   assert.equal(pub.estimate.resources.length, 6);
   const zeroBwRes = pub.estimate.resources.find((r) => r.name === "zero-bandwidth");
   assert.equal(zeroBwRes.monthly_cost, 0);
+
+  // 3. Standalone zero-only Bandwidth request publishes COMPLETE with 0 HTTP calls and $0 total
+  const wsZeroOnly = makeTempWorkspace(t);
+  const zeroOnlyReq = path.join(wsZeroOnly.metaDir, "cost-zero-only.json");
+  fs.writeFileSync(
+    zeroOnlyReq,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate-zero-only.json",
+      resource_list: [
+        {
+          name: "zero-bandwidth",
+          service_name: "Bandwidth",
+          sku: "Data Transfer Out",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const zeroCat = await fetchCatalogForRequest({
+    requestPath: zeroOnlyReq,
+    cacheDir: wsZeroOnly.cacheDir,
+    bypassCache: true,
+    fetcher: async (url) => {
+      throw new Error(`Zero-only request must not call HTTP: ${url}`);
+    },
+    cwd: wsZeroOnly.dir,
+  });
+  assert.equal(zeroCat.ok, true, JSON.stringify(zeroCat));
+  assert.equal(zeroCat.queries_planned, 0);
+  assert.equal(zeroCat.http_calls, 0);
+  assert.equal(zeroCat.matched[0]?.confirmed_zero, true);
+  const zeroPub = buildAndPublishEstimate({ requestPath: zeroOnlyReq, cwd: wsZeroOnly.dir });
+  assert.equal(zeroPub.estimate.status, "COMPLETE");
+  assert.equal(zeroPub.estimate.monthly_total, 0);
+  assert.equal(zeroPub.estimate.resources.length, 1);
+
+  // 4. Reservation commitment with confirmed-zero hours must NOT skip catalog lookup or publish as $0
+  const { planCatalogQueries } = await import("../scripts/_lib/deterministic-pricer.mjs");
+  const { validateEstimate } = await import("../scripts/cost-estimate.mjs");
+  const reservedQueries = planCatalogQueries(
+    [
+      {
+        name: "reserved-vm",
+        service_name: "Virtual Machines",
+        sku: "Standard_D2s_v5",
+        region: "swedencentral",
+        quantity: 1,
+        commitment: { type: "reservation", term: "1-year" },
+        usage: { dimension: "hours", amount: 0, unit: "hours", zero_usage_confirmed: true, scope: "per-instance" },
+      },
+    ],
+    "USD",
+  );
+  assert.equal(reservedQueries.length, 1, "Reservation line must not skip catalog query on confirmed-zero hours");
+  assert.equal(reservedQueries[0].priceType, "Reservation");
+
+  const fakeReservedEstimate = structuredClone(zeroPub.estimate);
+  fakeReservedEstimate.request_snapshot.lines[0].commitment = { type: "reservation", term: "1-year" };
+  const { digestObject } = await import("../scripts/_lib/pricing-evidence.mjs");
+  fakeReservedEstimate.request_sha256 = digestObject(fakeReservedEstimate.request_snapshot);
+  fakeReservedEstimate.resources[0].calculation_basis.request_line_sha256 = digestObject(
+    fakeReservedEstimate.request_snapshot.lines[0],
+  );
+  const resValidation = validateEstimate(fakeReservedEstimate, { cwd: wsZeroOnly.dir });
+  assert.equal(resValidation.ok, false);
+  assert.ok(
+    resValidation.errors.some((e) => /confirmed_zero component is not allowed for reservation commitments/i.test(e)),
+    JSON.stringify(resValidation.errors),
+  );
 });
 

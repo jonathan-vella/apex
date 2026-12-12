@@ -991,6 +991,9 @@ function computeComponentCost(component, defaultQuantity = 1, options = {}) {
       throw new Error(`${key} must be an explicit finite nonnegative number`);
   }
   if (component.confirmed_zero === true) {
+    if (component.reservation_term) {
+      throw new Error("confirmed_zero component is not allowed for reservation commitments");
+    }
     if (usageAmount !== 0 || (component.retail_price !== undefined && component.retail_price !== 0)) {
       throw new Error("confirmed_zero component must have usage_amount === 0 and retail_price === 0");
     }
@@ -1825,10 +1828,10 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
       errors.push(`Selection binding invalid: ${selErr.message}`);
     }
   }
-  if (!catalogs.size) errors.push("Every COMPLETE result requires exact captured evidence");
   const used = new Set();
   const seen = new Set();
   const aggregateTierGroups = new Set();
+  let hasNonZeroComponent = false;
   for (const resource of Array.isArray(estimate.resources) ? estimate.resources : []) {
     if (!resource || typeof resource !== "object") {
       errors.push("Missing, duplicate or unrequested pricing resource");
@@ -1872,6 +1875,10 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
       try {
         if (component.confirmed_zero === true) {
           if (quote) throw new Error("confirmed_zero component is not allowed in rate-quote mode");
+          if (input.commitment?.type === "reservation" || Object.hasOwn(component, "reservation_term"))
+            throw new Error(
+              "confirmed_zero component is not allowed for reservation commitments; prepaid commitments remain payable",
+            );
           if (component.evidence_ref !== undefined)
             throw new Error("confirmed_zero component must not carry evidence_ref");
           if (component.usage_amount !== 0 || (component.retail_price !== undefined && component.retail_price !== 0))
@@ -1896,6 +1903,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
           computeComponentCost(component, input.quantity);
           continue;
         }
+        hasNonZeroComponent = true;
         const ref = component.evidence_ref;
         if (!ref?.evidence_path || !Array.isArray(ref.row_sha256) || !ref.row_sha256.length)
           throw new Error("Component requires evidence_ref {evidence_path,row_sha256:[]}");
@@ -2031,7 +2039,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
             (!expectedReservationTerm || row.reservationTerm === expectedReservationTerm) &&
             row.unitOfMeasure === first.unitOfMeasure &&
             row.armRegionName === first.armRegionName &&
-            (companionBandwidth || !input.product_name || row.productName === input.product_name) &&
+            (companionBandwidth || !expectedProduct || row.productName === expectedProduct) &&
             (companionBandwidth || meterMatchesRequest(input.meter_name, row.meterName)) &&
             (!applicableUsage?.meter_name || row.meterName === applicableUsage.meter_name) &&
             (!explicitSelectionMatch || identity(row) === component.selected_meter_identity),
@@ -2056,7 +2064,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
             serviceMatchesLine(rawRow, input.service_name) &&
             skuMatchesNative(input.sku, rawRow, input.service_name) &&
             rawRow.unitOfMeasure === first.unitOfMeasure &&
-            (!input.product_name || rawRow.productName === input.product_name) &&
+            (!expectedProduct || rawRow.productName === expectedProduct) &&
             meterMatchesRequest(input.meter_name, rawRow.meterName) &&
             (!applicableUsage?.meter_name || rawRow.meterName === applicableUsage.meter_name);
           return potentiallyApplicable;
@@ -2238,6 +2246,12 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         errors.push(`${resource.name}: ${error.message}`);
       }
     }
+  }
+  if (
+    !catalogs.size &&
+    (quote || !Array.isArray(estimate.resources) || estimate.resources.length === 0 || hasNonZeroComponent)
+  ) {
+    errors.push("Every COMPLETE result requires exact captured evidence");
   }
   if (seen.size !== request.lines.length) errors.push("Incomplete request/resource coverage");
   if (used.size !== catalogs.size) errors.push("Unreferenced pricing evidence");

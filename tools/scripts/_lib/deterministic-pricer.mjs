@@ -152,8 +152,8 @@ function lineUsageSpecs(line) {
   return specs;
 }
 
-function isConfirmedZeroSpec(spec) {
-  return spec.amount === 0 && spec.zero_usage_confirmed === true;
+function isConfirmedZeroSpec(spec, line) {
+  return spec.amount === 0 && spec.zero_usage_confirmed === true && line?.commitment?.type !== "reservation";
 }
 
 export function planCatalogQueries(normalizedLines, currency, queryOverrides = []) {
@@ -169,7 +169,7 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
 
   for (const line of normalizedLines) {
     const specs = lineUsageSpecs(line);
-    if (specs.length > 0 && specs.every(isConfirmedZeroSpec)) continue;
+    if (specs.length > 0 && specs.every((s) => isConfirmedZeroSpec(s, line))) continue;
     const svc = normalizeQueryGroupService(line.service_name);
     const region = line.billing_region ?? line.region;
     const priceType = line.commitment?.type === "reservation" ? "Reservation" : "Consumption";
@@ -228,7 +228,7 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
       add({ ...base, armRegionName: region, ...(line.product_name ? { productName: line.product_name } : {}) });
     }
 
-    if (specs.some((s) => s.dimension === "egress_gb" && !isConfirmedZeroSpec(s)) && usesCompanionBandwidthForEgress(line)) {
+    if (specs.some((s) => s.dimension === "egress_gb" && !isConfirmedZeroSpec(s, line)) && usesCompanionBandwidthForEgress(line)) {
       add({ serviceName: "Bandwidth", armRegionName: region, currencyCode: currency, priceType: "Consumption" });
     }
   }
@@ -459,7 +459,7 @@ export async function fetchCatalogForRequest({
         amount: spec.amount,
         scope: spec.scope,
       };
-      if (isConfirmedZeroSpec(spec)) {
+      if (isConfirmedZeroSpec(spec, line)) {
         matched.push({ ...key, unit: spec.unit, confirmed_zero: true, selected: null });
         continue;
       }
