@@ -26,8 +26,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { resolveSpawnCommand } from "./_lib/e2e-step-runner.mjs";
-import { npmExecutable, pythonExecutable, runCheckE2e } from "./check-e2e.mjs";
+import { createImmutablePluginSnapshot, resolveSpawnCommand } from "./_lib/e2e-step-runner.mjs";
+import { aggregateTrackFailures, npmExecutable, pythonExecutable, runCheckE2e } from "./check-e2e.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -116,18 +116,226 @@ export function scrubAzureEnv(baseEnv = process.env, { isolatedAzureConfigDir = 
   return clean;
 }
 
+/**
+ * Scrubbed environment for the repair agent: zero Azure/ARM/AZD/MSI credentials
+ * and isolated empty AZURE_CONFIG_DIR.
+ */
+export function buildRepairEnv(baseEnv = process.env, { isolatedAzureConfigDir = null, venvPython = null } = {}) {
+  const env = scrubAzureEnv(baseEnv, { isolatedAzureConfigDir });
+  if (venvPython) env.APEX_PYTHON = venvPython;
+  return env;
+}
+
+/**
+ * Isolated verification environment: preserves read-only AZURE_CONFIG_DIR for
+ * preview Azure Policy discovery while stripping ARM_/AZD_/MSI_/IDENTITY_ and
+ * isolating XDG_STATE_HOME, PLUGIN_DATA, and pricing cache directories.
+ */
+export function buildVerifyEnv(
+  baseEnv = process.env,
+  { venvPython = null, isolatedXdgState = null, isolatedPluginData = null, isolatedPricingCache = null } = {},
+) {
+  const env = {};
+  for (const [k, v] of Object.entries(baseEnv)) {
+    if (/^(ARM_|AZD_|MSI_|IDENTITY_)/i.test(k)) continue;
+    if (/^AZURE_/i.test(k) && k.toUpperCase() !== "AZURE_CONFIG_DIR") continue;
+    env[k] = v;
+  }
+  if (venvPython) env.APEX_PYTHON = venvPython;
+  if (isolatedXdgState) {
+    fs.mkdirSync(isolatedXdgState, { recursive: true });
+    env.XDG_STATE_HOME = isolatedXdgState;
+  }
+  if (isolatedPluginData) {
+    fs.mkdirSync(isolatedPluginData, { recursive: true });
+    env.APEX_PLUGIN_DATA = isolatedPluginData;
+    env.PLUGIN_DATA = isolatedPluginData;
+  }
+  if (isolatedPricingCache) {
+    fs.mkdirSync(isolatedPricingCache, { recursive: true });
+    env.APEX_PRICING_CACHE_DIR = isolatedPricingCache;
+  }
+  return env;
+}
+
 export function classifyHealEligibility(report) {
-  if (!report || report.ok) return { eligible: false, failureClass: null, transientRetry: false };
+  if (!report || report.ok) return { eligible: false, failureClass: null, transientRetry: false, failingTracks: [] };
+
+  // Fail-closed dual-track aggregation when structured per-track results are present
+  if (report.tracks && typeof report.tracks === "object") {
+    const agg = aggregateTrackFailures(report.tracks);
+    if (!agg.ok) {
+      if (agg.failureClass === "non_healable") {
+        return { eligible: false, failureClass: "non_healable", transientRetry: false, failingTracks: agg.failingTracks };
+      }
+      if (agg.failureClass === "azure_env") {
+        const transient = agg.failingTracks.some((t) =>
+          /\b(429|503|TooManyRequests|Throttling|ServiceUnavailable)\b/i.test(t.outputTail ?? ""),
+        );
+        return { eligible: false, failureClass: "azure_env", transientRetry: transient, failingTracks: agg.failingTracks };
+      }
+      return { eligible: true, failureClass: "code_or_prompt", transientRetry: false, failingTracks: agg.failingTracks };
+    }
+  }
+
   const fc = report.failureClass || "non_healable";
   if (fc === "azure_env") {
     const failed = (report.steps || []).find((s) => !s.ok);
     const transient = /\b(429|503|TooManyRequests|Throttling|ServiceUnavailable)\b/i.test(failed?.outputTail ?? "");
-    return { eligible: false, failureClass: "azure_env", transientRetry: transient };
+    return { eligible: false, failureClass: "azure_env", transientRetry: transient, failingTracks: report.failingTracks || [] };
   }
   if (fc === "code_or_prompt") {
-    return { eligible: true, failureClass: "code_or_prompt", transientRetry: false };
+    return { eligible: true, failureClass: "code_or_prompt", transientRetry: false, failingTracks: report.failingTracks || [] };
   }
-  return { eligible: false, failureClass: "non_healable", transientRetry: false };
+  return { eligible: false, failureClass: "non_healable", transientRetry: false, failingTracks: report.failingTracks || [] };
+}
+
+/**
+ * Executes Gate A -> Gate B -> Gate C verification after a repair attempt.
+ * Supports injectable gate runners for deterministic unit testing.
+ */
+export function runVerificationGates({
+  worktreeDir,
+  verifyEnv,
+  failingTracks = [],
+  tracks = null,
+  agentDriven = false,
+  bicepPreview = false,
+  diagDir,
+  attempt = 1,
+  runGateA = null,
+  runGateB = null,
+  runGateC = null,
+}) {
+  const gateHistory = [];
+
+  // Gate A: Deterministic T0 (test:all + pytest recall+governance + e2e-harness.test.mjs)
+  const gateAReport = runGateA
+    ? runGateA({ worktreeDir, verifyEnv, attempt })
+    : runCheckE2e({
+        cwd: worktreeDir,
+        env: verifyEnv,
+        bicepPreview: !agentDriven && bicepPreview,
+        agentDriven: false,
+        parallelPreview: false,
+        reportPath: path.join(diagDir, `attempt-${attempt}-gate-a.json`),
+      });
+  gateHistory.push({ gate: "A", ok: Boolean(gateAReport?.ok), failedStepId: gateAReport?.failedStepId ?? null });
+  if (!gateAReport?.ok) {
+    return { ok: false, failedGate: "A", report: gateAReport, gateHistory };
+  }
+
+  if (!agentDriven) {
+    return { ok: true, failedGate: null, report: gateAReport, gateHistory };
+  }
+
+  // Create immutable snapshot of the freshly rebuilt candidate plugin from Gate A
+  let candidateSnapshot = null;
+  if (!runGateB || !runGateC) {
+    const builtDir = path.join(worktreeDir, "dist", "plugins");
+    const snap = createImmutablePluginSnapshot(builtDir, path.join(diagDir, `attempt-${attempt}-plugin-snap`));
+    candidateSnapshot = snap.snapshotDir;
+  }
+
+  // Gate B: Fast resume at Step K for EVERY failing track with verified candidate plugin digest
+  const resumableTracks = (failingTracks || []).filter((t) => t?.runId && t?.failedStepId);
+  if (resumableTracks.length > 0) {
+    const gateBResults = {};
+    for (const ft of resumableTracks) {
+      const res = runGateB
+        ? runGateB({ trackInfo: ft, candidateSnapshot, worktreeDir, verifyEnv, attempt })
+        : (() => {
+            const script =
+              ft.track === "terraform"
+                ? path.join(worktreeDir, "tools", "scripts", "e2e-terraform-canary.mjs")
+                : path.join(worktreeDir, "tools", "scripts", "e2e-bicep-canary.mjs");
+            const trackReport = path.join(diagDir, `attempt-${attempt}-gate-b-${ft.track}.json`);
+            const cmdRes = runCmd(
+              process.execPath,
+              [
+                script,
+                "--mode",
+                "preview",
+                "--agent-driven",
+                "--skip-build",
+                "--plugin-dir",
+                candidateSnapshot,
+                "--resume",
+                ft.runId,
+                "--from-step",
+                ft.failedStepId,
+                "--report",
+                trackReport,
+              ],
+              { cwd: worktreeDir, env: verifyEnv, timeoutMs: 1_800_000, allowFail: true },
+            );
+            let parsed = null;
+            if (fs.existsSync(trackReport)) {
+              try {
+                parsed = JSON.parse(fs.readFileSync(trackReport, "utf8"));
+              } catch {
+                parsed = null;
+              }
+            }
+            return {
+              track: ft.track,
+              ok: Boolean(cmdRes.ok && parsed?.ok),
+              runId: ft.runId,
+              failedStepId: parsed?.failedStepId ?? ft.failedStepId,
+              error: parsed?.error ?? (cmdRes.ok ? null : cmdRes.stderr || cmdRes.stdout),
+              outputTail: `${cmdRes.stdout ?? ""}\n${cmdRes.stderr ?? ""}`.slice(-4000),
+            };
+          })();
+      gateBResults[ft.track] = res;
+    }
+
+    const gateBAgg = aggregateTrackFailures(gateBResults);
+    gateHistory.push({
+      gate: "B",
+      ok: gateBAgg.ok,
+      tracks: Object.fromEntries(Object.entries(gateBResults).map(([k, v]) => [k, Boolean(v?.ok)])),
+    });
+    if (!gateBAgg.ok) {
+      const gateBReport = {
+        schemaVersion: "apex-e2e-report-v1",
+        ok: false,
+        failedStepId: "gate-b-resume",
+        failureClass: gateBAgg.failureClass,
+        tracks: gateBResults,
+        failingTracks: gateBAgg.failingTracks,
+        steps: [
+          {
+            id: "gate-b-resume",
+            label: `Gate B fast-resume (${resumableTracks.map((t) => `${t.track}@${t.failedStepId}`).join(", ")})`,
+            ok: false,
+            failureClass: gateBAgg.failureClass,
+            outputTail: gateBAgg.failingTracks.map((t) => `[${t.track}] ${t.error || t.outputTail}`).join("\n\n"),
+          },
+        ],
+      };
+      return { ok: false, failedGate: "B", report: gateBReport, gateHistory };
+    }
+  }
+
+  // Gate C: Clean full-workflow confirmation from scratch across all configured tracks
+  const gateCReport = runGateC
+    ? runGateC({ candidateSnapshot, worktreeDir, verifyEnv, tracks, attempt })
+    : runCheckE2e({
+        cwd: worktreeDir,
+        env: verifyEnv,
+        skipDeterministic: true,
+        agentDriven: true,
+        parallelPreview: true,
+        tracks,
+        pluginDir: candidateSnapshot,
+        reportPath: path.join(diagDir, `attempt-${attempt}-gate-c.json`),
+      });
+  gateHistory.push({ gate: "C", ok: Boolean(gateCReport?.ok), failedStepId: gateCReport?.failedStepId ?? null });
+  if (!gateCReport?.ok) {
+    return { ok: false, failedGate: "C", report: gateCReport, gateHistory };
+  }
+
+  return { ok: true, failedGate: null, report: gateCReport, gateHistory };
 }
 
 function runCmd(cmd, args, { cwd = REPO_ROOT, env = process.env, timeoutMs = 300_000, allowFail = false } = {}) {
@@ -220,19 +428,26 @@ function writeDiagnosticBundle(diagDir, payload) {
 
 export function runSelfHeal({
   bicepPreview = false,
+  agentDriven = false,
+  tracks = null,
   maxAttempts = 2,
-  timeoutMinutes = 30,
+  timeoutMinutes = null,
   baseBranch = "main",
   keepWorktree = false,
   noPush = false,
 } = {}) {
+  const effectiveTimeoutMinutes =
+    Number.isFinite(timeoutMinutes) && timeoutMinutes > 0 ? timeoutMinutes : agentDriven ? 90 : 30;
   const runId = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
-  const deadline = Date.now() + timeoutMinutes * 60 * 1000;
+  const deadline = Date.now() + effectiveTimeoutMinutes * 60 * 1000;
   const diagDir = path.join(os.tmpdir(), "apex-e2e-heal", `run-${runId}`);
 
   let initialReport = runCheckE2e({
     cwd: REPO_ROOT,
     bicepPreview,
+    agentDriven,
+    parallelPreview: agentDriven,
+    tracks,
     reportPath: path.join(diagDir, "initial-report.json"),
   });
 
@@ -240,16 +455,20 @@ export function runSelfHeal({
     return { ok: true, healed: false, runId, message: "All E2E checks already passing." };
   }
 
-  const eligibility = classifyHealEligibility(initialReport);
+  let eligibility = classifyHealEligibility(initialReport);
   if (eligibility.transientRetry) {
     initialReport = runCheckE2e({
       cwd: REPO_ROOT,
       bicepPreview,
+      agentDriven,
+      parallelPreview: agentDriven,
+      tracks,
       reportPath: path.join(diagDir, "transient-retry-report.json"),
     });
     if (initialReport.ok) {
       return { ok: true, healed: false, runId, message: "Transient azure_env failure cleared on retry." };
     }
+    eligibility = classifyHealEligibility(initialReport);
   }
 
   if (!eligibility.eligible) {
@@ -259,6 +478,7 @@ export function runSelfHeal({
       healed: false,
       runId,
       failureClass: eligibility.failureClass,
+      failingTracks: eligibility.failingTracks,
       diagnosticFile: diagFile,
       message: `Failure classified as ${eligibility.failureClass}; repository code was not modified.`,
     };
@@ -278,11 +498,15 @@ export function runSelfHeal({
 
   const worktreeDir = path.join(os.tmpdir(), "apex-e2e-heal", `wt-${runId}`);
   const isolatedAzDir = path.join(diagDir, "isolated-azure-config");
+  const verifyXdgState = path.join(diagDir, "verify-xdg-state");
+  const verifyPluginData = path.join(diagDir, "verify-plugin-data");
+  const verifyPricingCache = path.join(diagDir, "verify-pricing-cache");
   let worktreeCreated = false;
   let preserveWorktree = keepWorktree;
   let healed = false;
   let prUrl = null;
   let lastReport = initialReport;
+  let currentFailingTracks = eligibility.failingTracks || initialReport.failingTracks || [];
   const attempts = [];
 
   try {
@@ -290,23 +514,37 @@ export function runSelfHeal({
     worktreeCreated = true;
     const venvPython = bootstrapWorktreeDeps(worktreeDir);
 
-    const safeEnv = {
-      ...scrubAzureEnv(process.env, { isolatedAzureConfigDir: isolatedAzDir }),
-      APEX_PYTHON: venvPython,
-    };
+    // Strictly separate scrubbed repairEnv (no Azure creds) from isolated read-only verifyEnv
+    const repairEnv = buildRepairEnv(process.env, { isolatedAzureConfigDir: isolatedAzDir, venvPython });
+    const verifyEnv = buildVerifyEnv(process.env, {
+      venvPython,
+      isolatedXdgState: verifyXdgState,
+      isolatedPluginData: verifyPluginData,
+      isolatedPricingCache: verifyPricingCache,
+    });
     const cappedAttempts = Math.min(Math.max(1, maxAttempts), 3);
 
     for (let attempt = 1; attempt <= cappedAttempts; attempt++) {
       if (Date.now() > deadline) {
-        throw new Error(`Self-heal wall-clock budget (${timeoutMinutes}m) exceeded.`);
+        throw new Error(`Self-heal wall-clock budget (${effectiveTimeoutMinutes}m) exceeded.`);
       }
 
       const preAgentSha = runCmd("git", ["rev-parse", "HEAD"], { cwd: worktreeDir }).stdout.trim();
       const failedStep = (lastReport.steps || []).find((s) => !s.ok);
+      const trackDetails =
+        currentFailingTracks.length > 0
+          ? currentFailingTracks
+              .map(
+                (t) =>
+                  `- Track ${t.track} (step=${t.failedStepId ?? "unknown"}, class=${t.failureClass}): ${t.error || t.outputTail}`,
+              )
+              .join("\n")
+          : null;
       const prompt = [
         `Fix the failing APEX vNext E2E check in ${worktreeDir}.`,
         `Failing step: ${failedStep?.label || lastReport.failedStepId}`,
         `Command: ${failedStep?.command || "npm run check:e2e"}`,
+        ...(trackDetails ? [`Failing track summary:\n${trackDetails}`] : []),
         `Output tail:\n${failedStep?.outputTail || ""}`,
         `Rules:`,
         `- Make a minimal, surgical root-cause fix.`,
@@ -319,7 +557,7 @@ export function runSelfHeal({
         ["-p", prompt, "--allow-tool", "read", "--allow-tool", "edit", "--allow-tool", "write", "--allow-tool", "search"],
         {
           cwd: worktreeDir,
-          env: safeEnv,
+          env: repairEnv,
           timeoutMs: Math.max(60_000, Math.min(600_000, deadline - Date.now())),
           allowFail: true,
         },
@@ -345,22 +583,36 @@ export function runSelfHeal({
         continue;
       }
 
-      // Forward restricted safeEnv (with isolated AZURE_CONFIG_DIR & venv APEX_PYTHON) into verification
-      lastReport = runCheckE2e({
-        cwd: worktreeDir,
-        env: safeEnv,
+      // Verify via Gate A -> Gate B -> Gate C under isolated read-only verifyEnv
+      const gateResult = runVerificationGates({
+        worktreeDir,
+        verifyEnv,
+        failingTracks: currentFailingTracks,
+        tracks,
+        agentDriven,
         bicepPreview,
-        reportPath: path.join(diagDir, `attempt-${attempt}-report.json`),
+        diagDir,
+        attempt,
       });
-      attempts.push({ attempt, ok: lastReport.ok, changedFiles: changedEntries.map((e) => e.path) });
+      lastReport = gateResult.report;
+      attempts.push({
+        attempt,
+        ok: gateResult.ok,
+        failedGate: gateResult.failedGate,
+        gateHistory: gateResult.gateHistory,
+        changedFiles: changedEntries.map((e) => e.path),
+      });
 
-      if (lastReport.ok) {
+      if (gateResult.ok) {
         healed = true;
         break;
       }
 
       // Reclassify after verification; stop immediately if the new failure is not code_or_prompt
       const nextEligibility = classifyHealEligibility(lastReport);
+      if (nextEligibility.failingTracks?.length > 0) {
+        currentFailingTracks = nextEligibility.failingTracks;
+      }
       if (!nextEligibility.eligible) {
         attempts.push({
           attempt,
@@ -504,8 +756,10 @@ if (
   const { values } = parseArgs({
     options: {
       "bicep-preview": { type: "boolean", default: false },
+      "agent-driven": { type: "boolean", default: false },
+      tracks: { type: "string" },
       "max-attempts": { type: "string", default: "2" },
-      "timeout-minutes": { type: "string", default: "30" },
+      "timeout-minutes": { type: "string" },
       base: { type: "string", default: "main" },
       "keep-worktree": { type: "boolean", default: false },
       "no-push": { type: "boolean", default: false },
@@ -515,8 +769,10 @@ if (
   try {
     const result = runSelfHeal({
       bicepPreview: values["bicep-preview"],
+      agentDriven: values["agent-driven"],
+      tracks: values.tracks ?? null,
       maxAttempts: Number(values["max-attempts"]),
-      timeoutMinutes: Number(values["timeout-minutes"]),
+      timeoutMinutes: values["timeout-minutes"] ? Number(values["timeout-minutes"]) : null,
       baseBranch: values.base,
       keepWorktree: values["keep-worktree"],
       noPush: values["no-push"],

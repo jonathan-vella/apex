@@ -171,7 +171,8 @@ def test_baseline_includes_defender_auto_assignments(sources: tuple[Path, Path])
 
 
 def test_shipped_baseline_has_default_provenance_and_full_coverage() -> None:
-    document = load_governance_json(HERE.parents[3] / gen.DEFAULT_OUT)
+    shipped = HERE.parents[4] / "plugins/apex/server/data/alz-corp-policy-baseline.json.gz"
+    document = load_governance_json(shipped)
     assert document["baseline_kind"] == gen.BASELINE_KIND
     assert document["alz_library_ref"] == gen.LIBRARY_REF
     assert document["azure_policy_ref"] == gen.AZURE_POLICY_REF

@@ -1,12 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { hashTree } from "../build-plugins.mjs";
 import { validateEstimate } from "../cost-estimate.mjs";
 import { resolveContractPath } from "./project-paths.mjs";
 
-export const DEFAULT_STEP_TIMEOUT_MS = 900_000; // 15 minutes per step
+export const DEFAULT_STEP_TIMEOUT_MS = 1_200_000; // 20 minutes per step
 export const DEFAULT_MAX_TIMEOUT_RETRIES = 2;
+export const DEFAULT_SANDBOX_LIVE_LOCK = path.join(os.tmpdir(), "apex-e2e-sandbox-live.lock");
 
 export const CANARY_STEPS = [
   { id: "1", label: "Requirements", owner: "apex:requirements" },
@@ -15,6 +18,28 @@ export const CANARY_STEPS = [
   { id: "4", label: "IaC Planner", owner: "apex:iac-planner" },
   { id: "5", label: "CodeGen", owner: "apex:codegen" },
 ];
+
+export function normalizeStepId(stepId) {
+  if (stepId == null || stepId === "") return null;
+  const raw = String(stepId).trim().replace(".", "_");
+  const valid = CANARY_STEPS.find((s) => s.id === raw);
+  if (!valid) {
+    throw new Error(
+      `Invalid step "${stepId}". Expected one of: ${CANARY_STEPS.map((s) => s.id).join(", ")} (or 3.5).`,
+    );
+  }
+  return valid.id;
+}
+
+function isPidDefinitelyDead(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (err) {
+    return err?.code === "ESRCH";
+  }
+}
 
 function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -260,7 +285,7 @@ function resolveOriginalPricingRequestPath(workspace, projectName, estimateAbs, 
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) {
       if (!name.endsWith(".json")) continue;
-      if (!/cost.*request/i.test(name)) continue;
+      if (!/(?:cost|pricing).*request/i.test(name)) continue;
       const abs = path.join(dir, name);
       const stat = fs.statSync(abs);
       if (stat.isFile() && stat.size > 0) jsonFiles.push({ abs, mtimeMs: stat.mtimeMs });
@@ -379,7 +404,7 @@ export function requiredArtifactsForStep(stepId, { projectName, track }) {
  * Validates whether a workflow step actually completed against persisted
  * 00-session-state.json and required non-empty artifacts (never trusts exit code 0 alone).
  */
-export function validateStepCompletionReceipt({ workspace, projectName, track, stepId }) {
+export function validateStepCompletionReceipt({ workspace, projectName, track, stepId, xdgStateHome = null }) {
   const projectDir = path.join(workspace, "agent-output", projectName);
   const statePath = path.join(projectDir, "_meta", "00-session-state.json");
   const sessionState = readJsonIfExists(statePath);
@@ -404,7 +429,9 @@ export function validateStepCompletionReceipt({ workspace, projectName, track, s
     } else if (spec.governanceContract) {
       let contractPath = null;
       try {
-        const resolved = resolveContractPath(projectDir, "04-governance-constraints.json");
+        const resolved = resolveContractPath(projectDir, "04-governance-constraints.json", {
+          stateHome: xdgStateHome,
+        });
         if (resolved && fs.existsSync(resolved) && fs.statSync(resolved).isFile() && fs.statSync(resolved).size > 0) {
           contractPath = resolved;
         }
@@ -548,9 +575,10 @@ export function reconcileStepState({
   track,
   stepId,
   isolatedHome,
+  xdgStateHome = null,
   priorReviewIds = new Set(),
 }) {
-  const receipt = validateStepCompletionReceipt({ workspace, projectName, track, stepId });
+  const receipt = validateStepCompletionReceipt({ workspace, projectName, track, stepId, xdgStateHome });
   const events = summarizeEventsTelemetry(isolatedHome);
   const pricingLedger = summarizePricingLedger(workspace, projectName);
   const stepReviews = events.completedReviews.filter((r) => !r.toolCallId || !priorReviewIds.has(r.toolCallId));
@@ -610,6 +638,162 @@ export function isTimeoutResult(res) {
   return res.timedOut === true || res.error?.code === "ETIMEDOUT";
 }
 
+function clearDirContents(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir)) {
+    fs.rmSync(path.join(dir, entry), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+export function captureStepBaseline({ baselinesDir, stepId, workspace, xdgStateHome = null }) {
+  if (!baselinesDir) return null;
+  const canonical = normalizeStepId(stepId);
+  const snapDir = path.join(baselinesDir, `before-${canonical}`);
+  fs.rmSync(snapDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  fs.mkdirSync(snapDir, { recursive: true });
+  if (workspace && fs.existsSync(workspace)) {
+    fs.cpSync(workspace, path.join(snapDir, "workspace"), { recursive: true });
+  }
+  if (xdgStateHome && fs.existsSync(xdgStateHome)) {
+    fs.cpSync(xdgStateHome, path.join(snapDir, "xdg-state"), { recursive: true });
+  }
+  return snapDir;
+}
+
+export function restoreStepBaseline({ baselinesDir, stepId, workspace, xdgStateHome = null }) {
+  if (!baselinesDir) return { restored: false, baselinePath: null };
+  const canonical = normalizeStepId(stepId);
+  const snapDir = path.join(baselinesDir, `before-${canonical}`);
+  const wsSnap = path.join(snapDir, "workspace");
+  if (!fs.existsSync(wsSnap)) return { restored: false, baselinePath: null };
+
+  fs.mkdirSync(workspace, { recursive: true });
+  clearDirContents(workspace);
+  fs.cpSync(wsSnap, workspace, { recursive: true });
+
+  if (xdgStateHome) {
+    fs.mkdirSync(xdgStateHome, { recursive: true });
+    clearDirContents(xdgStateHome);
+    const xdgSnap = path.join(snapDir, "xdg-state");
+    if (fs.existsSync(xdgSnap)) {
+      fs.cpSync(xdgSnap, xdgStateHome, { recursive: true });
+    }
+  }
+  return { restored: true, baselinePath: snapDir };
+}
+
+export function invalidateStepAndDownstream({ workspace, projectName, track, fromStep }) {
+  const canonical = normalizeStepId(fromStep);
+  const fromIdx = CANARY_STEPS.findIndex((s) => s.id === canonical);
+  if (fromIdx < 0) return;
+
+  const projectDir = path.join(workspace, "agent-output", projectName);
+  const statePath = path.join(projectDir, "_meta", "00-session-state.json");
+  const sessionState = readJsonIfExists(statePath);
+  if (sessionState && typeof sessionState === "object") {
+    if (sessionState.steps && typeof sessionState.steps === "object") {
+      for (let i = fromIdx; i < CANARY_STEPS.length; i++) {
+        delete sessionState.steps[CANARY_STEPS[i].id];
+      }
+    }
+    sessionState.current_step = fromIdx > 0 ? CANARY_STEPS[fromIdx - 1].id : canonical;
+    delete sessionState.completed_at;
+    fs.writeFileSync(statePath, `${JSON.stringify(sessionState, null, 2)}\n`, "utf8");
+  }
+
+  for (let i = fromIdx; i < CANARY_STEPS.length; i++) {
+    const stepId = CANARY_STEPS[i].id;
+    for (const spec of requiredArtifactsForStep(stepId, { projectName, track })) {
+      if (spec.costComplete) {
+        for (const dir of [path.join(projectDir, "contracts"), projectDir]) {
+          if (!fs.existsSync(dir)) continue;
+          for (const name of fs.readdirSync(dir)) {
+            if (/^02-cost-estimate(?:[-a-z0-9._]*)?\.json$/i.test(name)) {
+              fs.rmSync(path.join(dir, name), { force: true });
+            }
+          }
+        }
+      } else if (Array.isArray(spec.candidates)) {
+        for (const rel of spec.candidates) {
+          fs.rmSync(path.join(workspace, rel), { force: true });
+        }
+      }
+    }
+    if (stepId === "5") {
+      const iacDir = path.join(workspace, "infra", track === "terraform" ? "terraform" : "bicep", projectName);
+      if (fs.existsSync(iacDir)) {
+        fs.rmSync(iacDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    }
+  }
+}
+
+function formatDurationShort(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return "0.0s";
+  const secs = ms / 1000;
+  if (secs < 60) return `${secs.toFixed(1)}s`;
+  const mins = Math.floor(secs / 60);
+  const rem = secs - mins * 60;
+  return `${mins}m${rem.toFixed(0).padStart(2, "0")}s`;
+}
+
+export function formatStepTimingTable(tracksInput) {
+  const tracks = Array.isArray(tracksInput) ? tracksInput : [tracksInput];
+  const header =
+    "| Track | Step | Outcome | Wall | LLM | Turns | Tokens (in/cached/out) | Reviews | Retries | Pricing |";
+  const sep = "|---|---|---|---:|---:|---:|---:|---:|---:|---:|";
+  const rows = [header, sep];
+
+  for (const item of tracks) {
+    if (!item) continue;
+    const trackLabel = item.track || "canary";
+    const stepsMap = item.steps || {};
+    let totalWall = 0;
+    let totalLlm = 0;
+    let totalTurns = 0;
+    let totalIn = 0;
+    let totalCached = 0;
+    let totalOut = 0;
+    let totalReviews = 0;
+    let totalRetries = 0;
+
+    for (const def of CANARY_STEPS) {
+      const rep = stepsMap[def.id];
+      if (!rep) continue;
+      const t = rep.timing || {};
+      const wallMs = Number(t.wallMs ?? rep.durationMs ?? 0);
+      const llmMs = Number(t.llmDurationMs ?? 0);
+      const turns = Number(t.turnCount ?? 0);
+      const inTok = Number(t.inputTokens ?? 0);
+      const cachedTok = Number(t.cachedInputTokens ?? 0);
+      const outTok = Number(t.outputTokens ?? 0);
+      const reviews = Number(t.completedReviews ?? 0);
+      const retries = Number(t.timeoutRetries ?? 0);
+      const ledger = t.pricingLedger || rep.pricingLedger;
+      const pricingStr = ledger?.present ? `${ledger.completedCount}/${ledger.reservedCount}` : "-";
+
+      totalWall += wallMs;
+      totalLlm += llmMs;
+      totalTurns += turns;
+      totalIn += inTok;
+      totalCached += cachedTok;
+      totalOut += outTok;
+      totalReviews += reviews;
+      totalRetries += retries;
+
+      rows.push(
+        `| ${trackLabel} | ${def.id} (${def.label}) | ${rep.outcome || "unknown"} | ${formatDurationShort(wallMs)} | ${formatDurationShort(llmMs)} | ${turns} | ${inTok}/${cachedTok}/${outTok} | ${reviews} | ${retries} | ${pricingStr} |`,
+      );
+    }
+
+    rows.push(
+      `| **${trackLabel}** | **TOTAL** | - | **${formatDurationShort(item.durationMs ?? totalWall)}** | **${formatDurationShort(totalLlm)}** | **${totalTurns}** | **${totalIn}/${totalCached}/${totalOut}** | **${totalReviews}** | **${totalRetries}** | - |`,
+    );
+  }
+
+  return rows.join("\n");
+}
+
 /**
  * Executes Steps 1 -> 2 -> 3.5 -> 4 -> 5 in separate bounded step-scoped
  * invocations with validated completion receipts and reconciliation-first
@@ -620,6 +804,9 @@ export async function runAgentDrivenStepPipeline({
   projectName,
   track,
   isolatedHome,
+  xdgStateHome = null,
+  baselinesDir = null,
+  fromStep = null,
   basePrompt,
   steps = CANARY_STEPS,
   stepTimeoutMs = DEFAULT_STEP_TIMEOUT_MS,
@@ -631,24 +818,65 @@ export async function runAgentDrivenStepPipeline({
     throw new Error("runAgentDrivenStepPipeline requires an invokeStep function");
   }
 
+  const canonicalFromStep = normalizeStepId(fromStep);
+  const fromIdx = canonicalFromStep ? steps.findIndex((s) => s.id === canonicalFromStep) : -1;
+  if (canonicalFromStep) {
+    if (baselinesDir) {
+      restoreStepBaseline({ baselinesDir, stepId: canonicalFromStep, workspace, xdgStateHome });
+    }
+    invalidateStepAndDownstream({ workspace, projectName, track, fromStep: canonicalFromStep });
+  }
+
   const pipelineStart = Date.now();
   const stepReports = {};
   let prevUsage = summarizeEventsTelemetry(isolatedHome);
 
-  for (const step of steps) {
-    const preReceipt = validateStepCompletionReceipt({ workspace, projectName, track, stepId: step.id });
+  for (let idx = 0; idx < steps.length; idx++) {
+    const step = steps[idx];
+    const preReceipt = validateStepCompletionReceipt({
+      workspace,
+      projectName,
+      track,
+      stepId: step.id,
+      xdgStateHome,
+    });
+    if (fromIdx >= 0 && idx < fromIdx && !preReceipt.complete) {
+      throw new Error(
+        `Cannot resume from Step ${canonicalFromStep}: prerequisite Step ${step.id} (${step.label}) is not complete (status=${preReceipt.stepStatus}, missing=${preReceipt.missingArtifacts.join(", ") || "none"}).`,
+      );
+    }
     if (preReceipt.complete) {
+      if (canonicalFromStep && step.id === canonicalFromStep) {
+        throw new Error(
+          `Step ${canonicalFromStep} (${step.label}) was still marked complete after invalidation; refusing false already_complete pass.`,
+        );
+      }
       stepReports[step.id] = {
         stepId: step.id,
         label: step.label,
         ok: true,
         outcome: "already_complete",
         durationMs: 0,
+        timing: {
+          wallMs: 0,
+          llmDurationMs: 0,
+          turnCount: 0,
+          inputTokens: 0,
+          cachedInputTokens: 0,
+          outputTokens: 0,
+          completedReviews: 0,
+          timeoutRetries: 0,
+          pricingLedger: summarizePricingLedger(workspace, projectName),
+        },
         attempts: [],
         receipt: preReceipt,
       };
       if (onStepUpdate) onStepUpdate(stepReports);
       continue;
+    }
+
+    if (baselinesDir) {
+      captureStepBaseline({ baselinesDir, stepId: step.id, workspace, xdgStateHome });
     }
 
     const priorReviewIds = new Set(
@@ -674,6 +902,7 @@ export async function runAgentDrivenStepPipeline({
         track,
         stepId: step.id,
         isolatedHome,
+        xdgStateHome,
         priorReviewIds,
       });
       const timedOut = isTimeoutResult(res);
@@ -747,12 +976,26 @@ export async function runAgentDrivenStepPipeline({
       break;
     }
 
+    const wallMs = Date.now() - stepStart;
+    const stepTiming = {
+      wallMs,
+      llmDurationMs: attempts.reduce((acc, a) => acc + Number(a.usage?.llmDurationMs || 0), 0),
+      turnCount: attempts.reduce((acc, a) => acc + Number(a.usage?.turnCount || 0), 0),
+      inputTokens: attempts.reduce((acc, a) => acc + Number(a.usage?.inputTokens || 0), 0),
+      cachedInputTokens: attempts.reduce((acc, a) => acc + Number(a.usage?.cachedInputTokens || 0), 0),
+      outputTokens: attempts.reduce((acc, a) => acc + Number(a.usage?.outputTokens || 0), 0),
+      completedReviews: reconciliation?.stepReviews?.length ?? 0,
+      timeoutRetries: attempts.filter((a, i) => a.timedOut && i < attempts.length - 1).length,
+      pricingLedger: reconciliation?.pricingLedger ?? null,
+    };
+
     stepReports[step.id] = {
       stepId: step.id,
       label: step.label,
       ok: stepPassed,
       outcome: finalOutcome,
-      durationMs: Date.now() - stepStart,
+      durationMs: wallMs,
+      timing: stepTiming,
       attempts,
       receipt: reconciliation?.receipt ?? preReceipt,
       pricingLedger: reconciliation?.pricingLedger ?? null,
@@ -762,15 +1005,18 @@ export async function runAgentDrivenStepPipeline({
     if (!stepPassed) {
       const err = new Error(lastError || `Agent-driven canary failed at Step ${step.id}`);
       err.stepReports = stepReports;
+      err.failedStepId = step.id;
       throw err;
     }
   }
 
+  const totalDurationMs = Date.now() - pipelineStart;
   const finalUsage = summarizeEventsTelemetry(isolatedHome);
   return {
     ok: true,
-    durationMs: Date.now() - pipelineStart,
+    durationMs: totalDurationMs,
     steps: stepReports,
+    timingTable: formatStepTimingTable({ track, steps: stepReports, durationMs: totalDurationMs }),
     totals: {
       turnCount: finalUsage.turnCount,
       inputTokens: finalUsage.inputTokens,
@@ -778,5 +1024,218 @@ export async function runAgentDrivenStepPipeline({
       outputTokens: finalUsage.outputTokens,
       llmDurationMs: finalUsage.llmDurationMs,
     },
+  };
+}
+
+/**
+ * Atomic, ownership-verified cross-track sandbox live lock.
+ * Never blindly evicts a live or uncertain owner on a wall-clock timer;
+ * requires provably dead PID (ESRCH) or explicit forceUnlock=true.
+ */
+export function inspectSandboxLock(lockFile = DEFAULT_SANDBOX_LIVE_LOCK) {
+  if (!fs.existsSync(lockFile)) return { exists: false, parsed: null, pidDead: false };
+  try {
+    const raw = fs.readFileSync(lockFile, "utf8").trim();
+    const parsed = JSON.parse(raw);
+    const pid = Number(parsed?.pid);
+    const pidDead = Number.isInteger(pid) && pid > 0 && isPidDefinitelyDead(pid);
+    return { exists: true, raw, parsed, pidDead };
+  } catch {
+    return { exists: true, raw: null, parsed: null, pidDead: false };
+  }
+}
+
+export function acquireSandboxLock(
+  lockFile = DEFAULT_SANDBOX_LIVE_LOCK,
+  { track = "unknown", runId = "unknown", forceUnlock = false } = {},
+) {
+  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+  const ownerToken = randomBytes(12).toString("hex");
+  const nonce = randomBytes(8).toString("hex");
+  const payload = `${JSON.stringify({
+    pid: process.pid,
+    ownerToken,
+    nonce,
+    track,
+    runId,
+    hostname: os.hostname(),
+    startedAt: new Date().toISOString(),
+  })}\n`;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const fd = fs.openSync(lockFile, "wx");
+      try {
+        fs.writeFileSync(fd, payload, "utf8");
+      } finally {
+        fs.closeSync(fd);
+      }
+      const handle = {
+        lockFile,
+        pid: process.pid,
+        ownerToken,
+        nonce,
+        released: false,
+        release() {
+          return releaseSandboxLock(handle);
+        },
+      };
+      return handle;
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+      const info = inspectSandboxLock(lockFile);
+      if (!info.exists) continue;
+      if (info.pidDead || forceUnlock) {
+        // Re-check raw content immediately before unlink so we don't delete a freshly acquired lock
+        try {
+          const currentRaw = fs.existsSync(lockFile) ? fs.readFileSync(lockFile, "utf8").trim() : null;
+          if (currentRaw === info.raw || (forceUnlock && currentRaw !== null)) {
+            fs.unlinkSync(lockFile);
+          }
+        } catch {
+          // raced with another process; retry open("wx")
+        }
+        continue;
+      }
+      const ownerDesc = info.parsed
+        ? `pid=${info.parsed.pid} track=${info.parsed.track ?? "unknown"} runId=${info.parsed.runId ?? "unknown"} startedAt=${info.parsed.startedAt ?? "unknown"}`
+        : "unparseable/uncertain owner";
+      throw new Error(
+        `Sandbox live lock is held (${ownerDesc}) at ${lockFile}. Wait for the active live deploy/teardown to finish, or pass --force-unlock if the owner is confirmed dead.`,
+      );
+    }
+  }
+  throw new Error(`Unable to acquire atomic sandbox live lock after retries: ${lockFile}`);
+}
+
+export function releaseSandboxLock(handle) {
+  if (!handle || handle.released) return false;
+  handle.released = true;
+  if (!fs.existsSync(handle.lockFile)) return false;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(handle.lockFile, "utf8").trim());
+    if (
+      parsed?.ownerToken !== handle.ownerToken ||
+      parsed?.nonce !== handle.nonce ||
+      Number(parsed?.pid) !== handle.pid
+    ) {
+      return false;
+    }
+    fs.unlinkSync(handle.lockFile);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function verifyPluginDirectoryDigest(pluginDir, expectedSha256 = null) {
+  const absDir = path.resolve(pluginDir);
+  if (!fs.existsSync(path.join(absDir, "plugins", "apex", "plugin.json"))) {
+    throw new Error(`Built plugin missing at ${absDir} (expected plugins/apex/plugin.json).`);
+  }
+  const tree = hashTree(absDir);
+  let targetSha = expectedSha256;
+  const sidecarPath = `${absDir}.sha256`;
+  if (!targetSha && fs.existsSync(sidecarPath)) {
+    const firstToken = fs.readFileSync(sidecarPath, "utf8").trim().split(/\s+/)[0];
+    if (/^[a-f0-9]{64}$/i.test(firstToken)) targetSha = firstToken;
+  }
+  if (targetSha && tree.sha256.toLowerCase() !== targetSha.toLowerCase()) {
+    throw new Error(
+      `Plugin directory digest mismatch for ${absDir}: actual=${tree.sha256}, expected=${targetSha}`,
+    );
+  }
+  return { sha256: tree.sha256, fileCount: tree.files.length };
+}
+
+export function createImmutablePluginSnapshot(sourceBuiltDir, snapshotParentDir) {
+  const verified = verifyPluginDirectoryDigest(sourceBuiltDir);
+  const snapshotDir = path.join(snapshotParentDir, `plugins-${verified.sha256.slice(0, 12)}`);
+  fs.rmSync(snapshotDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  fs.mkdirSync(snapshotParentDir, { recursive: true });
+  fs.cpSync(sourceBuiltDir, snapshotDir, { recursive: true });
+  const snapTree = hashTree(snapshotDir);
+  if (snapTree.sha256 !== verified.sha256) {
+    throw new Error(
+      `Immutable plugin snapshot digest mismatch after copy: source=${verified.sha256}, snapshot=${snapTree.sha256}`,
+    );
+  }
+  fs.writeFileSync(`${snapshotDir}.sha256`, `${snapTree.sha256}  plugins\n`, "utf8");
+  return { snapshotDir: fs.realpathSync(snapshotDir), sha256: snapTree.sha256, fileCount: snapTree.files.length };
+}
+
+export function installAndVerifyPlugin({
+  pluginDir,
+  isolatedHome,
+  cwd,
+  env,
+  expectedDigest = null,
+}) {
+  const realPluginDir = fs.realpathSync(path.resolve(pluginDir));
+  const { sha256: marketplaceDigest } = verifyPluginDirectoryDigest(realPluginDir, expectedDigest);
+  const expectedSubtreeDigest = hashTree(path.join(realPluginDir, "plugins", "apex")).sha256;
+
+  // Wipe any previously installed plugins in isolatedHome so fresh candidate bytes are guaranteed
+  const installedPluginsRoot = path.join(isolatedHome, "installed-plugins");
+  if (fs.existsSync(installedPluginsRoot)) {
+    fs.rmSync(installedPluginsRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+  fs.mkdirSync(isolatedHome, { recursive: true });
+
+  const runCopilot = (args) => {
+    const resolved = resolveSpawnCommand("copilot", args);
+    const res = spawnSync(resolved.cmd, resolved.args, {
+      cwd,
+      env,
+      encoding: "utf8",
+      shell: resolved.shell,
+      windowsVerbatimArguments: resolved.windowsVerbatimArguments,
+      windowsHide: true,
+      timeout: 120_000,
+    });
+    if (res.error || res.status !== 0) {
+      throw new Error(
+        `copilot ${args.join(" ")} failed (exit ${res.status}):\n${res.stdout ?? ""}\n${res.stderr ?? ""}${res.error ? `\n${res.error.message}` : ""}`,
+      );
+    }
+  };
+
+  // Re-adding an existing marketplace in a resumed isolatedHome is fine if already present
+  const addResolved = resolveSpawnCommand("copilot", ["plugin", "marketplace", "add", realPluginDir]);
+  const addRes = spawnSync(addResolved.cmd, addResolved.args, {
+    cwd,
+    env,
+    encoding: "utf8",
+    shell: addResolved.shell,
+    windowsVerbatimArguments: addResolved.windowsVerbatimArguments,
+    windowsHide: true,
+    timeout: 120_000,
+  });
+  if (addRes.error || (addRes.status !== 0 && !/already (registered|exists)/i.test(`${addRes.stdout}\n${addRes.stderr}`))) {
+    throw new Error(
+      `copilot plugin marketplace add failed (exit ${addRes.status}):\n${addRes.stdout ?? ""}\n${addRes.stderr ?? ""}`,
+    );
+  }
+  runCopilot(["plugin", "install", "apex@apex-plugins"]);
+
+  const installedCandidates = [
+    path.join(isolatedHome, "installed-plugins", "apex-plugins", "apex"),
+    path.join(realPluginDir, "plugins", "apex"),
+  ];
+  const installedDir = installedCandidates.find((p) => fs.existsSync(path.join(p, "plugin.json")));
+  if (!installedDir) {
+    throw new Error(`Installed plugin directory not found in ${JSON.stringify(installedCandidates)}`);
+  }
+  const actualSubtreeDigest = hashTree(installedDir).sha256;
+  if (actualSubtreeDigest !== expectedSubtreeDigest) {
+    throw new Error(
+      `Installed plugin digest mismatch: installed=${actualSubtreeDigest}, candidate=${expectedSubtreeDigest}`,
+    );
+  }
+
+  return {
+    installedDir,
+    marketplaceDigest,
+    pluginSubtreeDigest: actualSubtreeDigest,
   };
 }

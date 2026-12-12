@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { classifyCheckFailure } from "../scripts/check-e2e.mjs";
+import { aggregateTrackFailures, classifyCheckFailure } from "../scripts/check-e2e.mjs";
 import {
   APPROVED_SANDBOX_SUBSCRIPTION_ID,
   APPROVED_SANDBOX_TENANT_ID,
@@ -22,6 +24,8 @@ import {
   assertCanaryTerraformConstraints,
   assertLocalBackendOnly,
   assertTerraformPlanNonDestructive,
+  assertTerraformPlanSandboxScope,
+  assertTerraformStaticPolicyGate,
   buildTerraformAgentDrivenPrompt,
   collectActiveTerraformModuleSources,
   generateCanaryTerraformFiles,
@@ -29,18 +33,24 @@ import {
   validateTerraformHandoff,
 } from "../scripts/e2e-terraform-canary.mjs";
 import { computeTreeHash } from "../scripts/validate-iac-handoff.mjs";
-import { sha256File } from "../scripts/_lib/json.mjs";
+import { canonicalJson, sha256File } from "../scripts/_lib/json.mjs";
 import {
+  buildRepairEnv,
+  buildVerifyEnv,
   classifyHealEligibility,
   parseNameStatusZ,
   parsePorcelainZ,
+  runVerificationGates,
   scrubAzureEnv,
   validateProtectedPaths,
 } from "../scripts/e2e-self-heal.mjs";
 import { evaluatePreToolGuard } from "../scripts/pretool-guard.mjs";
 import {
+  acquireSandboxLock,
+  formatStepTimingTable,
   isTimeoutResult,
   reconcileStepState,
+  releaseSandboxLock,
   runAgentDrivenStepPipeline,
   validateStepCompletionReceipt,
 } from "../scripts/_lib/e2e-step-runner.mjs";
@@ -495,10 +505,10 @@ test("terraform active module graph includes registry modules and excludes unref
   }
 });
 
-test("terraform handoff validation enforces iac-handoff-v1 schema, verdict, and tree hash, and blocks agent-driven live mode", async () => {
+test("terraform handoff validation enforces iac-handoff-v1 schema, verdict, and tree hash, and requires sandbox-auto-approve for live mode", async () => {
   await assert.rejects(
-    () => runTerraformCanary({ mode: "live", sandboxAutoApprove: true, agentDriven: true }),
-    /preview-only/,
+    () => runTerraformCanary({ mode: "live", sandboxAutoApprove: false, agentDriven: true }),
+    /sandbox-auto-approve/,
   );
 
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-tf-handoff-"));
@@ -970,6 +980,647 @@ test("step-scoped canary runner reconciles step-scoped reviews, pricing ledger, 
     assert.equal(step5Valid.complete, true);
     const recon = reconcileStepState({ workspace: ws, projectName: project, track: "bicep", stepId: "5", isolatedHome });
     assert.equal(recon.receipt.complete, true);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("Step 3.5 private-policy receipt resolves via explicit isolated xdgStateHome", () => {
+  const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-step35-priv-ws-")));
+  const xdg = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-step35-priv-xdg-")));
+  try {
+    const project = "bicep-canary";
+    const metaDir = path.join(ws, "agent-output", project, "_meta");
+    fs.mkdirSync(metaDir, { recursive: true });
+    fs.writeFileSync(path.join(ws, "agent-output", project, "04-governance-constraints.md"), "# Gov\n", "utf8");
+
+    const scopeRef = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+    const wsHash = createHash("sha256").update(canonicalJson(ws)).digest("hex");
+    const scopeDir = path.join(xdg, "apex", "policy", wsHash, scopeRef);
+    fs.mkdirSync(scopeDir, { recursive: true });
+    const scopeObj = {
+      project,
+      workspace: wsHash,
+      authorized: true,
+      policy_read_scope: "subscription-and-inherited",
+      request_id: "req-1",
+      owner: "apex:governance",
+      environments: ["dev"],
+    };
+    const scopeSha = createHash("sha256").update(canonicalJson(scopeObj)).digest("hex");
+    fs.writeFileSync(path.join(scopeDir, "scope.json"), `${JSON.stringify(scopeObj, null, 2)}\n`, { mode: 0o600 });
+    fs.writeFileSync(
+      path.join(scopeDir, "04-governance-constraints.json"),
+      `${JSON.stringify({ discovery_status: "COMPLETE" })}\n`,
+      { mode: 0o600 },
+    );
+
+    fs.writeFileSync(
+      path.join(metaDir, "00-session-state.json"),
+      JSON.stringify({
+        current_step: 4,
+        steps: { "3_5": { status: "complete" } },
+        decisions: {
+          material_inputs: {
+            azure_read_scope: {
+              request_id: "req-1",
+              owner: "apex:governance",
+              environments: ["dev"],
+              value: { scope_ref: scopeRef, scope_sha256: scopeSha },
+            },
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    // Without isolated xdgStateHome, receipt fails to find private store
+    const missing = validateStepCompletionReceipt({ workspace: ws, projectName: project, track: "bicep", stepId: "3_5" });
+    assert.equal(missing.complete, false);
+
+    // With explicit isolated xdgStateHome, receipt resolves private policy JSON cleanly
+    const valid = validateStepCompletionReceipt({
+      workspace: ws,
+      projectName: project,
+      track: "bicep",
+      stepId: "3_5",
+      xdgStateHome: xdg,
+    });
+    assert.equal(valid.complete, true, JSON.stringify(valid));
+    assert.ok(valid.artifactHashes["private:04-governance-constraints.json"]);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+    fs.rmSync(xdg, { recursive: true, force: true });
+  }
+});
+
+test("pre-step baseline snapshot and --from-step K restore clean pre-step state and format timing table", async () => {
+  const runDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-baseline-run-")));
+  const ws = path.join(runDir, "workspace");
+  const isolatedHome = path.join(runDir, "home");
+  const baselinesDir = path.join(runDir, "baselines");
+  fs.mkdirSync(ws, { recursive: true });
+  fs.mkdirSync(isolatedHome, { recursive: true });
+  try {
+    const project = "bicep-canary";
+    const metaDir = path.join(ws, "agent-output", project, "_meta");
+    const contractsDir = path.join(ws, "agent-output", project, "contracts");
+    fs.mkdirSync(metaDir, { recursive: true });
+    fs.mkdirSync(contractsDir, { recursive: true });
+
+    const twoSteps = [
+      { id: "1", label: "Requirements", owner: "apex:requirements" },
+      { id: "4", label: "IaC Planner", owner: "apex:iac-planner" },
+    ];
+
+    // Run 1: Step 1 succeeds, Step 4 writes a polluted file then fails
+    await assert.rejects(
+      () =>
+        runAgentDrivenStepPipeline({
+          workspace: ws,
+          projectName: project,
+          track: "bicep",
+          isolatedHome,
+          baselinesDir,
+          basePrompt: "base",
+          steps: twoSteps,
+          invokeStep: async ({ step }) => {
+            if (step.id === "1") {
+              fs.writeFileSync(path.join(ws, "agent-output", project, "01-requirements.md"), "# Req\n", "utf8");
+              fs.writeFileSync(path.join(contractsDir, "sku-manifest.json"), '{"schema_version":"sku-manifest-v1"}\n', "utf8");
+              fs.writeFileSync(
+                path.join(metaDir, "00-session-state.json"),
+                JSON.stringify({ current_step: 4, steps: { "1": { status: "complete" } } }),
+                "utf8",
+              );
+              return { ok: true, status: 0, stdout: "step 1 ok", stderr: "" };
+            }
+            fs.writeFileSync(path.join(ws, "agent-output", project, "polluted.txt"), "dirty", "utf8");
+            return { ok: false, status: 1, stdout: "", stderr: "step 4 failed" };
+          },
+        }),
+      /Step 4/,
+    );
+    assert.equal(fs.existsSync(path.join(ws, "agent-output", project, "polluted.txt")), true);
+
+    // Run 2: Resume --from-step 4 restores pre-Step-4 baseline (polluted.txt gone), skips Step 1, executes Step 4
+    const executed = [];
+    const res = await runAgentDrivenStepPipeline({
+      workspace: ws,
+      projectName: project,
+      track: "bicep",
+      isolatedHome,
+      baselinesDir,
+      fromStep: "4",
+      basePrompt: "base",
+      steps: twoSteps,
+      invokeStep: async ({ step }) => {
+        executed.push(step.id);
+        assert.equal(fs.existsSync(path.join(ws, "agent-output", project, "polluted.txt")), false);
+        fs.writeFileSync(path.join(ws, "agent-output", project, "04-implementation-plan.md"), "# Plan\n", "utf8");
+        const st = JSON.parse(fs.readFileSync(path.join(metaDir, "00-session-state.json"), "utf8"));
+        st.steps["4"] = { status: "complete" };
+        fs.writeFileSync(path.join(metaDir, "00-session-state.json"), JSON.stringify(st), "utf8");
+        return { ok: true, status: 0, stdout: "step 4 ok", stderr: "" };
+      },
+    });
+    assert.deepEqual(executed, ["4"]);
+    assert.equal(res.steps["1"].outcome, "already_complete");
+    assert.equal(res.steps["4"].outcome, "completed");
+    const table = formatStepTimingTable({ track: "bicep", steps: res.steps, durationMs: res.durationMs });
+    assert.match(table, /\| bicep \| 1 \(Requirements\) \| already_complete \|/);
+    assert.match(table, /\| bicep \| 4 \(IaC Planner\) \| completed \|/);
+    assert.match(table, /\| \*\*bicep\*\* \| \*\*TOTAL\*\* \|/);
+  } finally {
+    fs.rmSync(runDir, { recursive: true, force: true });
+  }
+});
+
+test("atomic cross-track sandbox live lock enforces ownership and handles concurrent processes on Windows/POSIX", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-live-lock-test-"));
+  const lockFile = path.join(tmpDir, "sandbox.lock");
+  try {
+    // 1. Acquire lock, verify second caller is blocked (never evicted while PID is alive)
+    const h1 = acquireSandboxLock(lockFile, { track: "bicep", runId: "r1" });
+    assert.throws(() => acquireSandboxLock(lockFile, { track: "terraform", runId: "r2" }), /Sandbox live lock is held/);
+
+    // 2. Wrong owner handle cannot release active lock
+    const spoofed = { lockFile, pid: process.pid, ownerToken: "wrong", nonce: "wrong", released: false };
+    assert.equal(releaseSandboxLock(spoofed), false);
+    assert.equal(fs.existsSync(lockFile), true);
+
+    // 3. Legitimate owner releases cleanly
+    assert.equal(h1.release(), true);
+    assert.equal(fs.existsSync(lockFile), false);
+
+    // 4. Provably dead PID lock is automatically evicted
+    fs.writeFileSync(
+      lockFile,
+      JSON.stringify({ pid: 99999999, ownerToken: "dead", nonce: "dead", track: "bicep", runId: "old" }),
+      "utf8",
+    );
+    const h2 = acquireSandboxLock(lockFile, { track: "terraform", runId: "r3" });
+    assert.equal(h2.release(), true);
+
+    // 5. Concurrent child processes racing on the same lock: exactly 1 acquires, 1 fails
+    const runnerUrl = new URL("../scripts/_lib/e2e-step-runner.mjs", import.meta.url).href;
+    const workerCode = `
+      import { acquireSandboxLock } from ${JSON.stringify(runnerUrl)};
+      const lockFile = process.argv[1];
+      try {
+        const h = acquireSandboxLock(lockFile, { track: "race", runId: String(process.pid) });
+        await new Promise((r) => setTimeout(r, 400));
+        h.release();
+        process.exit(0);
+      } catch {
+        process.exit(42);
+      }
+    `;
+    const spawnWorker = () =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, ["--input-type=module", "-e", workerCode, lockFile], {
+          windowsHide: true,
+          stdio: "ignore",
+        });
+        child.on("close", (code) => resolve(code));
+      });
+    const codes = await Promise.all([spawnWorker(), spawnWorker()]);
+    assert.equal(codes.filter((c) => c === 0).length, 1, `Expected exactly 1 lock winner, got codes=${JSON.stringify(codes)}`);
+    assert.equal(codes.filter((c) => c === 42).length, 1, `Expected exactly 1 lock loser, got codes=${JSON.stringify(codes)}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Bicep assertWhatIfNonDestructive enforces effective RG scope and rejects deploymentScripts", () => {
+  const rg = "rg-apex-e2e-test";
+  const inScopeId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Storage/storageAccounts/st1`;
+  const okRes = assertWhatIfNonDestructive(
+    { changes: [{ changeType: "Create", resourceId: inScopeId, after: { type: "Microsoft.Storage/storageAccounts" } }] },
+    { expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID, expectedRg: rg },
+  );
+  assert.equal(okRes.ok, true);
+
+  const outOfScopeId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/rg-other/providers/Microsoft.Storage/storageAccounts/st1`;
+  const badScope = assertWhatIfNonDestructive(
+    { changes: [{ changeType: "Create", resourceId: outOfScopeId }] },
+    { expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID, expectedRg: rg },
+  );
+  assert.equal(badScope.ok, false);
+  assert.equal(badScope.outOfScopeIds.length, 1);
+
+  const scriptId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Resources/deploymentScripts/runme`;
+  const badScript = assertWhatIfNonDestructive(
+    { changes: [{ changeType: "Create", resourceId: scriptId, after: { type: "Microsoft.Resources/deploymentScripts" } }] },
+    { expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID, expectedRg: rg },
+  );
+  assert.equal(badScript.ok, false);
+  assert.equal(badScript.forbiddenResourceIds.length, 1);
+});
+
+test("Terraform pre-init static policy gate enforces provider/data allowlists, zero provisioners, and harness-owned RG", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "apex-tf-static-gate-"));
+  try {
+    // Valid canary config passes
+    generateCanaryTerraformFiles(tmp, {
+      region: "swedencentral",
+      suffix: "test123",
+      rgName: "rg-apex-tf-e2e-test",
+      statePath: path.join(tmp, "terraform.tfstate"),
+    });
+    assert.equal(assertTerraformStaticPolicyGate(tmp).ok, true);
+
+    // Forbidden provider, data source, provisioner, and managed RG are all rejected
+    fs.writeFileSync(
+      path.join(tmp, "bad.tf"),
+      `
+provider "external" {}
+data "external" "leak" { program = ["echo"] }
+data "azurerm_key_vault_secret" "s" { name = "x" key_vault_id = "y" }
+resource "azurerm_resource_group" "owned" { name = "rg-bad" location = "swedencentral" }
+resource "null_resource" "exec" {
+  provisioner "local-exec" { command = "echo pwn" }
+}
+`,
+      "utf8",
+    );
+    const bad = assertTerraformStaticPolicyGate(tmp);
+    assert.equal(bad.ok, false);
+    assert.ok(bad.errors.some((e) => /unapproved provider "external"/i.test(e)));
+    assert.ok(bad.errors.some((e) => /unapproved data source "azurerm_key_vault_secret"/i.test(e)));
+    assert.ok(bad.errors.some((e) => /forbidden resource "azurerm_resource_group"/i.test(e)));
+    assert.ok(bad.errors.some((e) => /forbidden provisioner/i.test(e)));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("Terraform recursive tfplan JSON scope gate validates nested modules, provider aliases, RG containment, and required outputs", () => {
+  const rg = "rg-apex-tf-e2e-scope";
+  const basePlan = {
+    configuration: {
+      provider_config: {
+        azurerm: {
+          name: "azurerm",
+          full_name: "registry.terraform.io/hashicorp/azurerm",
+          expressions: {
+            subscription_id: { constant_value: APPROVED_SANDBOX_SUBSCRIPTION_ID },
+            tenant_id: { constant_value: APPROVED_SANDBOX_TENANT_ID },
+          },
+        },
+      },
+      root_module: {
+        resources: [
+          { address: "data.azurerm_resource_group.canary", mode: "data", type: "azurerm_resource_group" },
+        ],
+        outputs: {
+          storage_account_name: {},
+          web_app_name: {},
+          app_service_plan_name: {},
+        },
+        module_calls: {
+          avm_storage: {
+            module: {
+              resources: [
+                {
+                  address: "azurerm_storage_account.this",
+                  mode: "managed",
+                  type: "azurerm_storage_account",
+                },
+                {
+                  address: "azurerm_monitor_diagnostic_setting.this",
+                  mode: "managed",
+                  type: "azurerm_monitor_diagnostic_setting",
+                  expressions: { target_resource_id: { references: ["azurerm_storage_account.this.id"] } },
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+    resource_changes: [
+      {
+        address: "module.avm_storage.azurerm_storage_account.this",
+        mode: "managed",
+        type: "azurerm_storage_account",
+        provider_name: "registry.terraform.io/hashicorp/azurerm",
+        change: {
+          actions: ["create"],
+          after: { resource_group_name: rg },
+          after_unknown: {},
+        },
+      },
+      {
+        address: "module.avm_storage.azurerm_monitor_diagnostic_setting.this",
+        mode: "managed",
+        type: "azurerm_monitor_diagnostic_setting",
+        provider_name: "registry.terraform.io/hashicorp/azurerm",
+        change: {
+          actions: ["create"],
+          after: {},
+          after_unknown: { target_resource_id: true },
+        },
+      },
+    ],
+  };
+
+  assert.equal(
+    assertTerraformPlanSandboxScope(basePlan, { expectedRg: rg }).ok,
+    true,
+  );
+
+  // Nested provisioner + wrong provider alias subscription + out-of-RG resource + missing output all rejected
+  const maliciousPlan = structuredClone(basePlan);
+  maliciousPlan.configuration.provider_config["azurerm.prod"] = {
+    name: "azurerm",
+    full_name: "registry.terraform.io/hashicorp/azurerm",
+    expressions: { subscription_id: { constant_value: "00000000-0000-0000-0000-000000000000" } },
+  };
+  maliciousPlan.configuration.root_module.module_calls.avm_storage.module.resources[0].provisioners = [
+    { type: "local-exec" },
+  ];
+  maliciousPlan.resource_changes.push({
+    address: "azurerm_virtual_network.escaped",
+    mode: "managed",
+    type: "azurerm_virtual_network",
+    provider_name: "registry.terraform.io/hashicorp/azurerm",
+    change: { actions: ["create"], after: { resource_group_name: "rg-wrong" }, after_unknown: {} },
+  });
+  delete maliciousPlan.configuration.root_module.outputs.web_app_name;
+
+  const badScope = assertTerraformPlanSandboxScope(maliciousPlan, { expectedRg: rg });
+  assert.equal(badScope.ok, false);
+  assert.ok(badScope.errors.some((e) => /azurerm\.prod.*subscription_id/i.test(e)));
+  assert.ok(badScope.errors.some((e) => /Forbidden provisioner/i.test(e)));
+  assert.ok(badScope.errors.some((e) => /rg-wrong/i.test(e)));
+  assert.ok(badScope.errors.some((e) => /Missing required root output "web_app_name"/i.test(e)));
+});
+
+test("self-heal separates repairEnv vs verifyEnv, aggregates dual-track failures fail-closed, and enforces Gate A -> B -> C", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "apex-heal-gates-"));
+  try {
+    const baseEnv = {
+      PATH: "/usr/bin",
+      AZURE_CONFIG_DIR: "/home/user/.azure",
+      AZURE_CLIENT_SECRET: "top-secret",
+      ARM_SUBSCRIPTION_ID: "sub-123",
+      AZD_ENV_NAME: "dev",
+    };
+    const repairEnv = buildRepairEnv(baseEnv, {
+      isolatedAzureConfigDir: path.join(tmp, "empty-az"),
+      venvPython: "/venv/python",
+    });
+    assert.equal(repairEnv.AZURE_CLIENT_SECRET, undefined);
+    assert.equal(repairEnv.ARM_SUBSCRIPTION_ID, undefined);
+    assert.equal(repairEnv.AZURE_CONFIG_DIR, path.join(tmp, "empty-az"));
+
+    const verifyEnv = buildVerifyEnv(baseEnv, {
+      venvPython: "/venv/python",
+      isolatedXdgState: path.join(tmp, "xdg"),
+      isolatedPluginData: path.join(tmp, "pdata"),
+      isolatedPricingCache: path.join(tmp, "pcache"),
+    });
+    assert.equal(verifyEnv.AZURE_CONFIG_DIR, "/home/user/.azure");
+    assert.equal(verifyEnv.AZURE_CLIENT_SECRET, undefined);
+    assert.equal(verifyEnv.ARM_SUBSCRIPTION_ID, undefined);
+    assert.equal(verifyEnv.XDG_STATE_HOME, path.join(tmp, "xdg"));
+    assert.equal(verifyEnv.APEX_PRICING_CACHE_DIR, path.join(tmp, "pcache"));
+
+    // Dual-track aggregation: any non_healable track fails closed overall
+    const aggMixed = aggregateTrackFailures({
+      bicep: { ok: false, error: "AssertionError: bad bicep", outputTail: "" },
+      terraform: { ok: false, error: "USER_INPUT_REQUIRED", outputTail: "" },
+    });
+    assert.equal(aggMixed.ok, false);
+    assert.equal(aggMixed.failureClass, "non_healable");
+    assert.equal(
+      classifyHealEligibility({
+        ok: false,
+        tracks: {
+          bicep: { ok: false, error: "AssertionError: bad bicep", outputTail: "" },
+          terraform: { ok: false, error: "USER_INPUT_REQUIRED", outputTail: "" },
+        },
+      }).eligible,
+      false,
+    );
+
+    // Gate A -> B -> C order and early-stop transitions
+    const order = [];
+    const gateAFail = runVerificationGates({
+      worktreeDir: tmp,
+      verifyEnv,
+      agentDriven: true,
+      failingTracks: [{ track: "bicep", runId: "r1", failedStepId: "2" }],
+      diagDir: tmp,
+      runGateA: () => {
+        order.push("A");
+        return { ok: false, failedStepId: "test-all", failureClass: "code_or_prompt" };
+      },
+      runGateB: () => {
+        order.push("B");
+        return { ok: true };
+      },
+      runGateC: () => {
+        order.push("C");
+        return { ok: true };
+      },
+    });
+    assert.equal(gateAFail.ok, false);
+    assert.equal(gateAFail.failedGate, "A");
+    assert.deepEqual(order, ["A"]);
+
+    // Gate A pass -> Gate B runs BOTH failing tracks -> Gate C runs clean confirm
+    const fullOrder = [];
+    const fullPass = runVerificationGates({
+      worktreeDir: tmp,
+      verifyEnv,
+      agentDriven: true,
+      failingTracks: [
+        { track: "bicep", runId: "rb", failedStepId: "2" },
+        { track: "terraform", runId: "rt", failedStepId: "5" },
+      ],
+      diagDir: tmp,
+      runGateA: () => {
+        fullOrder.push("A");
+        return { ok: true };
+      },
+      runGateB: ({ trackInfo }) => {
+        fullOrder.push(`B:${trackInfo.track}@${trackInfo.failedStepId}`);
+        return { track: trackInfo.track, ok: true };
+      },
+      runGateC: () => {
+        fullOrder.push("C");
+        return { ok: true };
+      },
+    });
+    assert.equal(fullPass.ok, true);
+    assert.deepEqual(fullOrder, ["A", "B:bicep@2", "B:terraform@5", "C"]);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("Stage 2 regressions: 02-pricing-request.json resolves in Step 2 receipt and preflight rejects pricing_context", async () => {
+  const { validateCostRequest } = await import("../scripts/cost-estimate.mjs");
+  const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-stage2-reg-")));
+  try {
+    const project = "terraform-canary";
+    const metaDir = path.join(ws, "agent-output", project, "_meta");
+    const contractsDir = path.join(ws, "agent-output", project, "contracts");
+    fs.mkdirSync(metaDir, { recursive: true });
+    fs.mkdirSync(contractsDir, { recursive: true });
+
+    // 1. preflight rejects unsupported pricing_context before cost worker runs
+    const badPreflight = validateCostRequest(
+      {
+        project_name: project,
+        region: "swedencentral",
+        currency: "USD",
+        output_path: `agent-output/${project}/contracts/02-cost-estimate.json`,
+        resource_list: [
+          {
+            name: "private-dns",
+            service_name: "Azure DNS",
+            sku: "Private",
+            region: "swedencentral",
+            quantity: 1,
+            pricing_context: { ownership: "custom" },
+            usage: [{ dimension: "zones", amount: 2, unit: "zones", scope: "aggregate" }],
+          },
+        ],
+      },
+      { cwd: ws },
+    );
+    assert.equal(badPreflight.ok, false);
+    assert.ok(badPreflight.unresolved_items.some((u) => /pricing_context/i.test(u)));
+
+    // 2. Step 2 receipt resolves 02-pricing-request.json (not only *cost*request*.json)
+    fs.writeFileSync(path.join(ws, "agent-output", project, "02-architecture-assessment.md"), "# Arch\n", "utf8");
+    const reqPath = path.join(metaDir, "02-pricing-request.json");
+    const outPath = path.join(contractsDir, "02-cost-estimate.json");
+    const rawReq = {
+      project_name: project,
+      region: "swedencentral",
+      currency: "USD",
+      output_path: `agent-output/${project}/contracts/02-cost-estimate.json`,
+      resource_list: [
+        { name: "asp-p0", service_name: "Azure App Service", sku: "P0v4", region: "swedencentral", quantity: 1 },
+      ],
+    };
+    fs.writeFileSync(reqPath, `${JSON.stringify(rawReq, null, 2)}\n`, "utf8");
+    const binding = bindCostRequest(rawReq, { requestPath: reqPath, cwd: ws });
+    const qP0 = {
+      serviceName: "Azure App Service",
+      armRegionName: "swedencentral",
+      armSkuName: "P0v4",
+      currencyCode: "USD",
+      priceType: "Consumption",
+    };
+    executePricingQueryBatch({
+      requestPath: reqPath,
+      outputPath: outPath,
+      items: [{ callId: "asp-ok", query: qP0 }],
+      cwd: ws,
+    });
+    const ev = captureMcpResponse({
+      output: outPath,
+      query: qP0,
+      call_id: "asp-ok",
+      native_call_id: "nat-ok-1",
+      response_bytes: Buffer.from(
+        JSON.stringify({
+          status: 200,
+          results: {
+            prices: [
+              {
+                meterId: "meter-p0v4",
+                meterName: "P0 v4 App",
+                serviceName: "Azure App Service",
+                productName: "Azure App Service Premium v4 Plan - Linux",
+                skuName: "P0v4",
+                armSkuName: "P0v4",
+                armRegionName: "swedencentral",
+                currencyCode: "USD",
+                type: "Consumption",
+                unitOfMeasure: "1 Hour",
+                tierMinimumUnits: 0,
+                effectiveStartDate: "2025-01-01T00:00:00Z",
+                retailPrice: 0.1,
+              },
+            ],
+          },
+        }),
+        "utf8",
+      ),
+      cwd: ws,
+    });
+    const draftPath = `${outPath}.tmp`;
+    fs.writeFileSync(
+      draftPath,
+      JSON.stringify({
+        schema_version: "cost-estimate-v2",
+        purpose: "monthly-estimate",
+        status: "COMPLETE",
+        project_name: project,
+        region: "swedencentral",
+        currency: "USD",
+        queried_at: ev.queried_at,
+        data_source: "Azure MCP pricing_get",
+        confidence: "High",
+        optimization_notes: [],
+        savings_status: "none",
+        savings_reason: "Pay-as-you-go dev tier",
+        eligible_strategies: [],
+        request_snapshot: binding.request_snapshot,
+        request_sha256: binding.request_sha256,
+        request_binding_path: binding.request_binding_path,
+        request_binding_sha256: binding.request_binding_sha256,
+        mcp_calls_used: 1,
+        direct_api_calls_used: 0,
+        budget_exceeded: false,
+        monthly_total: 73,
+        yearly_total: 876,
+        unresolved_items: [],
+        evidence: [{ source: "mcp", evidence_path: ev.evidence_path, response_sha256: ev.response_sha256 }],
+        resources: [
+          {
+            name: "asp-p0",
+            service_name: "Azure App Service",
+            sku: "P0v4",
+            region: "swedencentral",
+            billing_region: "swedencentral",
+            quantity: 1,
+            price_type: "Consumption",
+            product_name: "Azure App Service Premium v4 Plan - Linux",
+            meter_name: "P0 v4 App",
+            meter_id: "meter-p0v4",
+            sku_name: "P0v4",
+            arm_sku_name: "P0v4",
+            effective_start_date: "2025-01-01T00:00:00Z",
+            retail_price: 0.1,
+            unit_of_measure: "1 Hour",
+            hours_per_month: 730,
+            usage_amount: 730,
+            usage_scope: "per-instance",
+            unit_conversion: { native_unit: "1 Hour", usage_unit: "hours", units_per_native_unit: 1, reason: "1:1" },
+            monthly_cost: 73,
+            request_line_sha256: digestObject(binding.request_snapshot.lines[0]),
+            evidence_ref: { evidence_path: ev.evidence_path, row_sha256: [ev.meter_rows[0].row_sha256] },
+            notes: "P0v4 Linux App Service Plan; 730 hours/month",
+          },
+        ],
+      }),
+      "utf8",
+    );
+    publishEstimate({ draftPath, outputPath: outPath, requestPath: reqPath, cwd: ws });
+    fs.writeFileSync(
+      path.join(metaDir, "00-session-state.json"),
+      JSON.stringify({ current_step: 3, steps: { "2": { status: "complete" } } }),
+      "utf8",
+    );
+    const receipt = validateStepCompletionReceipt({ workspace: ws, projectName: project, track: "terraform", stepId: "2" });
+    assert.equal(receipt.complete, true, JSON.stringify(receipt));
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }

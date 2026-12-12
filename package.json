@@ -23,6 +23,7 @@
     "check:e2e": "node tools/scripts/check-e2e.mjs",
     "e2e:bicep": "node tools/scripts/e2e-bicep-canary.mjs",
     "e2e:terraform": "node tools/scripts/e2e-terraform-canary.mjs",
+    "e2e:preview:parallel": "node tools/scripts/e2e-preview-parallel.mjs",
     "e2e:heal": "node tools/scripts/e2e-self-heal.mjs",
     "test:all": "npm run test:phase1 && npm run typecheck:mcp && npm run build:plugins && npm run validate:plugins && npm run test:mcp && npm run test:phase4 && npm run smoke:plugins"
   },

@@ -677,7 +677,7 @@ class TestCachedRenderer:
     def test_writes_output_files(self, tmp_path, envelope):
         in_path = tmp_path / "input.json"
         in_path.write_text(json.dumps(envelope))
-        out_path = tmp_path / "agent-output" / "04-governance-constraints.json"
+        out_path = tmp_path / "agent-output" / envelope["project"] / "04-governance-constraints.json"
         result = render_cached_governance.main(["--in", str(in_path), "--out", str(out_path)])
         assert result == 0
         assert out_path.exists()
@@ -747,7 +747,7 @@ class TestCachedRenderer:
         baseline["source"] = ""  # blank so we can confirm the synthesiser fills it
         in_path = tmp_path / "baseline.json"
         in_path.write_text(json.dumps(baseline))
-        out_path = tmp_path / "agent-output" / "p" / "04-governance-constraints.json"
+        out_path = tmp_path / "agent-output" / envelope["project"] / "04-governance-constraints.json"
         rc = render_cached_governance.main(["--in", str(in_path), "--out", str(out_path)])
         assert rc == 0
         written = json.loads(out_path.read_text())

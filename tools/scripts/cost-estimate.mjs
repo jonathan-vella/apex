@@ -165,6 +165,11 @@ function validateBillableDimensions(line, purpose) {
   const recipe = serviceRecipe(line);
   if (recipe === undefined) return [`${line.name}: unsupported service recipe; explicit billing-input gap`];
   const errors = validateUsageEntry(line.name, line.service_name, line.sku, line.usage);
+  if (Object.hasOwn(line, "pricing_context")) {
+    errors.push(
+      `${line.name}: pricing_context is unverifiable from native retail evidence; remove 'pricing_context' and put freeform context in 'notes'`,
+    );
+  }
   const serviceLower = String(line.service_name ?? "")
     .toLowerCase()
     .replace(/^azure /, "");

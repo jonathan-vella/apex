@@ -66,16 +66,23 @@ function resolveRecallPythonPath(pluginRoot: string): string {
   throw new Error(`Bundled apex_recall package not found under ${pluginRoot}`);
 }
 
-export function resolveDiscoverScript(pluginRoot: string = getPluginRoot()): string {
+export function resolveGovernanceScript(
+  pluginRoot: string = getPluginRoot(),
+  scriptName: "discover.py" | "render_cached_governance.py" = "discover.py",
+): string {
   const candidates = [
-    path.join(pluginRoot, "server", "python", "discover.py"),
-    path.join(pluginRoot, "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
-    path.join(pluginRoot, "plugins", "apex", "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
+    path.join(pluginRoot, "server", "python", scriptName),
+    path.join(pluginRoot, "skills", "apex-azure-governance-discovery", "scripts", scriptName),
+    path.join(pluginRoot, "plugins", "apex", "skills", "apex-azure-governance-discovery", "scripts", scriptName),
   ];
   for (const script of candidates) {
     if (fs.existsSync(script)) return script;
   }
-  throw new Error(`Bundled discover.py not found under ${pluginRoot}`);
+  throw new Error(`Bundled ${scriptName} not found under ${pluginRoot}`);
+}
+
+export function resolveDiscoverScript(pluginRoot: string = getPluginRoot()): string {
+  return resolveGovernanceScript(pluginRoot, "discover.py");
 }
 
 export function runApexRecall(
@@ -141,13 +148,14 @@ export function runApexRecall(
 export function runDiscoverPy(
   args: string[],
   workspaceRoot: string,
-  options: { pluginRoot?: string; timeoutMs?: number } = {},
+  options: { pluginRoot?: string; timeoutMs?: number; script?: "discover.py" | "render_cached_governance.py" } = {},
 ): { exitCode: number; statusLine: unknown; stdout: string; stderr: string } {
   const pluginRoot = options.pluginRoot || getPluginRoot();
-  const scriptPath = resolveDiscoverScript(pluginRoot);
+  const scriptName = options.script || "discover.py";
+  const scriptPath = resolveGovernanceScript(pluginRoot, scriptName);
   const probe = probePython();
   if (!probe.executable) {
-    throw new Error(probe.error || "Python 3.15+ is required for discover.py");
+    throw new Error(probe.error || `Python 3.15+ is required for ${scriptName}`);
   }
 
   const pyArgs = probe.executable === "py" ? ["-3.15", scriptPath, ...args] : [scriptPath, ...args];

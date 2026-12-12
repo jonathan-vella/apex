@@ -1078,3 +1078,65 @@ test("matcher handles semicolon-separated PE/DNS meter_name, list_operations, mo
   assert.equal(pub3.estimate.resources.length, 3);
 });
 
+test("offline pricing replay fixtures run with 0 HTTP calls and fail closed on unexpected network access", async (t) => {
+  const fixturesDir = path.resolve(
+    path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")),
+    "fixtures",
+    "pricing-replay",
+  );
+  const fixtureFiles = fs.readdirSync(fixturesDir).filter((f) => f.endsWith(".json")).sort();
+  assert.ok(fixtureFiles.length >= 1, "Expected at least one pricing replay fixture");
+
+  for (const file of fixtureFiles) {
+    const fixture = JSON.parse(fs.readFileSync(path.join(fixturesDir, file), "utf8"));
+    const { dir, cacheDir } = makeTempWorkspace(t);
+    const projName = fixture.request.project_name;
+    const metaDir = path.join(dir, "agent-output", projName, "_meta");
+    const contractsDir = path.join(dir, "agent-output", projName, "contracts");
+    fs.mkdirSync(metaDir, { recursive: true });
+    fs.mkdirSync(contractsDir, { recursive: true });
+    const reqPath = path.join(metaDir, `seed-${file}`);
+    fs.writeFileSync(reqPath, JSON.stringify(fixture.request), "utf8");
+
+    // 1. Seed isolated cache from fixture catalog_items (in-memory mock, zero real network)
+    const seedCat = await fetchCatalogForRequest({
+      requestPath: reqPath,
+      cacheDir,
+      fetcher: makeMockFetcher(fixture.catalog_items),
+      cwd: dir,
+    });
+    assert.equal(seedCat.ok, true, `${file} seed failed: ${JSON.stringify(seedCat)}`);
+
+    // 2. Replay in a fresh project workspace against the seeded cache with fail-closed 0-HTTP guard
+    const replayWs = makeTempWorkspace(t);
+    const replayMeta = path.join(replayWs.dir, "agent-output", projName, "_meta");
+    const replayContracts = path.join(replayWs.dir, "agent-output", projName, "contracts");
+    fs.mkdirSync(replayMeta, { recursive: true });
+    fs.mkdirSync(replayContracts, { recursive: true });
+    const replayReqPath = path.join(replayMeta, `replay-${file}`);
+    fs.writeFileSync(replayReqPath, JSON.stringify(fixture.request), "utf8");
+
+    let unexpectedHttpCalls = 0;
+    const replayCat = await fetchCatalogForRequest({
+      requestPath: replayReqPath,
+      cacheDir,
+      cacheOnly: true,
+      fetcher: async (url) => {
+        unexpectedHttpCalls += 1;
+        throw new Error(`Fail-closed offline replay blocked unexpected HTTP request: ${url}`);
+      },
+      cwd: replayWs.dir,
+    });
+    assert.equal(unexpectedHttpCalls, 0, `${file} must make 0 HTTP calls`);
+    assert.equal(replayCat.ok, true, `${file} replay failed: ${JSON.stringify(replayCat)}`);
+    assert.equal(replayCat.http_calls, 0);
+    assert.equal(replayCat.unresolved.length, 0, `${file} unresolved: ${JSON.stringify(replayCat.unresolved)}`);
+    assert.equal(replayCat.needs_selection.length, 0, `${file} needs_selection: ${JSON.stringify(replayCat.needs_selection)}`);
+
+    const pub = buildAndPublishEstimate({ requestPath: replayReqPath, cwd: replayWs.dir });
+    assert.equal(pub.estimate.status, fixture.expected.status);
+    assert.equal(pub.estimate.resources.length, fixture.expected.resource_count);
+    assert.ok(pub.estimate.monthly_total > 0, `${file} expected positive monthly_total`);
+  }
+});
+
