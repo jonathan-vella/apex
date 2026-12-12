@@ -5,8 +5,8 @@ import path from "node:path";
 import { validateEstimate } from "../cost-estimate.mjs";
 import { resolveContractPath } from "./project-paths.mjs";
 
-export const DEFAULT_STEP_TIMEOUT_MS = 720_000; // 12 minutes per step
-export const DEFAULT_MAX_TIMEOUT_RETRIES = 1;
+export const DEFAULT_STEP_TIMEOUT_MS = 900_000; // 15 minutes per step
+export const DEFAULT_MAX_TIMEOUT_RETRIES = 2;
 
 export const CANARY_STEPS = [
   { id: "1", label: "Requirements", owner: "apex:requirements" },
@@ -272,8 +272,9 @@ function resolveOriginalPricingRequestPath(workspace, projectName, estimateAbs, 
   if (expectedReqHash && fs.existsSync(evidenceDir)) {
     for (const { abs } of jsonFiles) {
       const origSha = sha256File(abs);
-      const bindingFile = path.join(evidenceDir, `request-${origSha}-${expectedReqHash}.json`);
-      if (fs.existsSync(bindingFile)) return abs;
+      const shortBinding = path.join(evidenceDir, `request-${origSha.slice(0, 16)}-${expectedReqHash.slice(0, 16)}.json`);
+      const legacyBinding = path.join(evidenceDir, `request-${origSha}-${expectedReqHash}.json`);
+      if (fs.existsSync(shortBinding) || fs.existsSync(legacyBinding)) return abs;
     }
   }
 

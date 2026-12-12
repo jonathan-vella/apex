@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   bindCostRequest,
+  meterMatchesRequest,
   normalizeQueryGroupService,
   pricingRequestSnapshot,
   publishEstimate,
@@ -67,7 +68,7 @@ function unitConversionForDimension(nativeUnit, dimension, usageUnit) {
     return null;
   }
   if (/^(1\s*)?GB(\s*\/\s*Month)?$/.test(native)) {
-    const gbUnits = ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb", "ingested_gb"];
+    const gbUnits = ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb", "ingested_gb", "ingestion_gb"];
     if (gbUnits.includes(u) || gbUnits.includes(dim)) {
       const targetUnit = gbUnits.includes(u) ? u : dim;
       return { native_unit: native, usage_unit: targetUnit, units_per_native_unit: 1, reason: "1:1 GB" };
@@ -287,8 +288,8 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
           !/ingress|egress|data\s*processed/i.test(line.meter_name)
         );
       if (spec.meter_name) {
-        if (meter.meterName !== spec.meter_name) continue;
-      } else if (applyLineMeterFilter && meter.meterName !== line.meter_name) {
+        if (!meterMatchesRequest(spec.meter_name, meter.meterName)) continue;
+      } else if (applyLineMeterFilter && !meterMatchesRequest(line.meter_name, meter.meterName)) {
         continue;
       }
       if (osLower === "linux" && /\bwindows\b/i.test(meter.productName)) continue;

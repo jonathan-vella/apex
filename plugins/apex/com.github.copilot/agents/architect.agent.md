@@ -136,8 +136,11 @@ Follow the 5-step confirmation, VNet, pricing, and budget gate contract in
 
 1. Confirm architect-derived SKUs (`sku_confirmation_status`) separately from locked user pins.
 2. Run conditional VNet gate (`vnet_planning_mode`) and persist schema-valid `decisions.subnet_plan`.
-3. Build one manifest-based estimate request (`manifest_usage` + `supplemental_resources[]`) and run
-   `apex_cost(action="preflight")` (or `purpose: "rate-quote"` for indicative unit rates only).
+3. Finalize all Step 2 non-price `sku-manifest.json` metadata (`iac_logical_names`, `sla_target`, notes) and verify
+   `apex_cost(action="validate_sku_manifest")` passes BEFORE pricing preflight (editing `sku-manifest.json` after
+   pricing invalidates the preflight binding). Then build one manifest-based estimate request (`manifest_usage` +
+   `supplemental_resources[]`) and run `apex_cost(action="preflight")` (or `purpose: "rate-quote"` for indicative
+   unit rates only).
 4. Dispatch `cost-estimate-subagent` for `02-cost-estimate.json`, require COMPLETE current evidence, and run
    `apex_cost(action="validate_estimate")`. Copy verified dollar figures verbatim; only `manifest_writeback[]`
    updates price/timestamp fields.
