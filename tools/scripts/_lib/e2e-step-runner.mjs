@@ -1183,13 +1183,11 @@ export function installAndVerifyPlugin({
   fs.mkdirSync(isolatedHome, { recursive: true });
 
   const runCopilot = (args) => {
-    const resolved = resolveSpawnCommand("copilot", args);
-    const res = spawnSync(resolved.cmd, resolved.args, {
+    const res = spawnSync("copilot", args, {
       cwd,
       env,
       encoding: "utf8",
-      shell: resolved.shell,
-      windowsVerbatimArguments: resolved.windowsVerbatimArguments,
+      shell: false,
       windowsHide: true,
       timeout: 120_000,
     });
@@ -1201,13 +1199,11 @@ export function installAndVerifyPlugin({
   };
 
   // Re-adding an existing marketplace in a resumed isolatedHome is fine if already present
-  const addResolved = resolveSpawnCommand("copilot", ["plugin", "marketplace", "add", realPluginDir]);
-  const addRes = spawnSync(addResolved.cmd, addResolved.args, {
+  const addRes = spawnSync("copilot", ["plugin", "marketplace", "add", realPluginDir], {
     cwd,
     env,
     encoding: "utf8",
-    shell: addResolved.shell,
-    windowsVerbatimArguments: addResolved.windowsVerbatimArguments,
+    shell: false,
     windowsHide: true,
     timeout: 120_000,
   });

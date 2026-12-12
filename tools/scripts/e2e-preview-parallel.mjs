@@ -23,7 +23,6 @@ import {
   CANARY_STEPS,
   createImmutablePluginSnapshot,
   formatStepTimingTable,
-  resolveSpawnCommand,
   runProcessTreeSafe,
   verifyPluginDirectoryDigest,
 } from "./_lib/e2e-step-runner.mjs";
@@ -71,21 +70,19 @@ export function assertAgentDrivenReceipts(trackReport, trackName) {
 }
 
 function runBuildPlugins(cwd, env) {
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const resolved = resolveSpawnCommand(npm, ["run", "build:plugins"]);
-  const res = spawnSync(resolved.cmd, resolved.args, {
+  const buildScript = path.join(cwd, "tools", "scripts", "build-plugins.mjs");
+  const res = spawnSync(process.execPath, [buildScript], {
     cwd,
     env,
     encoding: "utf8",
-    shell: resolved.shell,
-    windowsVerbatimArguments: resolved.windowsVerbatimArguments,
+    shell: false,
     windowsHide: true,
     timeout: 180_000,
     maxBuffer: 20 * 1024 * 1024,
   });
   if (res.error || res.status !== 0) {
     throw new Error(
-      `npm run build:plugins failed (exit ${res.status}):\n${res.stdout ?? ""}\n${res.stderr ?? ""}${res.error ? `\n${res.error.message}` : ""}`,
+      `build-plugins.mjs failed (exit ${res.status}):\n${res.stdout ?? ""}\n${res.stderr ?? ""}${res.error ? `\n${res.error.message}` : ""}`,
     );
   }
 }
