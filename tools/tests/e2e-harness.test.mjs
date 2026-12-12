@@ -1187,6 +1187,16 @@ test("atomic cross-track sandbox live lock enforces ownership and handles concur
     const codes = await Promise.all([spawnWorker(), spawnWorker()]);
     assert.equal(codes.filter((c) => c === 0).length, 1, `Expected exactly 1 lock winner, got codes=${JSON.stringify(codes)}`);
     assert.equal(codes.filter((c) => c === 42).length, 1, `Expected exactly 1 lock loser, got codes=${JSON.stringify(codes)}`);
+
+    // 6. Concurrent contenders racing against an existing dead-PID stale lock: exactly 1 reclaims and holds it
+    fs.writeFileSync(
+      lockFile,
+      JSON.stringify({ pid: 99999998, ownerToken: "stale", nonce: "stale", track: "bicep", runId: "dead" }),
+      "utf8",
+    );
+    const staleCodes = await Promise.all([spawnWorker(), spawnWorker()]);
+    assert.equal(staleCodes.filter((c) => c === 0).length, 1, `Expected exactly 1 stale-lock winner, got ${JSON.stringify(staleCodes)}`);
+    assert.equal(staleCodes.filter((c) => c === 42).length, 1, `Expected exactly 1 stale-lock loser, got ${JSON.stringify(staleCodes)}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -1230,10 +1240,16 @@ test("Terraform pre-init static policy gate enforces provider/data allowlists, z
     });
     assert.equal(assertTerraformStaticPolicyGate(tmp).ok, true);
 
-    // Forbidden provider, data source, provisioner, and managed RG are all rejected
+    // Forbidden provider, unapproved second required_provider source, data source, provisioner, and managed RG are all rejected
     fs.writeFileSync(
       path.join(tmp, "bad.tf"),
       `
+terraform {
+  required_providers {
+    azurerm = { source = "hashicorp/azurerm", version = "~> 4.14" }
+    azapi   = { source = "unapproved/azapi", version = "~> 2.0" }
+  }
+}
 provider "external" {}
 data "external" "leak" { program = ["echo"] }
 data "azurerm_key_vault_secret" "s" { name = "x" key_vault_id = "y" }
@@ -1246,6 +1262,7 @@ resource "null_resource" "exec" {
     );
     const bad = assertTerraformStaticPolicyGate(tmp);
     assert.equal(bad.ok, false);
+    assert.ok(bad.errors.some((e) => /unapproved provider source "unapproved\/azapi"/i.test(e)));
     assert.ok(bad.errors.some((e) => /unapproved provider "external"/i.test(e)));
     assert.ok(bad.errors.some((e) => /unapproved data source "azurerm_key_vault_secret"/i.test(e)));
     assert.ok(bad.errors.some((e) => /forbidden resource "azurerm_resource_group"/i.test(e)));
@@ -1355,6 +1372,28 @@ test("Terraform recursive tfplan JSON scope gate validates nested modules, provi
   assert.ok(badScope.errors.some((e) => /Forbidden provisioner/i.test(e)));
   assert.ok(badScope.errors.some((e) => /rg-wrong/i.test(e)));
   assert.ok(badScope.errors.some((e) => /Missing required root output "web_app_name"/i.test(e)));
+
+  // Variable-driven wrong subscription_id and unverified random_* parent_id reference must both fail closed
+  const varEscapePlan = structuredClone(basePlan);
+  varEscapePlan.variables = { target_sub: { value: "11111111-1111-1111-1111-111111111111" } };
+  varEscapePlan.configuration.provider_config.azurerm.expressions.subscription_id = { references: ["var.target_sub"] };
+  varEscapePlan.configuration.root_module.resources.push({
+    address: "azapi_resource.sneaky",
+    mode: "managed",
+    type: "azapi_resource",
+    expressions: { parent_id: { references: ["random_id.x.hex"] } },
+  });
+  varEscapePlan.resource_changes.push({
+    address: "azapi_resource.sneaky",
+    mode: "managed",
+    type: "azapi_resource",
+    provider_name: "registry.terraform.io/azure/azapi",
+    change: { actions: ["create"], after: {}, after_unknown: { parent_id: true } },
+  });
+  const varEscapeRes = assertTerraformPlanSandboxScope(varEscapePlan, { expectedRg: rg });
+  assert.equal(varEscapeRes.ok, false);
+  assert.ok(varEscapeRes.errors.some((e) => /11111111-1111-1111-1111-111111111111/i.test(e)));
+  assert.ok(varEscapeRes.errors.some((e) => /azapi_resource\.sneaky.*unknown\/unprovable parent_id/i.test(e)));
 });
 
 test("self-heal separates repairEnv vs verifyEnv, aggregates dual-track failures fail-closed, and enforces Gate A -> B -> C", () => {

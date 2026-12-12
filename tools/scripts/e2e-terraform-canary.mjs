@@ -241,21 +241,86 @@ function stripHclComments(text) {
   return out;
 }
 
-function collectAllTfPolicyFiles(dir, baseDir = dir) {
+function extractNamedBlocks(text, blockName) {
+  const blocks = [];
+  const re = new RegExp(`\\b${blockName}\\s*\\{`, "g");
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    let depth = 1;
+    let i = match.index + match[0].length;
+    let inString = false;
+    let escape = false;
+    const start = i;
+    while (i < text.length && depth > 0) {
+      const ch = text[i];
+      if (inString) {
+        if (escape) escape = false;
+        else if (ch === "\\") escape = true;
+        else if (ch === '"') inString = false;
+      } else if (ch === '"') {
+        inString = true;
+      } else if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+      }
+      i += 1;
+    }
+    if (depth === 0) {
+      blocks.push(text.slice(start, i - 1));
+    }
+  }
+  return blocks;
+}
+
+function collectAllTfPolicyFiles(dir, baseDir = dir, { includeActiveModules = false } = {}) {
   if (!fs.existsSync(dir)) return [];
   const files = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === ".terraform") continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...collectAllTfPolicyFiles(full, baseDir));
-    } else if (entry.isFile() && (entry.name.endsWith(".tf") || entry.name.endsWith(".tf.json"))) {
-      files.push({
-        path: path.relative(baseDir, full).replaceAll("\\", "/"),
-        abs: full,
-        isJson: entry.name.endsWith(".tf.json"),
-        content: fs.readFileSync(full, "utf8"),
-      });
+  const seen = new Set();
+  const walk = (current) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (entry.name === ".terraform") continue;
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && (entry.name.endsWith(".tf") || entry.name.endsWith(".tf.json"))) {
+        const rel = path.relative(baseDir, full).replaceAll("\\", "/");
+        if (seen.has(rel)) continue;
+        seen.add(rel);
+        files.push({
+          path: rel,
+          abs: full,
+          isJson: entry.name.endsWith(".tf.json"),
+          content: fs.readFileSync(full, "utf8"),
+        });
+      }
+    }
+  };
+  walk(dir);
+
+  if (includeActiveModules) {
+    const modulesManifest = path.join(dir, ".terraform", "modules", "modules.json");
+    if (fs.existsSync(modulesManifest)) {
+      const manifest = JSON.parse(fs.readFileSync(modulesManifest, "utf8"));
+      const modules = Array.isArray(manifest?.Modules) ? manifest.Modules : [];
+      for (const mod of modules) {
+        if (typeof mod?.Dir !== "string" || mod.Dir.trim() === "") continue;
+        const modDir = path.resolve(dir, mod.Dir);
+        if (!fs.existsSync(modDir)) continue;
+        for (const entry of fs.readdirSync(modDir, { withFileTypes: true })) {
+          if (!entry.isFile() || (!entry.name.endsWith(".tf") && !entry.name.endsWith(".tf.json"))) continue;
+          const full = path.join(modDir, entry.name);
+          const rel = path.relative(baseDir, full).replaceAll("\\", "/");
+          if (seen.has(rel)) continue;
+          seen.add(rel);
+          files.push({
+            path: rel,
+            abs: full,
+            isJson: entry.name.endsWith(".tf.json"),
+            content: fs.readFileSync(full, "utf8"),
+          });
+        }
+      }
     }
   }
   return files.sort((a, b) => a.path.localeCompare(b.path));
@@ -269,11 +334,12 @@ function isAllowedProviderName(name) {
 }
 
 /**
- * Pre-init fail-closed Terraform static policy gate (runs BEFORE terraform init/validate/plan
- * in both preview and live modes).
+ * Pre-init / post-init fail-closed Terraform static policy gate.
+ * Runs before terraform init on root files and again with includeActiveModules=true
+ * right after terraform init before validate/plan.
  */
-export function assertTerraformStaticPolicyGate(tfDir) {
-  const files = collectAllTfPolicyFiles(tfDir);
+export function assertTerraformStaticPolicyGate(tfDir, { includeActiveModules = false } = {}) {
+  const files = collectAllTfPolicyFiles(tfDir, tfDir, { includeActiveModules });
   const errors = [];
   if (files.length === 0) {
     return { ok: false, errors: [`No .tf or .tf.json files found under ${tfDir}`] };
@@ -375,10 +441,9 @@ export function assertTerraformStaticPolicyGate(tfDir) {
       }
     }
 
-    // Check required_providers { name = { source = "..." } }
-    for (const rpBlock of stripped.matchAll(/\brequired_providers\s*\{([\s\S]*?)\n\s*\}/g)) {
-      const body = rpBlock[1];
-      for (const m of body.matchAll(/^\s*([A-Za-z0-9_-]+)\s*=\s*\{/gm)) {
+    // Check required_providers { name = { source = "..." } } with balanced-brace extraction
+    for (const body of extractNamedBlocks(stripped, "required_providers")) {
+      for (const m of body.matchAll(/\b([A-Za-z0-9_-]+)\s*=\s*\{/g)) {
         if (!isAllowedProviderName(m[1])) {
           errors.push(`${file.path}: unapproved required_provider "${m[1]}"`);
         }
@@ -445,6 +510,22 @@ export function assertTerraformPlanSandboxScope(
   const expectedRgLower = String(expectedRg).toLowerCase();
   const rgScopePrefix = `/subscriptions/${expectedSubLower}/resourcegroups/${expectedRgLower}`;
 
+  const resolvePlanExprString = (expr) => {
+    if (!expr || typeof expr !== "object") return { present: false, value: null, provable: true };
+    if (expr.constant_value !== undefined) {
+      return { present: true, value: String(expr.constant_value), provable: true };
+    }
+    const refs = Array.isArray(expr.references) ? expr.references : [];
+    if (refs.length === 1 && /^var\.[A-Za-z0-9_-]+$/.test(refs[0])) {
+      const varName = refs[0].slice(4);
+      const varEntry = planJson?.variables?.[varName];
+      if (varEntry && typeof varEntry.value === "string") {
+        return { present: true, value: varEntry.value, provable: true };
+      }
+    }
+    return { present: true, value: null, provable: false };
+  };
+
   // 1. Verify all provider configs & aliases
   const providerConfig = planJson?.configuration?.provider_config || {};
   for (const [aliasKey, cfg] of Object.entries(providerConfig)) {
@@ -454,22 +535,30 @@ export function assertTerraformPlanSandboxScope(
       continue;
     }
     const exprs = cfg?.expressions || {};
-    const subConst = exprs?.subscription_id?.constant_value;
-    if (subConst !== undefined && String(subConst).toLowerCase() !== expectedSubLower) {
-      errors.push(
-        `Provider "${aliasKey}" targets subscription_id "${subConst}" (expected ${expectedSubscription})`,
-      );
+    const subExpr = resolvePlanExprString(exprs.subscription_id);
+    if (subExpr.present) {
+      if (!subExpr.provable) {
+        errors.push(`Provider "${aliasKey}" has unprovable subscription_id expression`);
+      } else if (subExpr.value.toLowerCase() !== expectedSubLower) {
+        errors.push(
+          `Provider "${aliasKey}" targets subscription_id "${subExpr.value}" (expected ${expectedSubscription})`,
+        );
+      }
     }
-    const tenantConst = exprs?.tenant_id?.constant_value;
-    if (tenantConst !== undefined && String(tenantConst).toLowerCase() !== expectedTenantLower) {
-      errors.push(
-        `Provider "${aliasKey}" targets tenant_id "${tenantConst}" (expected ${expectedTenant})`,
-      );
+    const tenantExpr = resolvePlanExprString(exprs.tenant_id);
+    if (tenantExpr.present) {
+      if (!tenantExpr.provable) {
+        errors.push(`Provider "${aliasKey}" has unprovable tenant_id expression`);
+      } else if (tenantExpr.value.toLowerCase() !== expectedTenantLower) {
+        errors.push(
+          `Provider "${aliasKey}" targets tenant_id "${tenantExpr.value}" (expected ${expectedTenant})`,
+        );
+      }
     }
   }
 
   // 2. Recursively inspect configuration.root_module and all nested module_calls
-  const intraPlanScopedAddresses = new Set();
+  const fieldRefsByAddress = new Map();
   const inspectConfigModule = (mod, prefix = "root") => {
     if (!mod || typeof mod !== "object") return;
     for (const res of Array.isArray(mod.resources) ? mod.resources : []) {
@@ -488,13 +577,16 @@ export function assertTerraformPlanSandboxScope(
         } else if (rType === "null_resource" || rType === "terraform_data") {
           errors.push(`Forbidden resource type ${res.type} in ${addr}`);
         }
-        // Track resources whose target_resource_id / parent_id / scope references another planned resource
         const exprs = res.expressions || {};
-        for (const fk of ["target_resource_id", "parent_id", "scope", "virtual_network_id", "subnet_id", "storage_account_id"]) {
+        const fieldRefs = {};
+        for (const fk of ["target_resource_id", "parent_id", "scope"]) {
           const refs = exprs?.[fk]?.references;
           if (Array.isArray(refs) && refs.length > 0) {
-            intraPlanScopedAddresses.add(addr);
+            fieldRefs[fk] = { prefix, refs };
           }
+        }
+        if (Object.keys(fieldRefs).length > 0) {
+          fieldRefsByAddress.set(addr, fieldRefs);
         }
       }
     }
@@ -508,11 +600,46 @@ export function assertTerraformPlanSandboxScope(
   };
   inspectConfigModule(planJson?.configuration?.root_module, "root");
 
-  // 3. Enforce scope on every resource_change
+  // 3. Enforce scope on every resource_change (two-pass: direct RG scope first, then verified intra-plan refs)
   const changes = Array.isArray(planJson?.resource_changes) ? planJson.resource_changes : [];
   const isInExpectedRgId = (val) => {
     const s = String(val ?? "").toLowerCase();
     return s === rgScopePrefix || s.startsWith(`${rgScopePrefix}/`);
+  };
+
+  // Pass A: collect directly verified in-scope resource addresses
+  const verifiedScopedAddresses = new Set();
+  for (const rc of changes) {
+    const addr = rc?.address || "";
+    const after = rc?.change?.after || {};
+    if (
+      (typeof after.resource_group_name === "string" && after.resource_group_name.toLowerCase() === expectedRgLower) ||
+      (typeof after.parent_id === "string" && isInExpectedRgId(after.parent_id)) ||
+      (typeof after.scope === "string" && isInExpectedRgId(after.scope))
+    ) {
+      verifiedScopedAddresses.add(addr);
+    }
+  }
+
+  const isFieldProvenInScope = (addr, fieldName) => {
+    const entry = fieldRefsByAddress.get(addr)?.[fieldName];
+    if (!entry || !Array.isArray(entry.refs) || entry.refs.length === 0) return false;
+    // Normalize attribute refs like "azurerm_storage_account.this.id" -> base resource address
+    const baseRefs = new Set();
+    for (const ref of entry.refs) {
+      const m = /^((?:data\.)?[a-z0-9_]+\.[a-z0-9_-]+)(?:\.|$)/i.exec(ref);
+      if (!m) return false;
+      baseRefs.add(m[1]);
+    }
+    if (baseRefs.size === 0) return false;
+    for (const baseRef of baseRefs) {
+      const fullRef = entry.prefix === "root" ? baseRef : `${entry.prefix}.${baseRef}`;
+      if (/^data\.azurerm_resource_group\./i.test(baseRef)) continue;
+      if (!verifiedScopedAddresses.has(fullRef) && !verifiedScopedAddresses.has(baseRef)) {
+        return false;
+      }
+    }
+    return true;
   };
 
   for (const rc of changes) {
@@ -575,7 +702,7 @@ export function assertTerraformPlanSandboxScope(
         scopeVerified = true;
       }
     } else if (afterUnknown.parent_id === true) {
-      if (!intraPlanScopedAddresses.has(addr)) {
+      if (!isFieldProvenInScope(addr, "parent_id")) {
         errors.push(`Resource ${addr} has unknown/unprovable parent_id`);
       } else {
         scopeVerified = true;
@@ -589,7 +716,7 @@ export function assertTerraformPlanSandboxScope(
         scopeVerified = true;
       }
     } else if (afterUnknown.scope === true) {
-      if (!intraPlanScopedAddresses.has(addr)) {
+      if (!isFieldProvenInScope(addr, "scope")) {
         errors.push(`Resource ${addr} has unknown/unprovable scope`);
       } else {
         scopeVerified = true;
@@ -602,7 +729,7 @@ export function assertTerraformPlanSandboxScope(
       } else {
         scopeVerified = true;
       }
-    } else if (!scopeVerified && afterUnknown.target_resource_id === true && intraPlanScopedAddresses.has(addr)) {
+    } else if (!scopeVerified && afterUnknown.target_resource_id === true && isFieldProvenInScope(addr, "target_resource_id")) {
       scopeVerified = true;
     }
 
@@ -1315,6 +1442,13 @@ export async function runTerraformCanary({
     }
 
     runCmd("terraform", ["init", "-input=false"], { cwd: tfDir, timeoutMs: 180_000 });
+    // Re-run static policy gate across all downloaded active modules before validate/plan
+    const activeModulesPolicyGate = assertTerraformStaticPolicyGate(tfDir, { includeActiveModules: true });
+    if (!activeModulesPolicyGate.ok) {
+      throw new Error(
+        `Terraform active-modules static policy gate failed:\n- ${activeModulesPolicyGate.errors.join("\n- ")}`,
+      );
+    }
     runCmd("terraform", ["validate"], { cwd: tfDir, timeoutMs: 60_000 });
 
     // Collect only the active module graph from .terraform/modules/modules.json (including

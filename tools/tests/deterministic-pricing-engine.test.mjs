@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { buildAndPublishEstimate, fetchCatalogForRequest } from "../scripts/_lib/deterministic-pricer.mjs";
 import { validateCatalogNextPageLink } from "../scripts/_lib/retail-catalog.mjs";
@@ -1079,11 +1080,7 @@ test("matcher handles semicolon-separated PE/DNS meter_name, list_operations, mo
 });
 
 test("offline pricing replay fixtures run with 0 HTTP calls and fail closed on unexpected network access", async (t) => {
-  const fixturesDir = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")),
-    "fixtures",
-    "pricing-replay",
-  );
+  const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "pricing-replay");
   const fixtureFiles = fs.readdirSync(fixturesDir).filter((f) => f.endsWith(".json")).sort();
   assert.ok(fixtureFiles.length >= 1, "Expected at least one pricing replay fixture");
 

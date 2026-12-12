@@ -963,10 +963,24 @@ export function preflightReviewRequest(input, root = process.cwd()) {
       );
       if (privateInput) {
         const previewPath = resolved.endsWith(".json") ? resolved.replace(/\.json$/, ".preview.md") : null;
+        let previewEntry = {};
+        if (previewPath && fs.existsSync(previewPath)) {
+          const pStat = fs.lstatSync(previewPath);
+          requireEvidence(
+            !pStat.isSymbolicLink() &&
+              pStat.isFile() &&
+              (process.platform === "win32" || (pStat.mode & 0o077) === 0),
+            "Private policy preview must be an owner-only regular file",
+          );
+          previewEntry = {
+            preview_read_path: previewPath,
+            preview_sha256: createHash("sha256").update(fs.readFileSync(previewPath)).digest("hex"),
+          };
+        }
         privateInputs.push({
           reference: support.path,
           read_path: resolved,
-          ...(previewPath && fs.existsSync(previewPath) ? { preview_read_path: previewPath } : {}),
+          ...previewEntry,
         });
       }
     }

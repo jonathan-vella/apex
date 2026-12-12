@@ -1086,14 +1086,38 @@ export function acquireSandboxLock(
       const info = inspectSandboxLock(lockFile);
       if (!info.exists) continue;
       if (info.pidDead || forceUnlock) {
-        // Re-check raw content immediately before unlink so we don't delete a freshly acquired lock
+        // Serialize stale-lock reclamation with an exclusive guard file so two contenders
+        // can never both unlink and clobber a freshly acquired live lock.
+        const reclaimFile = `${lockFile}.reclaim`;
+        let reclaimFd = null;
         try {
-          const currentRaw = fs.existsSync(lockFile) ? fs.readFileSync(lockFile, "utf8").trim() : null;
-          if (currentRaw === info.raw || (forceUnlock && currentRaw !== null)) {
+          reclaimFd = fs.openSync(reclaimFile, "wx");
+          fs.closeSync(reclaimFd);
+          reclaimFd = null;
+          const latest = inspectSandboxLock(lockFile);
+          if (latest.exists && (latest.pidDead || forceUnlock)) {
             fs.unlinkSync(lockFile);
           }
-        } catch {
-          // raced with another process; retry open("wx")
+        } catch (reclaimErr) {
+          if (reclaimErr?.code !== "EEXIST") {
+            // best-effort: retry open("wx") on lockFile
+          } else {
+            // Another contender is actively reclaiming; back off briefly before retrying
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+          }
+        } finally {
+          if (reclaimFd !== null) {
+            try {
+              fs.closeSync(reclaimFd);
+            } catch {
+              // ignore
+            }
+          }
+          try {
+            if (fs.existsSync(reclaimFile)) fs.unlinkSync(reclaimFile);
+          } catch {
+            // ignore
+          }
         }
         continue;
       }
