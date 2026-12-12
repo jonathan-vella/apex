@@ -829,3 +829,252 @@ test("matcher routes Private Link egress_gb to Private Link, supports Log Analyt
   assert.equal(fs.existsSync(path.join(archiveDir, "02-cost-estimate-r1.json")), true);
   assert.equal(fs.existsSync(path.join(archiveDir, "02-cost-estimate-r1-1.json")), true);
 });
+
+test("matcher handles semicolon-separated PE/DNS meter_name, list_operations, monitored_resources, and workspace-evidence replay", async (t) => {
+  const { dir, cacheDir, metaDir } = makeTempWorkspace(t);
+  const items = [
+    ...fulcrumCatalogItems(),
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-list",
+      meterName: "LRS List and Create Container Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.05,
+    }),
+    makeItem({
+      serviceName: "Virtual Network",
+      armRegionName: "Global",
+      productName: "Virtual Network Private Link",
+      skuName: "Standard",
+      meterId: "m-pe-egress",
+      meterName: "Standard Data Processed - Egress",
+      unitOfMeasure: "1 GB",
+      retailPrice: 0.01,
+    }),
+    makeItem({
+      serviceName: "Azure Monitor",
+      productName: "Azure Monitor",
+      skuName: "Metric Alerts",
+      meterId: "m-mon-alert",
+      meterName: "Metric Alert Rules",
+      unitOfMeasure: "1/Month",
+      retailPrice: 0.1,
+    }),
+  ];
+
+  const req1Path = path.join(metaDir, "cost-r1.json");
+  const req1Payload = {
+    project_name: "fulcrum",
+    region: "swedencentral",
+    currency: "USD",
+    output_path: "agent-output/fulcrum/contracts/02-cost-estimate.json",
+    resource_list: [
+      {
+        name: "storage-account",
+        service_name: "Storage",
+        sku: "Standard_LRS",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [
+          { dimension: "capacity_gb", amount: 5, unit: "GB", scope: "aggregate" },
+          { dimension: "read_operations", amount: 10000, unit: "operations", scope: "aggregate" },
+          { dimension: "write_operations", amount: 5000, unit: "operations", scope: "aggregate" },
+          { dimension: "list_operations", amount: 1000, unit: "operations", scope: "aggregate" },
+          { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+        ],
+      },
+      {
+        name: "dev-two-private-endpoints",
+        service_name: "Virtual Network",
+        sku: "Standard Private Endpoint",
+        product_name: "Virtual Network Private Link",
+        region: "swedencentral",
+        quantity: 2,
+        meter_name: "Standard Private Endpoint;Standard Data Processed - Ingress;Standard Data Processed - Egress",
+        usage: [
+          { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+          { dimension: "ingress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+          { dimension: "egress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "dev-project-private-dns",
+        service_name: "Azure DNS",
+        sku: "Private DNS",
+        region: "swedencentral",
+        quantity: 1,
+        meter_name: "Private Zone;Private Queries",
+        usage: [
+          { dimension: "zones", amount: 2, unit: "zones", scope: "aggregate" },
+          { dimension: "queries", amount: 100000, unit: "queries", scope: "aggregate" },
+        ],
+      },
+      {
+        name: "metric-alerts",
+        service_name: "Azure Monitor",
+        sku: "Metric Alerts",
+        region: "swedencentral",
+        quantity: 1,
+        usage: [{ dimension: "monitored_resources", amount: 3, unit: "monitored_resources", scope: "aggregate", evaluation_frequency: "5m" }],
+      },
+    ],
+  };
+  fs.writeFileSync(req1Path, JSON.stringify(req1Payload), "utf8");
+
+  const counter1 = { calls: 0 };
+  const cat1 = await fetchCatalogForRequest({
+    requestPath: req1Path,
+    cacheDir,
+    fetcher: makeMockFetcher(items, counter1),
+    cwd: dir,
+  });
+  assert.equal(cat1.ok, true, JSON.stringify(cat1));
+  assert.equal(cat1.unresolved.length, 0, JSON.stringify(cat1.unresolved));
+  assert.equal(cat1.needs_selection.length, 0, JSON.stringify(cat1.needs_selection));
+  assert.equal(cat1.matched.find((m) => m.dimension === "list_operations")?.meter_id, "m-blob-list");
+  assert.equal(cat1.matched.find((m) => m.line_name === "dev-two-private-endpoints" && m.dimension === "hours")?.meter_id, "m-pe-hr");
+  assert.equal(cat1.matched.find((m) => m.line_name === "dev-two-private-endpoints" && m.dimension === "ingress_gb")?.meter_id, "m-pe-gb");
+  assert.equal(cat1.matched.find((m) => m.line_name === "dev-two-private-endpoints" && m.dimension === "egress_gb")?.meter_id, "m-pe-egress");
+  assert.equal(cat1.matched.find((m) => m.line_name === "dev-project-private-dns" && m.dimension === "zones")?.meter_id, "m-dns-zone");
+  assert.equal(cat1.matched.find((m) => m.line_name === "dev-project-private-dns" && m.dimension === "queries")?.meter_id, "m-dns-q");
+  assert.equal(cat1.matched.find((m) => m.line_name === "metric-alerts" && m.dimension === "monitored_resources")?.meter_id, "m-mon-alert");
+
+  const pub1 = buildAndPublishEstimate({ requestPath: req1Path, cwd: dir });
+  assert.equal(pub1.estimate.status, "COMPLETE");
+  assert.equal(pub1.estimate.resources.length, 4);
+
+  // Repaired request r2 with different request_sha256 & binding must replay workspace contracts/pricing-evidence/catalog-*.json
+  // without accessing external cacheDir or issuing any HTTP calls.
+  const emptyExternalCache = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-empty-cache-")));
+  t.after(() => fs.rmSync(emptyExternalCache, { recursive: true, force: true }));
+  const req2Path = path.join(metaDir, "cost-r2.json");
+  const req2Payload = {
+    ...req1Payload,
+    output_path: "agent-output/fulcrum/contracts/02-cost-estimate-r2.json",
+    assumptions: ["Repaired request reusing workspace catalog evidence"],
+  };
+  fs.writeFileSync(req2Path, JSON.stringify(req2Payload), "utf8");
+
+  const cat2 = await fetchCatalogForRequest({
+    requestPath: req2Path,
+    cacheDir: emptyExternalCache,
+    cacheOnly: true,
+    fetcher: async () => {
+      throw new Error("Unexpected HTTP call during workspace-evidence replay");
+    },
+    cwd: dir,
+  });
+  assert.equal(cat2.ok, true, JSON.stringify(cat2));
+  assert.equal(cat2.http_calls, 0);
+  assert.equal(cat2.cache_hits, cat2.queries_planned);
+  assert.equal(cat2.unresolved.length, 0, JSON.stringify(cat2.unresolved));
+  assert.equal(cat2.needs_selection.length, 0, JSON.stringify(cat2.needs_selection));
+
+  // cacheOnly=true must fail closed without issuing HTTP calls when a query is missing from workspace/cache
+  const wsMiss = makeTempWorkspace(t);
+  const missReq = path.join(wsMiss.metaDir, "cost-miss.json");
+  fs.writeFileSync(missReq, JSON.stringify(req1Payload), "utf8");
+  let missHttpCalls = 0;
+  const catMiss = await fetchCatalogForRequest({
+    requestPath: missReq,
+    cacheDir: wsMiss.cacheDir,
+    cacheOnly: true,
+    fetcher: async () => {
+      missHttpCalls++;
+      throw new Error("HTTP must not be called in cacheOnly mode");
+    },
+    cwd: wsMiss.dir,
+  });
+  assert.equal(catMiss.ok, false);
+  assert.equal(missHttpCalls, 0);
+  assert.match(catMiss.fetch_errors[0].error, /cacheOnly=true/i);
+
+  const pub2 = buildAndPublishEstimate({ requestPath: req2Path, cwd: dir });
+  assert.equal(pub2.estimate.status, "COMPLETE");
+  assert.equal(pub2.estimate.direct_api_calls_used, 5);
+  assert.equal(pub2.estimate.monthly_total, pub1.estimate.monthly_total);
+
+  // Two confirmed-zero egress_gb lines sharing a tiered Bandwidth meter (free 0-100 GB band + paid >100 GB band)
+  // must NOT trigger aggregate tiered free-band splitting, and Log Analytics ingestion_gb must match cleanly.
+  const ws3 = makeTempWorkspace(t);
+  const tieredItems = [
+    ...items.filter((i) => i.meterId !== "m-bw"),
+    makeItem({
+      serviceName: "Bandwidth",
+      productName: "Bandwidth",
+      skuName: "Standard",
+      meterId: "m-bw-tiered",
+      meterName: "Standard Data Transfer Out",
+      unitOfMeasure: "1 GB",
+      tierMinimumUnits: 0,
+      retailPrice: 0,
+    }),
+    makeItem({
+      serviceName: "Bandwidth",
+      productName: "Bandwidth",
+      skuName: "Standard",
+      meterId: "m-bw-tiered",
+      meterName: "Standard Data Transfer Out",
+      unitOfMeasure: "1 GB",
+      tierMinimumUnits: 100,
+      retailPrice: 0.087,
+    }),
+  ];
+  const req3Path = path.join(ws3.metaDir, "cost-r3-zero-bw.json");
+  fs.writeFileSync(
+    req3Path,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate-r3.json",
+      resource_list: [
+        {
+          name: "storage-account",
+          service_name: "Storage",
+          sku: "Standard_LRS",
+          region: "swedencentral",
+          quantity: 1,
+          usage: [
+            { dimension: "capacity_gb", amount: 5, unit: "GB", scope: "aggregate" },
+            { dimension: "read_operations", amount: 10000, unit: "operations", scope: "aggregate" },
+            { dimension: "write_operations", amount: 5000, unit: "operations", scope: "aggregate" },
+            { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+          ],
+        },
+        {
+          name: "app-bandwidth",
+          service_name: "Bandwidth",
+          sku: "Data Transfer Out",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+        },
+        {
+          name: "dev-log-analytics",
+          service_name: "Log Analytics",
+          sku: "PerGB2018",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { ingestion_gb: 1, scope: "aggregate" },
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const cat3 = await fetchCatalogForRequest({
+    requestPath: req3Path,
+    cacheDir: ws3.cacheDir,
+    bypassCache: true,
+    fetcher: makeMockFetcher(tieredItems),
+    cwd: ws3.dir,
+  });
+  assert.equal(cat3.ok, true, JSON.stringify(cat3));
+  assert.equal(cat3.unresolved.length, 0, JSON.stringify(cat3.unresolved));
+  const pub3 = buildAndPublishEstimate({ requestPath: req3Path, cwd: ws3.dir });
+  assert.equal(pub3.estimate.status, "COMPLETE");
+  assert.equal(pub3.estimate.resources.length, 3);
+});
+

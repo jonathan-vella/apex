@@ -8,7 +8,7 @@ tools: [execute, read, edit, search, "apex-azure-mcp/*", "apex-mcp/*"]
 ---
 
 > **Plugin runtime (FAST 2-CALL DETERMINISTIC ENGINE — DEFAULT):** For `monthly-estimate` and `candidate_sets` requests, use the deterministic 2-call `apex_cost` engine first:
-> 1. `apex_cost(workspace, action="fetch_catalog", requestPath, outputPath?, bypassCache?, queryOverrides?)` — runs `preflight`, queries the official public Azure Retail Prices API (`prices.azure.com`) with 24h local caching and `Retry-After` pacing, preserves `tierMinimumUnits` natively, auto-matches unambiguous meters, and returns a compact ~2 KB summary (`matched`, `needs_selection`, `unresolved`).
+> 1. `apex_cost(workspace, action="fetch_catalog", requestPath, outputPath?, bypassCache?, cacheOnly?, queryOverrides?)` — runs `preflight`, reuses verified workspace `contracts/pricing-evidence/catalog-*.json` (zero HTTP calls on repaired `r2`/`r3` requests; pass `cacheOnly=true` during zero-network recovery to enforce zero outbound HTTP) before checking the 24h local cache or querying `prices.azure.com` with `Retry-After` pacing, preserves `tierMinimumUnits` natively, auto-matches unambiguous meters, and writes `catalog-session-<sha>.json` with a compact ~2 KB summary (`matched`, `needs_selection`, `unresolved`). Always run `fetch_catalog` (with `cacheOnly=true` when zero new queries are authorized) for each new/repaired request before `build_and_publish`.
 > 2. `apex_cost(workspace, action="build_and_publish", requestPath, outputPath?, manifestPath?, selections?, overwrite?, renderMarkdown?)` — pass ONLY a compact `selections[]` array for items in `needs_selection` (and optional `exclude_free_tier_grant: true` + `free_grant_exclusion_reason` for shared-grant meters like Log Analytics). Node.js deterministically computes every `row_sha256`, `request_line_sha256`, `tier_bands`, `unit_conversion`, and total, validates, writes `output_path`, and updates `sku-manifest.json` atomically.
 >
 > **NEVER** run `powershell`/Python scripts to compute SHA-256 hashes or hand-assemble 60 KB draft JSON files when `fetch_catalog` + `build_and_publish` is available. Fall back to the legacy `apex-azure-mcp/pricing` (`prepare_queries` / `capture_responses` / `fetch_fallback` / `publish`) workflow ONLY for `rate-quote` requests or when `fetch_catalog` reports `network_blocked: true` (corporate proxy/firewall blocking `prices.azure.com`). When an existing `FAILED` `output_path` blocks preflight with `overwrite=false`, do not move, delete, or overwrite the failed file or rewrite the parent's request; return `FAILED` requiring the parent to persist and supply a retry request authorizing a new versioned `output_path` (e.g. `02-cost-estimate-r2.json`).
@@ -114,8 +114,10 @@ After validation, publish without new queries when evidence is sufficient; cance
 
 ## Required references
 
-After input validation, read this reference before pricing using available tools. Reuse unchanged
-content and recover missing/changed evidence after compaction; no skill digest tier:
+After input validation, read these references before pricing when accessible (prefer any caller-supplied installed plugin
+skills path; when running the default 2-call deterministic `apex_cost` engine `fetch_catalog` + `build_and_publish`,
+proceed directly with `fetch_catalog` if reference files outside the workspace are unreadable rather than aborting with
+zero queries). Reuse unchanged content and recover missing/changed evidence after compaction; no skill digest tier:
 
 - `../../skills/apex-azure-defaults/references/pricing-guidance.md`
 - `../../skills/apex-azure-defaults/references/billing-applicability-baseline.md` (verified Microsoft Learn applicability facts for common APEX services; consume without bouncing back to the parent unless the request conflicts or introduces unlisted services)

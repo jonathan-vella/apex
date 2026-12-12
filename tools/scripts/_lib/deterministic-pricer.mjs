@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   bindCostRequest,
+  meterMatchesRequest,
   normalizeQueryGroupService,
   pricingRequestSnapshot,
   publishEstimate,
@@ -57,8 +58,9 @@ function unitConversionForDimension(nativeUnit, dimension, usageUnit) {
     return null;
   }
   if (/^(1\s*\/\s*)?months?$/i.test(native)) {
-    if (["months", "protected_instances", "circuits", "zones"].includes(u)) {
-      return { native_unit: native, usage_unit: u, units_per_native_unit: 1, reason: "1:1 monthly" };
+    const monthlyUnits = ["months", "protected_instances", "circuits", "zones", "monitored_resources", "monitored-resources", "alert_rules", "time_series", "resources"];
+    if (monthlyUnits.includes(u) || monthlyUnits.includes(dim)) {
+      return { native_unit: native, usage_unit: monthlyUnits.includes(u) ? u : dim, units_per_native_unit: 1, reason: "1:1 monthly" };
     }
     if (!dim || dim === "months") {
       return { native_unit: native, usage_unit: "months", units_per_native_unit: 1, reason: "1:1 monthly" };
@@ -66,7 +68,7 @@ function unitConversionForDimension(nativeUnit, dimension, usageUnit) {
     return null;
   }
   if (/^(1\s*)?GB(\s*\/\s*Month)?$/.test(native)) {
-    const gbUnits = ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb", "ingested_gb"];
+    const gbUnits = ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb", "ingested_gb", "ingestion_gb"];
     if (gbUnits.includes(u) || gbUnits.includes(dim)) {
       const targetUnit = gbUnits.includes(u) ? u : dim;
       return { native_unit: native, usage_unit: targetUnit, units_per_native_unit: 1, reason: "1:1 GB" };
@@ -81,8 +83,8 @@ function unitConversionForDimension(nativeUnit, dimension, usageUnit) {
   }
   if (["operations", "requests", "queries", "tokens", "request_units", "emails", "activity_runs"].includes(dim) ||
       ["operations", "requests", "queries", "tokens", "request_units", "emails", "activity_runs"].includes(u) ||
-      ["read_operations", "write_operations"].includes(dim)) {
-    const targetUnit = ["read_operations", "write_operations"].includes(dim) ? "operations" : (
+      ["read_operations", "write_operations", "list_operations"].includes(dim)) {
+    const targetUnit = ["read_operations", "write_operations", "list_operations"].includes(dim) ? "operations" : (
       ["operations", "requests", "queries", "tokens", "request_units", "emails", "activity_runs"].includes(u) ? u : dim
     );
     if (/^(?:1K\b|1,?000(?!,?\d))/i.test(native)) {
@@ -277,14 +279,26 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
         }
       }
       if (line.product_name && !companionBandwidth && meter.productName !== line.product_name) continue;
-      if (spec.meter_name && meter.meterName !== spec.meter_name) continue;
-      if (line.meter_name && !companionBandwidth && meter.meterName !== line.meter_name) continue;
+      const applyLineMeterFilter =
+        Boolean(line.meter_name) &&
+        !companionBandwidth &&
+        !(
+          isPrivateLinkLine(line) &&
+          (spec.dimension === "ingress_gb" || spec.dimension === "egress_gb") &&
+          !/ingress|egress|data\s*processed/i.test(line.meter_name)
+        );
+      if (spec.meter_name) {
+        if (!meterMatchesRequest(spec.meter_name, meter.meterName)) continue;
+      } else if (applyLineMeterFilter && !meterMatchesRequest(line.meter_name, meter.meterName)) {
+        continue;
+      }
       if (osLower === "linux" && /\bwindows\b/i.test(meter.productName)) continue;
       if (osLower === "windows" && !/\bwindows\b/i.test(meter.productName)) continue;
 
       // Dimension-specific meter-name refinement for common multi-meter services
       if (spec.dimension === "read_operations" && !/\bread\b/i.test(meter.meterName)) continue;
       if (spec.dimension === "write_operations" && !/\bwrite\b/i.test(meter.meterName)) continue;
+      if (spec.dimension === "list_operations" && !/\blist\b/i.test(meter.meterName)) continue;
       if (spec.dimension === "cu_hours" && !/\bcapacity\s*unit/i.test(meter.meterName)) continue;
       if (spec.dimension === "hours" && lineGroup === "Application Gateway" && /\bcapacity\s*unit/i.test(meter.meterName)) continue;
       if (spec.dimension === "ingress_gb" && /\begress\b/i.test(meter.meterName)) continue;
@@ -342,6 +356,7 @@ export async function fetchCatalogForRequest({
   requestPath,
   outputPath = null,
   bypassCache = false,
+  cacheOnly = false,
   queryOverrides = [],
   cacheDir = null,
   cacheTtlMs = undefined,
@@ -379,6 +394,7 @@ export async function fetchCatalogForRequest({
         remainingRequests: preflight.normalized.remaining_requests,
         budgetTier: preflight.normalized.budget_tier ?? "standard",
         bypassCache,
+        cacheOnly,
         cacheDir,
         cacheTtlMs,
         fetcher,

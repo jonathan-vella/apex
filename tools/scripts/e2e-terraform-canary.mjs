@@ -36,7 +36,7 @@ import {
   assertLiveDeployBudget,
 } from "./e2e-bicep-canary.mjs";
 import { validateIacHandoffs } from "./validate-iac-handoff.mjs";
-import { runAgentDrivenStepPipeline, runProcessTreeSafe } from "./_lib/e2e-step-runner.mjs";
+import { resolveSpawnCommand, runAgentDrivenStepPipeline, runProcessTreeSafe } from "./_lib/e2e-step-runner.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const BUILT_PLUGINS_DIR = path.join(REPO_ROOT, "dist", "plugins");
@@ -75,16 +75,25 @@ export function buildTerraformAgentDrivenPrompt({
     `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
     `- reservation_commitment: Pay-as-you-go (no reserved instances or savings plans)`,
     `- environment_sku_preferences: Single dev environment with exact pinned SKUs (P0v4, Standard_LRS, PerGB2018)`,
-    `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000, egress_gb: 1); Log Analytics (ingestion_gb: 1, retention_days: 30); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
+    `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000; zero Internet/inter-region egress — same-region private-only via Private Endpoint); Log Analytics (ingested_gb: 1; default 30-day interactive retention included at $0, no extended paid retention); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
     `- data_sensitivity: ["Synthetic test data"]`,
     `- availability_target: Dev/test — occasional downtime acceptable`,
     `- recovery_profile: Relaxed — recover within a day; up to half a day of data loss`,
     `- iac_tool: Terraform`,
     `- target_region: Sweden Central (${region})`,
-    `- private_client_access: Only applications need access; no direct human data access`,
+    `- private_client_access: Only applications need access; no direct human data access; internal dev callers originate inside the same VNet (10.10.0.0/22) and resolve via the project-owned Private DNS zones (privatelink.azurewebsites.net and privatelink.blob.core.windows.net) — no hub peering, VPN, or ExpressRoute required`,
+    `- recovery_source: Dev workload uses synthetic test data that is fully regenerable from source control and IaC within RTO 24h / RPO 12h; no Azure Backup vault or secondary storage replication is required`,
+    `- vnet_planning_mode: fast`,
+    `- vnet_mode: create-new`,
+    `- vnet_address_space: 10.10.0.0/22`,
+    `- subnet_plan: [{"name":"snet-app-integration","address_prefix":"10.10.0.0/26","purpose":"app-service-integration","delegation":"Microsoft.Web/serverFarms","nsg":"auto","route_table":"none","service_endpoints":[],"private_endpoint_network_policies":"Enabled"},{"name":"snet-private-endpoints","address_prefix":"10.10.1.0/27","purpose":"private-endpoint","delegation":"none","nsg":"auto","route_table":"none","service_endpoints":[],"private_endpoint_network_policies":"Disabled"}]`,
+    `- vnet_plan_decision: confirmed`,
     `- monitoring_network_requirement: Authenticated public monitoring permitted if policy allows`,
     `- monitoring_access_scope: Include suitable monitoring access in this project`,
     `- authentication_requirement: Applications/services only`,
+    `- authentication_owner: Platform Engineering team (Microsoft Entra ID managed-identity and app-registration caller authorization)`,
+    `- operator_access: Platform Engineering team via Microsoft Entra ID Azure RBAC (no local keys or anonymous access)`,
+    `- app_service_worker_capacity: 1 fixed non-zonal P0v4 Linux worker (autoscale disabled)`,
     `- compliance: ["No specific regulatory framework"]`,
     `- governance_policy_source: tenant-verified read-only Azure Policy discovery is EXPLICITLY AUTHORIZED for subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID} in tenant ${APPROVED_SANDBOX_TENANT_ID} (including inherited management-group policies; zero cloud writes). Use apex_session(action="policy_source") + apex_governance(action="discover") to capture live read-only policy evidence.`,
     `- subscription_id: ${APPROVED_SANDBOX_SUBSCRIPTION_ID}`,
@@ -479,12 +488,13 @@ function saveRunState(stateFile, state) {
 }
 
 function runCmd(cmd, args, { cwd = REPO_ROOT, env = process.env, timeoutMs = 300_000, allowFail = false } = {}) {
-  const isWinCmd = process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd);
-  const res = spawnSync(cmd, args, {
+  const resolved = resolveSpawnCommand(cmd, args);
+  const res = spawnSync(resolved.cmd, resolved.args, {
     cwd,
     env,
     encoding: "utf8",
-    shell: isWinCmd,
+    shell: resolved.shell,
+    windowsVerbatimArguments: resolved.windowsVerbatimArguments,
     windowsHide: true,
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,
@@ -658,6 +668,8 @@ export async function runTerraformCanary({
           builtPluginsReal,
           "--add-dir",
           isolatedHome,
+          "--add-dir",
+          isolatedXdgState,
           "--trust-folder",
           "--no-ask-user",
           "--allow-tool",

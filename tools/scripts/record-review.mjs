@@ -259,15 +259,33 @@ function loadVerifiedReviewFileEnvelope(envelope, root) {
       /^[a-f0-9]{64}$/.test(envelope.request_sha256 ?? ""),
     "APEX_REVIEW_FILE requires request_id, project_name, step, review_depth, request_path, and 64-hex request_sha256",
   );
+  const resolvedRoot = path.resolve(root);
+  const realRoot = fs.realpathSync(root);
+  let normalizedRequestPath = String(envelope.request_path).trim();
+  if (path.isAbsolute(normalizedRequestPath)) {
+    const candidate = path.resolve(normalizedRequestPath);
+    const relFromResolved = path.relative(resolvedRoot, candidate);
+    const relFromReal = path.relative(realRoot, candidate);
+    const rel =
+      relFromResolved !== "" && !relFromResolved.startsWith("..") && !path.isAbsolute(relFromResolved)
+        ? relFromResolved
+        : relFromReal;
+    requireEvidence(
+      rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel),
+      "APEX_REVIEW_FILE request_path must be a normalized workspace-relative path",
+    );
+    normalizedRequestPath = rel.split(path.sep).join("/");
+  } else {
+    normalizedRequestPath = normalizedRequestPath.replace(/\\/g, "/");
+  }
   requireEvidence(
-    !path.isAbsolute(envelope.request_path) &&
-      !envelope.request_path.includes("\\") &&
-      !envelope.request_path.split("/").some((part) => ["", ".", ".."].includes(part)),
+    !path.isAbsolute(normalizedRequestPath) &&
+      !normalizedRequestPath.includes("\\") &&
+      !normalizedRequestPath.split("/").some((part) => ["", ".", ".."].includes(part)),
     "APEX_REVIEW_FILE request_path must be a normalized workspace-relative path",
   );
-  const realRoot = fs.realpathSync(root);
   let cursor = realRoot;
-  for (const part of envelope.request_path.split("/")) {
+  for (const part of normalizedRequestPath.split("/")) {
     cursor = path.join(cursor, part);
     const stat = fs.lstatSync(cursor);
     requireEvidence(!stat.isSymbolicLink(), "APEX_REVIEW_FILE request_path must not traverse symlinks");
