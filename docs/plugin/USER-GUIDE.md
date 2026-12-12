@@ -75,7 +75,7 @@ chmod +x setup-macos.sh
 ./setup-macos.sh --uninstall
 ```
 
-#### Linux & WSL2 (`apt` / `dnf`)
+#### Linux & WSL2
 
 ```bash
 # Download and inspect first (recommended)
@@ -93,6 +93,8 @@ chmod +x setup-linux.sh
 ./setup-linux.sh --update
 ./setup-linux.sh --uninstall
 ```
+
+On Linux, runtime versions that are newer than the distribution repositories provide are installed under `~/.local` instead of replacing system packages.
 
 #### Script Options Summary
 

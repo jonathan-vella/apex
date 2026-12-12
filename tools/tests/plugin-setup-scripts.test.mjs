@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(TEST_DIR, "../..");
+const SETUP_SCRIPT = path.join(REPO_ROOT, "docs/plugin/scripts/setup-linux.sh");
+
+function writeExecutable(filePath, contents) {
+  fs.writeFileSync(filePath, contents, { mode: 0o755 });
+}
+
+test("Linux setup uses user-local runtimes and does not require distro package versions", () => {
+  const script = fs.readFileSync(SETUP_SCRIPT, "utf8");
+
+  assert.match(script, /nodejs\.org\/dist\/v\$MIN_NODE/);
+  assert.match(script, /SHASUMS256\.txt.*sha256sum -c -/s);
+  assert.match(script, /if ! \(cd "\$tmp_dir" && grep -F "  \$archive_name" SHASUMS256\.txt \| sha256sum -c -\); then/);
+  assert.match(script, /dnf download --destdir "\$tmp_dir" libatomic/);
+  assert.match(script, /dnf install -y libatomic/);
+  assert.match(script, /python install "\$MIN_PYTHON"/);
+  assert.match(script, /npm install --global --prefix "\$LOCAL_PREFIX" "lefthook@\$MIN_LEFTHOOK"/);
+  assert.match(script, /terraform_\$\{MIN_TERRAFORM\}_SHA256SUMS.*sha256sum -c -/s);
+  assert.match(script, /if ! \(cd "\$tmp_dir" && grep -F "  \$archive_name" SHA256SUMS \| sha256sum -c -\); then/);
+  assert.match(script, /\$\{LD_LIBRARY_PATH:\+:\$LD_LIBRARY_PATH\}/);
+  assert.doesNotMatch(script, /\$\{LD_LIBRARY_PATH:-\}/);
+  assert.match(script, /find_bicep/);
+  assert.match(script, /AZURE_CONFIG_DIR:-\$HOME\/\.azure/);
+  assert.match(script, /login_profile/);
+  assert.doesNotMatch(script, /setup_26\.x|dnf install -y python3\.15/);
+});
+
+test("Linux setup continues when its marketplace is already registered", (t) => {
+  const bash = spawnSync("bash", ["--version"], { encoding: "utf8" });
+  if (bash.error?.code === "ENOENT") {
+    t.skip("bash is not available");
+    return;
+  }
+
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "apex-linux-setup-"));
+  const home = path.join(tempRoot, "home");
+  const bin = path.join(tempRoot, "bin");
+  const log = path.join(tempRoot, "copilot.log");
+  fs.mkdirSync(home);
+  fs.mkdirSync(bin);
+
+  writeExecutable(path.join(bin, "node"), '#!/usr/bin/env bash\necho "v99.0.0"\n');
+  writeExecutable(
+    path.join(bin, "python3"),
+    `#!/usr/bin/env bash
+if [[ "$1" == "-c" && "$2" == *sqlite3* ]]; then
+  echo FTS5_OK
+elif [[ "$1" == "--version" ]]; then
+  echo "Python 99.0.0"
+fi
+`,
+  );
+  writeExecutable(path.join(bin, "lefthook"), '#!/usr/bin/env bash\necho "lefthook version 99.0.0"\n');
+  writeExecutable(
+    path.join(bin, "copilot"),
+    `#!/usr/bin/env bash
+if [[ "$*" == "--version" ]]; then
+  echo "GitHub Copilot CLI 99.0.0"
+elif [[ "$*" == "plugin marketplace add jonathan-vella/apex-plugins" ]]; then
+  echo 'Marketplace "apex-plugins" already registered' >&2
+  exit 1
+elif [[ "$*" == "plugin install apex@apex-plugins" ]]; then
+  echo install >> "$COPILOT_TEST_LOG"
+fi
+`,
+  );
+
+  const result = spawnSync("bash", [SETUP_SCRIPT], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HOME: home,
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      COPILOT_TEST_LOG: log,
+    },
+  });
+
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /marketplace .* is already registered/i);
+  assert.match(fs.readFileSync(log, "utf8"), /install/);
+});

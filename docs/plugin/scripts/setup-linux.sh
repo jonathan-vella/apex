@@ -15,6 +15,9 @@ MIN_TERRAFORM="1.11.0"
 MIN_LEFTHOOK="2.2.4"
 MARKETPLACE="jonathan-vella/apex-plugins"
 PLUGIN="apex@apex-plugins"
+LOCAL_PREFIX="$HOME/.local"
+LOCAL_BIN="$LOCAL_PREFIX/bin"
+LOCAL_LIB="$LOCAL_PREFIX/lib"
 
 WITH_AZURE_TOOLS=false
 VERIFY_ONLY=false
@@ -37,6 +40,9 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+export PATH="$LOCAL_BIN:$PATH"
+export LD_LIBRARY_PATH="$LOCAL_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 # Override from local prereqs.json when run from a checkout
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
@@ -76,32 +82,128 @@ check_tool() {
   return 1
 }
 
-install_node_26() {
-  if command -v apt-get >/dev/null 2>&1; then
-    curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
-    sudo apt-get install -y nodejs
-  elif command -v dnf >/dev/null 2>&1; then
-    curl -fsSL https://rpm.nodesource.com/setup_26.x | sudo bash -
-    sudo dnf install -y nodejs
+machine_arch() {
+  case "$(uname -m)" in
+    x86_64|amd64) echo "x64" ;;
+    aarch64|arm64) echo "arm64" ;;
+    *)
+      echo "Unsupported architecture: $(uname -m)" >&2
+      return 1
+      ;;
+  esac
+}
+
+terraform_arch() {
+  case "$(uname -m)" in
+    x86_64|amd64) echo "amd64" ;;
+    aarch64|arm64) echo "arm64" ;;
+    *)
+      echo "Unsupported architecture: $(uname -m)" >&2
+      return 1
+      ;;
+  esac
+}
+
+login_profile() {
+  if [[ -f "$HOME/.bash_profile" ]]; then
+    echo "$HOME/.bash_profile"
+  elif [[ -f "$HOME/.bash_login" ]]; then
+    echo "$HOME/.bash_login"
   else
-    echo "Unsupported package manager for Node.js 26 LTS. Install Node >= $MIN_NODE via nvm or https://nodejs.org." >&2
-    return 1
+    echo "$HOME/.profile"
   fi
 }
 
-install_python_315() {
-  if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get update
-    sudo apt-get install -y software-properties-common
-    sudo add-apt-repository -y ppa:deadsnakes/ppa
-    sudo apt-get install -y python3.15 python3.15-venv
-    echo "[INFO] Installed python3.15. Ensure 'python3' or 'APEX_PYTHON' points to python3.15."
-  elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y python3.15
-  else
-    echo "Unsupported package manager for Python 3.15. Install Python >= $MIN_PYTHON via pyenv, uv, or https://python.org." >&2
+persist_local_bin() {
+  mkdir -p "$LOCAL_BIN"
+  local profile
+  profile="$(login_profile)"
+  local line
+  for line in \
+    'export PATH="$HOME/.local/bin:$PATH"' \
+    'export LD_LIBRARY_PATH="$HOME/.local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"'; do
+    if [[ ! -f "$profile" ]] || ! grep -Fqx "$line" "$profile"; then
+      printf '\n%s\n' "$line" >> "$profile"
+    fi
+  done
+}
+
+install_node_runtime_dependencies() {
+  local tmp_dir rpm_file library
+  if ldconfig -p 2>/dev/null | grep -q 'libatomic\.so\.1'; then
+    return 0
+  fi
+  if command -v dnf >/dev/null 2>&1 &&
+    command -v rpm2cpio >/dev/null 2>&1 &&
+    command -v 7z >/dev/null 2>&1; then
+    tmp_dir="$(mktemp -d)"
+    dnf download --destdir "$tmp_dir" libatomic
+    rpm_file="$(find "$tmp_dir" -maxdepth 1 -name 'libatomic-*.rpm' -print -quit)"
+    if [[ -n "$rpm_file" ]]; then
+      rpm2cpio "$rpm_file" > "$tmp_dir/libatomic.cpio"
+      mkdir -p "$tmp_dir/extracted"
+      7z x -y "-o$tmp_dir/extracted" "$tmp_dir/libatomic.cpio" >/dev/null || true
+      library="$(find "$tmp_dir/extracted/usr/lib64" -maxdepth 1 -type f -name 'libatomic.so.1.*' -print -quit)"
+      if [[ -n "$library" ]]; then
+        mkdir -p "$LOCAL_LIB"
+        cp "$library" "$LOCAL_LIB/libatomic.so.1"
+        rm -rf "$tmp_dir"
+        persist_local_bin
+        return 0
+      fi
+    fi
+    rm -rf "$tmp_dir"
+  fi
+  if command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y libatomic
+  elif command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get install -y libatomic1
+  fi
+}
+
+install_node_26() {
+  local arch tmp_dir install_dir archive_name release_url
+  arch="$(machine_arch)" || return 1
+  tmp_dir="$(mktemp -d)"
+  install_dir="$LOCAL_PREFIX/opt/node-v$MIN_NODE-linux-$arch"
+  archive_name="node-v$MIN_NODE-linux-$arch.tar.xz"
+  release_url="https://nodejs.org/dist/v$MIN_NODE"
+  install_node_runtime_dependencies
+  persist_local_bin
+  mkdir -p "$install_dir"
+  if ! curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"; then
+    rm -rf "$tmp_dir"
     return 1
   fi
+  if ! curl -fSLo "$tmp_dir/SHASUMS256.txt" "$release_url/SHASUMS256.txt"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if ! (cd "$tmp_dir" && grep -F "  $archive_name" SHASUMS256.txt | sha256sum -c -); then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if ! tar -xJf "$tmp_dir/$archive_name" -C "$install_dir" --strip-components=1; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  ln -sf "$install_dir/bin/node" "$LOCAL_BIN/node"
+  ln -sf "$install_dir/bin/npm" "$LOCAL_BIN/npm"
+  ln -sf "$install_dir/bin/npx" "$LOCAL_BIN/npx"
+  rm -rf "$tmp_dir"
+}
+
+install_python_315() {
+  local uv_bin python_path
+  persist_local_bin
+  uv_bin="$LOCAL_BIN/uv"
+  if [[ ! -x "$uv_bin" ]]; then
+    curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh
+  fi
+  "$uv_bin" python install "$MIN_PYTHON"
+  python_path="$("$uv_bin" python find "$MIN_PYTHON")"
+  ln -sf "$python_path" "$LOCAL_BIN/python3"
+  ln -sf "$python_path" "$LOCAL_BIN/python3.15"
 }
 
 install_copilot_cli() {
@@ -110,16 +212,35 @@ install_copilot_cli() {
 
 install_lefthook() {
   if command -v npm >/dev/null 2>&1; then
-    npm install -g lefthook
+    npm install --global --prefix "$LOCAL_PREFIX" "lefthook@$MIN_LEFTHOOK"
+    persist_local_bin
   else
     echo "npm is required to install lefthook automatically. Install lefthook >= $MIN_LEFTHOOK from https://lefthook.dev/installation/." >&2
     return 1
   fi
 }
 
+find_bicep() {
+  local azure_config_dir="${AZURE_CONFIG_DIR:-$HOME/.azure}"
+  if command -v bicep >/dev/null 2>&1; then
+    command -v bicep
+  elif [[ -x "$azure_config_dir/bin/bicep" ]]; then
+    echo "$azure_config_dir/bin/bicep"
+  else
+    echo "bicep"
+  fi
+}
+
 install_azure_tools() {
   if ! check_tool "Azure CLI" "az" "version" "$MIN_AZURE_CLI"; then
-    curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash || echo "[WARN] Install Azure CLI manually: https://learn.microsoft.com/cli/azure/install-azure-cli-linux"
+    if command -v apt-get >/dev/null 2>&1; then
+      curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+    elif command -v dnf >/dev/null 2>&1; then
+      sudo dnf install -y azure-cli
+    else
+      echo "[WARN] Install Azure CLI manually: https://learn.microsoft.com/cli/azure/install-azure-cli-linux"
+      return 1
+    fi
   fi
   if ! check_tool "Bicep" "bicep" "--version" "$MIN_BICEP"; then
     if command -v az >/dev/null 2>&1; then
@@ -129,13 +250,50 @@ install_azure_tools() {
     fi
   fi
   if ! check_tool "Terraform" "terraform" "version" "$MIN_TERRAFORM"; then
-    echo "[INFO] Install Terraform >= $MIN_TERRAFORM: https://developer.hashicorp.com/terraform/install"
+    local arch tmp_dir archive_name release_url
+    arch="$(terraform_arch)" || return 1
+    tmp_dir="$(mktemp -d)"
+    archive_name="terraform_${MIN_TERRAFORM}_linux_${arch}.zip"
+    release_url="https://releases.hashicorp.com/terraform/$MIN_TERRAFORM"
+    persist_local_bin
+    if ! curl -fSLo "$tmp_dir/$archive_name" "$release_url/$archive_name"; then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    if ! curl -fSLo "$tmp_dir/SHA256SUMS" "$release_url/terraform_${MIN_TERRAFORM}_SHA256SUMS"; then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    if ! (cd "$tmp_dir" && grep -F "  $archive_name" SHA256SUMS | sha256sum -c -); then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    if ! python3 -m zipfile -e "$tmp_dir/$archive_name" "$LOCAL_BIN"; then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    chmod +x "$LOCAL_BIN/terraform"
+    rm -rf "$tmp_dir"
   fi
   if ! command -v azd >/dev/null 2>&1; then
     curl -fsSL https://aka.ms/install-azd.sh | bash
   else
     echo "[OK]   Azure Developer CLI (azd)"
   fi
+}
+
+ensure_marketplace() {
+  local output
+  if output="$(copilot plugin marketplace add "$MARKETPLACE" 2>&1)"; then
+    echo "$output"
+    return 0
+  fi
+  if grep -Fqi "already registered" <<<"$output"; then
+    echo "[OK]   Copilot plugin marketplace $MARKETPLACE is already registered"
+    return 0
+  fi
+  echo "$output" >&2
+  return 1
 }
 
 if $DO_UNINSTALL; then
@@ -162,12 +320,16 @@ ALL_OK=true
 if ! check_tool "Node.js" "node" "--version" "$MIN_NODE"; then
   if $VERIFY_ONLY; then ALL_OK=false; else install_node_26 || ALL_OK=false; fi
 fi
+check_tool "Node.js" "node" "--version" "$MIN_NODE" >/dev/null || ALL_OK=false
 
 PY_BIN="python3"
 if command -v python3.15 >/dev/null 2>&1; then PY_BIN="python3.15"; fi
 if ! check_tool "Python" "$PY_BIN" "--version" "$MIN_PYTHON"; then
   if $VERIFY_ONLY; then ALL_OK=false; else install_python_315 || ALL_OK=false; fi
 fi
+PY_BIN="python3"
+if command -v python3.15 >/dev/null 2>&1; then PY_BIN="python3.15"; fi
+check_tool "Python" "$PY_BIN" "--version" "$MIN_PYTHON" >/dev/null || ALL_OK=false
 
 if command -v "$PY_BIN" >/dev/null 2>&1 && check_fts5 "$PY_BIN"; then
   echo "[OK]   Python sqlite3 FTS5 ($PY_BIN)"
@@ -179,18 +341,23 @@ fi
 if ! check_tool "GitHub Copilot CLI" "copilot" "--version" "$MIN_COPILOT_CLI"; then
   if $VERIFY_ONLY; then ALL_OK=false; else install_copilot_cli || ALL_OK=false; fi
 fi
+check_tool "GitHub Copilot CLI" "copilot" "--version" "$MIN_COPILOT_CLI" >/dev/null || ALL_OK=false
 
 if ! check_tool "Lefthook" "lefthook" "version" "$MIN_LEFTHOOK"; then
   if $VERIFY_ONLY; then ALL_OK=false; else install_lefthook || ALL_OK=false; fi
 fi
+check_tool "Lefthook" "lefthook" "version" "$MIN_LEFTHOOK" >/dev/null || ALL_OK=false
 
 if $WITH_AZURE_TOOLS; then
   if $VERIFY_ONLY; then
     check_tool "Azure CLI"  "az"        "version"   "$MIN_AZURE_CLI" || ALL_OK=false
-    check_tool "Bicep"      "bicep"     "--version" "$MIN_BICEP"     || ALL_OK=false
+    check_tool "Bicep"      "$(find_bicep)" "--version" "$MIN_BICEP"  || ALL_OK=false
     check_tool "Terraform"  "terraform" "version"   "$MIN_TERRAFORM" || ALL_OK=false
   else
-    install_azure_tools
+    install_azure_tools || ALL_OK=false
+    check_tool "Azure CLI"  "az"        "version"   "$MIN_AZURE_CLI" || ALL_OK=false
+    check_tool "Bicep"      "$(find_bicep)" "--version" "$MIN_BICEP"  || ALL_OK=false
+    check_tool "Terraform"  "terraform" "version"   "$MIN_TERRAFORM" || ALL_OK=false
   fi
 fi
 
@@ -205,9 +372,15 @@ if $VERIFY_ONLY; then
   exit 1
 fi
 
+if ! $ALL_OK; then
+  echo ""
+  echo "One or more prerequisites could not be installed. Resolve the errors above and re-run this script." >&2
+  exit 1
+fi
+
 echo ""
 echo "Installing $PLUGIN from $MARKETPLACE..."
-copilot plugin marketplace add "$MARKETPLACE"
+ensure_marketplace
 copilot plugin install "$PLUGIN"
 copilot plugin list
 
