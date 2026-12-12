@@ -312,7 +312,7 @@ function hasEgressUsage(line) {
   return entries.some((entry) => entry?.dimension === "egress_gb" || Object.hasOwn(entry ?? {}, "egress_gb"));
 }
 
-function meterMatchesRequest(requestedMeter, nativeMeter) {
+export function meterMatchesRequest(requestedMeter, nativeMeter) {
   if (!requestedMeter) return true;
   if (nativeMeter === requestedMeter) return true;
   if (String(requestedMeter).includes(";")) {
@@ -357,7 +357,11 @@ export function skuMatchesNative(requestedSku, row, serviceName) {
       return true;
   }
   if (svc === "Virtual Network") {
-    if (/^standard\s+private\s+endpoint$/i.test(req) && nativeSku === "Standard") return true;
+    if (/^(?:standard\s+)?private\s+(?:endpoint|link)$/i.test(req) && nativeSku === "Standard") return true;
+  }
+  if (svc === "Azure DNS") {
+    if (/^private(?:\s+dns)?(?:\s+zones?)?$/i.test(req) && nativeSku === "Private") return true;
+    if (/^public(?:\s+dns)?(?:\s+zones?)?$/i.test(req) && nativeSku === "Public") return true;
   }
   if (svc === "Azure Monitor") {
     if (/metric\s+alerts?/i.test(req) && /^(?:metric alerts|standard|alerts)$/i.test(nativeSku)) return true;
@@ -1160,7 +1164,7 @@ export function bindCostRequest(rawRequest, { requestPath, cwd = process.cwd() }
   };
   const filename = path.join(
     evidenceDirectory(normalized.output_path),
-    `request-${source.sha256}-${binding.request_sha256}.json`,
+    `request-${source.sha256.slice(0, 16)}-${binding.request_sha256.slice(0, 16)}.json`,
   );
   const bytes = `${JSON.stringify(binding, null, 2)}\n`;
   let bindingDigest = sha256(bytes);
@@ -1208,18 +1212,29 @@ function validateOriginalRequest(estimate, catalogs, options, errors) {
   const derivedReference = path.join(
     path.dirname(rawRequest.output_path),
     "pricing-evidence",
+    `request-${original.sha256.slice(0, 16)}-${estimate.request_sha256.slice(0, 16)}.json`,
+  );
+  const legacyReference = path.join(
+    path.dirname(rawRequest.output_path),
+    "pricing-evidence",
     `request-${original.sha256}-${estimate.request_sha256}.json`,
   );
-  const bindingReference =
-    options.requestBindingPath ??
-    (path.isAbsolute(derivedReference)
-      ? path.relative(options.cwd, derivedReference).replaceAll(path.sep, "/")
-      : derivedReference);
+  const toRelativeRef = (ref) =>
+    path.isAbsolute(ref) ? path.relative(options.cwd, ref).replaceAll(path.sep, "/") : ref;
+  const bindingReference = options.requestBindingPath ?? toRelativeRef(derivedReference);
   let currentSnapshot;
   try {
     currentSnapshot = readEvidence(bindingReference);
   } catch (cause) {
-    throw new Error("Original request/preflight binding differs or is missing", { cause });
+    if (!options.requestBindingPath) {
+      try {
+        currentSnapshot = readEvidence(toRelativeRef(legacyReference));
+      } catch {
+        throw new Error("Original request/preflight binding differs or is missing", { cause });
+      }
+    } else {
+      throw new Error("Original request/preflight binding differs or is missing", { cause });
+    }
   }
   snapshots.push(currentSnapshot);
   const current = JSON.parse(currentSnapshot.bytes);
@@ -1373,12 +1388,12 @@ function validateNativeConversion(conversion) {
   else if (/^(1\s*\/\s*)?days?$/i.test(native) && usage === "days") scale = 1;
   else if (
     /^(1\s*\/\s*)?months?$/i.test(native) &&
-    ["months", "protected_instances", "circuits", "zones"].includes(usage)
+    ["months", "protected_instances", "circuits", "zones", "monitored_resources", "monitored-resources", "alert_rules", "time_series", "resources"].includes(usage)
   )
     scale = 1;
   else if (
     /^(1\s*)?GB(\s*\/\s*Month)?$/.test(native) &&
-    ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb", "ingested_gb"].includes(usage)
+    ["GB", "capacity_gb", "storage_gb", "vault_storage_gb", "ingress_gb", "egress_gb", "processed_gb", "ingested_gb", "ingestion_gb"].includes(usage)
   )
     scale = 1;
   else if (/^(1\s*)?TB(\s*\/\s*Month)?$/.test(native) && ["TB", "capacity_tb"].includes(usage)) scale = 1;
@@ -1814,7 +1829,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         const isCompanionBw = isCompanionBandwidthEgress(input, component, applicableUsageEarly, first);
         if (!isCompanionBw && input.product_name && input.product_name !== first.productName)
           throw new Error("Selected native product contradicts request");
-        if (!isCompanionBw && input.meter_name && input.meter_name !== first.meterName)
+        if (!isCompanionBw && input.meter_name && !meterMatchesRequest(input.meter_name, first.meterName))
           throw new Error("Selected native meter contradicts request");
         for (const [field, native] of [
           ["sku_name", "skuName"],
@@ -1955,7 +1970,8 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         const duplicateKey = `${identity(first)}|${component.usage_index ?? 0}|${component.usage_dimension ?? "amount"}`;
         if (duplicated.has(duplicateKey)) throw new Error("Duplicate representations would double count a meter");
         duplicated.add(duplicateKey);
-        if (!quote && component.usage_scope === "aggregate" && selected.length > 1) {
+        const compUsageAmount = component.usage_amount ?? component.usage?.amount;
+        if (!quote && component.usage_scope === "aggregate" && selected.length > 1 && compUsageAmount !== 0) {
           const group = identity(first);
           if (aggregateTierGroups.has(group))
             throw new Error(

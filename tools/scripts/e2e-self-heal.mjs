@@ -26,6 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { resolveSpawnCommand } from "./_lib/e2e-step-runner.mjs";
 import { npmExecutable, pythonExecutable, runCheckE2e } from "./check-e2e.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -130,12 +131,13 @@ export function classifyHealEligibility(report) {
 }
 
 function runCmd(cmd, args, { cwd = REPO_ROOT, env = process.env, timeoutMs = 300_000, allowFail = false } = {}) {
-  const isWinCmd = process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd);
-  const res = spawnSync(cmd, args, {
+  const resolved = resolveSpawnCommand(cmd, args);
+  const res = spawnSync(resolved.cmd, resolved.args, {
     cwd,
     env,
     encoding: "utf8",
-    shell: isWinCmd,
+    shell: resolved.shell,
+    windowsVerbatimArguments: resolved.windowsVerbatimArguments,
     windowsHide: true,
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,

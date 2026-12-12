@@ -160,6 +160,31 @@ export function resolvePricingCacheDir(explicitDir = null) {
   return resolved;
 }
 
+function verifyCachedPages(pages, query, options = {}) {
+  if (!Array.isArray(pages) || pages.length === 0 || pages.length > MAX_PAGES) return false;
+  const now = options.now ?? Date.now();
+  const ttlMs = options.cacheTtlMs ?? CACHE_TTL_MS;
+  const initial = buildRetailCatalogUrl(query, options);
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    if (!page || typeof page.raw_response !== "string" || typeof page.url !== "string") return false;
+    const digest = createHash("sha256").update(rawPageBytes(page)).digest("hex");
+    if (digest !== page.response_sha256) return false;
+    const age = now - Date.parse(page.queried_at);
+    if (!Number.isFinite(age) || age < 0 || age > ttlMs) return false;
+    const body = JSON.parse(page.raw_response);
+    validateCatalogPage(body, query);
+    if (i === 0 && page.url !== initial.href) return false;
+    if (i < pages.length - 1) {
+      if (body.NextPageLink !== pages[i + 1].url) return false;
+      validateCatalogNextPageLink(body.NextPageLink, query, page.url, body.Items.length, options);
+    } else if (body.NextPageLink !== null) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function readVerifiedCacheEntry(cacheDir, query, options = {}) {
   const queryHash = digestObject(query);
   const cacheFile = path.join(cacheDir, `${queryHash}.json`);
@@ -174,36 +199,55 @@ function readVerifiedCacheEntry(cacheDir, query, options = {}) {
     if (
       parsed?.schema_version !== "retail-catalog-cache-v1" ||
       digestObject(parsed.query) !== queryHash ||
-      !Array.isArray(parsed.pages) ||
-      parsed.pages.length === 0 ||
-      parsed.pages.length > MAX_PAGES
+      !verifyCachedPages(parsed.pages, query, options)
     ) {
       return null;
-    }
-    const now = options.now ?? Date.now();
-    const ttlMs = options.cacheTtlMs ?? CACHE_TTL_MS;
-    const initial = buildRetailCatalogUrl(query, options);
-    for (let i = 0; i < parsed.pages.length; i++) {
-      const page = parsed.pages[i];
-      if (!page || typeof page.raw_response !== "string" || typeof page.url !== "string") return null;
-      const digest = createHash("sha256").update(rawPageBytes(page)).digest("hex");
-      if (digest !== page.response_sha256) return null;
-      const age = now - Date.parse(page.queried_at);
-      if (!Number.isFinite(age) || age < 0 || age > ttlMs) return null;
-      const body = JSON.parse(page.raw_response);
-      validateCatalogPage(body, query);
-      if (i === 0 && page.url !== initial.href) return null;
-      if (i < parsed.pages.length - 1) {
-        if (body.NextPageLink !== parsed.pages[i + 1].url) return null;
-        validateCatalogNextPageLink(body.NextPageLink, query, page.url, body.Items.length, options);
-      } else if (body.NextPageLink !== null) {
-        return null;
-      }
     }
     return parsed;
   } catch {
     return null;
   }
+}
+
+function readVerifiedWorkspaceEvidence(evDir, query, options = {}) {
+  const queryHash = digestObject(query);
+  const prefix = `catalog-${queryHash.slice(0, 16)}-`;
+  let entries;
+  try {
+    entries = fs.readdirSync(evDir);
+  } catch {
+    return null;
+  }
+  const skipResolved = options.skipPath ? path.resolve(options.skipPath) : null;
+  let newest = null;
+  let newestTs = -Infinity;
+  for (const name of entries) {
+    if (!name.startsWith(prefix) || !name.endsWith(".json")) continue;
+    const candidatePath = path.join(evDir, name);
+    if (skipResolved && path.resolve(candidatePath) === skipResolved) continue;
+    try {
+      const st = fs.lstatSync(candidatePath);
+      if (st.isSymbolicLink() || !st.isFile()) continue;
+      const parsed = JSON.parse(fs.readFileSync(candidatePath, "utf8"));
+      if (
+        parsed?.schema_version !== "retail-catalog-evidence-v1" ||
+        parsed?.status !== "COMPLETE" ||
+        parsed?.query_hash !== queryHash ||
+        digestObject(parsed.query) !== queryHash ||
+        !verifyCachedPages(parsed.pages, query, options)
+      ) {
+        continue;
+      }
+      const ts = Date.parse(parsed.pages[0].queried_at);
+      if (ts >= newestTs) {
+        newestTs = ts;
+        newest = parsed;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return newest;
 }
 
 function writeCacheEntryAtomic(cacheDir, query, pages) {
@@ -272,18 +316,21 @@ export async function fetchRetailCatalogQuery({
   remainingRequests = 20,
   budgetTier = "standard",
   bypassCache = false,
+  cacheOnly = false,
   cacheDir = null,
   cacheTtlMs = CACHE_TTL_MS,
   minDelayMs = null,
   fetcher = fetch,
   cwd = process.cwd(),
 }) {
+  if (cacheOnly && bypassCache) {
+    throw new Error("cacheOnly and bypassCache cannot both be true");
+  }
   const allowReservation = query?.priceType === "Reservation";
   const queryOpts = { allowReservation };
   const initial = buildRetailCatalogUrl(query, queryOpts);
   safePath(outputPath);
   const evDir = evidenceDirectory(outputPath);
-  const resolvedCacheDir = resolvePricingCacheDir(cacheDir);
   const queryHash = digestObject(query);
   const ledgerPath = path.join(evDir, "request-ledger.json");
   const bindingSnapshot = readSnapshot(path.resolve(cwd, requestBindingPath));
@@ -304,9 +351,17 @@ export async function fetchRetailCatalogQuery({
     }
   }
 
-  // 1. Check hardened 24h local catalog cache unless bypassCache is set.
+  let resolvedCacheDir = null;
+  const getCacheDir = () => {
+    if (!resolvedCacheDir) resolvedCacheDir = resolvePricingCacheDir(cacheDir);
+    return resolvedCacheDir;
+  };
+
+  // 1. Reuse verified workspace evidence from a prior request in this workspace, then fall back to the 24h local catalog cache.
   if (!bypassCache) {
-    const cached = readVerifiedCacheEntry(resolvedCacheDir, query, { ...queryOpts, cacheTtlMs });
+    const cached =
+      readVerifiedWorkspaceEvidence(evDir, query, { ...queryOpts, cacheTtlMs, skipPath: bundlePath }) ??
+      readVerifiedCacheEntry(getCacheDir(), query, { ...queryOpts, cacheTtlMs });
     if (cached) {
       const evidence = {
         schema_version: "retail-catalog-evidence-v1",
@@ -350,7 +405,12 @@ export async function fetchRetailCatalogQuery({
     }
   }
 
+  if (cacheOnly) {
+    throw new Error("cacheOnly=true: no verified workspace evidence or cached catalog entry found for query");
+  }
+
   // 2. Live fetch from official Azure Retail Prices API with pacing, retry-after backoff, and ledger reservation.
+  const liveCacheDir = getCacheDir();
   const effectiveDelayMs = minDelayMs ?? (fetcher === fetch ? 250 : 0);
   const pages = [];
   const attempts = [];
@@ -396,7 +456,7 @@ export async function fetchRetailCatalogQuery({
 
       const issuedAt = new Date().toISOString();
       updateAttempt(outputPath, callId, { state: "issued", issued_at: issuedAt });
-      await paceOutboundRequest(resolvedCacheDir, effectiveDelayMs);
+      await paceOutboundRequest(liveCacheDir, effectiveDelayMs);
       httpCalls++;
 
       let response;
@@ -506,7 +566,7 @@ export async function fetchRetailCatalogQuery({
   const totalItems = pages.reduce((sum, p) => sum + JSON.parse(p.raw_response).Items.length, 0);
   if (totalItems > 0) {
     try {
-      writeCacheEntryAtomic(resolvedCacheDir, query, pages);
+      writeCacheEntryAtomic(liveCacheDir, query, pages);
     } catch {
       // Cache write failure is non-fatal; project evidence is still written durably.
     }

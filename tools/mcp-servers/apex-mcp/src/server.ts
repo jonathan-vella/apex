@@ -566,6 +566,7 @@ export function createApexMcpServer(): McpServer {
         renderMarkdown: z.boolean().optional(),
         checkOnly: z.boolean().optional(),
         bypassCache: z.boolean().optional().describe("When true in fetch_catalog, bypasses the 24h local pricing cache and fetches fresh live rates."),
+        cacheOnly: z.boolean().optional().describe("When true in fetch_catalog, replays only verified workspace pricing-evidence or 24h local cache and never issues outbound HTTP calls."),
         queryOverrides: z
           .array(z.record(z.string(), z.unknown()))
           .optional()
@@ -632,6 +633,7 @@ export function createApexMcpServer(): McpServer {
       renderMarkdown = false,
       checkOnly = false,
       bypassCache = false,
+      cacheOnly = false,
       queryOverrides,
       selections,
       queries,
@@ -648,6 +650,7 @@ export function createApexMcpServer(): McpServer {
           requestPath: containedReq.realPath,
           ...(outputPath ? { outputPath: assertWorkspacePath(realRoot, outputPath, { allowMissing: true }).realPath } : {}),
           bypassCache,
+          cacheOnly,
           queryOverrides: queryOverrides ?? [],
           cwd: realRoot,
         });

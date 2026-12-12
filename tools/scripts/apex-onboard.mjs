@@ -61,8 +61,23 @@ function normalizeLf(text) {
   return String(text).replace(/\r\n/g, "\n");
 }
 
+export function sanitizedGitEnv(baseEnv = process.env) {
+  const env = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (/^GIT_/i.test(key)) continue;
+    env[key] = value;
+  }
+  return env;
+}
+
 function runCmd(cmd, args, cwd) {
-  const res = spawnSync(cmd, args, { cwd, encoding: "utf8", shell: false, windowsHide: true });
+  const res = spawnSync(cmd, args, {
+    cwd,
+    env: sanitizedGitEnv(),
+    encoding: "utf8",
+    shell: false,
+    windowsHide: true,
+  });
   return {
     ok: !res.error && res.status === 0,
     status: res.status ?? 1,

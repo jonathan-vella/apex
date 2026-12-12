@@ -118,6 +118,7 @@ declare module "*/deterministic-pricer.mjs" {
     requestPath: string;
     outputPath?: string | null;
     bypassCache?: boolean;
+    cacheOnly?: boolean;
     queryOverrides?: Array<Record<string, unknown>>;
     cacheDir?: string | null;
     cacheTtlMs?: number;
