@@ -496,8 +496,9 @@ test("deterministic 2-call engine prices full 13-resource Project Fulcrum fixtur
 
   const pub2 = buildAndPublishEstimate({ requestPath: req2Path, outputPath: out2Path, cwd: dir });
   assert.equal(pub2.estimate.status, "COMPLETE");
-  // Shared ledger preserves req1's 15 outbound calls while cat2 made 0 new HTTP calls
-  assert.equal(pub2.estimate.direct_api_calls_used, 15);
+  // Shared ledger preserves req1's 14 outbound calls while cat2 made 0 new HTTP calls
+  // (confirmed-zero Storage egress no longer plans a redundant Bandwidth query)
+  assert.equal(pub2.estimate.direct_api_calls_used, 14);
   const laRes2 = pub2.estimate.resources.find((r) => r.name === "log-analytics");
   assert.equal(laRes2.monthly_cost, 29.9); // 10 * 2.99 (free 5 GB band included when not excluded)
 });
@@ -994,7 +995,7 @@ test("matcher handles semicolon-separated PE/DNS meter_name, list_operations, mo
 
   const pub2 = buildAndPublishEstimate({ requestPath: req2Path, cwd: dir });
   assert.equal(pub2.estimate.status, "COMPLETE");
-  assert.equal(pub2.estimate.direct_api_calls_used, 5);
+  assert.equal(pub2.estimate.direct_api_calls_used, 4);
   assert.equal(pub2.estimate.monthly_total, pub1.estimate.monthly_total);
 
   // Two confirmed-zero egress_gb lines sharing a tiered Bandwidth meter (free 0-100 GB band + paid >100 GB band)
@@ -1135,5 +1136,258 @@ test("offline pricing replay fixtures run with 0 HTTP calls and fail closed on u
     assert.equal(pub.estimate.resources.length, fixture.expected.resource_count);
     assert.ok(pub.estimate.monthly_total > 0, `${file} expected positive monthly_total`);
   }
+});
+
+test("confirmed-zero egress skips Bandwidth ambiguity, StorageV2 resolves to Blob Storage, and preflight aliases services & rejects unknown keys", async (t) => {
+  const { dir, cacheDir, metaDir } = makeTempWorkspace(t);
+  const { validateCostRequest } = await import("../scripts/cost-estimate.mjs");
+
+  // 1. Unknown request line keys fail preflight generically (not just pricing_context)
+  const badReq = {
+    project_name: "fulcrum",
+    region: "swedencentral",
+    currency: "USD",
+    output_path: "agent-output/fulcrum/contracts/02-cost-estimate-bad.json",
+    resource_list: [
+      {
+        name: "web-plan",
+        service_name: "App Service Plan",
+        sku: "P0v4",
+        region: "swedencentral",
+        quantity: 1,
+        operating_system: "linux",
+        billing_hint: "dev workload",
+      },
+    ],
+  };
+  const badPreflight = validateCostRequest(badReq, { cwd: dir });
+  assert.equal(badPreflight.ok, false);
+  assert.ok(
+    badPreflight.unresolved_items.some((msg) => /unsupported request key 'billing_hint'/i.test(msg)),
+    JSON.stringify(badPreflight.unresolved_items),
+  );
+
+  // 2. Service aliases + StorageV2 + confirmed-zero Bandwidth with competing MGN/Internet meters
+  const catalogItems = [
+    makeItem({
+      serviceName: "Azure App Service",
+      productName: "Azure App Service Premium v4 Plan - Linux",
+      skuName: "P0v4",
+      meterId: "m-p0v4",
+      meterName: "P0 v4 App",
+      unitOfMeasure: "1 Hour",
+      retailPrice: 0.082,
+    }),
+    // Both Blob Storage and General Block Blob v2 present in catalog
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-gb",
+      meterName: "Hot LRS Data Stored",
+      unitOfMeasure: "1 GB/Month",
+      retailPrice: 0.0184,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "General Block Blob v2",
+      skuName: "Hot LRS",
+      meterId: "m-gbbv2-gb",
+      meterName: "Hot LRS Data Stored",
+      unitOfMeasure: "1 GB/Month",
+      retailPrice: 0.0184,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-read",
+      meterName: "Hot Read Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.0044,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "General Block Blob v2",
+      skuName: "Hot LRS",
+      meterId: "m-gbbv2-read",
+      meterName: "Hot Read Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.0044,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "Blob Storage",
+      skuName: "Hot LRS",
+      meterId: "m-blob-write",
+      meterName: "Hot Write Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.055,
+    }),
+    makeItem({
+      serviceName: "Storage",
+      productName: "General Block Blob v2",
+      skuName: "Hot LRS",
+      meterId: "m-gbbv2-write",
+      meterName: "Hot Write Operations",
+      unitOfMeasure: "10K",
+      retailPrice: 0.055,
+    }),
+    makeItem({
+      serviceName: "Log Analytics",
+      productName: "Log Analytics",
+      skuName: "PerGB2018",
+      meterId: "m-la",
+      meterName: "Pay-as-you-go Data Ingestion",
+      unitOfMeasure: "1 GB",
+      retailPrice: 2.99,
+    }),
+    makeItem({
+      serviceName: "Azure DNS",
+      productName: "Azure DNS",
+      skuName: "Private",
+      armRegionName: "",
+      meterId: "m-dns-zone",
+      meterName: "Private Zone",
+      unitOfMeasure: "1/Month",
+      retailPrice: 0.5,
+    }),
+    makeItem({
+      serviceName: "Azure DNS",
+      productName: "Azure DNS",
+      skuName: "Private",
+      armRegionName: "",
+      meterId: "m-dns-queries",
+      meterName: "Private Queries",
+      unitOfMeasure: "1M",
+      retailPrice: 0.4,
+    }),
+    // Competing Bandwidth meters (MGN vs Internet routing) that would trigger needs_selection if queried
+    makeItem({
+      serviceName: "Bandwidth",
+      productName: "Bandwidth",
+      skuName: "Standard",
+      meterId: "m-bw-mgn",
+      meterName: "Standard Data Transfer Out - MGN",
+      unitOfMeasure: "1 GB",
+      retailPrice: 0.087,
+    }),
+    makeItem({
+      serviceName: "Bandwidth",
+      productName: "Bandwidth",
+      skuName: "Standard",
+      meterId: "m-bw-inet",
+      meterName: "Standard Data Transfer Out - Internet",
+      unitOfMeasure: "1 GB",
+      retailPrice: 0.08,
+    }),
+  ];
+
+  const reqPath = path.join(metaDir, "cost-friction-fixes.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate-fixes.json",
+      resource_list: [
+        {
+          name: "app-plan",
+          service_name: "App Service Plan",
+          sku: "P0v4",
+          region: "swedencentral",
+          quantity: 1,
+          operating_system: "linux",
+        },
+        {
+          name: "storage-v2",
+          service_name: "Storage Account",
+          product_name: "StorageV2",
+          sku: "Standard_LRS",
+          region: "swedencentral",
+          quantity: 1,
+          usage: [
+            { dimension: "capacity_gb", amount: 5, unit: "GB", scope: "aggregate" },
+            { dimension: "read_operations", amount: 10000, unit: "operations", scope: "aggregate" },
+            { dimension: "write_operations", amount: 5000, unit: "operations", scope: "aggregate" },
+            { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+          ],
+        },
+        {
+          name: "storage-default",
+          service_name: "Storage",
+          sku: "Standard_LRS",
+          region: "swedencentral",
+          quantity: 1,
+          usage: [
+            { dimension: "capacity_gb", amount: 5, unit: "GB", scope: "aggregate" },
+            { dimension: "read_operations", amount: 10000, unit: "operations", scope: "aggregate" },
+            { dimension: "write_operations", amount: 5000, unit: "operations", scope: "aggregate" },
+            { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+          ],
+        },
+        {
+          name: "zero-bandwidth",
+          service_name: "Bandwidth",
+          sku: "Data Transfer Out",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { dimension: "egress_gb", amount: 0, unit: "GB", zero_usage_confirmed: true, scope: "aggregate" },
+        },
+        {
+          name: "law",
+          service_name: "Log Analytics Workspace",
+          sku: "PerGB2018",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { dimension: "ingested_gb", amount: 1, unit: "GB", scope: "aggregate" },
+        },
+        {
+          name: "priv-dns",
+          service_name: "Private DNS Zone",
+          sku: "Private",
+          region: "swedencentral",
+          quantity: 1,
+          usage: [
+            { dimension: "zones", amount: 2, unit: "zones", scope: "aggregate" },
+            { dimension: "queries", amount: 100000, unit: "queries", scope: "aggregate" },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+
+  const queriedUrls = [];
+  const baseFetcher = makeMockFetcher(catalogItems);
+  const trackingFetcher = async (url) => {
+    queriedUrls.push(String(url));
+    return baseFetcher(url);
+  };
+
+  const cat = await fetchCatalogForRequest({
+    requestPath: reqPath,
+    cacheDir,
+    bypassCache: true,
+    fetcher: trackingFetcher,
+    cwd: dir,
+  });
+  assert.equal(cat.ok, true, JSON.stringify(cat));
+  assert.equal(cat.unresolved.length, 0, JSON.stringify(cat.unresolved));
+  assert.equal(cat.needs_selection.length, 0, JSON.stringify(cat.needs_selection));
+  assert.equal(
+    queriedUrls.some((u) => /Bandwidth/i.test(u)),
+    false,
+    `Confirmed-zero egress must not query Bandwidth API: ${JSON.stringify(queriedUrls)}`,
+  );
+  const zeroBwMatch = cat.matched.find((m) => m.line_name === "zero-bandwidth");
+  assert.equal(zeroBwMatch?.confirmed_zero, true);
+
+  const pub = buildAndPublishEstimate({ requestPath: reqPath, cwd: dir });
+  assert.equal(pub.estimate.status, "COMPLETE");
+  assert.equal(pub.estimate.resources.length, 6);
+  const zeroBwRes = pub.estimate.resources.find((r) => r.name === "zero-bandwidth");
+  assert.equal(zeroBwRes.monthly_cost, 0);
 });
 

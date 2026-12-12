@@ -4,6 +4,7 @@ import {
   bindCostRequest,
   meterMatchesRequest,
   normalizeQueryGroupService,
+  normalizeStorageProductName,
   pricingRequestSnapshot,
   publishEstimate,
   resolveWorkspacePath,
@@ -114,6 +115,7 @@ function lineUsageSpecs(line) {
         unit: entry.unit ?? entry.dimension,
         scope: entry.scope ?? "per-instance",
         meter_name: entry.meter_name ?? null,
+        zero_usage_confirmed: entry.zero_usage_confirmed === true,
       });
     } else {
       for (const [key, val] of Object.entries(entry)) {
@@ -126,6 +128,7 @@ function lineUsageSpecs(line) {
             unit: entry.unit ?? key,
             scope: entry.scope ?? "per-instance",
             meter_name: entry.meter_name ?? null,
+            zero_usage_confirmed: entry.zero_usage_confirmed === true,
           });
         }
       }
@@ -149,6 +152,10 @@ function lineUsageSpecs(line) {
   return specs;
 }
 
+function isConfirmedZeroSpec(spec) {
+  return spec.amount === 0 && spec.zero_usage_confirmed === true;
+}
+
 export function planCatalogQueries(normalizedLines, currency, queryOverrides = []) {
   const planned = new Map();
   const add = (query) => {
@@ -161,6 +168,8 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
   };
 
   for (const line of normalizedLines) {
+    const specs = lineUsageSpecs(line);
+    if (specs.length > 0 && specs.every(isConfirmedZeroSpec)) continue;
     const svc = normalizeQueryGroupService(line.service_name);
     const region = line.billing_region ?? line.region;
     const priceType = line.commitment?.type === "reservation" ? "Reservation" : "Consumption";
@@ -193,7 +202,8 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
       if (svcLower.includes("managed disk") || /managed disks/i.test(line.product_name ?? "") || /^(?:E|P|S)\d+/i.test(sku)) {
         add({ ...base, armRegionName: region, skuName: sku });
       } else {
-        add({ ...base, armRegionName: region, productName: "Blob Storage", skuName: sku.replace(/^Standard_/i, "Hot ").replace(/^Premium_/i, "Premium ") });
+        const effectiveProduct = normalizeStorageProductName(line.product_name, line.service_name) || "Blob Storage";
+        add({ ...base, armRegionName: region, productName: effectiveProduct, skuName: sku.replace(/^Standard_/i, "Hot ").replace(/^Premium_/i, "Premium ") });
       }
     } else if (svc === "NAT Gateway") {
       add({ ...base, armRegionName: "Global", productName: "NAT Gateway" });
@@ -206,7 +216,7 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
         add({ ...base, armRegionName: region });
       }
     } else if (svc === "Azure DNS") {
-      const isPrivate = /private/i.test(`${line.name} ${line.sku} ${line.product_name ?? ""}`);
+      const isPrivate = /private/i.test(`${line.service_name} ${line.name} ${line.sku} ${line.product_name ?? ""}`);
       add({ ...base, productName: "Azure DNS", ...(isPrivate ? { skuName: "Private" } : {}) });
     } else if (svc === "Container Registry") {
       add({ ...base, armRegionName: region, skuName: sku });
@@ -218,8 +228,7 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
       add({ ...base, armRegionName: region, ...(line.product_name ? { productName: line.product_name } : {}) });
     }
 
-    const specs = lineUsageSpecs(line);
-    if (specs.some((s) => s.dimension === "egress_gb") && usesCompanionBandwidthForEgress(line)) {
+    if (specs.some((s) => s.dimension === "egress_gb" && !isConfirmedZeroSpec(s)) && usesCompanionBandwidthForEgress(line)) {
       add({ serviceName: "Bandwidth", armRegionName: region, currencyCode: currency, priceType: "Consumption" });
     }
   }
@@ -274,11 +283,16 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
         ) {
           continue;
         }
-        if (lineGroup === "Azure DNS" && /private/i.test(String(line.sku ?? "")) && meter.armRegionName !== "") {
+        if (
+          lineGroup === "Azure DNS" &&
+          /private/i.test(`${line.service_name ?? ""} ${line.sku ?? ""} ${line.name ?? ""}`) &&
+          meter.armRegionName !== ""
+        ) {
           continue;
         }
       }
-      if (line.product_name && !companionBandwidth && meter.productName !== line.product_name) continue;
+      const expectedProduct = normalizeStorageProductName(line.product_name, line.service_name);
+      if (expectedProduct && !companionBandwidth && meter.productName !== expectedProduct) continue;
       const applyLineMeterFilter =
         Boolean(line.meter_name) &&
         !companionBandwidth &&
@@ -323,7 +337,7 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
     }
   }
 
-  return [...grouped.values()].map((group) => {
+  const candidates = [...grouped.values()].map((group) => {
     const sorted = [...group.bands].sort((a, b) => a.tierMinimumUnits - b.tierMinimumUnits);
     const first = sorted[0];
     return {
@@ -345,6 +359,17 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
       tier_bands: sorted.length > 1 ? sorted.map((m) => ({ tierMinimumUnits: m.tierMinimumUnits, retailPrice: m.retailPrice })) : null,
     };
   });
+
+  const isManagedDisk =
+    String(line.service_name ?? "").toLowerCase().includes("managed disk") ||
+    /managed disks/i.test(line.product_name ?? "") ||
+    /^(?:E|P|S)\d+/i.test(String(line.sku ?? "").trim());
+  const expectedProduct = normalizeStorageProductName(line.product_name, line.service_name);
+  if (candidates.length > 1 && lineGroup === "Storage" && !companionBandwidth && !isManagedDisk && !expectedProduct) {
+    const blobStorageCandidates = candidates.filter((c) => c.product_name === "Blob Storage");
+    if (blobStorageCandidates.length > 0) return blobStorageCandidates;
+  }
+  return candidates;
 }
 
 function catalogSessionPath(workspaceRoot, requestPath, requestSha) {
@@ -426,7 +451,6 @@ export async function fetchCatalogForRequest({
     const lineSha = digestObject(line);
     const specs = lineUsageSpecs(line);
     for (const spec of specs) {
-      const candidates = matchMetersForSpec(line, spec, catalogEntries);
       const key = {
         line_name: line.name,
         request_line_sha256: lineSha,
@@ -435,6 +459,11 @@ export async function fetchCatalogForRequest({
         amount: spec.amount,
         scope: spec.scope,
       };
+      if (isConfirmedZeroSpec(spec)) {
+        matched.push({ ...key, unit: spec.unit, confirmed_zero: true, selected: null });
+        continue;
+      }
+      const candidates = matchMetersForSpec(line, spec, catalogEntries);
       if (candidates.length === 1) {
         matched.push({ ...key, selected: candidates[0] });
       } else if (candidates.length > 1) {
@@ -475,18 +504,34 @@ export async function fetchCatalogForRequest({
     queries_planned: queries.length,
     cache_hits: cacheHits,
     http_calls: httpCalls,
-    matched: matched.map((m) => ({
-      line_name: m.line_name,
-      request_line_sha256: m.request_line_sha256,
-      usage_index: m.usage_index,
-      dimension: m.dimension,
-      meter_id: m.selected.meter_id,
-      product_name: m.selected.product_name,
-      meter_name: m.selected.meter_name,
-      unit_of_measure: m.selected.unit_of_measure,
-      retail_price: m.selected.retail_price,
-      has_free_tier_grant: m.selected.has_free_tier_grant,
-    })),
+    matched: matched.map((m) =>
+      m.confirmed_zero
+        ? {
+            line_name: m.line_name,
+            request_line_sha256: m.request_line_sha256,
+            usage_index: m.usage_index,
+            dimension: m.dimension,
+            confirmed_zero: true,
+            meter_id: null,
+            product_name: null,
+            meter_name: null,
+            unit_of_measure: m.unit ?? m.dimension,
+            retail_price: 0,
+            has_free_tier_grant: false,
+          }
+        : {
+            line_name: m.line_name,
+            request_line_sha256: m.request_line_sha256,
+            usage_index: m.usage_index,
+            dimension: m.dimension,
+            meter_id: m.selected.meter_id,
+            product_name: m.selected.product_name,
+            meter_name: m.selected.meter_name,
+            unit_of_measure: m.selected.unit_of_measure,
+            retail_price: m.selected.retail_price,
+            has_free_tier_grant: m.selected.has_free_tier_grant,
+          },
+    ),
     needs_selection: needsSelection.map((n) => ({
       line_name: n.line_name,
       request_line_sha256: n.request_line_sha256,
@@ -556,6 +601,20 @@ export function buildAndPublishEstimate({
   const missingSelections = [];
 
   for (const m of session.matched) {
+    if (m.confirmed_zero === true) {
+      const comp = {
+        confirmed_zero: true,
+        usage_dimension: m.dimension,
+        usage_scope: m.scope,
+        usage_amount: 0,
+        retail_price: 0,
+        unit_of_measure: m.unit ?? m.dimension,
+        ...(m.usage_index !== null && m.usage_index !== undefined ? { usage_index: m.usage_index } : {}),
+      };
+      if (!componentsByLineSha.has(m.request_line_sha256)) componentsByLineSha.set(m.request_line_sha256, []);
+      componentsByLineSha.get(m.request_line_sha256).push(comp);
+      continue;
+    }
     const sel = findSelection(m);
     const chosen = m.selected;
     usedEvidencePaths.add(chosen.evidence_path);
