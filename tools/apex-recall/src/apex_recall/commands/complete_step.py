@@ -165,15 +165,15 @@ def _challenger_findings_invalid(
                 expected_type, expected_focus = "cost-estimate", "cost-feasibility"
                 allowed_focuses = {expected_focus}
             elif "-pass" in sidecar.stem and step in ("2", "4") and governance_review is None:
-                pass_suffix = sidecar.stem.rsplit("-pass", 1)[1]
-                if pass_suffix.isdigit():
-                    expected_pass = int(pass_suffix)
-                deep_focus_map = {1: "security-governance", 2: "architecture-reliability", 3: "cost-feasibility"}
-                expected_focus = deep_focus_map.get(expected_pass, "security-governance")
-                allowed_focuses = {expected_focus}
-                if expected_pass == 1:
-                    state_decisions = read_state(session_state_path(project)).get("decisions", {})
-                    if isinstance(state_decisions, dict) and state_decisions.get("complexity") == "simple":
+                state_decisions = read_state(session_state_path(project)).get("decisions", {})
+                if isinstance(state_decisions, dict) and state_decisions.get("review_depth") == "deep":
+                    pass_suffix = sidecar.stem.rsplit("-pass", 1)[1]
+                    if pass_suffix.isdigit():
+                        expected_pass = int(pass_suffix)
+                    deep_focus_map = {1: "security-governance", 2: "architecture-reliability", 3: "cost-feasibility"}
+                    expected_focus = deep_focus_map.get(expected_pass, "security-governance")
+                    allowed_focuses = {expected_focus}
+                    if expected_pass == 1 and state_decisions.get("complexity") == "simple":
                         allowed_focuses = {"security-governance", "comprehensive"}
             if document.get("artifact_type") != expected_type or document.get("review_focus") not in allowed_focuses:
                 return f"{sidecar}: review type/focus does not match the required gate"

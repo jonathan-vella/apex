@@ -1,0 +1,93 @@
+---
+name: apex-testing
+description: Repo-only contributor testing workflow for APEX. Covers deterministic T0 checks, parallel agent-driven preview simulation, fail-closed Gate A/B/C self-healing, authorized Stage 3 live deploys with verified teardown, and the bug-to-fixture rule. Never packaged into dist/plugins/.
+---
+
+# APEX Contributor Testing Workflow
+
+This skill lives under `.github/skills/apex-testing/` and is **repo-only** (never copied into `dist/plugins/`). Use it when testing, debugging, or validating APEX changes before opening or merging a PR.
+
+## Stage 1 — Deterministic T0 Checks (Fast, Zero Cloud Writes)
+
+Run the full deterministic suite first:
+
+```bash
+npm run test:all
+npm run test:e2e-unit
+python -m pytest tools/apex-recall/tests plugins/apex/skills/apex-azure-governance-discovery/scripts -q
+```
+
+What this covers:
+- Phase 1 in-process module tests, workspace containment, offline pricing replay (`tools/tests/fixtures/pricing-replay/`), skills runtime portability, onboarding, and packaging exclusions.
+- `apex-mcp` TypeScript typecheck, build, and tests.
+- `dist/plugins/` build, validation, Phase 4 lifecycle matrix, and isolated `COPILOT_HOME` smoke install.
+- All `apex-recall` and governance discovery Python suites.
+- E2E harness unit tests (locks, receipts, static policy gates, `tfplan` scope gates, Gate A/B/C transitions).
+
+## Stage 2 — Parallel Full-Workflow Preview Simulation (Zero Cloud Writes)
+
+Simulates a real user running Steps `1 -> 2 -> 3.5 -> 4 -> 5` plus IaC validation for **both Bicep and Terraform** in parallel against an immutable, digest-verified `dist/plugins/` snapshot:
+
+```bash
+npm run e2e:preview:parallel
+```
+
+Useful flags:
+- `--tracks bicep` or `--tracks terraform` to run a single track.
+- `--region swedencentral` to override the default region.
+- `--report <path>` to write structured JSON results and the combined per-step timing table.
+- `--keep-workspace` to retain temp run directories after passing runs (failing runs are always preserved).
+
+### Fast Resume After Editing a Failing Step
+
+When a track fails at Step `K`, rebuild the plugin and resume directly from Step `K`:
+
+```bash
+npm run build:plugins
+node tools/scripts/e2e-bicep-canary.mjs --mode preview --agent-driven --resume <runId> --from-step <K>
+# or
+node tools/scripts/e2e-terraform-canary.mjs --mode preview --agent-driven --resume <runId> --from-step <K>
+```
+
+The harness restores the pre-Step-`K` baseline, invalidates Step `K` and downstream receipts, installs the rebuilt plugin into a fresh `COPILOT_HOME` with digest verification, and asserts Step `K` actually ran (`outcome !== "already_complete"`).
+
+## Automated Self-Healing (Gate A -> Gate B -> Gate C)
+
+Run the worktree-isolated self-healing loop against full-workflow previews:
+
+```bash
+npm run e2e:heal -- --agent-driven
+```
+
+Safety invariants:
+- Fails closed on any `non_healable` track (zero repo edits).
+- Runs the repair agent in a scrubbed `repairEnv` (`AZURE_*`/`ARM_*`/`AZD_*` removed) with a protected-path gate blocking edits to tests, schemas, `validate-plugins.mjs`, and `deploy.agent.md`.
+- Verifies candidate fixes under an isolated read-only `verifyEnv` through three gates:
+  - **Gate A**: Deterministic T0 (`test:all` + `pytest` + `e2e-harness.test.mjs`).
+  - **Gate B**: Fast `--resume` + `--from-step K` on every failing track against the rebuilt candidate plugin digest.
+  - **Gate C**: Clean unseeded Steps `1 -> 5` parallel preview across both tracks.
+- Commits to an `autofix/e2e-*` branch and opens a Draft PR; never pushes `main` or auto-merges.
+
+## Stage 3 — Authorized Live Deploy & Verified Teardown (Pre-Merge Gate)
+
+Stage 3 executes real Azure deployments in the immutable approved sandbox subscription and **requires explicit human authorization** (`--sandbox-auto-approve`). Run Bicep and Terraform **sequentially** (enforced by the atomic cross-track sandbox live lock):
+
+```bash
+node tools/scripts/e2e-bicep-canary.mjs --mode live --agent-driven --sandbox-auto-approve
+node tools/scripts/e2e-terraform-canary.mjs --mode live --agent-driven --sandbox-auto-approve
+```
+
+Safety contracts enforced before any cloud write:
+- Immutable sandbox subscription and tenant allowlist.
+- Atomic ownership-verified cross-track lock held through verified RG teardown (`--force-unlock` only if an owner PID is confirmed dead).
+- L3 policy precheck (`PROCEED`).
+- Bicep: effective `what-if` scope check (target RG only, zero destructive ops, no `Microsoft.Resources/deploymentScripts`).
+- Terraform: pre-init static policy gate (provider/data allowlists, zero provisioners, harness-owned RG) + recursive `tfplan` JSON scope gate + required outputs check + strict `terraform destroy` error reporting.
+- Blocking RG teardown polling `az group exists` until `false`.
+
+## Bug-to-Fixture Rule
+
+Every bug fixed from an E2E or live run must leave behind a deterministic regression test before merging:
+- Pricing matching or catalog bug -> add a JSON fixture under `tools/tests/fixtures/pricing-replay/`.
+- Harness, receipt, lock, or scope gate bug -> add a unit test in `tools/tests/e2e-harness.test.mjs`.
+- Recall or governance discovery bug -> add a pytest case under `tools/apex-recall/tests/` or `plugins/apex/skills/apex-azure-governance-discovery/scripts/`.

@@ -58,7 +58,7 @@ Required request fields: `request_id`, `step`, `review_depth`, `artifact_path`, 
    - Never call `view` on guessed paths or binary `.xlsx`/`.png` supporting inputs (`record-review.mjs` already
      verifies their SHA-256 hashes); inspect their paired Markdown, `.svg`, `_meta/action-register-export.json`,
      and `_meta/action-register-workbook-readback.json` (`formula_cell_count == 0`, `hyperlink_count == 0`) instead.
-   - For private evidence, copy `private_inputs[].read_path` literally; never reconstruct or search alternative locations.
+   - For private evidence, copy `private_inputs[].read_path` literally; never reconstruct or search alternative locations. When `private_inputs[].preview_read_path` is provided for a large private JSON snapshot (such as `subscription-1.json` containing multi-megabyte raw `rule_evidence`), read `preview_read_path` (the paired deterministic `.preview.md` summary of all assignments, blockers, and findings) via `view`, and use `grep` on `read_path` only when inspecting a specific raw policy definition. Reading `preview_read_path` satisfies complete policy-evidence coverage for that snapshot.
 
 ## Severity Calibration & Closure-Pass Discipline
 

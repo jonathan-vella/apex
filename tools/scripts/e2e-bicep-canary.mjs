@@ -26,7 +26,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { resolveSpawnCommand, runAgentDrivenStepPipeline, runProcessTreeSafe } from "./_lib/e2e-step-runner.mjs";
+import {
+  DEFAULT_SANDBOX_LIVE_LOCK,
+  acquireSandboxLock,
+  installAndVerifyPlugin,
+  normalizeStepId,
+  resolveSpawnCommand,
+  runAgentDrivenStepPipeline,
+  runProcessTreeSafe,
+  verifyPluginDirectoryDigest,
+} from "./_lib/e2e-step-runner.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const BUILT_PLUGINS_DIR = path.join(REPO_ROOT, "dist", "plugins");
@@ -241,17 +250,62 @@ export function assertCanaryBicepConstraints(sourceBundle) {
   return { ok: errors.length === 0, errors };
 }
 
-export function assertWhatIfNonDestructive(whatIfPayload) {
+export function assertWhatIfNonDestructive(
+  whatIfPayload,
+  { expectedSubscription = null, expectedRg = null } = {},
+) {
   const changes = Array.isArray(whatIfPayload?.changes) ? whatIfPayload.changes : [];
-  const destructive = changes.filter((c) => {
+  const destructive = [];
+  const outOfScopeIds = [];
+  const forbiddenResourceIds = [];
+  const errors = [];
+
+  const requiredPrefix =
+    expectedSubscription && expectedRg
+      ? `/subscriptions/${String(expectedSubscription).toLowerCase()}/resourcegroups/${String(expectedRg).toLowerCase()}/`
+      : null;
+
+  for (const c of changes) {
+    const id = String(c?.resourceId || c?.id || "");
+    const lowerId = id.toLowerCase();
     const t = String(c?.changeType ?? "").toLowerCase();
-    return t === "delete" || t === "createanddelete" || t === "replace";
-  });
+    if (t === "delete" || t === "createanddelete" || t === "replace") {
+      destructive.push(id || "unknown");
+    }
+    const resourceType = String(c?.after?.type ?? c?.before?.type ?? "").toLowerCase();
+    if (
+      resourceType === "microsoft.resources/deploymentscripts" ||
+      lowerId.includes("/providers/microsoft.resources/deploymentscripts/")
+    ) {
+      forbiddenResourceIds.push(id || resourceType);
+    }
+    if (requiredPrefix) {
+      if (!id || !lowerId.startsWith(requiredPrefix)) {
+        outOfScopeIds.push(id || "<missing resourceId>");
+      }
+    }
+  }
+
+  if (destructive.length > 0) {
+    errors.push(`Destructive what-if changes: ${destructive.join(", ")}`);
+  }
+  if (forbiddenResourceIds.length > 0) {
+    errors.push(`Forbidden Microsoft.Resources/deploymentScripts in what-if: ${forbiddenResourceIds.join(", ")}`);
+  }
+  if (outOfScopeIds.length > 0) {
+    errors.push(
+      `Out-of-scope what-if resource ID(s) outside ${expectedSubscription}/${expectedRg}: ${outOfScopeIds.join(", ")}`,
+    );
+  }
+
   return {
-    ok: destructive.length === 0,
+    ok: errors.length === 0,
     totalChanges: changes.length,
     destructiveCount: destructive.length,
-    destructiveIds: destructive.map((c) => c.resourceId || c.id || "unknown"),
+    destructiveIds: destructive,
+    outOfScopeIds,
+    forbiddenResourceIds,
+    errors,
   };
 }
 
@@ -924,6 +978,10 @@ export async function runBicepCanary({
   requestedDriver = "auto",
   requestedSubscription = null,
   resumeRunId = null,
+  fromStep = null,
+  pluginDir = null,
+  reportPath = null,
+  forceUnlock = false,
   keepWorkspace = false,
   skipBuild = false,
 } = {}) {
@@ -935,6 +993,7 @@ export async function runBicepCanary({
       "Live mode requires explicit --sandbox-auto-approve authorization bound to the immutable sandbox subscription.",
     );
   }
+  const canonicalFromStep = normalizeStepId(fromStep);
 
   // 1. Immutable sandbox subscription + tenant fuse
   const accountRes = runCmd(azBin(), ["account", "show", "-o", "json"], { timeoutMs: 30_000 });
@@ -944,17 +1003,19 @@ export async function runBicepCanary({
   // 2. CLI + plugin preflight
   runCmd("copilot", ["--version"], { timeoutMs: 15_000 });
   runCmd(azBin(), ["bicep", "version"], { timeoutMs: 30_000 });
-  if (!skipBuild) {
+  const effectivePluginDir = path.resolve(pluginDir || BUILT_PLUGINS_DIR);
+  if (!skipBuild && !pluginDir) {
     const npm = process.platform === "win32" ? "npm.cmd" : "npm";
     runCmd(npm, ["run", "build:plugins"], { cwd: REPO_ROOT, timeoutMs: 180_000 });
   }
-  const builtPluginDir = path.join(BUILT_PLUGINS_DIR, "plugins", "apex");
+  const builtPluginDir = path.join(effectivePluginDir, "plugins", "apex");
   if (!fs.existsSync(path.join(builtPluginDir, "plugin.json"))) {
     throw new Error(`Built plugin missing at ${builtPluginDir}. Run npm run build:plugins.`);
   }
   if (!fs.existsSync(path.join(builtPluginDir, "com.github.copilot", "agents", "apex.agent.md"))) {
     throw new Error("Built plugin missing apex.agent.md");
   }
+  const verifiedPlugin = verifyPluginDirectoryDigest(effectivePluginDir);
 
   // 3. Exclusive lock BEFORE reading/mutating run state
   const runId = resumeRunId || `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
@@ -962,31 +1023,59 @@ export async function runBicepCanary({
   const stateFile = path.join(runDir, `run-${runId}.json`);
   const lockFile = path.join(runDir, "active.lock");
   const workspace = path.join(runDir, "workspace");
-  const rgName = `rg-apex-e2e-${runId}`;
+  let rgName = `rg-apex-e2e-${runId}`;
   const suffix = runId.replace(/[^a-z0-9]/gi, "").toLowerCase().slice(-10);
 
   const ownedLock = acquireRunLock(lockFile);
+  let sandboxLiveLock = null;
+  if (mode === "live") {
+    try {
+      sandboxLiveLock = acquireSandboxLock(DEFAULT_SANDBOX_LIVE_LOCK, {
+        track: "bicep",
+        runId,
+        forceUnlock,
+      });
+    } catch (err) {
+      if (ownedLock && fs.existsSync(lockFile)) {
+        try {
+          fs.unlinkSync(lockFile);
+        } catch {
+          // ignore
+        }
+      }
+      throw err;
+    }
+  }
 
   let state;
   let deploySucceeded = false;
   let rgCreatedInThisRun = false;
   let teardownResult = null;
   let failureError = null;
+  let timingTable = null;
+  let installedPluginDigest = verifiedPlugin.sha256;
 
   try {
     if (resumeRunId && fs.existsSync(stateFile)) {
       state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+      if (state.resourceGroup) rgName = state.resourceGroup;
+      state.mode = mode;
+      state.pluginDigest = verifiedPlugin.sha256;
+      saveRunState(stateFile, state);
     } else {
       fs.mkdirSync(workspace, { recursive: true });
       state = {
         schemaVersion: "apex-bicep-canary-v1",
         runId,
         mode,
+        agentDriven,
         region,
         subscriptionId: APPROVED_SANDBOX_SUBSCRIPTION_ID,
         tenantId: APPROVED_SANDBOX_TENANT_ID,
         resourceGroup: rgName,
         workspace,
+        pluginDir: effectivePluginDir,
+        pluginDigest: verifiedPlugin.sha256,
         liveDeploysUsed: 0,
         rgCreated: false,
         rgDeletedConfirmed: false,
@@ -1004,13 +1093,20 @@ export async function runBicepCanary({
 
     let mainPath;
     if (agentDriven) {
-      // Install built plugin into isolated COPILOT_HOME and isolate private governance state.
-      // Read-only Azure Policy discovery (apex_governance / read-only apex-azure-mcp) is allowed
-      // in preview canaries; shell tools remain disabled so zero cloud writes can occur.
-      const isolatedHome = path.join(runDir, "isolated-copilot-home");
+      // Install built plugin into fresh isolated COPILOT_HOME and isolate private governance state,
+      // PLUGIN_DATA, and pricing cache. Read-only Azure Policy discovery is allowed; shell tools
+      // remain disabled so zero cloud writes can occur.
+      const isolatedHome = canonicalFromStep
+        ? path.join(runDir, `isolated-copilot-home-${Date.now().toString(36)}`)
+        : path.join(runDir, "isolated-copilot-home");
       const isolatedXdgState = path.join(runDir, "xdg-state");
+      const isolatedPluginData = path.join(runDir, "plugin-data");
+      const isolatedPricingCache = path.join(runDir, "pricing-cache");
+      const baselinesDir = path.join(runDir, "baselines");
       fs.mkdirSync(isolatedHome, { recursive: true });
       fs.mkdirSync(isolatedXdgState, { recursive: true });
+      fs.mkdirSync(isolatedPluginData, { recursive: true });
+      fs.mkdirSync(isolatedPricingCache, { recursive: true });
       const agentEnv = {};
       for (const [k, v] of Object.entries(process.env)) {
         if (/^(ARM_|AZD_|MSI_|IDENTITY_)/i.test(k)) continue;
@@ -1020,18 +1116,19 @@ export async function runBicepCanary({
       agentEnv.COPILOT_HOME = isolatedHome;
       agentEnv.COPILOT_AUTO_UPDATE = "false";
       agentEnv.XDG_STATE_HOME = isolatedXdgState;
+      agentEnv.APEX_PLUGIN_DATA = isolatedPluginData;
+      agentEnv.PLUGIN_DATA = isolatedPluginData;
+      agentEnv.APEX_PRICING_CACHE_DIR = isolatedPricingCache;
 
-      const builtPluginsReal = fs.realpathSync(BUILT_PLUGINS_DIR);
-      runCmd("copilot", ["plugin", "marketplace", "add", builtPluginsReal], {
+      const builtPluginsReal = fs.realpathSync(effectivePluginDir);
+      const installVerification = installAndVerifyPlugin({
+        pluginDir: builtPluginsReal,
+        isolatedHome,
         cwd: workspace,
         env: agentEnv,
-        timeoutMs: 120_000,
+        expectedDigest: verifiedPlugin.sha256,
       });
-      runCmd("copilot", ["plugin", "install", "apex@apex-plugins"], {
-        cwd: workspace,
-        env: agentEnv,
-        timeoutMs: 120_000,
-      });
+      installedPluginDigest = installVerification.pluginSubtreeDigest;
 
       const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
       const basePrompt = buildAgentDrivenPrompt({ projectName: CANARY_PROJECT_NAME, region, rgName, pluginSkillsRoot });
@@ -1047,6 +1144,10 @@ export async function runBicepCanary({
           isolatedHome,
           "--add-dir",
           isolatedXdgState,
+          "--add-dir",
+          isolatedPluginData,
+          "--add-dir",
+          isolatedPricingCache,
           "--trust-folder",
           "--no-ask-user",
           "--allow-tool",
@@ -1070,24 +1171,33 @@ export async function runBicepCanary({
         projectName: CANARY_PROJECT_NAME,
         track: "bicep",
         isolatedHome,
+        xdgStateHome: isolatedXdgState,
+        baselinesDir,
+        fromStep: canonicalFromStep,
         basePrompt,
         invokeStep,
         onStepUpdate: (stepReports) => {
           state.steps.agentDriven = {
             agent: "apex:apex",
             stepScoped: true,
+            pluginDigest: installVerification.marketplaceDigest,
+            pluginSubtreeDigest: installVerification.pluginSubtreeDigest,
             steps: stepReports,
             workspaceFiles: listFilesRelative(workspace),
           };
           saveRunState(stateFile, state);
         },
       });
+      timingTable = pipelineRes.timingTable;
       state.steps.agentDriven = {
         ok: pipelineRes.ok,
         agent: "apex:apex",
         stepScoped: true,
+        pluginDigest: installVerification.marketplaceDigest,
+        pluginSubtreeDigest: installVerification.pluginSubtreeDigest,
         durationMs: pipelineRes.durationMs,
         totals: pipelineRes.totals,
+        timingTable: pipelineRes.timingTable,
         steps: pipelineRes.steps,
         workspaceFiles: listFilesRelative(workspace),
       };
@@ -1154,16 +1264,30 @@ export async function runBicepCanary({
       state.completedAt = new Date().toISOString();
       state.ok = true;
       saveRunState(stateFile, state);
-      return {
+      const previewResult = {
         ok: true,
+        track: "bicep",
         mode: "preview",
+        agentDriven,
         runId,
+        runDir,
+        stateFile,
         region,
         resourceGroup: rgName,
         driver: driverInfo.driver,
+        pluginDigest: verifiedPlugin.sha256,
+        installedPluginDigest,
         previewHash: state.previewHash,
+        steps: state.steps.agentDriven?.steps ?? null,
+        timingTable,
         cloudWrites: 0,
       };
+      if (reportPath) {
+        const abs = path.resolve(reportPath);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, `${JSON.stringify(previewResult, null, 2)}\n`, "utf8");
+      }
+      return previewResult;
     }
 
     // 6. Live mode: enforce L3 policy precheck & budget = 1 BEFORE first cloud write
@@ -1222,9 +1346,12 @@ export async function runBicepCanary({
       { cwd: workspace, timeoutMs: 180_000 },
     );
     const whatIfPayload = JSON.parse(whatIfRes.stdout);
-    const whatIfCheck = assertWhatIfNonDestructive(whatIfPayload);
+    const whatIfCheck = assertWhatIfNonDestructive(whatIfPayload, {
+      expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID,
+      expectedRg: rgName,
+    });
     if (!whatIfCheck.ok) {
-      throw new Error(`what-if reported destructive changes: ${whatIfCheck.destructiveIds.join(", ")}`);
+      throw new Error(`what-if gate rejected deployment: ${whatIfCheck.errors.join("; ")}`);
     }
     state.steps.preview = { ok: true, totalChanges: whatIfCheck.totalChanges };
     saveRunState(stateFile, state);
@@ -1339,6 +1466,9 @@ export async function runBicepCanary({
       state.teardown = teardownResult;
       saveRunState(stateFile, state);
     }
+    if (sandboxLiveLock) {
+      sandboxLiveLock.release();
+    }
     if (ownedLock) {
       try {
         if (fs.existsSync(lockFile)) fs.unlinkSync(lockFile);
@@ -1359,6 +1489,30 @@ export async function runBicepCanary({
     const cleanupNote = teardownResult
       ? ` Teardown confirmedDeleted=${teardownResult.confirmedDeleted} remaining=${JSON.stringify(teardownResult.remainingResources)}`
       : "";
+    if (reportPath) {
+      const abs = path.resolve(reportPath);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(
+        abs,
+        `${JSON.stringify(
+          {
+            ok: false,
+            track: "bicep",
+            mode,
+            agentDriven,
+            runId,
+            runDir,
+            stateFile,
+            failedStepId: failureError.failedStepId ?? null,
+            error: `${failureError.message}${cleanupNote}`,
+            steps: state?.steps?.agentDriven?.steps ?? null,
+          },
+          null,
+          2,
+        )}\n`,
+        "utf8",
+      );
+    }
     throw new Error(`${failureError.message}${cleanupNote}`);
   }
   if (state.rgCreated && !teardownResult?.confirmedDeleted) {
@@ -1367,15 +1521,29 @@ export async function runBicepCanary({
     );
   }
 
-  return {
+  const liveResult = {
     ok: deploySucceeded && Boolean(teardownResult?.confirmedDeleted),
+    track: "bicep",
     mode: "live",
+    agentDriven,
     runId,
+    runDir,
+    stateFile,
     region,
     resourceGroup: rgName,
+    pluginDigest: verifiedPlugin.sha256,
+    installedPluginDigest,
     deploy: state.steps.deploy,
+    steps: state.steps.agentDriven?.steps ?? null,
+    timingTable,
     rgDeletedConfirmed: teardownResult?.confirmedDeleted ?? false,
   };
+  if (reportPath) {
+    const abs = path.resolve(reportPath);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, `${JSON.stringify(liveResult, null, 2)}\n`, "utf8");
+  }
+  return liveResult;
 }
 
 if (
@@ -1393,6 +1561,10 @@ if (
       driver: { type: "string", default: "auto" },
       subscription: { type: "string" },
       resume: { type: "string" },
+      "from-step": { type: "string" },
+      "plugin-dir": { type: "string" },
+      report: { type: "string" },
+      "force-unlock": { type: "boolean", default: false },
       "keep-workspace": { type: "boolean", default: false },
       "skip-build": { type: "boolean", default: false },
       "cleanup-run": { type: "string" },
@@ -1429,6 +1601,10 @@ if (
       requestedDriver: values.driver,
       requestedSubscription: values.subscription ?? null,
       resumeRunId: values.resume ?? null,
+      fromStep: values["from-step"] ?? null,
+      pluginDir: values["plugin-dir"] ?? null,
+      reportPath: values.report ?? null,
+      forceUnlock: values["force-unlock"],
       keepWorkspace: values["keep-workspace"],
       skipBuild: values["skip-build"],
     });

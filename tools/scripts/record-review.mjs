@@ -753,6 +753,10 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
         ].includes(message) &&
         (correctedPrivateRead === undefined || correctedPrivateRead === toolFinish.data.toolCallId);
       const retryPath = privateCorrection ? privateInput.read_path : readPath;
+      const previewRetryPath =
+        Array.isArray(input.private_inputs) && nonempty(readPath)
+          ? input.private_inputs.find((entry) => object(entry) && entry.read_path === readPath)?.preview_read_path ?? null
+          : null;
       const isSearchTool = ["rg", "grep"].includes(toolStart.data?.toolName);
       const searchScope = toolStart.data?.arguments?.paths ?? toolStart.data?.arguments?.path ?? null;
       const validSearchScope =
@@ -762,12 +766,13 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
       const recoveredView =
         toolStart.data?.toolName === "view" &&
         nonempty(readPath) &&
-        (message === "view_range out of bounds" || privateCorrection) &&
+        (message === "view_range out of bounds" || /^File too large\b/i.test(String(message ?? "")) || privateCorrection) &&
         worker.some(
           (retry) =>
             retry.type === "tool.execution_start" &&
             retry.data?.toolName === "view" &&
-            retry.data?.arguments?.path === retryPath &&
+            (retry.data?.arguments?.path === retryPath ||
+              (nonempty(previewRetryPath) && retry.data?.arguments?.path === previewRetryPath)) &&
             events.indexOf(retry) > events.indexOf(toolFinish) &&
             worker.some(
               (finish) =>
@@ -956,7 +961,28 @@ export function preflightReviewRequest(input, root = process.cwd()) {
         cacheInputs(support.path, root, input.cache_inputs.reviewer).artifact_sha === support.sha256,
         "supporting bytes changed",
       );
-      if (privateInput) privateInputs.push({ reference: support.path, read_path: resolved });
+      if (privateInput) {
+        const previewPath = resolved.endsWith(".json") ? resolved.replace(/\.json$/, ".preview.md") : null;
+        let previewEntry = {};
+        if (previewPath && fs.existsSync(previewPath)) {
+          const pStat = fs.lstatSync(previewPath);
+          requireEvidence(
+            !pStat.isSymbolicLink() &&
+              pStat.isFile() &&
+              (process.platform === "win32" || (pStat.mode & 0o077) === 0),
+            "Private policy preview must be an owner-only regular file",
+          );
+          previewEntry = {
+            preview_read_path: previewPath,
+            preview_sha256: createHash("sha256").update(fs.readFileSync(previewPath)).digest("hex"),
+          };
+        }
+        privateInputs.push({
+          reference: support.path,
+          read_path: resolved,
+          ...previewEntry,
+        });
+      }
     }
   }
   for (const expected of requiredPrivateReviewInputs(

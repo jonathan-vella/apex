@@ -88,3 +88,20 @@ fi
   assert.match(result.stdout, /marketplace .* is already registered/i);
   assert.match(fs.readFileSync(log, "utf8"), /install/);
 });
+
+test("buildPlugins excludes repo-only .github/skills/ (including apex-testing) from dist/plugins/", async (t) => {
+  const { buildPlugins, hashTree } = await import("../scripts/build-plugins.mjs");
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), "apex-pkg-exclude-"));
+  t.after(() => fs.rmSync(tmpOut, { recursive: true, force: true }));
+
+  assert.equal(
+    fs.existsSync(path.join(REPO_ROOT, ".github", "skills", "apex-testing", "SKILL.md")),
+    true,
+    "Expected repo-only .github/skills/apex-testing/SKILL.md to exist",
+  );
+
+  buildPlugins({ outputDir: tmpOut, skipMcpBuild: false });
+  const { files } = hashTree(tmpOut);
+  const leaked = files.filter((f) => f.includes("apex-testing") || f.startsWith(".github/skills/"));
+  assert.deepEqual(leaked, [], `Repo-only .github/skills/ leaked into built plugin: ${leaked.join(", ")}`);
+});

@@ -1114,21 +1114,25 @@ export function createApexMcpServer(): McpServer {
     },
   );
 
-  // 7. apex_governance — gated subprocess wrapper around bundled discover.py
+  // 7. apex_governance — gated subprocess wrapper around bundled discover.py / render_cached_governance.py
   server.registerTool(
     "apex_governance",
     {
       description:
-        "Invoke bundled Python 3.15 governance discovery (discover.py) for policy discovery, snapshot validation, or rendering.",
+        "Invoke bundled Python 3.15 governance discovery (discover.py for discover/validate_snapshot; render_cached_governance.py for render with --in/--out/--arch/--retain-rule-evidence).",
       inputSchema: z.object({
         workspace: z.string().describe("Absolute path to the target workspace."),
         action: z.enum(["discover", "validate_snapshot", "render"]),
-        args: z.array(z.string()).optional().describe("Arguments forwarded to discover.py."),
+        args: z
+          .array(z.string())
+          .optional()
+          .describe("Arguments forwarded to discover.py (discover/validate_snapshot) or render_cached_governance.py (render)."),
       }),
     },
     async ({ workspace, action, args = [] }) => {
       const realRoot = assertWorkspaceRoot(workspace);
-      const res = runDiscoverPy(args, realRoot);
+      const script = action === "render" ? "render_cached_governance.py" : "discover.py";
+      const res = runDiscoverPy(args, realRoot, { script });
       const ok = res.exitCode === 0;
       return jsonResult(
         {

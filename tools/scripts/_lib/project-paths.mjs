@@ -85,7 +85,7 @@ const PRIVATE_PROJECT = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 const PRIVATE_POLICY_REFERENCE =
   /^apex-private-policy:\/\/([A-Za-z0-9_.-]{1,100})\/([a-f0-9]{32})\/((?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json)$/;
 
-function privatePolicyContext(projectDir, filename) {
+function privatePolicyContext(projectDir, filename, options = {}) {
   if (POLICY_FILE.test(filename)) {
     const pdir = projectDirFromPath(projectDir);
     const stateFile = resolveSessionStatePath(pdir);
@@ -96,7 +96,7 @@ function privatePolicyContext(projectDir, filename) {
         const reference = record.value.scope_ref;
         if (!/^[a-f0-9]{32}$/.test(reference)) throw new Error("Invalid private policy scope reference");
         const workspace = fs.realpathSync(path.dirname(path.dirname(pdir)));
-        const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
+        const stateHome = options?.stateHome || process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
         if (!path.isAbsolute(stateHome)) throw new Error("Private policy state home must be absolute");
         const hash = (value) => crypto.createHash("sha256").update(canonicalJson(value)).digest("hex");
         const directory = path.join(stateHome, "apex", "policy", hash(workspace), reference);
@@ -140,9 +140,9 @@ function privatePolicyContext(projectDir, filename) {
   return null;
 }
 
-export function resolveContractPath(projectDir, filename) {
+export function resolveContractPath(projectDir, filename, options = {}) {
   if (["04-governance-constraints.json", "04-policy-feasibility.json"].includes(filename)) {
-    const context = privatePolicyContext(projectDir, filename);
+    const context = privatePolicyContext(projectDir, filename, options);
     if (context) return context.target;
   }
   return resolveInSubdir(projectDir, "contracts", filename);

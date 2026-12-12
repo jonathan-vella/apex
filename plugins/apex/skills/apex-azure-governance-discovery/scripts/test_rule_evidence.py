@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -249,8 +250,9 @@ def test_private_cli_and_cached_renderer_keep_full_evidence(tmp_path, monkeypatc
     assert SUBSCRIPTION not in emitted
     assert "policyRule" not in emitted
     original = output.read_bytes()
-    assert stat.S_IMODE(output.stat().st_mode) == 0o600
-    assert stat.S_IMODE(output.with_suffix(".preview.md").stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(output.stat().st_mode) == 0o600
+        assert stat.S_IMODE(output.with_suffix(".preview.md").stat().st_mode) == 0o600
     monkeypatch.setattr(discover, "_default_check_auth", lambda: pytest.fail("No Azure call during reuse"))
     assert discover.main(arguments + ["--validate-only", "--retain-rule-evidence"]) == 0
     assert output.read_bytes() == original
@@ -268,7 +270,8 @@ def test_private_cli_and_cached_renderer_keep_full_evidence(tmp_path, monkeypatc
         == 0
     )
     assert json.loads(rendered.read_text())["rule_evidence"] == json.loads(original)["rule_evidence"]
-    assert stat.S_IMODE(rendered.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(rendered.stat().st_mode) == 0o600
 
 
 def test_summary_cache_requires_explicit_refresh_without_azure_retry(tmp_path, monkeypatch, policy_source):
@@ -320,7 +323,7 @@ def test_new_private_snapshot_conforms_to_shared_node_schema(tmp_path, policy_so
     output, _ = private_arguments(tmp_path)
     output.write_text(json.dumps(collect(policy_source)))
     output.chmod(0o600)
-    root = HERE.parents[3]
+    root = HERE.parents[4]
     script = (
         "import fs from 'node:fs'; import Ajv from 'ajv/dist/2020.js'; import formats from 'ajv-formats';"
         "const ajv = new Ajv({allErrors:true,strict:false});formats(ajv);"
@@ -339,6 +342,8 @@ def test_new_private_snapshot_conforms_to_shared_node_schema(tmp_path, policy_so
 
 @pytest.mark.parametrize("unsafe", ["repository", "permissions", "symlink", "hardlink"])
 def test_private_mode_refuses_unsafe_outputs_before_any_azure_call(tmp_path, monkeypatch, unsafe):
+    if os.name == "nt" and unsafe == "permissions":
+        pytest.skip("POSIX directory mode bits are not enforced on Windows")
     output, arguments = private_arguments(tmp_path)
     if unsafe == "repository":
         (output.parent / ".git").mkdir()
@@ -347,7 +352,10 @@ def test_private_mode_refuses_unsafe_outputs_before_any_azure_call(tmp_path, mon
     elif unsafe == "symlink":
         target = tmp_path / "elsewhere.json"
         target.write_text("{}")
-        output.symlink_to(target)
+        try:
+            output.symlink_to(target)
+        except OSError:
+            pytest.skip("Symlink privilege not available on Windows")
     else:
         target = tmp_path / "elsewhere.json"
         target.write_text("{}")
