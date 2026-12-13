@@ -1693,3 +1693,11 @@ test("invalidateStepAndDownstream writes integer current_step compatible with ap
   }
 });
 
+test("canary prompts declare app_publishing_origin out of scope so Step 2 does not block on private SCM runner", () => {
+  const bicepPrompt = buildAgentDrivenPrompt({ rgName: "rg-bicep-test" });
+  const tfPrompt = buildTerraformAgentDrivenPrompt({ rgName: "rg-tf-test", statePath: "terraform.tfstate" });
+  assert.match(bicepPrompt, /app_publishing_origin:.*out of scope/i);
+  assert.match(tfPrompt, /app_publishing_origin:.*out of scope/i);
+});
+
+
