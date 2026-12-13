@@ -1,0 +1,86 @@
+{
+  "source": "azure-cost-management",
+  "collected_at": "2026-11-11T15:33:44.382Z",
+  "request": {
+    "id": "scope1-current_month_forecast",
+    "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+    "operation": "forecast",
+    "period": {
+      "id": "current_month_forecast",
+      "kind": "forecast",
+      "from": "2026-11-01T00:00:00.000Z",
+      "to": "2026-11-30T23:59:59.999Z"
+    },
+    "cost_type": "ActualCost",
+    "metric": "PreTaxCost",
+    "granularity": "Daily",
+    "group_by": []
+  },
+  "pages": [
+    {
+      "request_path": "/subscriptions/00000000-0000-4000-8000-000000000001/providers/Microsoft.CostManagement/forecast?api-version=2023-11-01",
+      "status_code": 200,
+      "body": {
+        "properties": {
+          "columns": [
+            {
+              "name": "PreTaxCost",
+              "type": "Number"
+            },
+            {
+              "name": "UsageDate",
+              "type": "Number"
+            },
+            {
+              "name": "CostStatus",
+              "type": "String"
+            },
+            {
+              "name": "Currency",
+              "type": "String"
+            }
+          ],
+          "rows": [
+            [
+              30.3896631304165,
+              20261101,
+              "Actual",
+              "USD"
+            ],
+            [
+              30.3880030994142,
+              20261102,
+              "Actual",
+              "USD"
+            ],
+            [
+              30.3822001141412,
+              20261103,
+              "Actual",
+              "USD"
+            ],
+            [
+              0.3205605745315552,
+              20261110,
+              "Forecast",
+              "USD"
+            ],
+            [
+              3.883478879928589,
+              20261111,
+              "Forecast",
+              "USD"
+            ],
+            [
+              8.054280281066895,
+              20261112,
+              "Forecast",
+              "USD"
+            ]
+          ],
+          "nextLink": null
+        }
+      }
+    }
+  ]
+}

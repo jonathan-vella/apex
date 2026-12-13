@@ -1450,7 +1450,12 @@ export function runCli(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  !globalThis.__APEX_MCP_BUNDLED__ &&
+  process.argv[1] &&
+  path.basename(process.argv[1]) === "export-waf-review-csv.mjs" &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   try {
     process.exitCode = runCli();
   } catch (error) {

@@ -1,0 +1,496 @@
+{
+  "generated_at": "2026-11-11T17:37:18.178Z",
+  "rubric": "Score=10*(passed+0.5*intentional_tradeoff)/(passed+risk+intentional_tradeoff) over observed applicable workload-control checks only; require at least two observed checks, otherwise Not assessed. Unknowns are excluded from the score, not scored as zero. Coverage=observed/all applicable workload-control checks, including unknowns in the coverage denominator; High >=70%, Medium 35-69%, Low <35%. Assessment-data availability is reported separately and is not a workload-control pass or part of either denominator.",
+  "evidence_availability": [
+    {
+      "id": "C040",
+      "pillar": "Cost Optimization",
+      "state": "observed",
+      "check": "Selected actual-cost queries completed for four scopes, with a successful empty September slice",
+      "evidence": "contracts/03-cost-management.json",
+      "notes": "Member 03 returned no September rows or currency; its normalized USD is inferred from same-scope October. Query completion is not complete returned-row coverage or a workload cost control. API evidence is not an invoice and MTD is subject to billing latency."
+    },
+    {
+      "id": "C041",
+      "pillar": "Cost Optimization",
+      "state": "observed",
+      "check": "Separate resource-group and unlabeled charge view is available",
+      "evidence": "_meta/resource-group-cost/contracts/03-cost-management.json",
+      "notes": "Assessment reconciliation evidence is available, not proof of an operating allocation control; this is never an additional cost to sum. Both September Member 03 views returned no rows, so their normalized zero series do not establish a measured reconciliation."
+    },
+    {
+      "id": "C042",
+      "pillar": "Cost Optimization",
+      "state": "observed",
+      "check": "Actual and amortized forecast responses are retained separately",
+      "evidence": "_meta/amortized-cost/contracts/03-cost-management.json",
+      "notes": "Assessment forecast evidence is available, not proof of a workload forecast or budget control. Forecast status is separate from historical and MTD actuals."
+    },
+    {
+      "id": "C044",
+      "pillar": "Cost Optimization",
+      "state": "unknown",
+      "check": "Like-for-like three-complete-stack USD hourly comparison",
+      "evidence": "_meta/user-brief.json",
+      "notes": "The assessment comparison is unavailable: current complete member stacks, run hours and factory-only allocation are not established. This is not a scored workload control."
+    },
+    {
+      "id": "C048",
+      "pillar": "Cost Optimization",
+      "state": "unknown",
+      "check": "Recurring incremental cost for recommendations",
+      "evidence": "_meta/cost-summary.json",
+      "notes": "Assessment pricing is unavailable: no comparable, verified action-level usage or replacement quote supports a contribution. This is not a scored workload control."
+    }
+  ],
+  "checks": [
+    {
+      "id": "C001",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "University web app enforces HTTPS",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Observed configuration, not successful login or TLS validation."
+    },
+    {
+      "id": "C002",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "University web app enables HTTP/2",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Observed setting; client negotiation was not tested."
+    },
+    {
+      "id": "C003",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "SQL MI reports Entra-only authentication",
+      "evidence": "_meta/controls-evidence.json",
+      "notes": "Observed authentication configuration; actual principals and grants are unknown."
+    },
+    {
+      "id": "C004",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "Teaching-materials Storage denies public network and shared keys",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Observed settings; RBAC and application access remain unverified."
+    },
+    {
+      "id": "C005",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "Reference-associated ACR denies public network and disables admin user",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Registry and target relationship observed; image pull was not tested."
+    },
+    {
+      "id": "C006",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "Reference-associated Service Bus denies public network and local auth",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Identity grants and message delivery were not tested."
+    },
+    {
+      "id": "C007",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "Reference-associated Key Vault exposes RBAC and soft-delete configuration",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Purge-protection flag was not returned by the projection."
+    },
+    {
+      "id": "C008",
+      "pillar": "Security",
+      "state": "passed",
+      "check": "Four observed private endpoint connections are Approved",
+      "evidence": "_meta/scalar-topology.json",
+      "notes": "A control-plane approval is not proof of DNS, network reachability or authorization."
+    },
+    {
+      "id": "C009",
+      "pillar": "Security",
+      "state": "risk",
+      "check": "Reference web app has public network access enabled",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Matches declared public ingress but conflicts with the assumed Corp floor; effective tenant policy is not established."
+    },
+    {
+      "id": "C010",
+      "pillar": "Security",
+      "state": "risk",
+      "check": "A separate unattributed Azure Migrate vault reports the access-policy permission model",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "This differs from the assumed RBAC guardrail; ownership and actual effective policy remain unknown."
+    },
+    {
+      "id": "C011",
+      "pillar": "Security",
+      "state": "risk",
+      "check": "Declared shared-subscription Bastion was not observed in the complete shared inventory",
+      "evidence": "_meta/live-inventory.json",
+      "notes": "Member-01 has a separate datacenter Bastion; neither the intended shared operator access path nor its authorization was verified."
+    },
+    {
+      "id": "C012",
+      "pillar": "Security",
+      "state": "unknown",
+      "check": "Purge protection on the reference-associated vault",
+      "evidence": "_meta/user-brief.json",
+      "notes": "Disabled is a user-declared lab intent; actual projection returned null."
+    },
+    {
+      "id": "C013",
+      "pillar": "Security",
+      "state": "unknown",
+      "check": "Web application minimum TLS version",
+      "evidence": "_meta/controls-evidence.json",
+      "notes": "The allowlisted ARG field was empty."
+    },
+    {
+      "id": "C014",
+      "pillar": "Security",
+      "state": "unknown",
+      "check": "Principal grants, secret contents and zero-secret claim",
+      "evidence": "_meta/assessment-scope.json",
+      "notes": "No secret, app-setting, tag-value or credential inspection was authorized."
+    },
+    {
+      "id": "C015",
+      "pillar": "Security",
+      "state": "unknown",
+      "check": "Effective policy, exemptions and edge controls",
+      "evidence": "_meta/scoped-policy-observations.json",
+      "notes": "Scoped state observations do not establish assignment definitions, exemptions or compliance."
+    },
+    {
+      "id": "C016",
+      "pillar": "Security",
+      "state": "unknown",
+      "check": "DNS resolution and authorization for each private data flow",
+      "evidence": "_meta/scalar-topology.json",
+      "notes": "Configuration observations do not prove an operational path."
+    },
+    {
+      "id": "C017",
+      "pillar": "Security",
+      "state": "unknown",
+      "check": "Security diagnostic coverage and alert delivery",
+      "evidence": "_meta/scalar-operations.json",
+      "notes": "Diagnostic settings and recipient delivery were not verified."
+    },
+    {
+      "id": "C018",
+      "pillar": "Security",
+      "state": "unknown",
+      "check": "Developer administrative authorization and access path",
+      "evidence": "_meta/scalar-topology.json",
+      "notes": "An observed Bastion resource is not proof of access to vm-dev01 or of the operator's permissions."
+    },
+    {
+      "id": "C019",
+      "pillar": "Reliability",
+      "state": "passed",
+      "check": "Hub and member-01 peering control-plane states report Connected",
+      "evidence": "_meta/scalar-topology.json",
+      "notes": "Connectivity and DNS are not tested."
+    },
+    {
+      "id": "C020",
+      "pillar": "Reliability",
+      "state": "passed",
+      "check": "Reference-associated Service Bus reports zone redundancy",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Observed setting, not a measured SLA."
+    },
+    {
+      "id": "C021",
+      "pillar": "Reliability",
+      "state": "intentional_tradeoff",
+      "check": "Reference-associated App Service plan is single-instance and not zone-redundant",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "The user explicitly described this lab trade-off; production resilience is different."
+    },
+    {
+      "id": "C022",
+      "pillar": "Reliability",
+      "state": "intentional_tradeoff",
+      "check": "Reference-associated teaching-materials storage is LRS",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "A declared lab durability trade-off; its current SKU is observed."
+    },
+    {
+      "id": "C023",
+      "pillar": "Reliability",
+      "state": "intentional_tradeoff",
+      "check": "Reference-associated SQL MI ARG backup-redundancy signal storageAccountType is LRS",
+      "evidence": "_meta/sqlmi-backup-followup.json",
+      "notes": "APRL uses this ARG field as a backup signal; dedicated current/requested fields were empty and restore success is not tested."
+    },
+    {
+      "id": "C024",
+      "pillar": "Reliability",
+      "state": "risk",
+      "check": "Reference-associated SQL MI reports zone redundancy disabled",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "Observed zonal limitation; production applicability and recovery targets require separate review."
+    },
+    {
+      "id": "C025",
+      "pillar": "Reliability",
+      "state": "risk",
+      "check": "Current member-02 and member-03 inventory lacks the declared rg-spoke groups",
+      "evidence": "_meta/resource-groups.json",
+      "notes": "Complete current inventory differs from the three-stack reference; historic existence and desired deployment state are separate."
+    },
+    {
+      "id": "C026",
+      "pillar": "Reliability",
+      "state": "unknown",
+      "check": "Under-one-hour registrar cutover and documented rollback",
+      "evidence": "_meta/user-brief.json",
+      "notes": "The target is declared, but no link-health or timed test evidence was collected."
+    },
+    {
+      "id": "C027",
+      "pillar": "Reliability",
+      "state": "unknown",
+      "check": "Database and blob restore evidence and retention",
+      "evidence": "_meta/diagnostics-recovery-evidence.json",
+      "notes": "Redundancy metadata is not a successful restore or proof of coverage."
+    },
+    {
+      "id": "C028",
+      "pillar": "Reliability",
+      "state": "unknown",
+      "check": "SQL MI current and requested backup redundancy fields",
+      "evidence": "_meta/sqlmi-backup-followup.json",
+      "notes": "Both dedicated ARG fields returned empty; the LRS legacy signal is not a separately verified effective current setting."
+    },
+    {
+      "id": "C029",
+      "pillar": "Reliability",
+      "state": "unknown",
+      "check": "Availability SLA, general disaster-recovery RTO and RPO",
+      "evidence": "_meta/user-brief.json",
+      "notes": "Not supplied; do not treat as zero or a failed objective."
+    },
+    {
+      "id": "C030",
+      "pillar": "Reliability",
+      "state": "unknown",
+      "check": "Shared hub and DNS failover behavior",
+      "evidence": "_meta/scalar-topology.json",
+      "notes": "No failure, egress or recovery test was performed."
+    },
+    {
+      "id": "C031",
+      "pillar": "Performance Efficiency",
+      "state": "passed",
+      "check": "University App Service plan has hourly CPU observations",
+      "evidence": "_meta/metrics-evidence.json",
+      "notes": "Metric availability is observed; no latency or throughput target was supplied."
+    },
+    {
+      "id": "C032",
+      "pillar": "Performance Efficiency",
+      "state": "passed",
+      "check": "Reference-associated SQL MI has hourly CPU observations",
+      "evidence": "_meta/metrics-evidence.json",
+      "notes": "CPU alone cannot establish safe sizing or end-to-end performance."
+    },
+    {
+      "id": "C033",
+      "pillar": "Performance Efficiency",
+      "state": "risk",
+      "check": "Legacy VM CPU samples cover only a small portion of the closed month",
+      "evidence": "_meta/metrics-evidence.json",
+      "notes": "Sparse observations limit characterization and are not zeros or proof of idleness."
+    },
+    {
+      "id": "C034",
+      "pillar": "Performance Efficiency",
+      "state": "risk",
+      "check": "Separate unattributed B1 plan reaches a 100% hourly maximum CPU sample",
+      "evidence": "_meta/metrics-evidence.json",
+      "notes": "A saturation signal for investigation, not proof of user-visible degradation or factory attribution."
+    },
+    {
+      "id": "C035",
+      "pillar": "Performance Efficiency",
+      "state": "intentional_tradeoff",
+      "check": "University plan has one configured instance",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "The declared lab shape limits headroom; peak and autoscale requirements are unknown."
+    },
+    {
+      "id": "C036",
+      "pillar": "Performance Efficiency",
+      "state": "unknown",
+      "check": "Peak arrival rate, concurrency and latency objectives",
+      "evidence": "_meta/user-brief.json",
+      "notes": "No supplied performance thresholds or load test."
+    },
+    {
+      "id": "C037",
+      "pillar": "Performance Efficiency",
+      "state": "unknown",
+      "check": "Measured end-to-end application performance",
+      "evidence": "_meta/assessment-scope.json",
+      "notes": "No user data or application requests were collected."
+    },
+    {
+      "id": "C038",
+      "pillar": "Performance Efficiency",
+      "state": "unknown",
+      "check": "Hub transit and private DNS performance",
+      "evidence": "_meta/scalar-topology.json",
+      "notes": "No route, resolution or throughput-path test was run."
+    },
+    {
+      "id": "C039",
+      "pillar": "Performance Efficiency",
+      "state": "unknown",
+      "check": "Memory, I/O and safe SKU downsizing",
+      "evidence": "_meta/metrics-evidence.json",
+      "notes": "CPU samples alone do not prove a safe replacement tier."
+    },
+    {
+      "id": "C043",
+      "pillar": "Cost Optimization",
+      "state": "risk",
+      "check": "Some billed historical groups are absent from the current inventory",
+      "evidence": "_meta/cost-summary.json",
+      "notes": "Observed lifecycle/attribution discrepancy is a potential reconciliation risk; it is not proof of waste, a control failure, factory ownership or deletion authority."
+    },
+    {
+      "id": "C045",
+      "pillar": "Cost Optimization",
+      "state": "unknown",
+      "check": "Azure Hybrid Benefit entitlement and actual license eligibility",
+      "evidence": "_meta/scalar-configuration-extra.json",
+      "notes": "BasePrice is observed on SQL MI, not proof that qualifying licenses exist."
+    },
+    {
+      "id": "C046",
+      "pillar": "Cost Optimization",
+      "state": "unknown",
+      "check": "Post-cutover deallocation savings and safe retirement",
+      "evidence": "_meta/metrics-evidence.json",
+      "notes": "Cutover, future run hours, eligibility and residual charges are unknown."
+    },
+    {
+      "id": "C047",
+      "pillar": "Cost Optimization",
+      "state": "unknown",
+      "check": "Budget target, spending authority and cost owners",
+      "evidence": "_meta/user-brief.json",
+      "notes": "No monthly cap or cost owner supplied."
+    },
+    {
+      "id": "C049",
+      "pillar": "Operational Excellence",
+      "state": "passed",
+      "check": "University Application Insights points to the shared log-management workspace",
+      "evidence": "_meta/scalar-operations.json",
+      "notes": "Configuration link only; delivery and data-plane health are untested."
+    },
+    {
+      "id": "C050",
+      "pillar": "Operational Excellence",
+      "state": "passed",
+      "check": "Action group configuration is present and enabled",
+      "evidence": "_meta/scalar-operations.json",
+      "notes": "Recipient identities and delivery were not read or tested."
+    },
+    {
+      "id": "C051",
+      "pillar": "Operational Excellence",
+      "state": "passed",
+      "check": "Subscription-scoped PolicyResources state observations are available",
+      "evidence": "_meta/scoped-policy-observations.json",
+      "notes": "Many observed states reference inherited assignments; this is not formal Governance."
+    },
+    {
+      "id": "C052",
+      "pillar": "Operational Excellence",
+      "state": "passed",
+      "check": "A separate unattributed application has enabled metric alerts",
+      "evidence": "_meta/scalar-operations.json",
+      "notes": "This is not evidence that the university application has suitable alerts."
+    },
+    {
+      "id": "C053",
+      "pillar": "Operational Excellence",
+      "state": "risk",
+      "check": "Policy state snapshots contain NonCompliant rows",
+      "evidence": "_meta/scoped-policy-observations.json",
+      "notes": "146 state rows across four scopes; they are not a count of distinct resources or a formal compliance verdict."
+    },
+    {
+      "id": "C054",
+      "pillar": "Operational Excellence",
+      "state": "risk",
+      "check": "Declared shared-subscription Bastion was not observed",
+      "evidence": "_meta/live-inventory.json",
+      "notes": "A different Bastion exists in member-01; the required shared administration path is unresolved."
+    },
+    {
+      "id": "C055",
+      "pillar": "Operational Excellence",
+      "state": "risk",
+      "check": "Some resources and group metadata are outside both declared regional preferences",
+      "evidence": "_meta/resource-groups.json",
+      "notes": "Group location is not resource location; ownership and whether each preference applies are unknown, not a legal residency breach."
+    },
+    {
+      "id": "C056",
+      "pillar": "Operational Excellence",
+      "state": "unknown",
+      "check": "Current runtime, SQL Server and operating-system versions",
+      "evidence": "_meta/user-brief.json",
+      "notes": "The brief's versions are declared; a service name does not prove a deployed version."
+    },
+    {
+      "id": "C057",
+      "pillar": "Operational Excellence",
+      "state": "unknown",
+      "check": "Diagnostic settings, alert recipients and tested delivery",
+      "evidence": "_meta/scalar-operations.json",
+      "notes": "These are outside the collected scalar monitoring projection."
+    },
+    {
+      "id": "C058",
+      "pillar": "Operational Excellence",
+      "state": "unknown",
+      "check": "Tested managed-instance link, cutover and rollback",
+      "evidence": "_meta/user-brief.json",
+      "notes": "The business target is not runtime test evidence."
+    },
+    {
+      "id": "C059",
+      "pillar": "Operational Excellence",
+      "state": "unknown",
+      "check": "Infrastructure-as-code, deployment and patching drift",
+      "evidence": "_meta/assessment-scope.json",
+      "notes": "No IaC source or guest/application content was authorized."
+    },
+    {
+      "id": "C060",
+      "pillar": "Operational Excellence",
+      "state": "unknown",
+      "check": "Accountable operating, incident and risk owners",
+      "evidence": "_meta/user-brief.json",
+      "notes": "No owner was supplied."
+    },
+    {
+      "id": "C061",
+      "pillar": "Operational Excellence",
+      "state": "unknown",
+      "check": "Developer access to vm-dev01",
+      "evidence": "_meta/scalar-topology.json",
+      "notes": "The actual administrative route, authentication and authorization have not been tested."
+    }
+  ]
+}

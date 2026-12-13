@@ -1,0 +1,1504 @@
+{
+  "schema_version": "action-register-v1",
+  "project": "waf-replay-sample",
+  "generated_at": "2026-11-11T17:37:18.178Z",
+  "as_of": "2026-11-11T15:13:51.244Z",
+  "source": "azure",
+  "scopes": [
+    "/subscriptions/00000000-0000-4000-8000-000000000001",
+    "/subscriptions/00000000-0000-4000-8000-000000000002",
+    "/subscriptions/00000000-0000-4000-8000-000000000003",
+    "/subscriptions/00000000-0000-4000-8000-000000000004"
+  ],
+  "evidence_refs": [
+    {
+      "id": "waf",
+      "path": "_meta/waf-findings.json",
+      "sha256": "7c9d8f6abb1ed6acc8921e9728c0d6538f9b0216f4f0e4b829608d35382b930d",
+      "collected_at": "2026-11-11T16:05:12.090Z",
+      "kind": "waf"
+    },
+    {
+      "id": "inventory",
+      "path": "_meta/register-inventory.json",
+      "sha256": "91d1c795e60c35aaea6786fbf391a18a8677aa509f9c790cc9ec2fae26d805c3",
+      "collected_at": "2026-11-11T15:33:50.871Z",
+      "kind": "inventory"
+    },
+    {
+      "id": "actual_cost",
+      "path": "contracts/03-cost-management.json",
+      "sha256": "b8c5b9e57278b70ff41acb06f1c9e867406331a41a729ca017c1ba2a17760ec0",
+      "collected_at": "2026-11-11T15:33:44.382Z",
+      "kind": "cost"
+    },
+    {
+      "id": "live_inventory",
+      "path": "_meta/live-inventory.json",
+      "sha256": "cd04647dadc42e587631a4abf1e494a55437915b9b0130222718571ae3f8f6d8",
+      "collected_at": "2026-11-11T15:33:50.871Z",
+      "kind": "support"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "evidence_id": "waf",
+      "locator": "/findings/0",
+      "pillars": [
+        "Security",
+        "Reliability",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F02",
+      "evidence_id": "waf",
+      "locator": "/findings/1",
+      "pillars": [
+        "Reliability",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F03",
+      "evidence_id": "waf",
+      "locator": "/findings/2",
+      "pillars": [
+        "Reliability",
+        "Cost Optimization"
+      ]
+    },
+    {
+      "id": "F04",
+      "evidence_id": "waf",
+      "locator": "/findings/3",
+      "pillars": [
+        "Reliability",
+        "Performance Efficiency",
+        "Cost Optimization",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F05",
+      "evidence_id": "waf",
+      "locator": "/findings/4",
+      "pillars": [
+        "Reliability",
+        "Cost Optimization",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F06",
+      "evidence_id": "waf",
+      "locator": "/findings/5",
+      "pillars": [
+        "Security",
+        "Reliability",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F07",
+      "evidence_id": "waf",
+      "locator": "/findings/6",
+      "pillars": [
+        "Security"
+      ]
+    },
+    {
+      "id": "F08",
+      "evidence_id": "waf",
+      "locator": "/findings/7",
+      "pillars": [
+        "Security"
+      ]
+    },
+    {
+      "id": "F09",
+      "evidence_id": "waf",
+      "locator": "/findings/8",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F10",
+      "evidence_id": "waf",
+      "locator": "/findings/9",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence",
+        "Reliability"
+      ]
+    },
+    {
+      "id": "F11",
+      "evidence_id": "waf",
+      "locator": "/findings/10",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F12",
+      "evidence_id": "waf",
+      "locator": "/findings/11",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ]
+    },
+    {
+      "id": "F13",
+      "evidence_id": "waf",
+      "locator": "/findings/12",
+      "pillars": [
+        "Performance Efficiency"
+      ]
+    },
+    {
+      "id": "F14",
+      "evidence_id": "waf",
+      "locator": "/findings/13",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ]
+    },
+    {
+      "id": "F15",
+      "evidence_id": "waf",
+      "locator": "/findings/14",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ]
+    },
+    {
+      "id": "F16",
+      "evidence_id": "waf",
+      "locator": "/findings/15",
+      "pillars": [
+        "Security",
+        "Operational Excellence"
+      ]
+    },
+    {
+      "id": "F17",
+      "evidence_id": "waf",
+      "locator": "/findings/16",
+      "pillars": [
+        "Operational Excellence"
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/sites/app-university-cijshn",
+      "name": "app-university-cijshn",
+      "type": "microsoft.web/sites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/94"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Sql/managedInstances/sqlmi-university-cijshn",
+      "name": "sqlmi-university-cijshn",
+      "type": "microsoft.sql/managedinstances",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/91"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Storage/storageAccounts/stuniversitycijshn",
+      "name": "stuniversitycijshn",
+      "type": "microsoft.storage/storageaccounts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/92"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.ContainerRegistry/registries/cruniversitycijshn",
+      "name": "cruniversitycijshn",
+      "type": "microsoft.containerregistry/registries",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/77"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.ServiceBus/namespaces/sbns-university-cijshn",
+      "name": "sbns-university-cijshn",
+      "type": "microsoft.servicebus/namespaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/90"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-acr-university-cijshn",
+      "name": "pe-acr-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/86"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-blob-university-cijshn",
+      "name": "pe-blob-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/87"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-kv-university-cijshn",
+      "name": "pe-kv-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/88"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-sbns-university-cijshn",
+      "name": "pe-sbns-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/89"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-APP01",
+      "name": "vm-app01",
+      "type": "microsoft.compute/virtualmachines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/27"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/serverFarms/asp-university-cijshn",
+      "name": "asp-university-cijshn",
+      "type": "microsoft.web/serverfarms",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/93"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.KeyVault/vaults/kv-university-cijshn",
+      "name": "kv-university-cijshn",
+      "type": "microsoft.keyvault/vaults",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/80"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.KeyVault/vaults/azmig-demo4559kv",
+      "name": "azmig-demo4559kv",
+      "type": "microsoft.keyvault/vaults",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/169"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-DEV01",
+      "name": "vm-dev01",
+      "type": "microsoft.compute/virtualmachines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/28"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Web/serverFarms/asp-cp-harness-01-dev",
+      "name": "asp-cp-harness-01-dev",
+      "type": "microsoft.web/serverfarms",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/204"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/bastionHosts/bas-datacenter",
+      "name": "bas-datacenter",
+      "type": "microsoft.network/bastionhosts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/resources/57"
+    }
+  ],
+  "bases": [
+    {
+      "id": "unpriced",
+      "source_type": "unpriced",
+      "currency": null,
+      "period": "Recurring action impact not assessed",
+      "normalization": "No monetized action contributions.",
+      "cost_view": null,
+      "tax": "Unknown for unpriced actions",
+      "licensing": "Entitlement and usage unverified",
+      "region": "Observed resources span Sweden Central, North Europe, West US 2 and global/system scopes",
+      "assumptions": [
+        "No resource shutdown, approved purchase, 24/7 usage or benefit is assumed."
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "A01",
+      "category": "Security and access",
+      "task": "Verify private DNS, routing, identities and target permissions",
+      "pillars": [
+        "Security",
+        "Reliability",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F01"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/sites/app-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Sql/managedInstances/sqlmi-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Storage/storageAccounts/stuniversitycijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.ContainerRegistry/registries/cruniversitycijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.KeyVault/vaults/kv-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.ServiceBus/namespaces/sbns-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-acr-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-blob-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-kv-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-sbns-university-cijshn"
+      ],
+      "priority": "High",
+      "priority_rationale": "Private application dependencies must work before the critical flows can be relied on.",
+      "impact": "High",
+      "impact_rationale": "Private application dependencies must work before the critical flows can be relied on.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Approved endpoint and peering states do not prove data-plane reachability; the shared private zones are linked to the hub, not observed directly to the member-01 spoke. Resource ownership and factory relationship remain unverified.",
+        "Observed endpoint-to-target configuration: registry topology#/subscriptions/1/result/3/items/0; Blob topology#/subscriptions/1/result/3/items/1; vault topology#/subscriptions/1/result/3/items/2; Service Bus topology#/subscriptions/1/result/3/items/3. These are configuration associations, not tested connectivity or grants."
+      ],
+      "target_window": "Week 1",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A02",
+      "category": "Reliability and recovery",
+      "task": "Validate MI Link, timed cutover and documented rollback",
+      "pillars": [
+        "Reliability",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F02"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Sql/managedInstances/sqlmi-university-cijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-APP01"
+      ],
+      "priority": "High",
+      "priority_rationale": "The declared under-one-hour registrar cutover has no observed timed test or rollback evidence.",
+      "impact": "High",
+      "impact_rationale": "The declared under-one-hour registrar cutover has no observed timed test or rollback evidence.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [
+        "A01"
+      ],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "production_readiness_gap",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Verify replication health and recovery with a separately authorized test; do not infer success from resource metadata."
+      ],
+      "target_window": "Week 1",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A03",
+      "category": "Monitoring and operations",
+      "task": "Reconcile the three-member reference with current and historical inventory",
+      "pillars": [
+        "Reliability",
+        "Cost Optimization"
+      ],
+      "finding_ids": [
+        "F03"
+      ],
+      "resource_ids": [],
+      "priority": "High",
+      "priority_rationale": "Current member-02 and member-03 inventories do not contain the declared spoke groups, so simultaneous three-stack readiness is unverified.",
+      "impact": "High",
+      "impact_rationale": "Current member-02 and member-03 inventories do not contain the declared spoke groups, so simultaneous three-stack readiness is unverified.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Determine desired lab lifecycle and ownership before proposing any deployment or cleanup."
+      ],
+      "target_window": "Week 1",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A04",
+      "category": "Reliability and recovery",
+      "task": "Evaluate application redundancy beyond the intentional single-instance lab",
+      "pillars": [
+        "Reliability",
+        "Performance Efficiency",
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F04"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/serverFarms/asp-university-cijshn"
+      ],
+      "priority": "Medium",
+      "priority_rationale": "A single observed non-zonal plan limits resilience and headroom if higher availability is required.",
+      "impact": "Medium",
+      "impact_rationale": "A single observed non-zonal plan limits resilience and headroom if higher availability is required.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [
+        "A03"
+      ],
+      "applicability": "conditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "intentional_lab_tradeoff",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Observed in member 01: one Linux P0v3 plan instance in Sweden Central; zone redundancy is disabled (live_inventory#/inventories/1/resources/72; configuration#/subscriptions/1/result/items/7).",
+        "Illustrative sensitivity only: one versus two identical instances at 730 billed hours per instance per month, not actual lab hours. Additional capacity, per-app replication and zone diversity are unverified.",
+        "Retail leaf failed before a price query; current, proposed and incremental retail values are unknown (pricing_attempts#/attempts/0). No change is approved."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "The nonbinding 730-hour one-to-two-instance sensitivity lacks a verified retail meter because the pricing worker could not capture evidence.",
+        "assumptions": [
+          "730 billed hours per instance is only a comparison normalization, not observed operating hours or an approved change."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Evidence-backed current and proposed retail values after the pricing evidence-directory failure is resolved.",
+          "Actual operating hours and separate scale-out capacity, per-app placement, objectives and change authority."
+        ],
+        "evidence_ids": [
+          "live_inventory"
+        ],
+        "ledger": []
+      },
+      "condition": "Only if a production or higher-availability objective is established and a separate change is authorized."
+    },
+    {
+      "id": "A05",
+      "category": "Reliability and recovery",
+      "task": "Verify effective MI backup redundancy and available Blob recovery evidence",
+      "pillars": [
+        "Reliability",
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F05"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Storage/storageAccounts/stuniversitycijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Sql/managedInstances/sqlmi-university-cijshn"
+      ],
+      "priority": "High",
+      "priority_rationale": "Blob LRS and a SQL MI LRS backup signal are observed, but effective MI backup redundancy and restores remain unknown.",
+      "impact": "High",
+      "impact_rationale": "Blob LRS and a SQL MI LRS backup signal are observed, but effective MI backup redundancy and restores remain unknown.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding evidence verification requires appropriate read authority. Any recovery test or configuration change requires separate authorization.",
+      "notes": [
+        "Observed in member 01, Sweden Central: one Standard_LRS StorageV2 account and one GP_Gen5 SQL MI with four vCores; the MI is not zone redundant (live_inventory#/inventories/1/resources/71; configuration#/subscriptions/1/result/items/5).",
+        "The MI ARG storageAccountType reports LRS, but dedicated current/requested backup-redundancy fields are empty: effective MI backup redundancy remains unknown (sqlmi_backup#/result/items/0).",
+        "Review effective redundancy, retention and available restore evidence without waiting for A02 or a timed cutover test. Evidence review does not itself establish a successful restore."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "The recurring impact of the proposed evidence follow-up is not established; no backup change, test or zero cost is assumed.",
+        "assumptions": [
+          "No effective backup redundancy, recovery objective, restore success or separate test or change authorization is inferred."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Effective MI backup redundancy, retention, existing restore evidence and the scope and cost of any separately authorized follow-up."
+        ],
+        "evidence_ids": [
+          "live_inventory"
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A06",
+      "category": "Security and access",
+      "task": "Verify the declared Key Vault purge-protection trade-off",
+      "pillars": [
+        "Security",
+        "Reliability",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F06"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.KeyVault/vaults/kv-university-cijshn"
+      ],
+      "priority": "High",
+      "priority_rationale": "A destructive-recovery control and the assumed guardrail require confirmation without assuming the null projected flag is false.",
+      "impact": "High",
+      "impact_rationale": "A destructive-recovery control and the assumed guardrail require confirmation without assuming the null projected flag is false.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "intentional_lab_tradeoff",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Observed in member 01: one vault in Sweden Central with soft delete and RBAC enabled (configuration#/subscriptions/1/result/items/3; live_inventory#/inventories/1/resources/59).",
+        "The actual purge-protection flag is null; disabled is the user's lab declaration, not an observed configuration or approved waiver."
+      ],
+      "target_window": "Week 1",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "The actual purge-protection flag and any chargeable change or operational effect are not established.",
+        "assumptions": [
+          "A null purge-protection flag is unknown, not false; no zero-cost claim or policy waiver is assumed."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Actual purge-protection flag, applicable policy, intended change, relevant billing evidence and teardown constraints."
+        ],
+        "evidence_ids": [
+          "live_inventory"
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A07",
+      "category": "Security and access",
+      "task": "Reconcile public HTTPS ingress with applicable tenant controls",
+      "pillars": [
+        "Security"
+      ],
+      "finding_ids": [
+        "F07"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/sites/app-university-cijshn"
+      ],
+      "priority": "High",
+      "priority_rationale": "Observed public ingress matches the brief but differs from the assumed Corp floor if that floor applies.",
+      "impact": "High",
+      "impact_rationale": "Observed public ingress matches the brief but differs from the assumed Corp floor if that floor applies.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Effective policy, exception authority and protective edge controls are unknown; this is not a policy violation verdict."
+      ],
+      "target_window": "Week 1",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A08",
+      "category": "Security and access",
+      "task": "Verify the permission model of the separate Azure Migrate vault",
+      "pillars": [
+        "Security"
+      ],
+      "finding_ids": [
+        "F08"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.KeyVault/vaults/azmig-demo4559kv"
+      ],
+      "priority": "Medium",
+      "priority_rationale": "An observed access-policy model differs from the assumed RBAC guardrail, while ownership and effective policy are unknown.",
+      "impact": "Medium",
+      "impact_rationale": "An observed access-policy model differs from the assumed RBAC guardrail, while ownership and effective policy are unknown.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "The group is unattributed; coordinate with its actual owner before recommending changes."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A09",
+      "category": "Cost optimization and housekeeping",
+      "task": "Verify SQL MI Azure Hybrid Benefit license eligibility",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F09"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Sql/managedInstances/sqlmi-university-cijshn"
+      ],
+      "priority": "High",
+      "priority_rationale": "BasePrice is observed but eligibility and license allocation were not verified.",
+      "impact": "High",
+      "impact_rationale": "BasePrice is observed but eligibility and license allocation were not verified.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Observed in member 01: one Sweden Central GP_Gen5 SQL MI with four vCores and licenseType BasePrice (configuration#/subscriptions/1/result/items/5; live_inventory#/inventories/1/resources/70).",
+        "BasePrice does not prove Azure Hybrid Benefit entitlement, a realized saving or a licensing violation. Actual hours and license allocation are unknown.",
+        "A compute-only BasePrice versus license-included sensitivity could not proceed: SQL Managed Instance pricing preflight reports an unsupported service recipe; comparable current compute and license meters are not evidenced (pricing_attempts#/attempts/1)."
+      ],
+      "target_window": "Week 1",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "An indicative four-vCore license comparison is blocked at local preflight and cannot establish actual savings or entitlement.",
+        "assumptions": [
+          "No actual operating hours, license entitlement, realized savings or license change is assumed."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Supported SQL Managed Instance pricing recipe and independently evidenced comparable compute and applicable license meters.",
+          "Actual billed hours, qualifying license entitlement and allocation; data and backup charges for any full-cost comparison."
+        ],
+        "evidence_ids": [
+          "live_inventory"
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A10",
+      "category": "Cost optimization and housekeeping",
+      "task": "Assess legacy VM deallocation after authorized cutover",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence",
+        "Reliability"
+      ],
+      "finding_ids": [
+        "F10"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-APP01",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-DEV01"
+      ],
+      "priority": "Medium",
+      "priority_rationale": "Both reference-associated legacy VMs are observed running, but cutover and future required hours are unknown.",
+      "impact": "Medium",
+      "impact_rationale": "Both reference-associated legacy VMs are observed running, but cutover and future required hours are unknown.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [
+        "A02"
+      ],
+      "applicability": "conditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Observed in member 01: two Sweden Central Standard_D8as_v6 VMs, vm-app01 and vm-dev01, both running at the snapshot (configuration#/subscriptions/1/result/items/0 and /1).",
+        "October 2026 ActualCost / PreTaxCost Virtual Machines service-only charges: vm-app01 USD 16.24 and vm-dev01 USD 16.22, rounded separately. These are historical spend, NOT savings; disks and other charges may continue.",
+        "Source actual_cost#/evidence/4/series/0/groups: app VM indices 34, 53, 89, 110, 130, 151, 182; dev VM indices 35, 54, 90, 111, 131, 152, 183. The closed-month filter excludes November rows."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Historical ActualCost service charges are evidence of spend, not a validated deallocation benefit or future recurring impact.",
+        "assumptions": [
+          "No cutover completion, shutdown, future operating hours, savings, license entitlement or automatic change is assumed.",
+          "The October ActualCost baseline is kept separate from any illustrative retail sensitivity."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Validated cutover and rollback, future required VM hours, commitments, charge-level attribution and residual disk/network charges."
+        ],
+        "evidence_ids": [
+          "live_inventory",
+          "actual_cost"
+        ],
+        "ledger": []
+      },
+      "condition": "Only after an owner validates cutover and rollback and separately authorizes legacy resource changes."
+    },
+    {
+      "id": "A11",
+      "category": "Cost optimization and housekeeping",
+      "task": "Reconcile historical billed groups absent from current inventory",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F11"
+      ],
+      "resource_ids": [],
+      "priority": "Medium",
+      "priority_rationale": "Current inventory and historical group-attributed charges differ, preventing confident lifecycle allocation.",
+      "impact": "Medium",
+      "impact_rationale": "Current inventory and historical group-attributed charges differ, preventing confident lifecycle allocation.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Investigate ownership and historical lifecycle; do not infer an orphan or authorize deletion."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A12",
+      "category": "Monitoring and operations",
+      "task": "Verify diagnostics, alert routing and recipient ownership",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ],
+      "finding_ids": [
+        "F12"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/sites/app-university-cijshn"
+      ],
+      "priority": "Medium",
+      "priority_rationale": "Configured monitoring resources do not demonstrate complete diagnostics or alert delivery.",
+      "impact": "Medium",
+      "impact_rationale": "Configured monitoring resources do not demonstrate complete diagnostics or alert delivery.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Establish responsible owner, destination, delivery test and retention without reading recipient addresses in this assessment."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A13",
+      "category": "Performance and capacity",
+      "task": "Investigate B1 plan CPU saturation in the unattributed harness group",
+      "pillars": [
+        "Performance Efficiency"
+      ],
+      "finding_ids": [
+        "F13"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Web/serverFarms/asp-cp-harness-01-dev"
+      ],
+      "priority": "Medium",
+      "priority_rationale": "An observed hourly maximum CPU sample reaches 100%, without proof of application degradation.",
+      "impact": "Medium",
+      "impact_rationale": "An observed hourly maximum CPU sample reaches 100%, without proof of application degradation.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Contact the actual owner and inspect latency, memory and load before considering sizing changes."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A14",
+      "category": "Monitoring and operations",
+      "task": "Review inherited policy-state findings within the authorized scope",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ],
+      "finding_ids": [
+        "F14"
+      ],
+      "resource_ids": [],
+      "priority": "Medium",
+      "priority_rationale": "Subscription-scoped snapshots contain NonCompliant state rows, but their effects and exemptions were not assessed.",
+      "impact": "Medium",
+      "impact_rationale": "Subscription-scoped snapshots contain NonCompliant state rows, but their effects and exemptions were not assessed.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "This is a nonbinding assessment follow-up, not a formal Governance phase or compliance declaration."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A15",
+      "category": "Monitoring and operations",
+      "task": "Inventory deployed application, database and OS versions",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ],
+      "finding_ids": [
+        "F15"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-APP01",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/sites/app-university-cijshn"
+      ],
+      "priority": "Medium",
+      "priority_rationale": "Declared runtimes and server versions were not observed; support cannot be inferred from service names.",
+      "impact": "Medium",
+      "impact_rationale": "Declared runtimes and server versions were not observed; support cannot be inferred from service names.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Use separately authorized metadata-only evidence; .NET Framework 4.8 support follows its parent Windows lifecycle."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A16",
+      "category": "Security and access",
+      "task": "Reconcile the required developer administration path and shared Bastion",
+      "pillars": [
+        "Security",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F16"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/bastionHosts/bas-datacenter",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-DEV01"
+      ],
+      "priority": "High",
+      "priority_rationale": "The declared shared Bastion is absent from the shared-subscription snapshot; a different member-01 Bastion exists but target access was not tested.",
+      "impact": "High",
+      "impact_rationale": "The declared shared Bastion is absent from the shared-subscription snapshot; a different member-01 Bastion exists but target access was not tested.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Verify identity, routing, NSGs, target VM and ownership. No shared or member Bastion deployment or change is authorized."
+      ],
+      "target_window": "Week 1",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A17",
+      "category": "Monitoring and operations",
+      "task": "Review resource and group regions against the declared preferences",
+      "pillars": [
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F17"
+      ],
+      "resource_ids": [],
+      "priority": "Medium",
+      "priority_rationale": "Resources and group metadata include locations outside the stated Sweden Central and Germany West Central preferences.",
+      "impact": "Medium",
+      "impact_rationale": "Resources and group metadata include locations outside the stated Sweden Central and Germany West Central preferences.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, scope and implementation choices were not supplied.",
+      "dependencies": [],
+      "applicability": "unconditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "verification_followup",
+      "comments": "Nonbinding; investigation or remediation needs the appropriate separate authority.",
+      "notes": [
+        "Group metadata is not the region of each resource. Determine owners and applicability; no residency law or policy breach is inferred."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Incremental recurring impact is not established on a comparable action-specific basis.",
+        "assumptions": [
+          "No assumed 24/7 operation, license entitlement, owner allocation or automatic spend."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Verified action scope, affected meters, future usage and comparable pricing or a substantiated actual-cost method."
+        ],
+        "ledger": []
+      }
+    },
+    {
+      "id": "A18",
+      "category": "Reliability and recovery",
+      "task": "Evaluate conditional production data and backup resilience alternatives",
+      "pillars": [
+        "Reliability",
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "finding_ids": [
+        "F05"
+      ],
+      "resource_ids": [
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Storage/storageAccounts/stuniversitycijshn",
+        "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Sql/managedInstances/sqlmi-university-cijshn"
+      ],
+      "priority": "High",
+      "priority_rationale": "Blob LRS and a SQL MI LRS signal are observed lab trade-offs; effective MI backup redundancy and recovery objectives are unknown.",
+      "impact": "High",
+      "impact_rationale": "An alternative may be needed for separately established production recovery objectives; no production defect or chosen alternative is assumed.",
+      "effort": "Unknown",
+      "effort_rationale": "Staffing, recovery objectives and implementation choices were not supplied.",
+      "dependencies": [
+        "A05"
+      ],
+      "applicability": "conditional",
+      "status": "Proposed \u2014 not started",
+      "disposition": "intentional_lab_tradeoff",
+      "comments": "Nonbinding production discussion only; any recovery test or resilience change requires separate authorization.",
+      "notes": [
+        "This is distinct from baseline A05 evidence verification. Preserve the declared LRS lab trade-off until objectives and authority are established; no test, purchase or configuration change is approved.",
+        "Observed Blob Standard_LRS and the SQL MI LRS ARG signal are not proof of effective MI backup redundancy or restore success (live_inventory#/inventories/1/resources/71; sqlmi_backup#/result/items/0)."
+      ],
+      "target_window": "Weeks 2-4",
+      "window_rationale": "Relative suggested assessment follow-up window, not an approved deadline.",
+      "finance": {
+        "kind": "unquantified",
+        "basis_id": "unpriced",
+        "rationale": "Alternative storage and backup redundancy costs are unknown; the ARG LRS signal does not establish effective MI backup redundancy.",
+        "assumptions": [
+          "No backup redundancy, recovery objective, usage, replacement choice or change authorization is inferred."
+        ],
+        "confidence": "Low",
+        "missing_inputs": [
+          "Effective MI backup redundancy, backup and storage usage, retention, recovery targets and a specified alternative with comparable prices."
+        ],
+        "evidence_ids": [
+          "live_inventory"
+        ],
+        "ledger": []
+      },
+      "condition": "Only if a production or higher-availability objective is established and a separate change is authorized."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "verification",
+      "name": "Nonbinding verification baseline",
+      "proposed": true,
+      "conditions": [],
+      "selections": [
+        {
+          "action_id": "A01",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A02",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A03",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A04",
+          "included": false,
+          "reason": "Condition is not selected in this scenario."
+        },
+        {
+          "action_id": "A05",
+          "included": true,
+          "reason": "Nonbinding backup-evidence verification is part of the baseline and does not depend on A02."
+        },
+        {
+          "action_id": "A06",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A07",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A08",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A09",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A10",
+          "included": false,
+          "reason": "Condition is not selected in this scenario."
+        },
+        {
+          "action_id": "A11",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A12",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A13",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A14",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A15",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A16",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A17",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A18",
+          "included": false,
+          "reason": "Production resilience alternatives are conditional and not part of baseline verification."
+        }
+      ]
+    },
+    {
+      "id": "production",
+      "name": "Conditional production-readiness discussion",
+      "proposed": true,
+      "conditions": [
+        "Only if a production or higher-availability objective is established and a separate change is authorized."
+      ],
+      "selections": [
+        {
+          "action_id": "A01",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A02",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A03",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A04",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A05",
+          "included": true,
+          "reason": "Nonbinding backup-evidence verification is independent of the production condition and A02."
+        },
+        {
+          "action_id": "A06",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A07",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A08",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A09",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A10",
+          "included": false,
+          "reason": "Condition is not selected in this scenario."
+        },
+        {
+          "action_id": "A11",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A12",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A13",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A14",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A15",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A16",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A17",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A18",
+          "included": true,
+          "reason": "Conditional production resilience discussion only; recovery tests and changes require separate authorization."
+        }
+      ]
+    },
+    {
+      "id": "post_cutover",
+      "name": "Conditional post-cutover discussion",
+      "proposed": true,
+      "conditions": [
+        "Only after an owner validates cutover and rollback and separately authorizes legacy resource changes."
+      ],
+      "selections": [
+        {
+          "action_id": "A01",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A02",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A03",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A04",
+          "included": false,
+          "reason": "Condition is not selected in this scenario."
+        },
+        {
+          "action_id": "A05",
+          "included": true,
+          "reason": "Nonbinding backup-evidence verification is independent of cutover and A02."
+        },
+        {
+          "action_id": "A06",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A07",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A08",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A09",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A10",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A11",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A12",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A13",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A14",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A15",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A16",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A17",
+          "included": true,
+          "reason": "Included only as a proposed assessment follow-up."
+        },
+        {
+          "action_id": "A18",
+          "included": false,
+          "reason": "Production resilience alternatives are not selected in the post-cutover scenario."
+        }
+      ]
+    }
+  ],
+  "coverage": {
+    "status": "partial",
+    "reason": "Observed trade-off counts, configurations and the separate October VM service-charge baseline are evidenced. Retail pricing failed or could not pass preflight; actual hours, ownership, entitlement and all incremental action impacts remain unknown."
+  },
+  "assumptions": [
+    "All recommendations are proposed; no deployment, recovery test, purchase or deletion is authorized.",
+    "ActualCost and AmortizedCost remain separate evidence views; action benefits are not added to actual expenses.",
+    "Unknown contributions are null, not zero; proposed conditional scenarios do not assert realized savings.",
+    "A 730-billed-hour App Service sensitivity is a hypothetical normalization, not a statement of actual lab usage, zone redundancy, a forecast or spending authority."
+  ]
+}

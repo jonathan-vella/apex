@@ -1,0 +1,1113 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-11-11T15:13:51.244Z",
+  "generated_at": "2026-11-11T15:33:44.382Z",
+  "status": "partial",
+  "scopes": [
+    "/subscriptions/00000000-0000-4000-8000-000000000001",
+    "/subscriptions/00000000-0000-4000-8000-000000000002",
+    "/subscriptions/00000000-0000-4000-8000-000000000003",
+    "/subscriptions/00000000-0000-4000-8000-000000000004"
+  ],
+  "periods": [
+    {
+      "id": "previous_month",
+      "kind": "closed_month",
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-10-31T23:59:59.999Z"
+    },
+    {
+      "id": "preceding_month",
+      "kind": "closed_month",
+      "from": "2026-09-01T00:00:00.000Z",
+      "to": "2026-09-30T23:59:59.999Z"
+    },
+    {
+      "id": "month_to_date",
+      "kind": "month_to_date",
+      "from": "2026-11-01T00:00:00.000Z",
+      "to": "2026-11-11T15:13:51.244Z"
+    },
+    {
+      "id": "current_month_forecast",
+      "kind": "forecast",
+      "from": "2026-11-01T00:00:00.000Z",
+      "to": "2026-11-30T23:59:59.999Z"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "scope1-previous_month",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope1-previous_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+        "operation": "query",
+        "period": {
+          "id": "previous_month",
+          "kind": "closed_month",
+          "from": "2026-10-01T00:00:00.000Z",
+          "to": "2026-10-31T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope1-previous_month.json",
+        "sha256": "27818fe50dde39439dbb4706525a1ba11aa15e022c3c58c2bba1d24e686675c3",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourcegroups/mcapsgovernance/providers/microsoft.storage/storageaccounts/mcaps8dfcfafba699c850",
+                "UsageDate": "2026-10-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-02"
+              },
+              "amount": "0"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope1-preceding_month",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope1-preceding_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+        "operation": "query",
+        "period": {
+          "id": "preceding_month",
+          "kind": "closed_month",
+          "from": "2026-09-01T00:00:00.000Z",
+          "to": "2026-09-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope1-preceding_month.json",
+        "sha256": "62e3464397d12bc1a9e3d2417f7c73f6ba893b6dd569c99a01b4038e26aa2583",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0.0000015",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourcegroups/mcapsgovernance/providers/microsoft.storage/storageaccounts/mcaps8dfcfafba699c850",
+                "UsageDate": "2026-09-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourcegroups/mcapsgovernance/providers/microsoft.storage/storageaccounts/mcaps8dfcfafba699c850",
+                "UsageDate": "2026-09-02"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Storage",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourcegroups/mcapsgovernance/providers/microsoft.storage/storageaccounts/mcaps8dfcfafba699c850",
+                "UsageDate": "2026-09-02"
+              },
+              "amount": "0.0000015"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope1-month_to_date",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope1-month_to_date",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+        "operation": "query",
+        "period": {
+          "id": "month_to_date",
+          "kind": "month_to_date",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-11T15:13:51.244Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope1-month_to_date.json",
+        "sha256": "d2bb45223c1f0ef059dcae57a21b4f38a4970cf3bc3b18efb3b873b5df5f760a",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0.0096806193548387",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Azure DNS",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourcegroups/rg-hub/providers/microsoft.network/privatednszones/privatelink.azurecr.io",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0.0032290064516129"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure DNS",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourcegroups/rg-hub/providers/microsoft.network/privatednszones/privatelink.blob.core.windows.net",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0.0032258064516129"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure DNS",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourcegroups/rg-hub/providers/microsoft.network/privatednszones/privatelink.servicebus.windows.net",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0.0032258064516129"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": [
+        "Month-to-date billing may be delayed or revised; not a final invoice"
+      ]
+    },
+    {
+      "id": "scope1-current_month_forecast",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope1-current_month_forecast",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+        "operation": "forecast",
+        "period": {
+          "id": "current_month_forecast",
+          "kind": "forecast",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": []
+      },
+      "provenance": {
+        "path": "_meta/cost/scope1-current_month_forecast.json",
+        "sha256": "6d39f6ef9a8b10d20fc57b651e215df94e03665a4cc2353961ec3215690edfc2",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "91.1598663439719",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "30.3896631304165"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-02"
+              },
+              "amount": "30.3880030994142"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-03"
+              },
+              "amount": "30.3822001141412"
+            }
+          ]
+        },
+        {
+          "currency": "USD",
+          "cost_status": "Forecast",
+          "amount": "12.2583197355270392",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-10"
+              },
+              "amount": "0.3205605745315552"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-11"
+              },
+              "amount": "3.883478879928589"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-12"
+              },
+              "amount": "8.054280281066895"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope2-previous_month",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope2-previous_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+        "operation": "query",
+        "period": {
+          "id": "previous_month",
+          "kind": "closed_month",
+          "from": "2026-10-01T00:00:00.000Z",
+          "to": "2026-10-31T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope2-previous_month.json",
+        "sha256": "8ac2086c13ab178606eba0ce9fc0463bc52630e7e059dfb35c39f7fe38bd1dad",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000002/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000002/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-02"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000002/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-03"
+              },
+              "amount": "0"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope2-preceding_month",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope2-preceding_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+        "operation": "query",
+        "period": {
+          "id": "preceding_month",
+          "kind": "closed_month",
+          "from": "2026-09-01T00:00:00.000Z",
+          "to": "2026-09-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope2-preceding_month.json",
+        "sha256": "9274b763ccffa32eddacf51d2ed85c99b503bc9672a722e0fdb19794fdff22e3",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000002/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-09-30"
+              },
+              "amount": "0"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope2-month_to_date",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope2-month_to_date",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+        "operation": "query",
+        "period": {
+          "id": "month_to_date",
+          "kind": "month_to_date",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-11T15:13:51.244Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope2-month_to_date.json",
+        "sha256": "a64ecdd36439c59df5017e666110185a7ecc39344b1732d2ef05429fce2a2945",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "9.096",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Azure App Service",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000002/resourcegroups/rg-university-cijshn/providers/microsoft.web/serverfarms/asp-university-cijshn",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "2.136"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure App Service",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000002/resourcegroups/rg-university-cijshn/providers/microsoft.web/sites/app-university-cijshn",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure Bastion",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000002/resourcegroups/rg-datacenter/providers/microsoft.network/bastionhosts/bas-datacenter",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "6.96"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": [
+        "Month-to-date billing may be delayed or revised; not a final invoice"
+      ]
+    },
+    {
+      "id": "scope2-current_month_forecast",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope2-current_month_forecast",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+        "operation": "forecast",
+        "period": {
+          "id": "current_month_forecast",
+          "kind": "forecast",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": []
+      },
+      "provenance": {
+        "path": "_meta/cost/scope2-current_month_forecast.json",
+        "sha256": "333253414e7a681424444da1ede2be88af1a4c17e2b79062f66ff9d56ae2d112",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "151.7836918053999",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "54.6131000151333"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-02"
+              },
+              "amount": "50.5945631451333"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-03"
+              },
+              "amount": "46.5760286451333"
+            }
+          ]
+        },
+        {
+          "currency": "USD",
+          "cost_status": "Forecast",
+          "amount": "29.221855759620666",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-10"
+              },
+              "amount": "1.256187081336975"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-11"
+              },
+              "amount": "9.975764274597168"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-12"
+              },
+              "amount": "17.989904403686523"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope3-previous_month",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope3-previous_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+        "operation": "query",
+        "period": {
+          "id": "previous_month",
+          "kind": "closed_month",
+          "from": "2026-10-01T00:00:00.000Z",
+          "to": "2026-10-31T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope3-previous_month.json",
+        "sha256": "0c6062885eedaf3c37f335d3a27a7a32eab7c4b9e1eacfa788b803f9cfca68da",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "10.5447982493600329",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Azure Bastion",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-arcbox-swc01/providers/microsoft.network/bastionhosts/arcbox-bastion",
+                "UsageDate": "2026-10-01"
+              },
+              "amount": "6.9670002206862"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure Bastion",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-datacenter/providers/microsoft.network/bastionhosts/bas-datacenter",
+                "UsageDate": "2026-10-01"
+              },
+              "amount": "3.57457222222222"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure DNS",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-spike-b06/providers/microsoft.network/privatednszones/privatelink.azurecr.io",
+                "UsageDate": "2026-10-01"
+              },
+              "amount": "0.0032258064516129"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope3-preceding_month",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope3-preceding_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+        "operation": "query",
+        "period": {
+          "id": "preceding_month",
+          "kind": "closed_month",
+          "from": "2026-09-01T00:00:00.000Z",
+          "to": "2026-09-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope3-preceding_month.json",
+        "sha256": "5b4217dd3cba3d6c89356f9a83b6ee35caf49a132635c1067f4fb24d2f6f1ce4",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0.1935483870967742",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Azure Arc",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-arcbox-swc01/providers/microsoft.hybridcompute/machines/arcbox-sql",
+                "UsageDate": "2026-09-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure Arc",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-arcbox-swc01/providers/microsoft.hybridcompute/machines/arcbox-ubuntu-01",
+                "UsageDate": "2026-09-01"
+              },
+              "amount": "0.0967741935483871"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure Arc",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-arcbox-swc01/providers/microsoft.hybridcompute/machines/arcbox-ubuntu-02",
+                "UsageDate": "2026-09-01"
+              },
+              "amount": "0.0967741935483871"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope3-month_to_date",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope3-month_to_date",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+        "operation": "query",
+        "period": {
+          "id": "month_to_date",
+          "kind": "month_to_date",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-11T15:13:51.244Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope3-month_to_date.json",
+        "sha256": "aaa38c048e5b32800405f52031ac56737fc6cd926044856fdf9c4d4f36bc481e",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0.432",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Azure App Service",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-cp-harness-01-dev/providers/microsoft.web/serverfarms/asp-cp-harness-01-dev",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0.432"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure App Service",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-cp-harness-01-dev/providers/microsoft.web/sites/app-api-cp-harness-01-dev-lrn4rt",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Azure App Service",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-cp-harness-01-dev/providers/microsoft.web/sites/app-web-cp-harness-01-dev-lrn4rt",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": [
+        "Month-to-date billing may be delayed or revised; not a final invoice"
+      ]
+    },
+    {
+      "id": "scope3-current_month_forecast",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope3-current_month_forecast",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+        "operation": "forecast",
+        "period": {
+          "id": "current_month_forecast",
+          "kind": "forecast",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": []
+      },
+      "provenance": {
+        "path": "_meta/cost/scope3-current_month_forecast.json",
+        "sha256": "45caef6c1502858baa3af30cc62b9260dbaefaa40981ea72ffc94b238d2a87a0",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "34.3311637376808",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "11.4422150556882"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-02"
+              },
+              "amount": "11.4491048012491"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-03"
+              },
+              "amount": "11.4398438807435"
+            }
+          ]
+        },
+        {
+          "currency": "USD",
+          "cost_status": "Forecast",
+          "amount": "164.406285724342325",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-10"
+              },
+              "amount": "54.36180877685547"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-11"
+              },
+              "amount": "62.504762134254435"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-12"
+              },
+              "amount": "47.53971481323242"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope4-previous_month",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope4-previous_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+        "operation": "query",
+        "period": {
+          "id": "previous_month",
+          "kind": "closed_month",
+          "from": "2026-10-01T00:00:00.000Z",
+          "to": "2026-10-31T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope4-previous_month.json",
+        "sha256": "ca51c9bfc0b3e5984ca5ca113bce6b0c820583d207247b649391185ce54d3d71",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-09"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-10"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-10-11"
+              },
+              "amount": "0"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    },
+    {
+      "id": "scope4-preceding_month",
+      "source_kind": "actual",
+      "status": "not_assessed",
+      "request": {
+        "id": "scope4-preceding_month",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+        "operation": "query",
+        "period": {
+          "id": "preceding_month",
+          "kind": "closed_month",
+          "from": "2026-09-01T00:00:00.000Z",
+          "to": "2026-09-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope4-preceding_month.json",
+        "sha256": "7bd6db88f271e9d3f6689b0a6e1f87250d0086e10f110ca1e0b88b012ba7b5d1",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": [
+        "Successful empty query has no declared reporting currency; no numeric zero assigned"
+      ]
+    },
+    {
+      "id": "scope4-month_to_date",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope4-month_to_date",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+        "operation": "query",
+        "period": {
+          "id": "month_to_date",
+          "kind": "month_to_date",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-11T15:13:51.244Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": [
+          "ServiceName",
+          "ResourceId"
+        ]
+      },
+      "provenance": {
+        "path": "_meta/cost/scope4-month_to_date.json",
+        "sha256": "41ae726fa484bf4ecfa0ebf6fda39b58f2295b01e8866d2108c150638ee5ea9b",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0",
+          "groups": [
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-11-02"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "ServiceName": "Microsoft Defender for Cloud",
+                "ResourceId": "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+                "UsageDate": "2026-11-03"
+              },
+              "amount": "0"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": [
+        "Month-to-date billing may be delayed or revised; not a final invoice"
+      ]
+    },
+    {
+      "id": "scope4-current_month_forecast",
+      "source_kind": "actual",
+      "status": "complete",
+      "request": {
+        "id": "scope4-current_month_forecast",
+        "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+        "operation": "forecast",
+        "period": {
+          "id": "current_month_forecast",
+          "kind": "forecast",
+          "from": "2026-11-01T00:00:00.000Z",
+          "to": "2026-11-30T23:59:59.999Z"
+        },
+        "cost_type": "ActualCost",
+        "metric": "PreTaxCost",
+        "granularity": "Daily",
+        "group_by": []
+      },
+      "provenance": {
+        "path": "_meta/cost/scope4-current_month_forecast.json",
+        "sha256": "4f6a0dd9043df342a03c79f9aabac1faba858c9e6be9b863dcabea0874025707",
+        "collected_at": "2026-11-11T15:33:44.382Z",
+        "source": "azure-cost-management"
+      },
+      "series": [
+        {
+          "currency": "USD",
+          "cost_status": "Actual",
+          "amount": "0",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-01"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-02"
+              },
+              "amount": "0"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-03"
+              },
+              "amount": "0"
+            }
+          ]
+        },
+        {
+          "currency": "USD",
+          "cost_status": "Forecast",
+          "amount": "8.25815497338771898",
+          "groups": [
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-10"
+              },
+              "amount": "0.10161023586988449"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-11"
+              },
+              "amount": "0.10161023586988449"
+            },
+            {
+              "dimensions": {
+                "UsageDate": "2026-11-12"
+              },
+              "amount": "8.05493450164795"
+            }
+          ]
+        }
+      ],
+      "page_count": 1,
+      "next_request_path": null,
+      "gaps": []
+    }
+  ],
+  "estimates": [],
+  "opportunities": [],
+  "exclusions": [],
+  "allocation_notes": [
+    "Scoped subscription/resource-group actuals reflect authorized billing scopes; shared platform allocation requires owner rules."
+  ],
+  "gaps": []
+}

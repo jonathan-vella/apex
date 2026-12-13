@@ -1,0 +1,78 @@
+{
+  "source": "azure-cost-management",
+  "collected_at": "2026-11-11T15:33:44.382Z",
+  "request": {
+    "id": "scope3-month_to_date",
+    "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+    "operation": "query",
+    "period": {
+      "id": "month_to_date",
+      "kind": "month_to_date",
+      "from": "2026-11-01T00:00:00.000Z",
+      "to": "2026-11-11T15:13:51.244Z"
+    },
+    "cost_type": "ActualCost",
+    "metric": "PreTaxCost",
+    "granularity": "Daily",
+    "group_by": [
+      "ServiceName",
+      "ResourceId"
+    ]
+  },
+  "pages": [
+    {
+      "request_path": "/subscriptions/00000000-0000-4000-8000-000000000003/providers/Microsoft.CostManagement/query?api-version=2023-11-01",
+      "status_code": 200,
+      "body": {
+        "properties": {
+          "columns": [
+            {
+              "name": "PreTaxCost",
+              "type": "Number"
+            },
+            {
+              "name": "UsageDate",
+              "type": "Number"
+            },
+            {
+              "name": "ServiceName",
+              "type": "String"
+            },
+            {
+              "name": "ResourceId",
+              "type": "String"
+            },
+            {
+              "name": "Currency",
+              "type": "String"
+            }
+          ],
+          "rows": [
+            [
+              0.432,
+              20261101,
+              "Azure App Service",
+              "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-cp-harness-01-dev/providers/microsoft.web/serverfarms/asp-cp-harness-01-dev",
+              "USD"
+            ],
+            [
+              0.0,
+              20261101,
+              "Azure App Service",
+              "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-cp-harness-01-dev/providers/microsoft.web/sites/app-api-cp-harness-01-dev-lrn4rt",
+              "USD"
+            ],
+            [
+              0.0,
+              20261101,
+              "Azure App Service",
+              "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/rg-cp-harness-01-dev/providers/microsoft.web/sites/app-web-cp-harness-01-dev-lrn4rt",
+              "USD"
+            ]
+          ],
+          "nextLink": null
+        }
+      }
+    }
+  ]
+}
