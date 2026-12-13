@@ -259,13 +259,13 @@ def _default_az_rest(url: str) -> dict[str, Any]:
         with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 — ARM https
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return {}
         detail = ""
         try:
             detail = e.read().decode("utf-8", errors="replace")[:500]
         except Exception:  # pragma: no cover
             pass
+        if e.code == 404 and "/resourcegroups/" not in url.lower():
+            return {}
         raise ArmHttpError(url, e.code, str(e.reason), detail) from e
 
 
@@ -1900,10 +1900,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     def _rg_scope_matches(cached_env: dict[str, Any]) -> bool:
-        if target_rg is None:
-            return True
         scope_meta = (cached_env.get("discovery_metadata") or {}).get("scope") or {}
         cached_rg = scope_meta.get("resource_group")
+        if target_rg is None:
+            return cached_rg is None
         return isinstance(cached_rg, str) and cached_rg.lower() == target_rg.lower()
 
     out_path = Path(args.out)

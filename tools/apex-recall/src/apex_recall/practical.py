@@ -1056,18 +1056,21 @@ def _feasibility_validation(project: str, data: dict, snapshot: Path) -> dict[st
         ):
             failures.append("Assumed Corp evidence cannot attest tenant policy")
             continue
+        cached_rg = ((envelope.get("discovery_metadata") or {}).get("scope") or {}).get("resource_group")
+        validate_cmd = [
+            sys.executable,
+            str(script),
+            "--project",
+            project,
+            "--subscription",
+            subscription,
+            *(["--resource-group", cached_rg] if isinstance(cached_rg, str) and cached_rg.strip() else []),
+            "--out",
+            str(candidate),
+            "--validate-only",
+        ]
         result = subprocess.run(
-            [
-                sys.executable,
-                str(script),
-                "--project",
-                project,
-                "--subscription",
-                subscription,
-                "--out",
-                str(candidate),
-                "--validate-only",
-            ],
+            validate_cmd,
             cwd=root,
             capture_output=True,
             text=True,

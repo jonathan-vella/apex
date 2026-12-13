@@ -1777,6 +1777,27 @@ def test_discover_resource_group_collects_rg_assignments_and_exemptions(tmp_path
     out.write_text(json.dumps(env), encoding="utf-8")
     assert discover.main(["--project", "p", "--subscription", sub, "--resource-group", rg, "--out", str(out), "--validate-only"]) == 0
     assert discover.main(["--project", "p", "--subscription", sub, "--resource-group", "rg-other", "--out", str(out), "--validate-only"]) == 1
+    # Omitting --resource-group must NOT accept an RG-scoped snapshot (RG-only exemptions cannot apply subscription-wide)
+    assert discover.main(["--project", "p", "--subscription", sub, "--out", str(out), "--validate-only"]) == 1
+
+
+def test_default_az_rest_preserves_404_for_resource_group_urls(monkeypatch):
+    import io
+    import urllib.error
+
+    monkeypatch.setattr(discover, "_get_arm_token", lambda: "fake-token")
+
+    def fake_urlopen(req, timeout=60):
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", hdrs=None, fp=io.BytesIO(b"ResourceGroupNotFound"))
+
+    monkeypatch.setattr(discover.urllib.request, "urlopen", fake_urlopen)
+    rg_url = f"{discover.ARM}/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-missing/providers/Microsoft.Authorization/policyAssignments?$filter=atScope()&api-version={discover.API_ASSIGNMENTS}"
+    with pytest.raises(discover.ArmHttpError) as exc_info:
+        discover._default_az_rest(rg_url)
+    assert exc_info.value.status_code == 404
+
+    def_url = f"{discover.ARM}/providers/Microsoft.Authorization/policyDefinitions/missing-def?api-version={discover.API_DEFINITIONS}"
+    assert discover._default_az_rest(def_url) == {}
 
 
 def test_discover_resource_group_404_falls_back_to_subscription_and_bypasses_sub_only_cache(tmp_path, monkeypatch):

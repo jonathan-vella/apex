@@ -192,5 +192,22 @@ test("record-review parseReviewJson resolves self-corrected malformed draft but 
     () => parseReviewJson(ambiguous),
     /Final response must contain one unambiguous JSON review object/,
   );
+
+  // BLOCKED and cache_inputs-omitting reviews are valid complete forms: must not be silently dropped
+  const blockedReview = { ...completeReview, overall_assessment: "BLOCKED" };
+  assert.throws(
+    () => parseReviewJson(`${JSON.stringify(blockedReview)}\n\n${JSON.stringify(completeReview)}`),
+    /Final response must contain one unambiguous JSON review object/,
+  );
+  const { cache_inputs: _omitted, ...cacheOmittingReview } = completeReview;
+  assert.throws(
+    () => parseReviewJson(`${JSON.stringify({ ...cacheOmittingReview, overall_assessment: "NEEDS_REVISION" })}\n\n${JSON.stringify(completeReview)}`),
+    /Final response must contain one unambiguous JSON review object/,
+  );
+  // Malformed draft followed by valid cache_inputs-omitting correction recovers cleanly
+  assert.deepEqual(
+    parseReviewJson(`${JSON.stringify(malformedDraft)}\n\nCorrection:\n\n${JSON.stringify(cacheOmittingReview)}`),
+    cacheOmittingReview,
+  );
 });
 

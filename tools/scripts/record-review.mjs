@@ -63,9 +63,9 @@ function isCompleteReviewEntry(entry) {
     ACTIVE_REVIEW_LENSES.has(entry.review_focus) &&
     Number.isInteger(entry.pass_number) &&
     entry.pass_number > 0 &&
-    ["APPROVED", "NEEDS_REVISION"].includes(entry.overall_assessment) &&
+    ["APPROVED", "NEEDS_REVISION", "BLOCKED"].includes(entry.overall_assessment) &&
     Array.isArray(entry.findings) &&
-    object(entry.cache_inputs)
+    (!Object.hasOwn(entry, "cache_inputs") || object(entry.cache_inputs))
   );
 }
 

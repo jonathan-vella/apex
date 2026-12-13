@@ -234,6 +234,7 @@ export function requiredPrivateReviewInputs(root, project, artifactType, artifac
         throw new Error("Private governance rule evidence is differently scoped");
       }
       const pythonCmd = process.platform === "win32" ? "python" : "python3";
+      const envelopeRg = envelope.discovery_metadata?.scope?.resource_group;
       const result = spawnSync(
         pythonCmd,
         [
@@ -242,6 +243,7 @@ export function requiredPrivateReviewInputs(root, project, artifactType, artifac
           project,
           "--subscription",
           envelope.subscription_id,
+          ...(typeof envelopeRg === "string" && envelopeRg.trim() ? ["--resource-group", envelopeRg] : []),
           "--out",
           file,
           "--validate-only",
