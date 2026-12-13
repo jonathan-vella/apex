@@ -113,7 +113,8 @@ gitignored `.azure/<env>/.env`. That is expected.
 
 After `azd provision`, the `postprovision` hook (`postprovision.ps1`) runs post-deployment verification and writes
 `agent-output/university/06-deployment-summary.md` from the live deployment record. Because `azd provision` runs
-outside `apex:deploy`, the hook does not complete Step 6 on its own. After verified deployment completion, run Step 7
+outside `apex:deploy`, the hook does not complete Step 6 on its own. Require `APEX` to reconcile the external
+deployment and record verified Step 6 completion (`apex_session(action="complete_step")`) before routing to Step 7
 **As-Built** through `APEX` or `/apex-resume` (do not instruct the user to select `apex:as-built` directly, because
 `apex:as-built` is `user-invocable: false`).
 
