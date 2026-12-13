@@ -56,6 +56,11 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
 
   const rootPkg = readJson(path.join(REPO_ROOT, "package.json"));
   const expectedVersion = rootPkg.version;
+  const mcpPkgPath = path.join(REPO_ROOT, "tools/mcp-servers/apex-mcp/package.json");
+  if (fs.existsSync(mcpPkgPath)) {
+    const mcpPkg = readJson(mcpPkgPath);
+    check(mcpPkg.version === expectedVersion, `tools/mcp-servers/apex-mcp/package.json version ${mcpPkg.version} != ${expectedVersion}`);
+  }
 
   // 1. marketplace.json
   const mktPath = path.join(root, ".github/plugin/marketplace.json");

@@ -5,17 +5,29 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      is_release:
+        description: "True when invoked by publish-plugin.yml for release verification"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
-  group: plugin-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: plugin-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.is_release }}
 
 permissions:
   contents: read
 
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
 jobs:
-  verify:
-    name: Verify (${{ matrix.os }})
+  verify-node:
+    name: Verify Node & Plugin (${{ matrix.os }})
+    # Release commits pushed alongside a v* tag are verified by publish-plugin.yml via workflow_call.
+    if: "${{ inputs.is_release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v') }}"
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -30,11 +42,15 @@ jobs:
         with:
           node-version: "26.x"
           cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            tools/mcp-servers/apex-mcp/package-lock.json
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
           cache: "pip"
+          cache-dependency-path: tools/apex-recall/pyproject.toml
 
       - name: Verify runtime baselines
         shell: bash
@@ -46,24 +62,182 @@ jobs:
       - name: Install Node dependencies
         shell: bash
         run: |
-          npm ci
-          npm --prefix tools/mcp-servers/apex-mcp ci
+          npm ci --no-audit --no-fund
+          npm --prefix tools/mcp-servers/apex-mcp ci --no-audit --no-fund
 
-      - name: Install Python test dependencies
+      - name: Install Python runtime deps for WAF replay
+        shell: bash
+        run: python -m pip install openpyxl matplotlib
+
+      - name: Run Wave 1 (Phase 1, MCP typecheck, E2E unit)
         shell: bash
         run: |
-          python -m pip install --upgrade pytest pytest-xdist openpyxl matplotlib
-          python -m pip install -e tools/apex-recall
+          set -uo pipefail
+          LOG_DIR="$(mktemp -d)"
+          trap 'rm -rf "$LOG_DIR"' EXIT
 
-      - name: Run Phase 1–4 validation & lifecycle matrix
+          npm run test:phase1 >"$LOG_DIR/phase1.log" 2>&1 & P_PHASE1=$!
+          npm run typecheck:mcp >"$LOG_DIR/typecheck.log" 2>&1 & P_TYPECHECK=$!
+          npm run test:e2e-unit >"$LOG_DIR/e2e-unit.log" 2>&1 & P_E2E=$!
+
+          FAIL=0
+          for entry in "test:phase1|$P_PHASE1|$LOG_DIR/phase1.log" "typecheck:mcp|$P_TYPECHECK|$LOG_DIR/typecheck.log" "test:e2e-unit|$P_E2E|$LOG_DIR/e2e-unit.log"; do
+            IFS='|' read -r label pid log <<<"$entry"
+            if wait "$pid"; then
+              echo "::group::PASS $label"
+            else
+              echo "::group::FAIL $label"
+              FAIL=1
+            fi
+            cat "$log"
+            echo "::endgroup::"
+          done
+          exit "$FAIL"
+
+      - name: Build and validate plugin payload
         shell: bash
         run: |
-          npm run test:phase1
-          npm run typecheck:mcp
           npm run build:plugins
           npm run validate:plugins
-          npm run test:waf-replay
-          npm run test:mcp
-          npm run test:phase4
-          npm run test:e2e-unit
-          python -m pytest tools/apex-recall/tests -n auto -v
+
+      - name: Run Wave 2 (MCP, Phase 4, WAF replay)
+        shell: bash
+        run: |
+          set -uo pipefail
+          LOG_DIR="$(mktemp -d)"
+          trap 'rm -rf "$LOG_DIR"' EXIT
+
+          npm run test:mcp >"$LOG_DIR/mcp.log" 2>&1 & P_MCP=$!
+          npm run test:phase4 >"$LOG_DIR/phase4.log" 2>&1 & P_P4=$!
+          npm run test:waf-replay >"$LOG_DIR/waf.log" 2>&1 & P_WAF=$!
+
+          FAIL=0
+          for entry in "test:mcp|$P_MCP|$LOG_DIR/mcp.log" "test:phase4|$P_P4|$LOG_DIR/phase4.log" "test:waf-replay|$P_WAF|$LOG_DIR/waf.log"; do
+            IFS='|' read -r label pid log <<<"$entry"
+            if wait "$pid"; then
+              echo "::group::PASS $label"
+            else
+              echo "::group::FAIL $label"
+              FAIL=1
+            fi
+            cat "$log"
+            echo "::endgroup::"
+          done
+          exit "$FAIL"
+
+  verify-recall:
+    name: Verify Recall (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
+    if: "${{ inputs.is_release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v') }}"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            shard: 1
+            shards: 3
+          - os: ubuntu-latest
+            shard: 2
+            shards: 3
+          - os: ubuntu-latest
+            shard: 3
+            shards: 3
+          - os: windows-latest
+            shard: 1
+            shards: 3
+          - os: windows-latest
+            shard: 2
+            shards: 3
+          - os: windows-latest
+            shard: 3
+            shards: 3
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.x"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: "pip"
+          cache-dependency-path: tools/apex-recall/pyproject.toml
+
+      - name: Install Node and Python test dependencies
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          python -m pip install pytest pytest-xdist openpyxl matplotlib
+          python -m pip install --no-deps -e tools/apex-recall
+
+      - name: Run apex-recall pytest shard
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+        run: |
+          python -c '
+          import glob, os, subprocess, sys
+          shard = int(os.environ["SHARD"]) - 1
+          shards = int(os.environ["SHARDS"])
+          files = sorted(glob.glob("tools/apex-recall/tests/test_*.py"))
+          selected = [f for i, f in enumerate(files) if i % shards == shard]
+          print(f"Shard {shard + 1}/{shards}: {len(selected)} files: {selected}", flush=True)
+          sys.exit(subprocess.call([sys.executable, "-m", "pytest", *selected, "-n", "auto", "-q"]))
+          '
+
+  verify-recall-macos:
+    name: Verify Recall (macos-latest)
+    if: "${{ (inputs.is_release || github.event_name != 'pull_request') && (inputs.is_release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v')) }}"
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.x"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: "pip"
+          cache-dependency-path: tools/apex-recall/pyproject.toml
+
+      - name: Install Node and Python test dependencies
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          python -m pip install pytest pytest-xdist openpyxl matplotlib
+          python -m pip install --no-deps -e tools/apex-recall
+
+      - name: Run apex-recall pytest suite
+        shell: bash
+        run: python -m pytest tools/apex-recall/tests -n auto -q
+
+  verify:
+    name: Verify (${{ matrix.os }})
+    needs: [verify-node, verify-recall]
+    if: "${{ always() && (inputs.is_release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v')) }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check required verification jobs
+        shell: bash
+        env:
+          NODE_RESULT: ${{ needs.verify-node.result }}
+          RECALL_RESULT: ${{ needs.verify-recall.result }}
+        run: |
+          if [ "$NODE_RESULT" != "success" ] || [ "$RECALL_RESULT" != "success" ]; then
+            echo "::error::Verification failed (verify-node=$NODE_RESULT, verify-recall=$RECALL_RESULT)"
+            exit 1
+          fi
