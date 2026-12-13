@@ -48,6 +48,7 @@ import { evaluatePreToolGuard } from "../scripts/pretool-guard.mjs";
 import {
   acquireSandboxLock,
   formatStepTimingTable,
+  invalidateStepAndDownstream,
   isTimeoutResult,
   reconcileStepState,
   releaseSandboxLock,
@@ -1664,3 +1665,31 @@ test("Stage 2 regressions: 02-pricing-request.json resolves in Step 2 receipt an
     fs.rmSync(ws, { recursive: true, force: true });
   }
 });
+
+test("invalidateStepAndDownstream writes integer current_step compatible with apex-recall validate_state", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-e2e-invalidate-"));
+  const project = "terraform-canary";
+  try {
+    const metaDir = path.join(ws, "agent-output", project, "_meta");
+    fs.mkdirSync(metaDir, { recursive: true });
+    const statePath = path.join(metaDir, "00-session-state.json");
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({
+        project,
+        current_step: 4,
+        steps: { "1": { status: "complete" }, "2": { status: "complete" }, "3_5": { status: "in_progress" } },
+      }),
+      "utf8",
+    );
+    invalidateStepAndDownstream({ workspace: ws, projectName: project, track: "terraform", fromStep: "3_5" });
+    const after = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    assert.strictEqual(after.current_step, 2);
+    assert.equal(typeof after.current_step, "number");
+    assert.equal(after.steps["3_5"], undefined);
+    assert.equal(after.steps["2"].status, "complete");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+

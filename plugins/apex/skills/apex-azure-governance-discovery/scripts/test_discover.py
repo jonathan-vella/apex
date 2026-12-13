@@ -1712,3 +1712,111 @@ def test_hydrated_assignment_stub_preserves_raw_list_for_self_check():
     assert env["discovery_summary"]["blocker_count"] == 1
     assert env["findings"][0]["policy_id"] == policy_id
     assert discover.rule_evidence_errors(env) == []
+
+
+def test_discover_resource_group_collects_rg_assignments_and_exemptions(tmp_path, monkeypatch):
+    sub = "11111111-1111-1111-1111-111111111111"
+    rg = "rg-existing-target"
+    rg_scope = f"/subscriptions/{sub}/resourceGroups/{rg}"
+    policy_id = f"/subscriptions/{sub}/providers/Microsoft.Authorization/policyDefinitions/rg-deny"
+    rg_asg_id = f"{rg_scope}/providers/Microsoft.Authorization/policyAssignments/rg-direct-deny"
+    defn = {
+        "id": policy_id,
+        "name": "rg-deny",
+        "properties": {
+            "displayName": "RG Direct Deny",
+            "policyType": "Custom",
+            "metadata": {"category": "General"},
+            "parameters": {},
+            "policyRule": {
+                "if": {"field": "type", "equals": "Microsoft.Storage/storageAccounts"},
+                "then": {"effect": "Deny"},
+            },
+        },
+    }
+    rg_asg = {
+        "id": rg_asg_id,
+        "name": "rg-direct-deny",
+        "properties": {
+            "displayName": "RG Direct Deny Assignment",
+            "scope": rg_scope,
+            "policyDefinitionId": policy_id,
+            "enforcementMode": "Default",
+            "parameters": {},
+        },
+    }
+    rg_exemption = {
+        "id": f"{rg_scope}/providers/Microsoft.Authorization/policyExemptions/rg-waiver",
+        "name": "rg-waiver",
+        "properties": {
+            "policyAssignmentId": rg_asg_id,
+            "exemptionCategory": "Waiver",
+            "expiresOn": "2099-01-01T00:00:00Z",
+        },
+    }
+
+    def fake(url: str):
+        if f"/resourceGroups/{rg}/providers/Microsoft.Authorization/policyAssignments?" in url:
+            return {"value": [rg_asg]}
+        if f"/resourceGroups/{rg}/providers/Microsoft.Authorization/policyExemptions?" in url:
+            return {"value": [rg_exemption]}
+        if "/policyDefinitions?" in url:
+            return {"value": [defn]}
+        return EMPTY
+
+    env = discover.discover(sub, project="p", az_rest=fake, resource_group=rg)
+    assert env["discovery_status"] == "COMPLETE"
+    assert env["discovery_metadata"]["scope"]["resource_group"] == rg
+    assert env["discovery_metadata"]["scope"]["resource_group_exists"] is True
+    assert env["discovery_summary"]["resource_group_scope_count"] == 1
+    assert env["discovery_summary"]["exempted_count"] == 1
+    assert env["findings"][0]["exemption"]["id"].endswith("/rg-waiver")
+    assert env["findings"][0]["exemption"]["exemptionCategory"] == "Waiver"
+
+    out = tmp_path / "04-governance-constraints.json"
+    out.write_text(json.dumps(env), encoding="utf-8")
+    assert discover.main(["--project", "p", "--subscription", sub, "--resource-group", rg, "--out", str(out), "--validate-only"]) == 0
+    assert discover.main(["--project", "p", "--subscription", sub, "--resource-group", "rg-other", "--out", str(out), "--validate-only"]) == 1
+
+
+def test_discover_resource_group_404_falls_back_to_subscription_and_bypasses_sub_only_cache(tmp_path, monkeypatch):
+    sub = "11111111-1111-1111-1111-111111111111"
+    rg = "rg-not-yet-created"
+
+    def fake(url: str):
+        if f"/resourceGroups/{rg}/" in url:
+            raise discover.ArmHttpError(url, 404, "Not Found", "ResourceGroupNotFound")
+        return EMPTY
+
+    env = discover.discover(sub, project="p", az_rest=fake, resource_group=rg)
+    assert env["discovery_status"] == "COMPLETE"
+    assert env["discovery_metadata"]["scope"]["resource_group"] == rg
+    assert env["discovery_metadata"]["scope"]["resource_group_exists"] is False
+    assert env["discovery_summary"]["resource_group_scope_count"] == 0
+
+    # A subscription-only cache must NOT satisfy a --resource-group run
+    sub_only = discover.discover(sub, project="p", az_rest=lambda _url: EMPTY)
+    out = tmp_path / "04-governance-constraints.json"
+    out.write_text(json.dumps(sub_only), encoding="utf-8")
+    monkeypatch.setattr(discover, "_default_check_auth", lambda: None)
+    monkeypatch.setattr(discover, "_default_az_rest", fake)
+    rc = discover.main(["--project", "p", "--subscription", sub, "--resource-group", rg, "--out", str(out)])
+    assert rc == 0
+    refreshed = json.loads(out.read_text(encoding="utf-8"))
+    assert refreshed["discovery_metadata"]["scope"]["resource_group"] == rg
+    assert refreshed["discovery_metadata"]["scope"]["resource_group_exists"] is False
+
+
+def test_discover_resource_group_403_marks_partial():
+    sub = "11111111-1111-1111-1111-111111111111"
+    rg = "rg-forbidden"
+
+    def fake(url: str):
+        if f"/resourceGroups/{rg}/" in url:
+            raise discover.ArmHttpError(url, 403, "Forbidden", "AuthorizationFailed on resource group")
+        return EMPTY
+
+    env = discover.discover(sub, project="p", az_rest=fake, resource_group=rg)
+    assert env["discovery_status"] == "PARTIAL"
+    assert any(item["reason"] == "resource_group_scope_forbidden" for item in env["unresolved_scopes"])
+

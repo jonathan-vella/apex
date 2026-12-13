@@ -696,7 +696,9 @@ export function invalidateStepAndDownstream({ workspace, projectName, track, fro
         delete sessionState.steps[CANARY_STEPS[i].id];
       }
     }
-    sessionState.current_step = fromIdx > 0 ? CANARY_STEPS[fromIdx - 1].id : canonical;
+    const prevStepId = fromIdx > 0 ? CANARY_STEPS[fromIdx - 1].id : null;
+    const stepIdToInt = { "1": 1, "2": 2, "3_5": 3, "4": 4, "5": 5 };
+    sessionState.current_step = prevStepId ? (stepIdToInt[prevStepId] ?? 0) : 0;
     delete sessionState.completed_at;
     fs.writeFileSync(statePath, `${JSON.stringify(sessionState, null, 2)}\n`, "utf8");
   }

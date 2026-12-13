@@ -22,8 +22,12 @@ question again under a scope-gap or finding-disposition label.
 - **Planned groups:** nonexistence during Governance, Planner and CodeGen is expected, not a should-fix finding.
   Record an informational handoff with the intended subscription and later scope-check owner. Missing names
   alone do not make subscription/MG discovery PARTIAL or require a refresh. Do not create groups to complete it.
-- **Existing groups:** unevaluated child-scope assignments/exemptions remain a real coverage gap. Report missing
-  scope/capability or incomplete collection explicitly; never apply the planned-group exception to existing targets.
+- **Existing groups:** pass `--resource-group <name>` to `discover.py` so RG child-scope assignments and exemptions
+  are evaluated alongside subscription/MG inherited rules. Unevaluated child-scope assignments/exemptions remain a
+  real coverage gap; never apply the planned-group exception to existing targets. If `discover.py --resource-group <name>`
+  queries Azure and records `resource_group_exists: false` (HTTP 404 because the precreated target RG does not yet
+  exist in Azure, such as during a preview run), zero live RG-direct assignments/exemptions exist today; record that
+  fact and keep L3 live policy precheck scheduled after RG creation.
 - **Unknown lifecycle or mixed scope:** ask only the missing applicable scope facts. Separate planned groups
   from existing targets; do not assume greenfield means every target is absent.
 - **Policy applicability:** retain inherited restrictions, `notScopes`, selectors and scoped exemptions.

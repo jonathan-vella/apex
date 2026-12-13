@@ -106,15 +106,19 @@ def private_scope(project: str, data: dict, workspace_root: Path | None = None) 
     return scope, directory
 
 
+_PRIVATE_FILENAME_RE = (
+    r"(?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json"
+    r"|assessment-step-(?:[1-9][0-9]*|3_5)\.(?:json|md)"
+)
+
+
 def private_evidence_path(directory: Path, candidate: Path) -> Path:
     target = candidate.resolve()
     if candidate.is_symlink() or not target.is_relative_to(directory.resolve()) or not target.is_file():
         raise ValueError("Policy evidence must remain inside its authorized private scope")
     if _has_group_or_other_mode(target):
         raise ValueError("Private policy evidence requires owner-only file permissions")
-    if not re.fullmatch(
-        r"(?:04-(?:policy-feasibility|governance-constraints)|subscription-[1-9][0-9]*)\.json", target.name
-    ):
+    if not re.fullmatch(_PRIVATE_FILENAME_RE, target.name):
         raise ValueError("Private policy snapshot filenames must use non-identifying canonical names")
     return target
 
@@ -123,8 +127,7 @@ def resolve_private_reference(
     reference: str, workspace_root: Path | None = None, *, project: str | None = None, data: dict | None = None
 ) -> Path:
     match = re.fullmatch(
-        r"apex-private-policy://([A-Za-z0-9_.-]{1,100})/([a-f0-9]{32})/"
-        r"((?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json)",
+        rf"apex-private-policy://([A-Za-z0-9_.-]{{1,100}})/([a-f0-9]{{32}})/({_PRIVATE_FILENAME_RE})",
         reference,
     )
     if not match or match[1] in (".", "..") or project is not None and match[1] != project:

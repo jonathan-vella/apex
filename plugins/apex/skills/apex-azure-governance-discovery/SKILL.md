@@ -70,6 +70,7 @@ Flags:
 | `--project <name>`             | Required. Used only for cache key and provenance.                  |
 | `--out <path>`                 | Required. Full envelope written here (overwrites).                 |
 | `--subscription <id\|default>` | Optional. `default` uses `az account show`.                        |
+| `--resource-group <name>`      | Optional. Include RG child-scope assignments and exemptions (`atScope()` at RG scope; falls back to subscription scope with `resource_group_exists: false` on HTTP 404 when the RG does not yet exist in Azure). |
 | `--arch <path>`                | Optional. Path to `02-architecture-assessment.md` for preview mapping. |
 | `--refresh`                    | Force re-discovery even if `<out>` already exists.                 |
 | `--include-defender-auto`      | Include Defender auto-assignments (the default; retained for compatibility). |

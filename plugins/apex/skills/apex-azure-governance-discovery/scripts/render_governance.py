@@ -97,6 +97,8 @@ def _build_discovery_metadata(
     source: str = "live",  # noqa: ARG001 — reserved for future per-source attestation; envelope-level `source` is the consumer-facing field
     api_versions: dict[str, str] | None = None,
     unresolved_scopes: list[dict[str, Any]] | None = None,
+    resource_group: str | None = None,
+    resource_group_exists: bool | None = None,
 ) -> dict[str, Any]:
     """Compose the L0 `discovery_metadata` envelope.
 
@@ -110,13 +112,17 @@ def _build_discovery_metadata(
     the helper signature. The envelope's top-level `source` field is
     what consumers actually read today.
     """
+    scope_entry: dict[str, Any] = {
+        "subscription_id": subscription_id,
+        "management_groups": list(management_groups),
+    }
+    if resource_group is not None:
+        scope_entry["resource_group"] = resource_group
+        scope_entry["resource_group_exists"] = bool(resource_group_exists)
     metadata: dict[str, Any] = {
         "discovery_status": discovery_status,
         "discovered_at": discovered_at,
-        "scope": {
-            "subscription_id": subscription_id,
-            "management_groups": list(management_groups),
-        },
+        "scope": scope_entry,
         "api_versions": dict(
             api_versions
             or {
