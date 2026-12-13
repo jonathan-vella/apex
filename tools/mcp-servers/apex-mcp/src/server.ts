@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import mcpPackageJson from "../package.json" with { type: "json" };
 
 import { isPrivatePolicyReference, resolvePrivatePolicyReference } from "../../../scripts/_lib/project-paths.mjs";
 
@@ -175,7 +176,7 @@ function readCachedJson(filePath: string): unknown {
   return catalogCache.get(filePath);
 }
 
-const SERVER_VERSION = "1.5.1";
+const SERVER_VERSION = mcpPackageJson.version;
 
 function assertPricingPayloadPathsContained(realRoot: string, raw: Record<string, unknown>): void {
   for (const key of ["output_path", "manifest_path", "request_path"] as const) {
