@@ -11,6 +11,7 @@
     "prepare": "lefthook install",
     "test:phase1": "node --test tools/tests/phase1-inprocess-modules.test.mjs tools/tests/workspace-containment.test.mjs tools/tests/pricing-batch.test.mjs tools/tests/deterministic-pricing-engine.test.mjs tools/tests/skills-runtime-portability.test.mjs tools/tests/apex-onboard.test.mjs tools/tests/plugin-setup-scripts.test.mjs",
     "test:phase4": "node --test tools/tests/phase4-lifecycle-matrix.test.mjs",
+    "test:waf-replay": "node --test tools/tests/waf-assessment-replay.test.mjs",
     "build:mcp": "npm --prefix tools/mcp-servers/apex-mcp run build",
     "typecheck:mcp": "npm --prefix tools/mcp-servers/apex-mcp run typecheck",
     "test:mcp": "npm --prefix tools/mcp-servers/apex-mcp test",
@@ -23,9 +24,10 @@
     "check:e2e": "node tools/scripts/check-e2e.mjs",
     "e2e:bicep": "node tools/scripts/e2e-bicep-canary.mjs",
     "e2e:terraform": "node tools/scripts/e2e-terraform-canary.mjs",
+    "e2e:waf": "node tools/scripts/e2e-waf-canary.mjs",
     "e2e:preview:parallel": "node tools/scripts/e2e-preview-parallel.mjs",
     "e2e:heal": "node tools/scripts/e2e-self-heal.mjs",
-    "test:all": "npm run test:phase1 && npm run typecheck:mcp && npm run build:plugins && npm run validate:plugins && npm run test:mcp && npm run test:phase4 && npm run smoke:plugins"
+    "test:all": "npm run test:phase1 && npm run typecheck:mcp && npm run build:plugins && npm run validate:plugins && npm run test:mcp && npm run test:phase4 && npm run test:waf-replay && npm run smoke:plugins"
   },
   "dependencies": {
     "ajv": "8.20.0",

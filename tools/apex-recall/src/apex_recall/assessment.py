@@ -567,7 +567,7 @@ def validate_register_export(directory: Path, data: dict, path: Path) -> dict:
         revisions[readback_rel] = _watch(data, readback_path)
         if revisions[readback_rel] != output_hashes["readback"]:
             raise ValueError("Action register workbook read-back bytes changed during export validation")
-    compat_path = assets_root / "tools/registry/register-tool-compatibility.json"
+    compat_path = resolve_plugin_asset("tools/registry/register-tool-compatibility.json", root)
     compat_snapshots: list[dict] = []
     if compat_path.is_file():
         compat_doc = json.loads(compat_path.read_text(encoding="utf-8"))
@@ -579,14 +579,40 @@ def validate_register_export(directory: Path, data: dict, path: Path) -> dict:
             ]
     current_tool_hashes: dict[str, str] = {}
     for relative in receipt["tool_hashes"]:
-        # The validated tool manifest is relative to tools/scripts, including ../schemas.
-        source = (assets_root / "tools/scripts" / relative).resolve()
-        if not source.is_relative_to((assets_root / "tools").resolve()):
-            raise ValueError("Action register validator dependency escapes tool scope")
+        source = _resolve_register_tool_path(assets_root, relative)
         current_tool_hashes[relative] = _watch(data, source)
     if receipt["tool_hashes"] != current_tool_hashes and receipt["tool_hashes"] not in compat_snapshots:
         raise ValueError("Action register validator bytes changed during export validation")
     return revisions
+
+
+def _resolve_register_tool_path(assets_root: Path, relative: str) -> Path:
+    if (
+        not isinstance(relative, str)
+        or not relative.strip()
+        or "\\" in relative
+        or Path(relative).is_absolute()
+    ):
+        raise ValueError("Action register validator dependency escapes tool scope")
+    # Packaged plugin layout: server/scripts, server/python, and server/schemas (via ../schemas/*).
+    server_root = (assets_root / "server").resolve()
+    if server_root.is_dir():
+        packaged_candidates: list[Path] = []
+        if relative.endswith(".py"):
+            packaged_candidates.append(server_root / "python" / relative)
+        packaged_candidates.append(server_root / "scripts" / relative)
+        for cand in packaged_candidates:
+            resolved = cand.resolve()
+            if not resolved.is_relative_to(server_root):
+                raise ValueError("Action register validator dependency escapes tool scope")
+            if resolved.is_file():
+                return resolved
+    # Repo layout: tools/scripts (including ../schemas/*).
+    tools_root = (assets_root / "tools").resolve()
+    source = (assets_root / "tools/scripts" / relative).resolve()
+    if not source.is_relative_to(tools_root):
+        raise ValueError("Action register validator dependency escapes tool scope")
+    return source
 
 
 def check_outputs(project: str, data: dict, phase: str, graph: dict) -> dict:

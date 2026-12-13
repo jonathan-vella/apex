@@ -62,6 +62,7 @@ jobs:
           npm run typecheck:mcp
           npm run build:plugins
           npm run validate:plugins
+          npm run test:waf-replay
           npm run test:mcp
           npm run test:phase4
           npm run test:e2e-unit

@@ -1,0 +1,78 @@
+{
+  "source": "azure-cost-management",
+  "collected_at": "2026-11-11T15:33:44.382Z",
+  "request": {
+    "id": "scope4-previous_month",
+    "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+    "operation": "query",
+    "period": {
+      "id": "previous_month",
+      "kind": "closed_month",
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-10-31T23:59:59.999Z"
+    },
+    "cost_type": "ActualCost",
+    "metric": "PreTaxCost",
+    "granularity": "Daily",
+    "group_by": [
+      "ServiceName",
+      "ResourceId"
+    ]
+  },
+  "pages": [
+    {
+      "request_path": "/subscriptions/00000000-0000-4000-8000-000000000004/providers/Microsoft.CostManagement/query?api-version=2023-11-01",
+      "status_code": 200,
+      "body": {
+        "properties": {
+          "columns": [
+            {
+              "name": "PreTaxCost",
+              "type": "Number"
+            },
+            {
+              "name": "UsageDate",
+              "type": "Number"
+            },
+            {
+              "name": "ServiceName",
+              "type": "String"
+            },
+            {
+              "name": "ResourceId",
+              "type": "String"
+            },
+            {
+              "name": "Currency",
+              "type": "String"
+            }
+          ],
+          "rows": [
+            [
+              0.0,
+              20261009,
+              "Microsoft Defender for Cloud",
+              "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+              "USD"
+            ],
+            [
+              0.0,
+              20261010,
+              "Microsoft Defender for Cloud",
+              "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+              "USD"
+            ],
+            [
+              0.0,
+              20261011,
+              "Microsoft Defender for Cloud",
+              "/subscriptions/00000000-0000-4000-8000-000000000004/providers/microsoft.security/pricings/arm",
+              "USD"
+            ]
+          ],
+          "nextLink": null
+        }
+      }
+    }
+  ]
+}

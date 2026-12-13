@@ -171,8 +171,23 @@ export function safeEvidenceUrl(value) {
   return url.href;
 }
 
+function resolvePythonRenderer() {
+  const adjacent = path.resolve(HERE, "render-assessment-action-register.py");
+  if (fs.existsSync(adjacent)) return adjacent;
+  const bundled = path.resolve(HERE, "../python/render-assessment-action-register.py");
+  if (fs.existsSync(bundled)) return bundled;
+  return adjacent;
+}
+
 function toolHashes() {
-  return Object.fromEntries(TOOL_FILES.map((file) => [file, digest(fs.readFileSync(path.resolve(HERE, file)))]));
+  const isBundled = !fs.existsSync(path.resolve(HERE, "_lib/ajv-validator.mjs"));
+  const entries = [];
+  for (const file of TOOL_FILES) {
+    const resolved = file === "render-assessment-action-register.py" ? resolvePythonRenderer() : path.resolve(HERE, file);
+    if (isBundled && !fs.existsSync(resolved)) continue;
+    entries.push([file, digest(fs.readFileSync(resolved))]);
+  }
+  return Object.fromEntries(entries);
 }
 
 function resolveToolSnapshotPolicy(recorded) {
@@ -744,7 +759,7 @@ function python(
   const result = spawnSync(
     process.platform === "win32" ? "python" : "python3",
     [
-      path.join(HERE, "render-assessment-action-register.py"),
+      resolvePythonRenderer(),
       operation,
       "--root",
       root,

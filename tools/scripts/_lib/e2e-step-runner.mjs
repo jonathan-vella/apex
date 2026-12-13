@@ -739,8 +739,9 @@ function formatDurationShort(ms) {
   return `${mins}m${rem.toFixed(0).padStart(2, "0")}s`;
 }
 
-export function formatStepTimingTable(tracksInput) {
+export function formatStepTimingTable(tracksInput, steps = CANARY_STEPS) {
   const tracks = Array.isArray(tracksInput) ? tracksInput : [tracksInput];
+  const stepDefs = Array.isArray(steps) && steps.length > 0 ? steps : CANARY_STEPS;
   const header =
     "| Track | Step | Outcome | Wall | LLM | Turns | Tokens (in/cached/out) | Reviews | Retries | Pricing |";
   const sep = "|---|---|---|---:|---:|---:|---:|---:|---:|---:|";
@@ -759,7 +760,7 @@ export function formatStepTimingTable(tracksInput) {
     let totalReviews = 0;
     let totalRetries = 0;
 
-    for (const def of CANARY_STEPS) {
+    for (const def of stepDefs) {
       const rep = stepsMap[def.id];
       if (!rep) continue;
       const t = rep.timing || {};

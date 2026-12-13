@@ -1,0 +1,62 @@
+{
+  "schema_version": "assessment-waf-scores-v1",
+  "project": "waf-replay-sample",
+  "as_of": "2026-11-11T15:13:51.244Z",
+  "pillars": [
+    {
+      "pillar": "Security",
+      "status": "scored",
+      "score": 7.3,
+      "confidence": "Medium",
+      "passed_checks": 8,
+      "risk_checks": 3,
+      "intentional_tradeoff_checks": 0,
+      "unknown_checks": 7,
+      "notes": "Observed 11/18 checks (61.1%); unknowns excluded from score."
+    },
+    {
+      "pillar": "Reliability",
+      "status": "scored",
+      "score": 5.0,
+      "confidence": "Medium",
+      "passed_checks": 2,
+      "risk_checks": 2,
+      "intentional_tradeoff_checks": 3,
+      "unknown_checks": 5,
+      "notes": "Observed 7/12 checks (58.3%); unknowns excluded from score."
+    },
+    {
+      "pillar": "Performance Efficiency",
+      "status": "scored",
+      "score": 5.0,
+      "confidence": "Medium",
+      "passed_checks": 2,
+      "risk_checks": 2,
+      "intentional_tradeoff_checks": 1,
+      "unknown_checks": 4,
+      "notes": "Observed 5/9 checks (55.6%); unknowns excluded from score."
+    },
+    {
+      "pillar": "Cost Optimization",
+      "status": "not_assessed",
+      "score": null,
+      "confidence": "Low",
+      "passed_checks": 0,
+      "risk_checks": 1,
+      "intentional_tradeoff_checks": 0,
+      "unknown_checks": 3,
+      "notes": "One observed potential lifecycle/attribution risk of four applicable workload-control checks (25.0% coverage); fewer than two observed controls, so no numerical score. Three available billing/forecast evidence views and two assessment-only comparison/pricing gaps are excluded from both control denominators."
+    },
+    {
+      "pillar": "Operational Excellence",
+      "status": "scored",
+      "score": 5.7,
+      "confidence": "Medium",
+      "passed_checks": 4,
+      "risk_checks": 3,
+      "intentional_tradeoff_checks": 0,
+      "unknown_checks": 6,
+      "notes": "Observed 7/13 checks (53.8%); unknowns excluded from score."
+    }
+  ]
+}
