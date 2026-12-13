@@ -42,7 +42,7 @@ import { parseArgs } from "node:util";
 import { hashTree } from "./build-plugins.mjs";
 import { verifyWafScores } from "./assessment-waf-scores.mjs";
 import { validateAssessmentActionRegisterExport } from "./assessment-action-register.mjs";
-import { npmExecutable, pythonExecutable } from "./check-e2e.mjs";
+import { pythonExecutable } from "./check-e2e.mjs";
 import { scrubAzureEnv } from "./e2e-self-heal.mjs";
 import {
   DEFAULT_MAX_TIMEOUT_RETRIES,
@@ -51,7 +51,6 @@ import {
   formatStepTimingTable,
   installAndVerifyPlugin,
   isTimeoutResult,
-  resolveSpawnCommand,
   runProcessTreeSafe,
   summarizeEventsTelemetry,
   verifyPluginDirectoryDigest,
@@ -59,6 +58,7 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const BUILT_PLUGINS_DIR = path.join(REPO_ROOT, "dist", "plugins");
+const BUILD_PLUGINS_SCRIPT = path.join(REPO_ROOT, "tools", "scripts", "build-plugins.mjs");
 const STATE_ROOT = path.join(os.tmpdir(), "apex-e2e-waf");
 const RECALL_SRC_DIR = path.join(REPO_ROOT, "tools", "apex-recall", "src");
 const DIAGRAM_VALIDATOR_PATH = path.join(REPO_ROOT, "tools", "scripts", "validate-assessment-diagram.py");
@@ -125,13 +125,11 @@ function clearDirContents(dir) {
 }
 
 function runCmd(cmd, args, { cwd = REPO_ROOT, env = process.env, timeoutMs = 120_000, allowFail = false } = {}) {
-  const resolved = resolveSpawnCommand(cmd, args);
-  const res = spawnSync(resolved.cmd, resolved.args, {
+  const res = spawnSync(cmd, args, {
     cwd,
     env,
     encoding: "utf8",
-    shell: resolved.shell,
-    windowsVerbatimArguments: resolved.windowsVerbatimArguments,
+    shell: false,
     windowsHide: true,
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,
@@ -1409,8 +1407,17 @@ function acquireRunLock(lockFile) {
   }
 }
 
-function preflightDependencies({ copilotBin, pythonCmd }) {
-  runCmd(copilotBin, ["--version"], { timeoutMs: 15_000 });
+async function preflightDependencies({ copilotBin, pythonCmd }) {
+  const copilotCheck = await runProcessTreeSafe(copilotBin, ["--version"], {
+    cwd: REPO_ROOT,
+    env: process.env,
+    timeoutMs: 15_000,
+  });
+  if (!copilotCheck.ok) {
+    throw new Error(
+      `${copilotBin} --version failed (exit ${copilotCheck.status}): ${(copilotCheck.stderr || copilotCheck.stdout || copilotCheck.error?.message || "").trim()}`,
+    );
+  }
   const pyEnv = {
     ...process.env,
     PYTHONPATH: process.env.PYTHONPATH
@@ -1445,11 +1452,11 @@ export async function runWafCanary({
   const pythonCmd = pythonExecutable();
 
   // 1. Preflight CLI & Python dependencies
-  preflightDependencies({ copilotBin, pythonCmd });
+  await preflightDependencies({ copilotBin, pythonCmd });
 
   const sourcePluginDir = path.resolve(pluginDir || BUILT_PLUGINS_DIR);
   if (!skipBuild && !pluginDir) {
-    runCmd(npmExecutable(), ["run", "build:plugins"], { cwd: REPO_ROOT, timeoutMs: 180_000 });
+    runCmd(process.execPath, [BUILD_PLUGINS_SCRIPT], { cwd: REPO_ROOT, timeoutMs: 180_000 });
   }
   verifyPluginDirectoryDigest(sourcePluginDir);
 
