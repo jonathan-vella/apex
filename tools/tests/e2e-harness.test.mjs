@@ -5,6 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { aggregateTrackFailures, classifyCheckFailure } from "../scripts/check-e2e.mjs";
 import {
   APPROVED_SANDBOX_SUBSCRIPTION_ID,
@@ -71,6 +74,7 @@ import {
   captureWafPhaseBaseline,
   normalizeWafPhaseId,
   restoreWafPhaseBaseline,
+  runRecallHandoff,
   runWafPhasePipeline,
   seedBrownfieldIacWorkspace,
   validateWafPhaseReceipt,
@@ -1760,7 +1764,7 @@ function makeMinimalWafChecks(project, asOf = "2026-12-01T00:00:00Z") {
   };
 }
 
-function makeWafSessionState(project, { completedPhases = [], phase = "scope", status = "in_progress", stepsOverride = {} } = {}) {
+function makeWafSessionState(project, { completedPhases = [], phase = "scope", status = "in_progress", stepsOverride = {}, frozenInputs = null, reviews = null } = {}) {
   const defaultPending = () => ({
     status: "pending",
     started: null,
@@ -1768,8 +1772,16 @@ function makeWafSessionState(project, { completedPhases = [], phase = "scope", s
     artifacts: [],
   });
   return {
+    schema_version: "3.0",
     project,
+    iac_tool: "",
+    region: "swedencentral",
+    branch: "main",
+    updated: "2026-12-01T00:10:00Z",
+    current_step: 0,
     decisions: { workflow_mode: "assessment", workflow_contract: "practical-v1" },
+    open_findings: [],
+    decision_log: [],
     steps: {
       "1": defaultPending(),
       "2": defaultPending(),
@@ -1802,18 +1814,18 @@ function makeWafSessionState(project, { completedPhases = [], phase = "scope", s
       phase,
       status,
       completed_phases: completedPhases,
-      scope_digest: "a".repeat(64),
-      review_links: { comprehensive: "b".repeat(64), "cost-feasibility": "c".repeat(64) },
-      frozen_inputs: { "02-architecture-assessment.md": "d".repeat(64) },
+      scope_digest: "74bd5a8ca133c662752c30f5e5a564bfff0c7373f74709518426e6b37e90b043",
+      review_links: {},
+      frozen_inputs: frozenInputs || { "02-architecture-assessment.md": "d".repeat(64) },
       coverage: "complete",
       started_at: "2026-12-01T00:00:00Z",
       ...(status === "accepted"
         ? {
             acceptance: { owner: "canary-harness", request_id: "canary-accept-test", approved: true },
             accepted_at: "2026-12-01T00:10:00Z",
-            reviews: [
-              { lens: "comprehensive", cycle_id: "b".repeat(64), artifact: "02-architecture-assessment.md" },
-              { lens: "cost-feasibility", cycle_id: "c".repeat(64), artifact: "03-cost-management-report.md" },
+            reviews: reviews || [
+              { lens: "comprehensive", cycle_id: "b".repeat(64), path: "reviews/challenge-findings-architecture.json", sha256: "e".repeat(64) },
+              { lens: "cost-feasibility", cycle_id: "c".repeat(64), path: "reviews/challenge-findings-cost-estimate.json", sha256: "f".repeat(64) },
             ],
           }
         : {}),
@@ -1830,20 +1842,6 @@ function seedCompleteWafBundle(ws, project = "waf-canary", { stepsOverride = {} 
   const checksDoc = makeMinimalWafChecks(project, asOf);
   const scoresDoc = computeWafScores(checksDoc, { project, asOf });
 
-  fs.writeFileSync(
-    path.join(projectDir, "_meta", "00-session-state.json"),
-    JSON.stringify(
-      makeWafSessionState(project, {
-        completedPhases: WAF_ASSESSMENT_PHASES.map((p) => p.id),
-        phase: "terminal",
-        status: "accepted",
-        stepsOverride,
-      }),
-      null,
-      2,
-    ),
-    "utf8",
-  );
   fs.writeFileSync(path.join(projectDir, "01-assessment-brief.md"), "# Assessment Brief\n", "utf8");
   fs.writeFileSync(
     path.join(projectDir, "contracts", "assessment-evidence.json"),
@@ -1882,6 +1880,60 @@ function seedCompleteWafBundle(ws, project = "waf-canary", { stepsOverride = {} 
   fs.writeFileSync(
     path.join(projectDir, "reviews", "challenge-findings-cost-estimate.json"),
     JSON.stringify({ lens: "cost-feasibility", verdict: "APPROVED", findings: [] }),
+    "utf8",
+  );
+
+  const sha = (rel) => createHash("sha256").update(fs.readFileSync(path.join(projectDir, rel))).digest("hex");
+  const frozenInputs = {
+    "01-assessment-brief.md": sha("01-assessment-brief.md"),
+    "contracts/assessment-evidence.json": sha("contracts/assessment-evidence.json"),
+    "02-architecture-assessment.md": sha("02-architecture-assessment.md"),
+    "03-cost-management-report.md": sha("03-cost-management-report.md"),
+    "contracts/03-cost-management.json": sha("contracts/03-cost-management.json"),
+    "04-assessment-action-register.md": sha("04-assessment-action-register.md"),
+    "contracts/assessment-action-register.json": sha("contracts/assessment-action-register.json"),
+    "_meta/action-register-derived.json": sha("_meta/action-register-derived.json"),
+    "_meta/action-register-export.json": sha("_meta/action-register-export.json"),
+    "_meta/waf-scores.json": sha("_meta/waf-scores.json"),
+    "assets/02-waf-posture.png": sha("assets/02-waf-posture.png"),
+    "assets/02-waf-posture.svg": sha("assets/02-waf-posture.svg"),
+    "assets/03-cost-trends.png": sha("assets/03-cost-trends.png"),
+    "assets/03-cost-trends.svg": sha("assets/03-cost-trends.svg"),
+    "assets/03-cost-drivers.png": sha("assets/03-cost-drivers.png"),
+    "assets/03-cost-drivers.svg": sha("assets/03-cost-drivers.svg"),
+    "assets/03-des-diagram.py": sha("assets/03-des-diagram.py"),
+    "assets/03-des-diagram.png": sha("assets/03-des-diagram.png"),
+    "assets/03-des-diagram.svg": sha("assets/03-des-diagram.svg"),
+    "assets/04-assessment-action-register.xlsx": sha("assets/04-assessment-action-register.xlsx"),
+  };
+  const reviews = [
+    {
+      lens: "comprehensive",
+      cycle_id: "b".repeat(64),
+      path: "reviews/challenge-findings-architecture.json",
+      sha256: sha("reviews/challenge-findings-architecture.json"),
+    },
+    {
+      lens: "cost-feasibility",
+      cycle_id: "c".repeat(64),
+      path: "reviews/challenge-findings-cost-estimate.json",
+      sha256: sha("reviews/challenge-findings-cost-estimate.json"),
+    },
+  ];
+  fs.writeFileSync(
+    path.join(projectDir, "_meta", "00-session-state.json"),
+    JSON.stringify(
+      makeWafSessionState(project, {
+        completedPhases: WAF_ASSESSMENT_PHASES.map((p) => p.id),
+        phase: "terminal",
+        status: "accepted",
+        stepsOverride,
+        frozenInputs,
+        reviews,
+      }),
+      null,
+      2,
+    ),
     "utf8",
   );
 }
@@ -2021,22 +2073,37 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     assert.equal(okRes.checks.diagramValidated, true);
     assert.equal(okRes.checks.deliveryBoundaryClean, true);
 
-    // 1b. Brownfield workspace recall handoff resolves workflow-graph.json via default APEX_PLUGIN_ROOT
+    // 1b. Brownfield workspace recall handoff succeeds without caller APEX_PLUGIN_ROOT
+    //     and in repo-mode (APEX_PLUGIN_ROOT=REPO_ROOT without built dist/plugins)
     const envWithoutPluginRoot = { ...process.env };
     delete envWithoutPluginRoot.APEX_PLUGIN_ROOT;
-    const recallProbe = validateWafTerminalBundle({
+    const defaultRecall = runRecallHandoff({
       workspace: ws,
       projectName: project,
       env: envWithoutPluginRoot,
-      runRecallCheck: true,
-      runRegisterExportValidator: false,
-      runDiagramValidator: false,
     });
     assert.equal(
-      recallProbe.errors.some((e) => /workflow-graph\.json/i.test(e)),
-      false,
-      `Expected runRecallHandoff to resolve workflow-graph.json without caller APEX_PLUGIN_ROOT, got: ${recallProbe.errors.join("; ")}`,
+      defaultRecall.ok,
+      true,
+      `Expected brownfield runRecallHandoff to succeed without caller APEX_PLUGIN_ROOT, got: ${defaultRecall.error}`,
     );
+    assert.equal(defaultRecall.payload?.status, "TERMINAL");
+    assert.equal(defaultRecall.payload?.phase, "terminal");
+    assert.equal(defaultRecall.payload?.next_owner, null);
+
+    const repoModeRecall = runRecallHandoff({
+      workspace: ws,
+      projectName: project,
+      env: { ...envWithoutPluginRoot, APEX_PLUGIN_ROOT: REPO_ROOT },
+    });
+    assert.equal(
+      repoModeRecall.ok,
+      true,
+      `Expected brownfield runRecallHandoff to succeed in repo mode (APEX_PLUGIN_ROOT=REPO_ROOT), got: ${repoModeRecall.error}`,
+    );
+    assert.equal(repoModeRecall.payload?.status, "TERMINAL");
+    assert.equal(repoModeRecall.payload?.phase, "terminal");
+    assert.equal(repoModeRecall.payload?.next_owner, null);
 
     // 2. Delivery-step leakage (Step 3_5 moved out of pending) fails closed
     seedCompleteWafBundle(ws, project, {

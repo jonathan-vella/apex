@@ -1105,7 +1105,7 @@ function validateXlsxFile(filePath, label) {
   return null;
 }
 
-function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExecutable(), env = process.env }) {
+export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExecutable(), env = process.env }) {
   const defaultPluginRoot = fs.existsSync(path.join(BUILT_PLUGINS_DIR, "plugins", "apex"))
     ? path.join(BUILT_PLUGINS_DIR, "plugins", "apex")
     : REPO_ROOT;

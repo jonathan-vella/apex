@@ -44,6 +44,7 @@ def resolve_plugin_asset(relative: str, workspace_root: Path | None = None) -> P
             candidates.append(assets_root / "server/python/discover.py")
         if rel.endswith("/workflow-graph.json"):
             candidates.append(assets_root / "server/data/workflow-graph.json")
+        candidates.append(assets_root / "plugins/apex" / sub)
     elif rel.startswith(".github/data/"):
         candidates.append(assets_root / "server/data" / rel[len(".github/data/") :])
     elif rel.startswith("tools/scripts/"):
