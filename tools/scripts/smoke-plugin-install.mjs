@@ -46,7 +46,7 @@ function runCmd(cmd, args, env) {
   return `${res.stdout}${res.stderr}`.trim();
 }
 
-export async function runPluginInstallSmoke({ builtDir = BUILT_DIR } = {}) {
+export async function runPluginInstallSmoke({ builtDir = BUILT_DIR, skipCli = false } = {}) {
   const mktRoot = fs.realpathSync(path.resolve(builtDir));
   const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "apex-plugin-smoke-"));
   const home = path.join(sandbox, "home");
@@ -66,20 +66,24 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR } = {}) {
   };
 
   try {
-    runCmd("copilot", ["plugin", "marketplace", "add", mktRoot], cliEnv);
-    const installOut = runCmd("copilot", ["plugin", "install", "apex@apex-plugins"], cliEnv);
-    assert.match(installOut, /Installed 41 skills|installed successfully/i, `Unexpected install output:\n${installOut}`);
-    const listOut = runCmd("copilot", ["plugin", "list"], cliEnv);
-    assert.ok(listOut.includes("apex@apex-plugins"), `apex missing from plugin list:\n${listOut}`);
+    if (!skipCli) {
+      runCmd("copilot", ["plugin", "marketplace", "add", mktRoot], cliEnv);
+      const installOut = runCmd("copilot", ["plugin", "install", "apex@apex-plugins"], cliEnv);
+      assert.match(installOut, /Installed 41 skills|installed successfully/i, `Unexpected install output:\n${installOut}`);
+      const listOut = runCmd("copilot", ["plugin", "list"], cliEnv);
+      assert.ok(listOut.includes("apex@apex-plugins"), `apex missing from plugin list:\n${listOut}`);
+    }
 
     // Resolve installed subtree (copied into COPILOT_HOME for remote marketplaces, or loaded live from
     // plugins/apex for local directory marketplaces) and isolate ONLY plugins/apex/ under a temp
     // awesome-copilot layout outside the repo (zero adjacent marketplace files or ancestor node_modules).
-    const installedCandidates = [
-      path.join(copilotHome, "installed-plugins", "apex-plugins", "apex"),
-      path.join(home, ".copilot", "installed-plugins", "apex-plugins", "apex"),
-      path.join(mktRoot, "plugins", "apex"),
-    ];
+    const installedCandidates = skipCli
+      ? [path.join(mktRoot, "plugins", "apex")]
+      : [
+          path.join(copilotHome, "installed-plugins", "apex-plugins", "apex"),
+          path.join(home, ".copilot", "installed-plugins", "apex-plugins", "apex"),
+          path.join(mktRoot, "plugins", "apex"),
+        ];
     const materializedDir = installedCandidates.find((p) => fs.existsSync(path.join(p, "plugin.json")));
     assert.ok(
       materializedDir,
@@ -214,6 +218,7 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR } = {}) {
 
       return {
         ok: true,
+        mode: skipCli ? "isolated-bundle" : "copilot-cli",
         installed: ["apex@apex-plugins"],
         isolatedPluginRoot: realCoreRoot,
         protocolVersion: PROTOCOL_VERSION,
@@ -229,6 +234,10 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR } = {}) {
 }
 
 if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "smoke-plugin-install.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const result = await runPluginInstallSmoke();
+  const argv = process.argv.slice(2);
+  const skipCli = argv.includes("--skip-cli");
+  const builtDirIdx = argv.indexOf("--built-dir");
+  const builtDir = builtDirIdx >= 0 && argv[builtDirIdx + 1] ? argv[builtDirIdx + 1] : BUILT_DIR;
+  const result = await runPluginInstallSmoke({ builtDir, skipCli });
   console.log(JSON.stringify(result, null, 2));
 }

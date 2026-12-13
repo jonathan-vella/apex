@@ -1011,12 +1011,15 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(h2Both.structuredContent.status, "MISMATCH");
 
   // Regression (v1.1.0): apex_health exposes verified pluginVersion
+  const expectedPluginVersion = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "tools", "mcp-servers", "apex-mcp", "package.json"), "utf8"),
+  ).version;
   const healthRes = await server.request("tools/call", {
     name: "apex_health",
     arguments: { workspace: wsA },
     _meta: MODERN_META,
   });
-  assert.equal(healthRes.structuredContent.pluginVersion, "1.5.1");
+  assert.equal(healthRes.structuredContent.pluginVersion, expectedPluginVersion);
 
   // Regression (v1.1.0): apex_review annotations are non-readonly and record validates mutual exclusion / requestId
   const toolsList = await server.request("tools/list", { _meta: MODERN_META });

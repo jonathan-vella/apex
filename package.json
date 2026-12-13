@@ -9,7 +9,7 @@
   },
   "scripts": {
     "prepare": "lefthook install",
-    "test:phase1": "node --test tools/tests/phase1-inprocess-modules.test.mjs tools/tests/workspace-containment.test.mjs tools/tests/pricing-batch.test.mjs tools/tests/deterministic-pricing-engine.test.mjs tools/tests/skills-runtime-portability.test.mjs tools/tests/apex-onboard.test.mjs tools/tests/plugin-setup-scripts.test.mjs",
+    "test:phase1": "node --test tools/tests/phase1-inprocess-modules.test.mjs tools/tests/workspace-containment.test.mjs tools/tests/pricing-batch.test.mjs tools/tests/deterministic-pricing-engine.test.mjs tools/tests/skills-runtime-portability.test.mjs tools/tests/apex-onboard.test.mjs tools/tests/plugin-setup-scripts.test.mjs tools/tests/plugin-release.test.mjs",
     "test:phase4": "node --test tools/tests/phase4-lifecycle-matrix.test.mjs",
     "test:waf-replay": "node --test tools/tests/waf-assessment-replay.test.mjs",
     "build:mcp": "npm --prefix tools/mcp-servers/apex-mcp run build",
@@ -19,6 +19,7 @@
     "validate:plugins": "node tools/scripts/validate-plugins.mjs",
     "smoke:plugins": "node tools/scripts/smoke-plugin-install.mjs",
     "publish:dry": "node tools/scripts/publish-plugin.mjs",
+    "release:plugin": "node tools/scripts/release-plugin.mjs",
     "test:recall": "python -m pytest tools/apex-recall/tests -q",
     "test:e2e-unit": "node --test tools/tests/e2e-harness.test.mjs",
     "check:e2e": "node tools/scripts/check-e2e.mjs",
