@@ -47,6 +47,9 @@ each value separately. Never write these values to a tracked file.
   to run `scripts/Deploy-Vending.ps1` for their subscription. This skill never creates the spoke.
 - `azd auth status` shows the user is signed in. azd keeps its own sign-in, separate from `az login`. If it is not
   signed in, run `azd auth login --use-device-code`, and stop to tell the user if sign-in fails.
+- Remind the user that both `az login` and `azd auth login` must complete with Multi-Factor Authentication (MFA)
+  when the tenant enforces MFA on Azure write or delete operations. Otherwise `azd provision` fails with
+  `RequestDisallowedByPolicy`.
 - `az account show --subscription <subscription-id> --query user.type -o tsv` prints `user`. The SQL Managed
   Instance's Entra admin is the signed-in user, and `preflight.ps1` rejects a service principal.
 
@@ -62,10 +65,20 @@ member's deployment is this check, the read-only `preflight.ps1` and `azd provis
    `agent-output/university/tmp/`, which is gitignored. Never commit it and never write it to the tracked
    `04-governance-*` files.
 2. Compare the discovery's Deny-effect findings with the packaged `04-governance-constraints.json` and
-   `04-policy-property-map.json`, matched by policy definition ID and resource type.
-3. If the member's tenant has a **new Deny-effect policy on a resource type this archetype deploys** that the packaged
-   set doesn't account for, **stop and tell the user**. Name the policy and the resource type. Don't continue on a
-   plan or Bicep that no longer matches what passed review.
+   `04-policy-property-map.json`, matched by policy definition ID and resource type:
+   - **Caller-identity (`requestContext().identity`) policies:** Classify Deny policies whose `if` condition tests
+     only `requestContext().identity` (no resource `field`, `type`, or ARM/Bicep property condition) as caller
+     sign-in requirements rather than Bicep blockers. No Bicep change satisfies or violates them. Warn the user that
+     writes and deletes fail without MFA, and that both `az login` and `azd auth login` must complete with MFA.
+   - **Unreadable ancestor management groups (`PARTIAL`):** Allow `discovery_status: "PARTIAL"` when unresolved items
+     come solely from HTTP `403` on ancestor management-group scopes above the kit management group (for example
+     Tenant Root or parent management groups above `mg-factory`) or from caller-identity policies. State explicitly
+     which ancestor scopes could not be read as an unknown-coverage warning, and never treat partial discovery as a
+     clean L3 policy precheck.
+3. If the member's tenant has any **other** new Deny-effect policy on a resource type this archetype deploys
+   (including mixed rules that combine `requestContext()` with resource properties), or a `PARTIAL` status from any
+   other cause, **stop and tell the user**. Name the policy or failing scope and the resource type. Don't continue on
+   a plan or Bicep that no longer matches what passed review.
 4. Otherwise continue. Don't re-stamp, re-emit or hand-edit any hash or signature field (`l1m_ref.sha256`,
    `tree_hash`, `supporting_inputs` or `cache_inputs.artifact_sha` in any `challenge-findings-*.json`). They stay
    exactly as packaged.
@@ -98,11 +111,12 @@ beyond the preview above. Deployment is the member's own decision. Explain the p
 then tell the user to run `azd provision` themselves when ready. azd stores the tenant and subscription IDs in the
 gitignored `.azure/<env>/.env`. That is expected.
 
-After `azd provision`, the `postprovision` hook runs `postdeploy-tests.ps1` and then `write-deployment-summary.ps1`,
-which writes `agent-output/university/06-deployment-summary.md` from the live deployment record and checkpoints that
-summary (`apex_session(action="checkpoint")`) when an authorized Step 6 is already in progress — it does **not**
-complete Step 6 on its own, because azd runs outside `apex:deploy`. Require verified Step 6 deployment completion
-(`apex_session(action="complete_step")`) before handing off to **As-Built** (agent `apex:as-built`, workflow Step 7).
+After `azd provision`, the `postprovision` hook (`postprovision.ps1`) runs post-deployment verification and writes
+`agent-output/university/06-deployment-summary.md` from the live deployment record. Because `azd provision` runs
+outside `apex:deploy`, the hook does not complete Step 6 on its own. Require `APEX` to reconcile the external
+deployment and record verified Step 6 completion (`apex_session(action="complete_step")`) before routing to Step 7
+**As-Built** through `APEX` or `/apex-resume` (do not instruct the user to select `apex:as-built` directly, because
+`apex:as-built` is `user-invocable: false`).
 
 Tell the user this adapts the archetype platform only (App Service, ACR, SQL MI, Storage, Service Bus, Key Vault and
 Application Insights) into the existing spoke. It does not deploy or modernize the Contoso University app (that is
