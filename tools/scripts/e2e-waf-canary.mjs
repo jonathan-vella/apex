@@ -9,8 +9,10 @@
  *
  * Safety & isolation contracts:
  * - Zero Azure login: scrubs AZURE_*, ARM_*, AZD_*, MSI_*, IDENTITY_*, IMDS_* env vars,
- *   isolates AZURE_CONFIG_DIR to an empty temp directory, and omits `apex-azure-mcp`
- *   from `--allow-tool`. (Copilot CLI itself still requires LLM API authentication.)
+ *   isolates AZURE_CONFIG_DIR to an empty temp directory, and explicitly denies
+ *   `apex-azure-mcp`, `shell(az:*)`, and `shell(azd:*)` via `--deny-tool` (which
+ *   takes precedence over `--allow-all-tools`). (Copilot CLI itself still requires
+ *   LLM API authentication.)
  * - Always snapshots the plugin tree (rejecting symlinks), verifies SHA-256 before
  *   install, marks snapshot files read-only (best-effort), and re-verifies both
  *   snapshot and installed subtree digests after execution.
@@ -532,6 +534,7 @@ export function buildWafAgentEnv(
   }
   scrubbed.COPILOT_HOME = isolatedHome;
   scrubbed.COPILOT_AUTO_UPDATE = "false";
+  scrubbed.PYTHONDONTWRITEBYTECODE = "1";
   scrubbed.XDG_STATE_HOME = isolatedXdgState;
   scrubbed.APEX_PLUGIN_DATA = isolatedPluginData;
   scrubbed.PLUGIN_DATA = isolatedPluginData;
@@ -541,7 +544,9 @@ export function buildWafAgentEnv(
 
 /**
  * Builds `copilot -p` arguments for the zero-Azure-login WAF canary.
- * Intentionally omits `apex-azure-mcp` so Azure MCP tools cannot be called.
+ * Uses `--allow-all-tools` so unattended multi-statement PowerShell calls to
+ * bundled scripts are not blocked by command-level parser checks, while
+ * `--deny-tool` strictly blocks `apex-azure-mcp` and `az`/`azd` CLI calls.
  */
 export function buildWafCopilotArgs({ prompt, extraDirs = [] }) {
   const dirArgs = [];
@@ -556,14 +561,13 @@ export function buildWafCopilotArgs({ prompt, extraDirs = [] }) {
     ...dirArgs,
     "--trust-folder",
     "--no-ask-user",
-    "--allow-tool",
-    "read",
-    "--allow-tool",
-    "write",
-    "--allow-tool",
-    "shell",
-    "--allow-tool",
-    "apex-mcp",
+    "--allow-all-tools",
+    "--deny-tool",
+    "apex-azure-mcp",
+    "--deny-tool",
+    "shell(az:*)",
+    "--deny-tool",
+    "shell(azd:*)",
   ];
 }
 
@@ -1102,8 +1106,13 @@ function validateXlsxFile(filePath, label) {
 }
 
 function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExecutable(), env = process.env }) {
+  const defaultPluginRoot = fs.existsSync(path.join(BUILT_PLUGINS_DIR, "plugins", "apex"))
+    ? path.join(BUILT_PLUGINS_DIR, "plugins", "apex")
+    : REPO_ROOT;
   const pyEnv = {
     ...env,
+    PYTHONDONTWRITEBYTECODE: "1",
+    APEX_PLUGIN_ROOT: env.APEX_PLUGIN_ROOT || defaultPluginRoot,
     PYTHONPATH: env.PYTHONPATH ? `${RECALL_SRC_DIR}${path.delimiter}${env.PYTHONPATH}` : RECALL_SRC_DIR,
   };
   const res = runCmd(pythonCmd, ["-m", "apex_recall", "handoff", projectName, "--json"], {
@@ -1596,7 +1605,7 @@ export async function runWafCanary({
       workspace,
       projectName: CANARY_PROJECT_NAME,
       pythonCmd,
-      env: agentEnv,
+      env: { ...agentEnv, APEX_PLUGIN_ROOT: pluginRoot },
     });
     state.bundleCheck = bundleCheck;
     if (!bundleCheck.ok) {

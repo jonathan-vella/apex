@@ -1930,11 +1930,20 @@ test("WAF canary seeds brownfield Bicep and Terraform workspaces and enforces ze
     assert.equal(agentEnv.IMDS_ENDPOINT, undefined);
     assert.equal(agentEnv.AZURE_POD_IDENTITY_AUTHORITY_HOST, undefined);
     assert.equal(agentEnv.AZURE_CONFIG_DIR, azEmpty);
+    assert.equal(agentEnv.PYTHONDONTWRITEBYTECODE, "1");
 
     const args = buildWafCopilotArgs({ prompt: "test", extraDirs: [wsBicep] });
-    assert.ok(args.includes("apex-mcp"));
-    assert.ok(args.includes("shell"));
-    assert.equal(args.includes("apex-azure-mcp"), false);
+    assert.ok(args.includes("--allow-all-tools"));
+    const deniedTools = [];
+    const allowedTools = [];
+    for (let i = 0; i < args.length - 1; i += 1) {
+      if (args[i] === "--deny-tool") deniedTools.push(args[i + 1]);
+      if (args[i] === "--allow-tool") allowedTools.push(args[i + 1]);
+    }
+    assert.ok(deniedTools.includes("apex-azure-mcp"));
+    assert.ok(deniedTools.includes("shell(az:*)"));
+    assert.ok(deniedTools.includes("shell(azd:*)"));
+    assert.equal(allowedTools.includes("apex-azure-mcp"), false);
   } finally {
     fs.rmSync(wsBicep, { recursive: true, force: true });
     fs.rmSync(wsTf, { recursive: true, force: true });
@@ -2011,6 +2020,23 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     assert.equal(okRes.checks.wafScoresVerified, true);
     assert.equal(okRes.checks.diagramValidated, true);
     assert.equal(okRes.checks.deliveryBoundaryClean, true);
+
+    // 1b. Brownfield workspace recall handoff resolves workflow-graph.json via default APEX_PLUGIN_ROOT
+    const envWithoutPluginRoot = { ...process.env };
+    delete envWithoutPluginRoot.APEX_PLUGIN_ROOT;
+    const recallProbe = validateWafTerminalBundle({
+      workspace: ws,
+      projectName: project,
+      env: envWithoutPluginRoot,
+      runRecallCheck: true,
+      runRegisterExportValidator: false,
+      runDiagramValidator: false,
+    });
+    assert.equal(
+      recallProbe.errors.some((e) => /workflow-graph\.json/i.test(e)),
+      false,
+      `Expected runRecallHandoff to resolve workflow-graph.json without caller APEX_PLUGIN_ROOT, got: ${recallProbe.errors.join("; ")}`,
+    );
 
     // 2. Delivery-step leakage (Step 3_5 moved out of pending) fails closed
     seedCompleteWafBundle(ws, project, {
