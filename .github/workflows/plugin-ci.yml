@@ -17,6 +17,8 @@ permissions:
 jobs:
   verify:
     name: Verify (${{ matrix.os }})
+    # Release commits pushed alongside a v* tag are verified by publish-plugin.yml via workflow_call.
+    if: "${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v') }}"
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -31,11 +33,15 @@ jobs:
         with:
           node-version: "26.x"
           cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            tools/mcp-servers/apex-mcp/package-lock.json
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
           cache: "pip"
+          cache-dependency-path: tools/apex-recall/pyproject.toml
 
       - name: Verify runtime baselines
         shell: bash
@@ -47,24 +53,67 @@ jobs:
       - name: Install Node dependencies
         shell: bash
         run: |
-          npm ci
-          npm --prefix tools/mcp-servers/apex-mcp ci
+          npm ci --no-audit --no-fund
+          npm --prefix tools/mcp-servers/apex-mcp ci --no-audit --no-fund
 
       - name: Install Python test dependencies
         shell: bash
         run: |
-          python -m pip install --upgrade pytest pytest-xdist openpyxl matplotlib
-          python -m pip install -e tools/apex-recall
+          python -m pip install pytest pytest-xdist openpyxl matplotlib
+          python -m pip install --no-deps -e tools/apex-recall
 
-      - name: Run Phase 1–4 validation & lifecycle matrix
+      - name: Run Wave 1 (Phase 1, MCP typecheck, E2E unit, Python recall)
         shell: bash
         run: |
-          npm run test:phase1
-          npm run typecheck:mcp
-          npm run build:plugins
-          npm run validate:plugins
-          npm run test:waf-replay
-          npm run test:mcp
-          npm run test:phase4
-          npm run test:e2e-unit
-          python -m pytest tools/apex-recall/tests -n auto -v
+          set -uo pipefail
+          LOG_DIR="$(mktemp -d)"
+          trap 'rm -rf "$LOG_DIR"' EXIT
+
+          npm run test:phase1 >"$LOG_DIR/phase1.log" 2>&1 & P_PHASE1=$!
+          npm run typecheck:mcp >"$LOG_DIR/typecheck.log" 2>&1 & P_TYPECHECK=$!
+          npm run test:e2e-unit >"$LOG_DIR/e2e-unit.log" 2>&1 & P_E2E=$!
+          python -m pytest tools/apex-recall/tests -n auto -q >"$LOG_DIR/pytest.log" 2>&1 & P_PYTEST=$!
+
+          FAIL=0
+          for entry in "test:phase1|$P_PHASE1|$LOG_DIR/phase1.log" "typecheck:mcp|$P_TYPECHECK|$LOG_DIR/typecheck.log" "test:e2e-unit|$P_E2E|$LOG_DIR/e2e-unit.log" "pytest|$P_PYTEST|$LOG_DIR/pytest.log"; do
+            IFS='|' read -r label pid log <<<"$entry"
+            if wait "$pid"; then
+              echo "::group::PASS $label"
+            else
+              echo "::group::FAIL $label"
+              FAIL=1
+            fi
+            cat "$log"
+            echo "::endgroup::"
+          done
+          exit "$FAIL"
+
+      - name: Build plugin payload
+        shell: bash
+        run: npm run build:plugins
+
+      - name: Run Wave 2 (validate, MCP, Phase 4, WAF replay)
+        shell: bash
+        run: |
+          set -uo pipefail
+          LOG_DIR="$(mktemp -d)"
+          trap 'rm -rf "$LOG_DIR"' EXIT
+
+          npm run validate:plugins >"$LOG_DIR/validate.log" 2>&1 & P_VAL=$!
+          npm run test:mcp >"$LOG_DIR/mcp.log" 2>&1 & P_MCP=$!
+          npm run test:phase4 >"$LOG_DIR/phase4.log" 2>&1 & P_P4=$!
+          npm run test:waf-replay >"$LOG_DIR/waf.log" 2>&1 & P_WAF=$!
+
+          FAIL=0
+          for entry in "validate:plugins|$P_VAL|$LOG_DIR/validate.log" "test:mcp|$P_MCP|$LOG_DIR/mcp.log" "test:phase4|$P_P4|$LOG_DIR/phase4.log" "test:waf-replay|$P_WAF|$LOG_DIR/waf.log"; do
+            IFS='|' read -r label pid log <<<"$entry"
+            if wait "$pid"; then
+              echo "::group::PASS $label"
+            else
+              echo "::group::FAIL $label"
+              FAIL=1
+            fi
+            cat "$log"
+            echo "::endgroup::"
+          done
+          exit "$FAIL"

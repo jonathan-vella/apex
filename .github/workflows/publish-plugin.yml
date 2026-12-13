@@ -47,6 +47,9 @@ jobs:
         with:
           node-version: "26.x"
           cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            tools/mcp-servers/apex-mcp/package-lock.json
 
       - uses: actions/setup-python@v7
         with:
@@ -55,8 +58,8 @@ jobs:
       - name: Install Node dependencies
         shell: bash
         run: |
-          npm ci
-          npm --prefix tools/mcp-servers/apex-mcp ci
+          npm ci --no-audit --no-fund
+          npm --prefix tools/mcp-servers/apex-mcp ci --no-audit --no-fund
 
       - name: Build, validate, and smoke-test isolated plugin bundle
         shell: bash
