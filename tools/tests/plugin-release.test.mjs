@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { hashTree } from "../scripts/build-plugins.mjs";
 import {
   buildGitAuthEnv,
   publishPlugins,
@@ -182,6 +183,8 @@ test("publishPlugins pushes atomically, supports idempotent reruns, rejects conf
 
     writeJson(path.join(sourceRepo, "package.json"), { name: "apex", version: "1.5.1" });
     fs.writeFileSync(path.join(builtDir, "README.md"), "# APEX Plugins v1.5.1\n", "utf8");
+    const initialHash = hashTree(builtDir).sha256;
+    fs.writeFileSync(path.join(root, "dist/plugins.sha256"), `${initialHash}  plugins\n`, "utf8");
 
     git(["init", "--bare", "--initial-branch=main", targetBare], root);
     git(["init", "--initial-branch=main"], seedDir);
@@ -221,6 +224,7 @@ test("publishPlugins pushes atomically, supports idempotent reruns, rejects conf
 
     // Changed content with same existing tag must fail fast
     fs.writeFileSync(path.join(builtDir, "README.md"), "# APEX Plugins v1.5.1 modified\n", "utf8");
+    fs.writeFileSync(path.join(root, "dist/plugins.sha256"), `${hashTree(builtDir).sha256}  plugins\n`, "utf8");
     await assert.rejects(
       () =>
         publishPlugins({

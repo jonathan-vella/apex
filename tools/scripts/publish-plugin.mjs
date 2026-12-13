@@ -126,7 +126,7 @@ export async function publishPlugins({
     fileCount = hashed.files.length;
     const shaFile = path.join(path.dirname(outputDir), "plugins.sha256");
     if (path.basename(outputDir) === "plugins" && fs.existsSync(shaFile)) {
-      const recorded = fs.readFileSync(shaFile, "utf8").trim();
+      const recorded = fs.readFileSync(shaFile, "utf8").trim().split(/\s+/)[0];
       if (recorded && recorded !== sha256) {
         throw new Error(`Built tree hash ${sha256} does not match ${shaFile} (${recorded})`);
       }

@@ -30,6 +30,8 @@ jobs:
   verify:
     name: Verify Plugin CI
     uses: ./.github/workflows/plugin-ci.yml
+    with:
+      is_release: true
 
   publish:
     name: Publish to apex-plugins

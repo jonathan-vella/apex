@@ -6,10 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      is_release:
+        description: "True when invoked by publish-plugin.yml for release verification"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
-  group: plugin-ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
+  group: plugin-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.is_release }}
 
 permissions:
   contents: read
@@ -18,7 +24,7 @@ jobs:
   verify:
     name: Verify (${{ matrix.os }})
     # Release commits pushed alongside a v* tag are verified by publish-plugin.yml via workflow_call.
-    if: "${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v') }}"
+    if: "${{ inputs.is_release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v') }}"
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
