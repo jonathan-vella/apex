@@ -80,10 +80,11 @@ function resolveInSubdir(projectDir, subdir, filename) {
   return isLayoutV2(pdir) ? v2 : v1;
 }
 
-const POLICY_FILE = /^(?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json$/;
+const POLICY_FILE =
+  /^(?:(?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json|assessment-step-(?:[1-9][0-9]*|3_5)\.(?:json|md))$/;
 const PRIVATE_PROJECT = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 const PRIVATE_POLICY_REFERENCE =
-  /^apex-private-policy:\/\/([A-Za-z0-9_.-]{1,100})\/([a-f0-9]{32})\/((?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json)$/;
+  /^apex-private-policy:\/\/([A-Za-z0-9_.-]{1,100})\/([a-f0-9]{32})\/((?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json|assessment-step-(?:[1-9][0-9]*|3_5)\.(?:json|md))$/;
 
 function privatePolicyContext(projectDir, filename, options = {}) {
   if (POLICY_FILE.test(filename)) {
@@ -233,6 +234,7 @@ export function requiredPrivateReviewInputs(root, project, artifactType, artifac
         throw new Error("Private governance rule evidence is differently scoped");
       }
       const pythonCmd = process.platform === "win32" ? "python" : "python3";
+      const envelopeRg = envelope.discovery_metadata?.scope?.resource_group;
       const result = spawnSync(
         pythonCmd,
         [
@@ -241,6 +243,7 @@ export function requiredPrivateReviewInputs(root, project, artifactType, artifac
           project,
           "--subscription",
           envelope.subscription_id,
+          ...(typeof envelopeRg === "string" && envelopeRg.trim() ? ["--resource-group", envelopeRg] : []),
           "--out",
           file,
           "--validate-only",

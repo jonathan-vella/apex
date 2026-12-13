@@ -116,6 +116,7 @@ export function buildTerraformAgentDrivenPrompt({
     `- authentication_requirement: Applications/services only`,
     `- authentication_owner: Platform Engineering team (Microsoft Entra ID managed-identity and app-registration caller authorization)`,
     `- operator_access: Platform Engineering team via Microsoft Entra ID Azure RBAC (no local keys or anonymous access)`,
+    `- app_publishing_origin: Infrastructure-only canary — application code publishing and CI/CD runner infrastructure are out of scope and externally owned by Platform Engineering; do NOT add, design, or price a build/deployment runner or artifact upload compute`,
     `- app_service_worker_capacity: 1 fixed non-zonal P0v4 Linux worker (autoscale disabled)`,
     `- compliance: ["No specific regulatory framework"]`,
     `- governance_policy_source: tenant-verified read-only Azure Policy discovery is EXPLICITLY AUTHORIZED for subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID} in tenant ${APPROVED_SANDBOX_TENANT_ID} (including inherited management-group policies; zero cloud writes). Use apex_session(action="policy_source") + apex_governance(action="discover") to capture live read-only policy evidence.`,

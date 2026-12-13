@@ -53,7 +53,31 @@ function exactly(events, type) {
   return matches[0];
 }
 
-function parseReviewJson(content) {
+function isCompleteReviewEntry(entry) {
+  if (!object(entry)) return false;
+  if (Object.keys(entry).some((key) => key !== key.trim())) return false;
+  return (
+    entry.schema_version === "1.0" &&
+    nonempty(entry.challenged_artifact) &&
+    ACTIVE_ARTIFACT_TYPES.has(entry.artifact_type) &&
+    ACTIVE_REVIEW_LENSES.has(entry.review_focus) &&
+    Number.isInteger(entry.pass_number) &&
+    entry.pass_number > 0 &&
+    ["APPROVED", "NEEDS_REVISION", "BLOCKED"].includes(entry.overall_assessment) &&
+    Array.isArray(entry.findings) &&
+    (!Object.hasOwn(entry, "cache_inputs") || object(entry.cache_inputs))
+  );
+}
+
+function isCompleteReviewDoc(doc) {
+  if (!object(doc)) return false;
+  if (Array.isArray(doc.batch_results)) {
+    return doc.batch_results.length > 0 && doc.batch_results.every(isCompleteReviewEntry);
+  }
+  return isCompleteReviewEntry(doc);
+}
+
+export function parseReviewJson(content) {
   requireEvidence(nonempty(content), "Final JSON response is empty");
   const trimmed = content.trim();
   try {
@@ -103,6 +127,10 @@ function parseReviewJson(content) {
         }
       }
     }
+  }
+  if (candidates.length > 1) {
+    const complete = candidates.filter(isCompleteReviewDoc);
+    if (complete.length === 1) return complete[0];
   }
   requireEvidence(
     candidates.length === 1,

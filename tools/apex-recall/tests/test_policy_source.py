@@ -502,3 +502,106 @@ def test_same_request_inline_promotion_rejects_narrower_read_scope(tmp_path: Pat
         == 1
     )
     assert "new actual owner-response provenance" in capsys.readouterr().err
+
+
+def test_step_3_5_private_scope_keeps_assessment_projections_private(tmp_path: Path, monkeypatch, capsys):
+    project, writer, cli, module, _ = practical_project(tmp_path)
+    output = capture(cli, monkeypatch, tmp_path, capsys)
+    private_dir = Path(output["directory"])
+    public_md = project / "04-governance-constraints.md"
+    public_md.write_text("# Governance\nAnonymized public summary only.\n", encoding="utf-8")
+
+    data = writer.read_state(writer.session_state_path("synthetic"))
+    module.record_input(
+        data,
+        {
+            "input_id": "requirements_discovery",
+            "value": {"subscription_id": SUBSCRIPTION, "tenant_id": TENANT, "resource_group": "rg-private-001"},
+            "environments": ["dev"],
+            "owner": "user",
+            "request_id": "req-step1",
+        },
+    )
+    module.grant_phase(
+        data,
+        "3_5",
+        {
+            "request_id": "req-step3_5",
+            "input_ids": ["requirements_discovery", "policy_source", "azure_read_scope"],
+            "environments": ["dev"],
+        },
+    )
+    binding = module.sync_views("synthetic", data, "3_5")
+    writer.write_state("synthetic", data)
+
+    assert binding["private"] is True
+    assert binding["path"] == f"apex-private-policy://synthetic/{output['scope_ref']}/assessment-step-3_5.json"
+    assert binding["markdown"] == f"apex-private-policy://synthetic/{output['scope_ref']}/assessment-step-3_5.md"
+    assert (private_dir / "assessment-step-3_5.json").is_file()
+    assert (private_dir / "assessment-step-3_5.md").is_file()
+    assert not (project / "assessment-step-3_5.json").exists()
+    assert not (project / "_meta" / "assessment-step-3_5.json").exists()
+    assert SUBSCRIPTION not in public_md.read_text(encoding="utf-8")
+    assert TENANT not in public_md.read_text(encoding="utf-8")
+
+    # check_views and input_digest both resolve and verify the private projections
+    reloaded = writer.read_state(writer.session_state_path("synthetic"))
+    module.check_views("synthetic", reloaded, "3_5")
+    digests = importlib.import_module("apex_recall.input_digest")
+    assert len(digests.inputs_digest(tmp_path, [binding["path"], binding["markdown"]])) == 64
+
+    # review-audit start accepts the frozen private projection binding
+    req_path = project / "_meta" / "review-request-step3_5.json"
+    req_path.parent.mkdir(parents=True, exist_ok=True)
+    req_path.write_text(
+        json.dumps(
+            {
+                "request_id": "req-gov-review-1",
+                "project_name": "synthetic",
+                "step": "3_5",
+                "review_depth": "default",
+                "artifact_path": "agent-output/synthetic/04-governance-constraints.md",
+                "artifact_type": "governance-constraints",
+                "review_focus": "governance-reconciliation",
+                "pass_number": 1,
+                "output_path": "agent-output/synthetic/reviews/challenge-findings-governance-constraints.json",
+                "overwrite": False,
+                "prior_findings": None,
+                "cache_inputs": {"reviewer": "rubber-duck"},
+                "supporting_inputs": [
+                    {"path": binding["path"], "sha256": writer.file_revision(private_dir / "assessment-step-3_5.json")}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        module.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+    audit_args = SimpleNamespace(
+        step="3_5",
+        kind="governance-reconciliation",
+        attempt_id="req-gov-review-1",
+        attempt_outcome="started",
+        review_request=req_path,
+        inputs=["agent-output/synthetic/04-governance-constraints.md", binding["path"]],
+        retry_of=None,
+        closure_of=None,
+        review_output=None,
+    )
+    prepared = module.prepare_cycle("synthetic", reloaded, audit_args)
+    assert prepared is not None
+    assert prepared["request"]["request_id"] == "req-gov-review-1"
+
+    # Public binding under an active private policy scope fails closed
+    tampered = writer.read_state(writer.session_state_path("synthetic"))
+    tampered["decisions"]["assessment_views"]["3_5"] = {
+        "projection_sha256": binding["projection_sha256"],
+        "path": "assessment-step-3_5.json",
+        "markdown": "04-governance-constraints.md",
+    }
+    with pytest.raises(ValueError, match="private assessment projection paths"):
+        module.check_views("synthetic", tampered, "3_5")
+

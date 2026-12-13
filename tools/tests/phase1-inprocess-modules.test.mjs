@@ -158,3 +158,56 @@ test("renderHandoff selects deployment-complete gate for unnumbered As-Built own
   const rendered = renderHandoff(readyView, { owner: "As-Built", operation: "generate as-built docs" });
   assert.match(rendered, /Next owner: As-Built/);
 });
+
+test("record-review parseReviewJson resolves self-corrected malformed draft but still rejects two complete review objects", async () => {
+  const { parseReviewJson } = await import("../scripts/record-review.mjs");
+  const completeReview = {
+    schema_version: "1.0",
+    challenged_artifact: "agent-output/bicep-canary/02-architecture-assessment.md",
+    artifact_type: "architecture",
+    review_focus: "comprehensive",
+    pass_number: 1,
+    overall_assessment: "APPROVED",
+    risk_level: "low",
+    findings: [],
+    cache_inputs: { artifact_sha: "a".repeat(64) },
+  };
+  const malformedDraft = {
+    schema_version: "1.0",
+    challenged_artifact: "agent-output/bicep-canary/02-architecture-assessment.md",
+    artifact_type: "architecture",
+    review_focus: "comprehensive",
+    pass_number: 1,
+    overall_assessment: "APPROVED",
+    risk_level: "low",
+    findings: [],
+    " cache_inputs": null,
+  };
+  const selfCorrected = `${JSON.stringify(malformedDraft)}\n\nCorrection: that last key was malformed. The corrected, complete object follows.\n\n${JSON.stringify(completeReview)}`;
+  assert.deepEqual(parseReviewJson(selfCorrected), completeReview);
+
+  const conflictingSecond = { ...completeReview, overall_assessment: "NEEDS_REVISION" };
+  const ambiguous = `${JSON.stringify(completeReview)}\n\n${JSON.stringify(conflictingSecond)}`;
+  assert.throws(
+    () => parseReviewJson(ambiguous),
+    /Final response must contain one unambiguous JSON review object/,
+  );
+
+  // BLOCKED and cache_inputs-omitting reviews are valid complete forms: must not be silently dropped
+  const blockedReview = { ...completeReview, overall_assessment: "BLOCKED" };
+  assert.throws(
+    () => parseReviewJson(`${JSON.stringify(blockedReview)}\n\n${JSON.stringify(completeReview)}`),
+    /Final response must contain one unambiguous JSON review object/,
+  );
+  const { cache_inputs: _omitted, ...cacheOmittingReview } = completeReview;
+  assert.throws(
+    () => parseReviewJson(`${JSON.stringify({ ...cacheOmittingReview, overall_assessment: "NEEDS_REVISION" })}\n\n${JSON.stringify(completeReview)}`),
+    /Final response must contain one unambiguous JSON review object/,
+  );
+  // Malformed draft followed by valid cache_inputs-omitting correction recovers cleanly
+  assert.deepEqual(
+    parseReviewJson(`${JSON.stringify(malformedDraft)}\n\nCorrection:\n\n${JSON.stringify(cacheOmittingReview)}`),
+    cacheOmittingReview,
+  );
+});
+

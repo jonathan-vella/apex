@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import stat
 import subprocess
@@ -276,23 +277,41 @@ def pending_questions(data: dict, step: str, candidates: list[dict]) -> list[dic
     return questions
 
 
+def _private_assessment_scope(project: str, data: dict, step: str) -> tuple[str | None, Path | None]:
+    """Return ``(scope_ref, private_dir)`` when Step 3.5 must keep assessment views in private storage."""
+    if step != "3_5":
+        return None, None
+    scope_val = material_inputs(data).get("azure_read_scope", {}).get("value", {})
+    if isinstance(scope_val, dict) and isinstance(scope_val.get("scope_ref"), str):
+        from .policy_source import private_scope
+
+        _, private_dir = private_scope(project, data)
+        return scope_val["scope_ref"], private_dir
+    return None, None
+
+
 def sync_views(project: str, data: dict, step: str) -> dict:
     """Generate consumed-decision JSON and a Markdown block; no state file is directly edited."""
     view = projection(data, step)
     directory = project_dir(project)
-    target = resolve_meta_path(directory, f"assessment-step-{step}.json")
-    markdown = (
-        directory / "04-governance-constraints.md"
-        if step == "3_5"
-        else resolve_meta_path(directory, f"assessment-step-{step}.md")
-    )
+    private_ref, private_dir = _private_assessment_scope(project, data, step)
+    if private_dir is not None:
+        target = private_dir / f"assessment-step-{step}.json"
+        markdown = private_dir / f"assessment-step-{step}.md"
+    else:
+        target = resolve_meta_path(directory, f"assessment-step-{step}.json")
+        markdown = (
+            directory / "04-governance-constraints.md"
+            if step == "3_5"
+            else resolve_meta_path(directory, f"assessment-step-{step}.md")
+        )
     text = assessment_text(view)
     existing = markdown.read_text(encoding="utf-8") if markdown.exists() else ""
     pattern = rf"<!-- recall-assessment:{re.escape(step)} -->[\s\S]*?<!-- /recall-assessment -->"
     rendered = (
         re.sub(pattern, lambda _: text, existing)
         if re.search(pattern, existing)
-        else existing.rstrip() + "\n\n" + text + "\n"
+        else (existing.rstrip() + "\n\n" + text + "\n" if existing.strip() else text + "\n")
     )
     outputs = [(target, json.dumps(view, indent=2, ensure_ascii=True) + "\n"), (markdown, rendered)]
     governance = resolve_contract_path(directory, "04-governance-constraints.json")
@@ -323,13 +342,28 @@ def sync_views(project: str, data: dict, step: str) -> dict:
     for file, contents in outputs:
         file.parent.mkdir(parents=True, exist_ok=True)
         scratch = file.with_suffix(file.suffix + ".recall-scratch")
-        with scratch.open("x", encoding="utf-8") as stream:
-            stream.write(contents)
-        if file.exists():
-            scratch.chmod(stat.S_IMODE(file.stat().st_mode))
+        is_private_file = private_dir is not None and file.parent == private_dir
+        if is_private_file:
+            with open(
+                scratch, "x", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600)
+            ) as stream:
+                stream.write(contents)
+        else:
+            with scratch.open("x", encoding="utf-8") as stream:
+                stream.write(contents)
+            if file.exists():
+                scratch.chmod(stat.S_IMODE(file.stat().st_mode))
         scratch.replace(file)
         data.input_revisions[file] = file_revision(file)
-    binding = {"projection_sha256": digest(view), "path": target.name, "markdown": markdown.name}
+    if private_ref is not None:
+        binding = {
+            "projection_sha256": digest(view),
+            "path": f"apex-private-policy://{project}/{private_ref}/{target.name}",
+            "markdown": f"apex-private-policy://{project}/{private_ref}/{markdown.name}",
+            "private": True,
+        }
+    else:
+        binding = {"projection_sha256": digest(view), "path": target.name, "markdown": markdown.name}
     data["decisions"].setdefault("assessment_views", {})[step] = binding
     return binding
 
@@ -362,15 +396,33 @@ def check_views(project: str, data: dict, step: str) -> None:
     binding = data["decisions"].get("assessment_views", {}).get(step)
     if not binding or binding["projection_sha256"] != digest(view):
         raise ValueError("Assessment views are missing or stale against consumed decisions")
-    expected_markdown = "04-governance-constraints.md" if step == "3_5" else f"assessment-step-{step}.md"
-    if (
-        Path(binding["path"]).name != f"assessment-step-{step}.json"
-        or Path(binding["markdown"]).name != expected_markdown
-    ):
-        raise ValueError("Assessment bindings must use their project-local canonical paths")
+    private_ref, _ = _private_assessment_scope(project, data, step)
+    uses_private = bool(
+        binding.get("private")
+        or str(binding.get("path", "")).startswith("apex-private-policy://")
+        or str(binding.get("markdown", "")).startswith("apex-private-policy://")
+    )
     directory = project_dir(project)
-    target = resolve_project_file(directory, binding["path"])
-    markdown = resolve_project_file(directory, binding["markdown"])
+    if private_ref is not None:
+        if not uses_private:
+            raise ValueError("Private policy scope requires private assessment projection paths")
+        from .policy_source import resolve_private_reference
+
+        target = resolve_private_reference(binding["path"], project=project, data=data)
+        markdown = resolve_private_reference(binding["markdown"], project=project, data=data)
+        if target.name != f"assessment-step-{step}.json" or markdown.name != f"assessment-step-{step}.md":
+            raise ValueError("Private assessment bindings must use their canonical filenames")
+    else:
+        if uses_private:
+            raise ValueError("Private assessment bindings require an active private policy scope")
+        expected_markdown = "04-governance-constraints.md" if step == "3_5" else f"assessment-step-{step}.md"
+        if (
+            Path(binding["path"]).name != f"assessment-step-{step}.json"
+            or Path(binding["markdown"]).name != expected_markdown
+        ):
+            raise ValueError("Assessment bindings must use their project-local canonical paths")
+        target = resolve_project_file(directory, binding["path"])
+        markdown = resolve_project_file(directory, binding["markdown"])
     for file in (target, markdown):
         if file.is_symlink():
             raise ValueError("Assessment view cannot be a symlink")
@@ -617,13 +669,19 @@ def prepare_cycle(project: str, data: dict, args: object) -> dict | None:
                     raise ValueError("Aliased review scope requires explicit bounded owner reconciliation")
                 snapshot = cycle["projection"]
         else:
-            binding_file = resolve_project_file(pdir, binding["path"])
-            binding_name = Path(binding["path"]).name
-            expected_paths = {
-                f"agent-output/{project}/{binding['path']}",
-                f"agent-output/{project}/{binding_name}",
-                f"agent-output/{project}/_meta/{binding_name}",
-            }
+            if binding.get("private") or str(binding["path"]).startswith("apex-private-policy://"):
+                from .policy_source import resolve_private_reference
+
+                binding_file = resolve_private_reference(binding["path"], project=project, data=data)
+                expected_paths = {binding["path"]}
+            else:
+                binding_file = resolve_project_file(pdir, binding["path"])
+                binding_name = Path(binding["path"]).name
+                expected_paths = {
+                    f"agent-output/{project}/{binding['path']}",
+                    f"agent-output/{project}/{binding_name}",
+                    f"agent-output/{project}/_meta/{binding_name}",
+                }
             if not any(
                 item.get("path") in expected_paths and item.get("sha256") == file_revision(binding_file)
                 for item in request.get("supporting_inputs", [])
@@ -998,18 +1056,21 @@ def _feasibility_validation(project: str, data: dict, snapshot: Path) -> dict[st
         ):
             failures.append("Assumed Corp evidence cannot attest tenant policy")
             continue
+        cached_rg = ((envelope.get("discovery_metadata") or {}).get("scope") or {}).get("resource_group")
+        validate_cmd = [
+            sys.executable,
+            str(script),
+            "--project",
+            project,
+            "--subscription",
+            subscription,
+            *(["--resource-group", cached_rg] if isinstance(cached_rg, str) and cached_rg.strip() else []),
+            "--out",
+            str(candidate),
+            "--validate-only",
+        ]
         result = subprocess.run(
-            [
-                sys.executable,
-                str(script),
-                "--project",
-                project,
-                "--subscription",
-                subscription,
-                "--out",
-                str(candidate),
-                "--validate-only",
-            ],
+            validate_cmd,
             cwd=root,
             capture_output=True,
             text=True,

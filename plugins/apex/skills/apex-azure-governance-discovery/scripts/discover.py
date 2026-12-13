@@ -259,13 +259,13 @@ def _default_az_rest(url: str) -> dict[str, Any]:
         with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 — ARM https
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return {}
         detail = ""
         try:
             detail = e.read().decode("utf-8", errors="replace")[:500]
         except Exception:  # pragma: no cover
             pass
+        if e.code == 404 and "/resourcegroups/" not in url.lower():
+            return {}
         raise ArmHttpError(url, e.code, str(e.reason), detail) from e
 
 
@@ -676,14 +676,16 @@ def _build_exemption_map(exemptions: list[dict[str, Any]]) -> dict[str, list[dic
 
 def _covering_exemption(
     candidates: list[dict[str, Any]], subscription_id: str, assignment_scope: str,
-    member_ref_id: str | None, now: datetime,
+    member_ref_id: str | None, now: datetime, resource_group: str | None = None,
 ) -> dict[str, Any] | None:
-    target_scope = f"/subscriptions/{subscription_id}".lower()
+    target_scopes = {f"/subscriptions/{subscription_id}".lower()}
+    if resource_group:
+        target_scopes.add(f"/subscriptions/{subscription_id}/resourcegroups/{resource_group}".lower())
     for candidate in candidates:
         if candidate["exemptionCategory"] not in {"Waiver", "Mitigated"} or candidate["resourceSelectors"]:
             continue
         scope = candidate["scope"].rstrip("/")
-        if scope != target_scope and not (
+        if scope not in target_scopes and not (
             scope == assignment_scope.lower().rstrip("/")
             and re.fullmatch(r"/providers/microsoft.management/managementgroups/[^/]+", scope)
         ):
@@ -848,6 +850,7 @@ def _self_check_assignments(
     expected_assignments: list[dict[str, Any]] | None = None,
     *,
     scope_filter: str = "atScope()",
+    resource_group: str | None = None,
 ) -> tuple[bool, int]:
     """Re-fetch all assignment pages and compare inventory and count.
 
@@ -856,10 +859,12 @@ def _self_check_assignments(
     `PARTIAL` without crashing.
     """
     try:
-        url = (
-            f"{ARM}/subscriptions/{subscription_id}/providers/Microsoft.Authorization/"
-            f"policyAssignments?$filter={scope_filter}&api-version={API_ASSIGNMENTS}"
+        scope_prefix = (
+            f"{ARM}/subscriptions/{subscription_id}/resourceGroups/{resource_group}/providers/Microsoft.Authorization"
+            if resource_group
+            else f"{ARM}/subscriptions/{subscription_id}/providers/Microsoft.Authorization"
         )
+        url = f"{scope_prefix}/policyAssignments?$filter={scope_filter}&api-version={API_ASSIGNMENTS}"
         items = _list_all(az_rest, url)
         same_inventory = expected_assignments is None or sorted(
             json.dumps(item, sort_keys=True) for item in items
@@ -1222,6 +1227,7 @@ def discover(
     az_rest: Callable[[str], dict[str, Any]] | None = None,
     verbose: bool = False,
     retain_rule_evidence: bool = False,
+    resource_group: str | None = None,
 ) -> dict[str, Any]:
     """Run discovery and return the full envelope (not written to disk).
 
@@ -1232,50 +1238,134 @@ def discover(
     if az_rest is None:
         # Resolve at call time so tests can monkeypatch `_default_az_rest`.
         az_rest = _default_az_rest
+    if resource_group is not None:
+        resource_group = resource_group.strip() or None
+        if resource_group and any(ch in resource_group for ch in "/\\?#"):
+            raise ValueError(f"Invalid resource group name: {resource_group!r}")
     base = f"{ARM}/subscriptions/{subscription_id}/providers/Microsoft.Authorization"
 
-    # Phase 1 — Parallel list calls for subscription-scope data + exemptions.
+    # Phase 1 — Parallel list calls for subscription/RG-scope data + exemptions.
     # The tenant-wide built-in definition list (~1500 items) is deliberately
     # NOT fetched here; we fetch only the tenant definitions an assignment
     # actually references (Phase 2). Saves a large, mostly-unused payload.
     unresolved_scope_entries: list[dict[str, Any]] = []
     assignments_filter = "atScope()"
     assignments_url = f"{base}/policyAssignments?$filter={assignments_filter}&api-version={API_ASSIGNMENTS}"
-    sub_list_urls = {
+    sub_def_urls = {
         "sub_defs": f"{base}/policyDefinitions?api-version={API_DEFINITIONS}",
         "sub_sets": f"{base}/policySetDefinitions?api-version={API_DEFINITIONS}",
+    }
+    sub_list_urls = {
+        **sub_def_urls,
         "exemptions": f"{base}/policyExemptions?$filter=atScope()&api-version={API_EXEMPTIONS}",
     }
-    try:
-        primary = _parallel_list(az_rest, {"assignments": assignments_url, **sub_list_urls})
-        assignments = primary["assignments"]
-    except Exception as exc:
-        mg_info = (
-            _parse_mg_scope(assignments_url, str(exc), subscription_id=subscription_id, default_surface="policyAssignments")
-            if _http_status_code(exc) == 403
-            else None
-        )
-        if mg_info is None:
-            raise
-        unresolved_scope_entries.append(
-            {
-                "reason": "ancestor_scope_forbidden",
-                "scope": mg_info["scope"],
-                "management_group": mg_info["management_group"],
-                "surface": "policyAssignments",
-                "resource_id": mg_info["resource_id"],
-                "http_status": 403,
-            }
-        )
-        assignments_filter = "atExactScope()"
-        primary = _parallel_list(
-            az_rest,
-            {
-                "assignments": f"{base}/policyAssignments?$filter={assignments_filter}&api-version={API_ASSIGNMENTS}",
-                **sub_list_urls,
-            },
-        )
-        assignments = primary["assignments"]
+    resource_group_exists: bool | None = None
+    self_check_rg: str | None = None
+    primary: dict[str, list[dict[str, Any]]] | None = None
+
+    if resource_group:
+        rg_base = f"{ARM}/subscriptions/{subscription_id}/resourceGroups/{resource_group}/providers/Microsoft.Authorization"
+        rg_assignments_url = f"{rg_base}/policyAssignments?$filter={assignments_filter}&api-version={API_ASSIGNMENTS}"
+        rg_exemptions_url = f"{rg_base}/policyExemptions?$filter=atScope()&api-version={API_EXEMPTIONS}"
+        try:
+            primary = _parallel_list(
+                az_rest,
+                {"assignments": rg_assignments_url, "exemptions": rg_exemptions_url, **sub_def_urls},
+            )
+            resource_group_exists = True
+            self_check_rg = resource_group
+        except Exception as exc:
+            status_code = _http_status_code(exc)
+            if status_code == 404:
+                # Target RG does not exist in Azure yet (e.g. preview mode before provisioning).
+                # Zero live RG-direct assignments/exemptions exist today; collect subscription/MG scope.
+                resource_group_exists = False
+            elif status_code == 403:
+                mg_info = _parse_mg_scope(
+                    rg_assignments_url, str(exc), subscription_id=subscription_id, default_surface="policyAssignments"
+                )
+                if mg_info is not None:
+                    unresolved_scope_entries.append(
+                        {
+                            "reason": "ancestor_scope_forbidden",
+                            "scope": mg_info["scope"],
+                            "management_group": mg_info["management_group"],
+                            "surface": "policyAssignments",
+                            "resource_id": mg_info["resource_id"],
+                            "http_status": 403,
+                        }
+                    )
+                    assignments_filter = "atExactScope()"
+                    rg_exact = _parallel_list(
+                        az_rest,
+                        {
+                            "rg_assignments": f"{rg_base}/policyAssignments?$filter=atExactScope()&api-version={API_ASSIGNMENTS}",
+                            "sub_assignments": f"{base}/policyAssignments?$filter=atExactScope()&api-version={API_ASSIGNMENTS}",
+                            "exemptions": rg_exemptions_url,
+                            **sub_def_urls,
+                        },
+                    )
+                    seen_ids: set[str] = set()
+                    merged_assignments: list[dict[str, Any]] = []
+                    for item in [*rg_exact["rg_assignments"], *rg_exact["sub_assignments"]]:
+                        item_id = str(item.get("id") or "").lower()
+                        if item_id and item_id in seen_ids:
+                            continue
+                        if item_id:
+                            seen_ids.add(item_id)
+                        merged_assignments.append(item)
+                    primary = {
+                        "assignments": merged_assignments,
+                        "exemptions": rg_exact["exemptions"],
+                        "sub_defs": rg_exact["sub_defs"],
+                        "sub_sets": rg_exact["sub_sets"],
+                    }
+                    resource_group_exists = True
+                    self_check_rg = None
+                else:
+                    rg_scope = f"/subscriptions/{subscription_id}/resourceGroups/{resource_group}"
+                    unresolved_scope_entries.append(
+                        {
+                            "reason": "resource_group_scope_forbidden",
+                            "scope": rg_scope,
+                            "surface": "policyAssignments",
+                            "resource_id": rg_scope,
+                            "http_status": 403,
+                        }
+                    )
+            else:
+                raise
+
+    if primary is None:
+        try:
+            primary = _parallel_list(az_rest, {"assignments": assignments_url, **sub_list_urls})
+        except Exception as exc:
+            mg_info = (
+                _parse_mg_scope(assignments_url, str(exc), subscription_id=subscription_id, default_surface="policyAssignments")
+                if _http_status_code(exc) == 403
+                else None
+            )
+            if mg_info is None:
+                raise
+            unresolved_scope_entries.append(
+                {
+                    "reason": "ancestor_scope_forbidden",
+                    "scope": mg_info["scope"],
+                    "management_group": mg_info["management_group"],
+                    "surface": "policyAssignments",
+                    "resource_id": mg_info["resource_id"],
+                    "http_status": 403,
+                }
+            )
+            assignments_filter = "atExactScope()"
+            primary = _parallel_list(
+                az_rest,
+                {
+                    "assignments": f"{base}/policyAssignments?$filter={assignments_filter}&api-version={API_ASSIGNMENTS}",
+                    **sub_list_urls,
+                },
+            )
+    assignments = primary["assignments"]
 
     raw_assignments = list(assignments)
     assignments = list(raw_assignments)
@@ -1458,7 +1548,14 @@ def discover(
             ) or "Uncategorized"
 
             exemption_candidates = exemption_map.get(assignment_id, [])
-            exemption = _covering_exemption(exemption_candidates, subscription_id, scope, member_ref_id, evaluated_at)
+            exemption = _covering_exemption(
+                exemption_candidates,
+                subscription_id,
+                scope,
+                member_ref_id,
+                evaluated_at,
+                resource_group=resource_group,
+            )
 
             identity_only = _is_caller_identity_only(defn) if eff in BLOCKER_EFFECTS else False
             classification = _classify(eff, identity_only=identity_only)
@@ -1540,14 +1637,23 @@ def discover(
         len(raw_assignments),
         raw_assignments,
         scope_filter=assignments_filter,
+        resource_group=self_check_rg,
     )
     if not self_check_ok:
         unresolved_scope_entries.append(
             {
                 "reason": "assignment_inventory_drift",
-                "scope": f"/subscriptions/{subscription_id}",
+                "scope": (
+                    f"/subscriptions/{subscription_id}/resourceGroups/{self_check_rg}"
+                    if self_check_rg
+                    else f"/subscriptions/{subscription_id}"
+                ),
                 "surface": "policyAssignments",
-                "resource_id": f"/subscriptions/{subscription_id}",
+                "resource_id": (
+                    f"/subscriptions/{subscription_id}/resourceGroups/{self_check_rg}"
+                    if self_check_rg
+                    else f"/subscriptions/{subscription_id}"
+                ),
             }
         )
         print(
@@ -1582,7 +1688,38 @@ def discover(
         discovery_status=discovery_status,
         source="live",
         unresolved_scopes=unresolved_scopes or None,
+        resource_group=resource_group,
+        resource_group_exists=resource_group_exists,
     )
+
+    rg_scope_count = sum(
+        1 for a in kept_assignments if "/resourcegroups/" in (a.get("properties", {}).get("scope") or "").lower()
+    )
+    discovery_summary: dict[str, Any] = {
+        "assignment_total": len(assignments),
+        "assignment_kept": len(kept_assignments),
+        "defender_auto_filtered": len(filtered_defender),
+        "subscription_scope_count": sum(
+            1
+            for a in kept_assignments
+            if "/providers/microsoft.management/" not in (a.get("properties", {}).get("scope") or "").lower()
+            and "/resourcegroups/" not in (a.get("properties", {}).get("scope") or "").lower()
+        ),
+        "management_group_inherited_count": sum(
+            1 for a in kept_assignments if "/providers/microsoft.management/" in (a.get("properties", {}).get("scope") or "").lower()
+        ),
+        "blocker_count": blockers,
+        "caller_identity_count": caller_identity,
+        "auto_remediate_count": auto_remediate,
+        "informational_count": sum(
+            1 for f in findings if f["classification"] == "informational"
+        ),
+        "audit_count": audit_count,
+        "disabled_count": disabled_count,
+        "exempted_count": exempted,
+    }
+    if resource_group is not None:
+        discovery_summary["resource_group_scope_count"] = rg_scope_count
 
     envelope = {
         "schema_version": "governance-constraints-v1",
@@ -1594,26 +1731,7 @@ def discover(
         "discovery_status": discovery_status,
         "discovery_metadata": discovery_metadata,
         "unresolved_scopes": unresolved_scopes,
-        "discovery_summary": {
-            "assignment_total": len(assignments),
-            "assignment_kept": len(kept_assignments),
-            "defender_auto_filtered": len(filtered_defender),
-            "subscription_scope_count": sum(
-                1 for a in kept_assignments if "/providers/microsoft.management/" not in (a.get("properties", {}).get("scope") or "").lower()
-            ),
-            "management_group_inherited_count": sum(
-                1 for a in kept_assignments if "/providers/microsoft.management/" in (a.get("properties", {}).get("scope") or "").lower()
-            ),
-            "blocker_count": blockers,
-            "caller_identity_count": caller_identity,
-            "auto_remediate_count": auto_remediate,
-            "informational_count": sum(
-                1 for f in findings if f["classification"] == "informational"
-            ),
-            "audit_count": audit_count,
-            "disabled_count": disabled_count,
-            "exempted_count": exempted,
-        },
+        "discovery_summary": discovery_summary,
         "assignment_inventory": assignment_inventory,
         "findings": findings,
         # Fix E: canonical aliases so the agent never needs to reshape JSON.
@@ -1719,6 +1837,7 @@ def _cache_is_fresh(cached: dict[str, Any], now: datetime | None = None) -> bool
     if discovered_at.tzinfo is None:
         return False
     evaluated_at = now or datetime.now(UTC)
+    cached_rg = (metadata.get("scope") or {}).get("resource_group") if isinstance(metadata.get("scope"), dict) else None
     for finding in cached.get("findings") or []:
         exemption = finding.get("exemption")
         if exemption is not None:
@@ -1726,6 +1845,7 @@ def _cache_is_fresh(cached: dict[str, Any], now: datetime | None = None) -> bool
                 covering = _covering_exemption(
                     [exemption], cached.get("subscription_id", ""), finding.get("scope", ""),
                     finding.get("policy_definition_reference_id"), evaluated_at,
+                    resource_group=cached_rg if isinstance(cached_rg, str) else None,
                 )
             except (KeyError, TypeError, AttributeError):
                 return False
@@ -1743,6 +1863,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--subscription", default="default")
+    parser.add_argument(
+        "--resource-group",
+        default=None,
+        help="Optional target resource group name to include RG child-scope assignments and exemptions.",
+    )
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--validate-only", action="store_true", help="Validate the exact saved full-coverage snapshot offline")
     parser.add_argument(
@@ -1769,6 +1894,17 @@ def main(argv: list[str] | None = None) -> int:
         "Aggregate counts are always recorded in discovery_summary regardless.",
     )
     args = parser.parse_args(argv)
+    target_rg = (args.resource_group or "").strip() or None
+    if target_rg and any(ch in target_rg for ch in "/\\?#"):
+        _emit_status({"status": "FAILED", "error": "invalid-resource-group", "detail": target_rg})
+        return 2
+
+    def _rg_scope_matches(cached_env: dict[str, Any]) -> bool:
+        scope_meta = (cached_env.get("discovery_metadata") or {}).get("scope") or {}
+        cached_rg = scope_meta.get("resource_group")
+        if target_rg is None:
+            return cached_rg is None
+        return isinstance(cached_rg, str) and cached_rg.lower() == target_rg.lower()
 
     out_path = Path(args.out)
     if args.refresh and not args.retain_rule_evidence and out_path.exists():
@@ -1812,6 +1948,7 @@ def main(argv: list[str] | None = None) -> int:
             and cached.get("discovery_options") == {"include_defender_auto": True}
             and _cache_is_fresh(cached)
             and cached.get("discovery_metadata", {}).get("scope", {}).get("subscription_id", "").lower() == args.subscription.lower()
+            and _rg_scope_matches(cached)
             and cached.get("discovery_metadata", {}).get("completeness_signature") == _completeness_signature(cached.get("findings", []))
             and (not args.retain_rule_evidence and "rule_evidence" not in cached or not rule_evidence_errors(cached))
         )
@@ -1853,6 +1990,8 @@ def main(argv: list[str] | None = None) -> int:
                 _emit_status({"status": "FAILED", "error": "policy-rule-evidence-cache-shape"})
                 return 2
             if isinstance(cached, dict) and (args.retain_rule_evidence or "rule_evidence" in cached):
+                if not _rg_scope_matches(cached):
+                    continue
                 errors = rule_evidence_errors(cached)
                 if args.retain_rule_evidence and (
                     cached.get("project") != args.project
@@ -1884,6 +2023,7 @@ def main(argv: list[str] | None = None) -> int:
                 and isinstance(cached.get("discovery_metadata"), dict)
                 and isinstance(cached["discovery_metadata"].get("scope"), dict)
                 and str(cached["discovery_metadata"]["scope"].get("subscription_id", "")).lower() == sub_id.lower()
+                and _rg_scope_matches(cached)
                 and (
                     cache_source == out_path
                     or cached["discovery_metadata"].get("completeness_signature")
@@ -1946,6 +2086,7 @@ def main(argv: list[str] | None = None) -> int:
             include_defender_auto=args.include_defender_auto,
             verbose=args.verbose,
             retain_rule_evidence=args.retain_rule_evidence,
+            resource_group=target_rg,
         )
     except subprocess.CalledProcessError as e:
         _emit_status(
@@ -1992,6 +2133,10 @@ def main(argv: list[str] | None = None) -> int:
         "exempted": summary["exempted_count"],
         "out_path": str(out_path),
     }
+    if target_rg is not None:
+        scope_meta = envelope.get("discovery_metadata", {}).get("scope", {})
+        status["resource_group"] = target_rg
+        status["resource_group_exists"] = scope_meta.get("resource_group_exists")
     if envelope.get("unresolved_scopes"):
         status["unresolved_scopes"] = envelope["unresolved_scopes"]
     _emit_status(status)
