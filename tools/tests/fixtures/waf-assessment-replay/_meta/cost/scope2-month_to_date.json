@@ -1,0 +1,78 @@
+{
+  "source": "azure-cost-management",
+  "collected_at": "2026-11-11T15:33:44.382Z",
+  "request": {
+    "id": "scope2-month_to_date",
+    "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+    "operation": "query",
+    "period": {
+      "id": "month_to_date",
+      "kind": "month_to_date",
+      "from": "2026-11-01T00:00:00.000Z",
+      "to": "2026-11-11T15:13:51.244Z"
+    },
+    "cost_type": "ActualCost",
+    "metric": "PreTaxCost",
+    "granularity": "Daily",
+    "group_by": [
+      "ServiceName",
+      "ResourceId"
+    ]
+  },
+  "pages": [
+    {
+      "request_path": "/subscriptions/00000000-0000-4000-8000-000000000002/providers/Microsoft.CostManagement/query?api-version=2023-11-01",
+      "status_code": 200,
+      "body": {
+        "properties": {
+          "columns": [
+            {
+              "name": "PreTaxCost",
+              "type": "Number"
+            },
+            {
+              "name": "UsageDate",
+              "type": "Number"
+            },
+            {
+              "name": "ServiceName",
+              "type": "String"
+            },
+            {
+              "name": "ResourceId",
+              "type": "String"
+            },
+            {
+              "name": "Currency",
+              "type": "String"
+            }
+          ],
+          "rows": [
+            [
+              2.136,
+              20261101,
+              "Azure App Service",
+              "/subscriptions/00000000-0000-4000-8000-000000000002/resourcegroups/rg-university-cijshn/providers/microsoft.web/serverfarms/asp-university-cijshn",
+              "USD"
+            ],
+            [
+              0.0,
+              20261101,
+              "Azure App Service",
+              "/subscriptions/00000000-0000-4000-8000-000000000002/resourcegroups/rg-university-cijshn/providers/microsoft.web/sites/app-university-cijshn",
+              "USD"
+            ],
+            [
+              6.96,
+              20261101,
+              "Azure Bastion",
+              "/subscriptions/00000000-0000-4000-8000-000000000002/resourcegroups/rg-datacenter/providers/microsoft.network/bastionhosts/bas-datacenter",
+              "USD"
+            ]
+          ],
+          "nextLink": null
+        }
+      }
+    }
+  ]
+}

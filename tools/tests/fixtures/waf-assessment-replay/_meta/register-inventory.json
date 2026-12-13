@@ -1,0 +1,1905 @@
+{
+  "collected_at": "2026-11-11T15:33:50.871Z",
+  "source_sha256": "55df340d70b037397384a26fd0670f8b7ec39846c1a3223397d636efc303a2ce",
+  "resources": [
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/Default-ActivityLogAlerts/providers/Microsoft.Insights/actiongroups/AGOwner",
+      "name": "AGOwner",
+      "type": "microsoft.insights/actiongroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/0",
+      "source_locator": "/inventories/0/resources/0"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/McapsGovernance/providers/Microsoft.OperationalInsights/workspaces/mcaps43958dfcfafba699c850-la",
+      "name": "mcaps43958dfcfafba699c850-la",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/1",
+      "source_locator": "/inventories/0/resources/1"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/McapsGovernance/providers/Microsoft.Storage/storageAccounts/mcaps8dfcfafba699c850",
+      "name": "mcaps8dfcfafba699c850",
+      "type": "microsoft.storage/storageaccounts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/2",
+      "source_locator": "/inventories/0/resources/2"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/NetworkWatcherRG/providers/Microsoft.Network/networkWatchers/NetworkWatcher_swedencentral",
+      "name": "NetworkWatcher_swedencentral",
+      "type": "microsoft.network/networkwatchers",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/3",
+      "source_locator": "/inventories/0/resources/3"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/mcapsgovernance/providers/Microsoft.EventGrid/systemTopics/mcaps8dfcfafba699c850-00000000-0000-4000-8000-000000000101",
+      "name": "mcaps8dfcfafba699c850-00000000-0000-4000-8000-000000000101",
+      "type": "microsoft.eventgrid/systemtopics",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/4",
+      "source_locator": "/inventories/0/resources/4"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-apexe2e-prereq-swc/providers/Microsoft.OperationalInsights/workspaces/law-apexe2e-dev-swc",
+      "name": "law-apexe2e-dev-swc",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/5",
+      "source_locator": "/inventories/0/resources/5"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-cicd/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-factory-pipeline",
+      "name": "id-factory-pipeline",
+      "type": "microsoft.managedidentity/userassignedidentities",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/6",
+      "source_locator": "/inventories/0/resources/6"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/azureFirewalls/afw-hub",
+      "name": "afw-hub",
+      "type": "microsoft.network/azurefirewalls",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/7",
+      "source_locator": "/inventories/0/resources/7"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/firewallPolicies/afwp-hub",
+      "name": "afwp-hub",
+      "type": "microsoft.network/firewallpolicies",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/8",
+      "source_locator": "/inventories/0/resources/8"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.azurecr.io",
+      "name": "privatelink.azurecr.io",
+      "type": "microsoft.network/privatednszones",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/9",
+      "source_locator": "/inventories/0/resources/9"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.azurecr.io/virtualNetworkLinks/link-vnet-hub",
+      "name": "link-vnet-hub",
+      "type": "microsoft.network/privatednszones/virtualnetworklinks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/10",
+      "source_locator": "/inventories/0/resources/10"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net",
+      "name": "privatelink.blob.core.windows.net",
+      "type": "microsoft.network/privatednszones",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/11",
+      "source_locator": "/inventories/0/resources/11"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net/virtualNetworkLinks/link-vnet-hub",
+      "name": "link-vnet-hub",
+      "type": "microsoft.network/privatednszones/virtualnetworklinks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/12",
+      "source_locator": "/inventories/0/resources/12"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.servicebus.windows.net",
+      "name": "privatelink.servicebus.windows.net",
+      "type": "microsoft.network/privatednszones",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/13",
+      "source_locator": "/inventories/0/resources/13"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.servicebus.windows.net/virtualNetworkLinks/link-vnet-hub",
+      "name": "link-vnet-hub",
+      "type": "microsoft.network/privatednszones/virtualnetworklinks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/14",
+      "source_locator": "/inventories/0/resources/14"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net",
+      "name": "privatelink.vaultcore.azure.net",
+      "type": "microsoft.network/privatednszones",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/15",
+      "source_locator": "/inventories/0/resources/15"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net/virtualNetworkLinks/link-vnet-hub",
+      "name": "link-vnet-hub",
+      "type": "microsoft.network/privatednszones/virtualnetworklinks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/16",
+      "source_locator": "/inventories/0/resources/16"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/publicIPAddresses/pip-afw-hub",
+      "name": "pip-afw-hub",
+      "type": "microsoft.network/publicipaddresses",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/17",
+      "source_locator": "/inventories/0/resources/17"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-hub/providers/Microsoft.Network/virtualNetworks/vnet-hub",
+      "name": "vnet-hub",
+      "type": "microsoft.network/virtualnetworks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/18",
+      "source_locator": "/inventories/0/resources/18"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-management/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-sqlmi-directory",
+      "name": "id-sqlmi-directory",
+      "type": "microsoft.managedidentity/userassignedidentities",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/19",
+      "source_locator": "/inventories/0/resources/19"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-management/providers/Microsoft.OperationalInsights/workspaces/log-management",
+      "name": "log-management",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/0/resources/20",
+      "source_locator": "/inventories/0/resources/20"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/Default-ActivityLogAlerts/providers/Microsoft.Insights/actiongroups/AGOwner",
+      "name": "AGOwner",
+      "type": "microsoft.insights/actiongroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/0",
+      "source_locator": "/inventories/1/resources/0"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/McapsGovernance/providers/Microsoft.OperationalInsights/workspaces/mcaps40c593acdaf2b1127f8e-la",
+      "name": "mcaps40c593acdaf2b1127f8e-la",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/1",
+      "source_locator": "/inventories/1/resources/1"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/NetworkWatcherRG/providers/Microsoft.Network/networkWatchers/NetworkWatcher_swedencentral",
+      "name": "NetworkWatcher_swedencentral",
+      "type": "microsoft.network/networkwatchers",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/2",
+      "source_locator": "/inventories/1/resources/2"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/disks/disk-data-vm-app01",
+      "name": "disk-data-vm-app01",
+      "type": "microsoft.compute/disks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/3",
+      "source_locator": "/inventories/1/resources/3"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/disks/osdisk-vm-app01",
+      "name": "osdisk-vm-app01",
+      "type": "microsoft.compute/disks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/4",
+      "source_locator": "/inventories/1/resources/4"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/disks/osdisk-vm-dev01",
+      "name": "osdisk-vm-dev01",
+      "type": "microsoft.compute/disks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/5",
+      "source_locator": "/inventories/1/resources/5"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-APP01",
+      "name": "vm-app01",
+      "type": "microsoft.compute/virtualmachines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/6",
+      "source_locator": "/inventories/1/resources/6"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/RG-DATACENTER/providers/Microsoft.Compute/virtualMachines/VM-DEV01",
+      "name": "vm-dev01",
+      "type": "microsoft.compute/virtualmachines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/7",
+      "source_locator": "/inventories/1/resources/7"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01",
+      "name": "vm-app01",
+      "type": "microsoft.azurearcdata/sqlserverinstances",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/8",
+      "source_locator": "/inventories/1/resources/8"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01/Databases/ContosoUniversity",
+      "name": "ContosoUniversity",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/9",
+      "source_locator": "/inventories/1/resources/9"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01/Databases/master",
+      "name": "master",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/10",
+      "source_locator": "/inventories/1/resources/10"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01/Databases/model",
+      "name": "model",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/11",
+      "source_locator": "/inventories/1/resources/11"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01/Databases/msdb",
+      "name": "msdb",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/12",
+      "source_locator": "/inventories/1/resources/12"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01/Databases/tempdb",
+      "name": "tempdb",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/13",
+      "source_locator": "/inventories/1/resources/13"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01_MSAS16_MSSQLSERVER",
+      "name": "vm-app01_MSAS16_MSSQLSERVER",
+      "type": "microsoft.azurearcdata/sqlserverinstances",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/14",
+      "source_locator": "/inventories/1/resources/14"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.AzureArcData/SqlServerInstances/vm-app01_SSIS_2022",
+      "name": "vm-app01_SSIS_2022",
+      "type": "microsoft.azurearcdata/sqlserverinstances",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/15",
+      "source_locator": "/inventories/1/resources/15"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-00-admin-password",
+      "name": "app-00-admin-password",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/16",
+      "source_locator": "/inventories/1/resources/16"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-01-data-disk",
+      "name": "app-01-data-disk",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/17",
+      "source_locator": "/inventories/1/resources/17"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-02-sql-server",
+      "name": "app-02-sql-server",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/18",
+      "source_locator": "/inventories/1/resources/18"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-03-database",
+      "name": "app-03-database",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/19",
+      "source_locator": "/inventories/1/resources/19"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-04-web-features",
+      "name": "app-04-web-features",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/20",
+      "source_locator": "/inventories/1/resources/20"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-05-legacy-site",
+      "name": "app-05-legacy-site",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/21",
+      "source_locator": "/inventories/1/resources/21"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-06-perf-kit",
+      "name": "app-06-perf-kit",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/22",
+      "source_locator": "/inventories/1/resources/22"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/app-07-arc-prep",
+      "name": "app-07-arc-prep",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/23",
+      "source_locator": "/inventories/1/resources/23"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-app01/runCommands/arc-onboard",
+      "name": "arc-onboard",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/24",
+      "source_locator": "/inventories/1/resources/24"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-dev01/extensions/AzurePolicyforWindows",
+      "name": "AzurePolicyforWindows",
+      "type": "microsoft.compute/virtualmachines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/25",
+      "source_locator": "/inventories/1/resources/25"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-dev01/runCommands/dev-00-admin-password",
+      "name": "dev-00-admin-password",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/26",
+      "source_locator": "/inventories/1/resources/26"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-dev01/runCommands/dev-01-tools",
+      "name": "dev-01-tools",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/27",
+      "source_locator": "/inventories/1/resources/27"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-dev01/runCommands/dev-02-build-tools",
+      "name": "dev-02-build-tools",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/28",
+      "source_locator": "/inventories/1/resources/28"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-dev01/runCommands/dev-03-ssms",
+      "name": "dev-03-ssms",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/29",
+      "source_locator": "/inventories/1/resources/29"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-dev01/runCommands/dev-04-first-logon",
+      "name": "dev-04-first-logon",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/30",
+      "source_locator": "/inventories/1/resources/30"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Compute/virtualMachines/vm-dev01/runCommands/dev-05-versions",
+      "name": "dev-05-versions",
+      "type": "microsoft.compute/virtualmachines/runcommands",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/31",
+      "source_locator": "/inventories/1/resources/31"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.HybridCompute/machines/vm-app01",
+      "name": "vm-app01",
+      "type": "microsoft.hybridcompute/machines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/32",
+      "source_locator": "/inventories/1/resources/32"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.HybridCompute/machines/vm-app01/extensions/MDE.Windows",
+      "name": "MDE.Windows",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/33",
+      "source_locator": "/inventories/1/resources/33"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.HybridCompute/machines/vm-app01/extensions/MicrosoftDefenderForSQL",
+      "name": "MicrosoftDefenderForSQL",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/34",
+      "source_locator": "/inventories/1/resources/34"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.HybridCompute/machines/vm-app01/extensions/WindowsAgent.SqlServer",
+      "name": "WindowsAgent.SqlServer",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/35",
+      "source_locator": "/inventories/1/resources/35"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/bastionHosts/bas-datacenter",
+      "name": "bas-datacenter",
+      "type": "microsoft.network/bastionhosts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/36",
+      "source_locator": "/inventories/1/resources/36"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/natGateways/nat-datacenter",
+      "name": "nat-datacenter",
+      "type": "microsoft.network/natgateways",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/37",
+      "source_locator": "/inventories/1/resources/37"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/networkInterfaces/nic-vm-app01",
+      "name": "nic-vm-app01",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/38",
+      "source_locator": "/inventories/1/resources/38"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/networkInterfaces/nic-vm-dev01",
+      "name": "nic-vm-dev01",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/39",
+      "source_locator": "/inventories/1/resources/39"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/networkSecurityGroups/nsg-servers",
+      "name": "nsg-servers",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/40",
+      "source_locator": "/inventories/1/resources/40"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/networkSecurityGroups/vnet-datacenter-AzureBastionSubnet-nsg-swedencentral",
+      "name": "vnet-datacenter-AzureBastionSubnet-nsg-swedencentral",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/41",
+      "source_locator": "/inventories/1/resources/41"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/publicIPAddresses/pip-bas-datacenter",
+      "name": "pip-bas-datacenter",
+      "type": "microsoft.network/publicipaddresses",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/42",
+      "source_locator": "/inventories/1/resources/42"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/publicIPAddresses/pip-nat-datacenter",
+      "name": "pip-nat-datacenter",
+      "type": "microsoft.network/publicipaddresses",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/43",
+      "source_locator": "/inventories/1/resources/43"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/routeTables/rt-servers",
+      "name": "rt-servers",
+      "type": "microsoft.network/routetables",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/44",
+      "source_locator": "/inventories/1/resources/44"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-datacenter/providers/Microsoft.Network/virtualNetworks/vnet-datacenter",
+      "name": "vnet-datacenter",
+      "type": "microsoft.network/virtualnetworks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/45",
+      "source_locator": "/inventories/1/resources/45"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/networkIntentPolicies/mi_default_6c3ed7eb-dad0-4d6e-9f58-681aba416a1f_10-20-1-128-26",
+      "name": "mi_default_6c3ed7eb-dad0-4d6e-9f58-681aba416a1f_10-20-1-128-26",
+      "type": "microsoft.network/networkintentpolicies",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/46",
+      "source_locator": "/inventories/1/resources/46"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/networkSecurityGroups/nsg-sqlmi",
+      "name": "nsg-sqlmi",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/47",
+      "source_locator": "/inventories/1/resources/47"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/networkSecurityGroups/vnet-spoke-snet-app-nsg-swedencentral",
+      "name": "vnet-spoke-snet-app-nsg-swedencentral",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/48",
+      "source_locator": "/inventories/1/resources/48"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/networkSecurityGroups/vnet-spoke-snet-pe-nsg-swedencentral",
+      "name": "vnet-spoke-snet-pe-nsg-swedencentral",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/49",
+      "source_locator": "/inventories/1/resources/49"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/routeTables/rt-app",
+      "name": "rt-app",
+      "type": "microsoft.network/routetables",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/50",
+      "source_locator": "/inventories/1/resources/50"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/routeTables/rt-pe",
+      "name": "rt-pe",
+      "type": "microsoft.network/routetables",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/51",
+      "source_locator": "/inventories/1/resources/51"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/routeTables/rt-sqlmi",
+      "name": "rt-sqlmi",
+      "type": "microsoft.network/routetables",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/52",
+      "source_locator": "/inventories/1/resources/52"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/serviceEndpointPolicies/_e41f87a2_mi_aaea0fdf-f634-4b1d-8642-43fcc19a7ab3",
+      "name": "_e41f87a2_mi_aaea0fdf-f634-4b1d-8642-43fcc19a7ab3",
+      "type": "microsoft.network/serviceendpointpolicies",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/53",
+      "source_locator": "/inventories/1/resources/53"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Network/virtualNetworks/vnet-spoke",
+      "name": "vnet-spoke",
+      "type": "microsoft.network/virtualnetworks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/54",
+      "source_locator": "/inventories/1/resources/54"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-spoke/providers/Microsoft.Sql/virtualClusters/VirtualClusterde3ac600-c167-4b2a-85be-6f5f7fa924f4",
+      "name": "VirtualClusterde3ac600-c167-4b2a-85be-6f5f7fa924f4",
+      "type": "microsoft.sql/virtualclusters",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/55",
+      "source_locator": "/inventories/1/resources/55"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.ContainerRegistry/registries/cruniversitycijshn",
+      "name": "cruniversitycijshn",
+      "type": "microsoft.containerregistry/registries",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/56",
+      "source_locator": "/inventories/1/resources/56"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.EventGrid/systemTopics/stuniversitycijshn-00000000-0000-4000-8000-000000000102",
+      "name": "stuniversitycijshn-00000000-0000-4000-8000-000000000102",
+      "type": "microsoft.eventgrid/systemtopics",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/57",
+      "source_locator": "/inventories/1/resources/57"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Insights/components/appi-university-cijshn",
+      "name": "appi-university-cijshn",
+      "type": "microsoft.insights/components",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/58",
+      "source_locator": "/inventories/1/resources/58"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.KeyVault/vaults/kv-university-cijshn",
+      "name": "kv-university-cijshn",
+      "type": "microsoft.keyvault/vaults",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/59",
+      "source_locator": "/inventories/1/resources/59"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-university-cijshn",
+      "name": "id-university-cijshn",
+      "type": "microsoft.managedidentity/userassignedidentities",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/60",
+      "source_locator": "/inventories/1/resources/60"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/networkInterfaces/nic-pe-acr-university-cijshn",
+      "name": "nic-pe-acr-university-cijshn",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/61",
+      "source_locator": "/inventories/1/resources/61"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/networkInterfaces/nic-pe-blob-university-cijshn",
+      "name": "nic-pe-blob-university-cijshn",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/62",
+      "source_locator": "/inventories/1/resources/62"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/networkInterfaces/nic-pe-kv-university-cijshn",
+      "name": "nic-pe-kv-university-cijshn",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/63",
+      "source_locator": "/inventories/1/resources/63"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/networkInterfaces/nic-pe-sbns-university-cijshn",
+      "name": "nic-pe-sbns-university-cijshn",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/64",
+      "source_locator": "/inventories/1/resources/64"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-acr-university-cijshn",
+      "name": "pe-acr-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/65",
+      "source_locator": "/inventories/1/resources/65"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-blob-university-cijshn",
+      "name": "pe-blob-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/66",
+      "source_locator": "/inventories/1/resources/66"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-kv-university-cijshn",
+      "name": "pe-kv-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/67",
+      "source_locator": "/inventories/1/resources/67"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Network/privateEndpoints/pe-sbns-university-cijshn",
+      "name": "pe-sbns-university-cijshn",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/68",
+      "source_locator": "/inventories/1/resources/68"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.ServiceBus/namespaces/sbns-university-cijshn",
+      "name": "sbns-university-cijshn",
+      "type": "microsoft.servicebus/namespaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/69",
+      "source_locator": "/inventories/1/resources/69"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Sql/managedInstances/sqlmi-university-cijshn",
+      "name": "sqlmi-university-cijshn",
+      "type": "microsoft.sql/managedinstances",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/70",
+      "source_locator": "/inventories/1/resources/70"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Storage/storageAccounts/stuniversitycijshn",
+      "name": "stuniversitycijshn",
+      "type": "microsoft.storage/storageaccounts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/71",
+      "source_locator": "/inventories/1/resources/71"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/serverFarms/asp-university-cijshn",
+      "name": "asp-university-cijshn",
+      "type": "microsoft.web/serverfarms",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/72",
+      "source_locator": "/inventories/1/resources/72"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/Microsoft.Web/sites/app-university-cijshn",
+      "name": "app-university-cijshn",
+      "type": "microsoft.web/sites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/73",
+      "source_locator": "/inventories/1/resources/73"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-university-cijshn/providers/microsoft.insights/actiongroups/Application Insights Smart Detection",
+      "name": "Application Insights Smart Detection",
+      "type": "microsoft.insights/actiongroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/1/resources/74",
+      "source_locator": "/inventories/1/resources/74"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/Default-ActivityLogAlerts/providers/Microsoft.Insights/actiongroups/AGOwner",
+      "name": "AGOwner",
+      "type": "microsoft.insights/actiongroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/0",
+      "source_locator": "/inventories/2/resources/0"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/McapsGovernance/providers/Microsoft.OperationalInsights/workspaces/mcaps4cba84957b3564a46284-la",
+      "name": "mcaps4cba84957b3564a46284-la",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/1",
+      "source_locator": "/inventories/2/resources/1"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/McapsGovernance/providers/Microsoft.Storage/storageAccounts/mcaps84957b3564a46284",
+      "name": "mcaps84957b3564a46284",
+      "type": "microsoft.storage/storageaccounts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/2",
+      "source_locator": "/inventories/2/resources/2"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/NetworkWatcherRG/providers/Microsoft.Network/networkWatchers/NetworkWatcher_swedencentral",
+      "name": "NetworkWatcher_swedencentral",
+      "type": "microsoft.network/networkwatchers",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/3",
+      "source_locator": "/inventories/2/resources/3"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/RG-ARCBOX-SWC01/providers/Microsoft.Compute/disks/ArcBox-Client-OSDisk",
+      "name": "ArcBox-Client-OSDisk",
+      "type": "microsoft.compute/disks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/4",
+      "source_locator": "/inventories/2/resources/4"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/RG-ARCBOX-SWC01/providers/Microsoft.Compute/disks/ArcBox-Client-VMsDisk",
+      "name": "ArcBox-Client-VMsDisk",
+      "type": "microsoft.compute/disks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/5",
+      "source_locator": "/inventories/2/resources/5"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/RG-ARCBOX-SWC01/providers/Microsoft.Compute/virtualMachines/ARCBOX-CLIENT",
+      "name": "ArcBox-Client",
+      "type": "microsoft.compute/virtualmachines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/6",
+      "source_locator": "/inventories/2/resources/6"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/RG-ARCBOX-SWC01/providers/Microsoft.Compute/virtualMachines/ArcBox-Client/extensions/MDE.Windows",
+      "name": "MDE.Windows",
+      "type": "microsoft.compute/virtualmachines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/7",
+      "source_locator": "/inventories/2/resources/7"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/mcapsgovernance/providers/Microsoft.EventGrid/systemTopics/mcaps84957b3564a46284-00000000-0000-4000-8000-000000000103",
+      "name": "mcaps84957b3564a46284-00000000-0000-4000-8000-000000000103",
+      "type": "microsoft.eventgrid/systemtopics",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/8",
+      "source_locator": "/inventories/2/resources/8"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL",
+      "name": "ArcBox-SQL",
+      "type": "microsoft.azurearcdata/sqlserverinstances",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/9",
+      "source_locator": "/inventories/2/resources/9"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL/Databases/AdventureWorksLT2022",
+      "name": "AdventureWorksLT2022",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/10",
+      "source_locator": "/inventories/2/resources/10"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL/Databases/ArchiveDB",
+      "name": "ArchiveDB",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/11",
+      "source_locator": "/inventories/2/resources/11"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL/Databases/master",
+      "name": "master",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/12",
+      "source_locator": "/inventories/2/resources/12"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL/Databases/model",
+      "name": "model",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/13",
+      "source_locator": "/inventories/2/resources/13"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL/Databases/msdb",
+      "name": "msdb",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/14",
+      "source_locator": "/inventories/2/resources/14"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL/Databases/tempdb",
+      "name": "tempdb",
+      "type": "microsoft.azurearcdata/sqlserverinstances/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/15",
+      "source_locator": "/inventories/2/resources/15"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.AzureArcData/SqlServerInstances/ArcBox-SQL_SSIS_2022",
+      "name": "ArcBox-SQL_SSIS_2022",
+      "type": "microsoft.azurearcdata/sqlserverinstances",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/16",
+      "source_locator": "/inventories/2/resources/16"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Compute/virtualMachines/ArcBox-Client/extensions/Bootstrap",
+      "name": "Bootstrap",
+      "type": "microsoft.compute/virtualmachines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/17",
+      "source_locator": "/inventories/2/resources/17"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.DevTestLab/schedules/shutdown-computevm-ArcBox-Client",
+      "name": "shutdown-computevm-ArcBox-Client",
+      "type": "microsoft.devtestlab/schedules",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/18",
+      "source_locator": "/inventories/2/resources/18"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.EventGrid/systemTopics/arcbox4dz6ulafwam6w-00000000-0000-4000-8000-000000000104",
+      "name": "arcbox4dz6ulafwam6w-00000000-0000-4000-8000-000000000104",
+      "type": "microsoft.eventgrid/systemtopics",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/19",
+      "source_locator": "/inventories/2/resources/19"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-SQL",
+      "name": "ArcBox-SQL",
+      "type": "microsoft.hybridcompute/machines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/20",
+      "source_locator": "/inventories/2/resources/20"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-SQL/extensions/AzureMonitorWindowsAgent",
+      "name": "AzureMonitorWindowsAgent",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/21",
+      "source_locator": "/inventories/2/resources/21"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-SQL/extensions/DependencyAgentWindows",
+      "name": "DependencyAgentWindows",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/22",
+      "source_locator": "/inventories/2/resources/22"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-SQL/extensions/MDE.Windows",
+      "name": "MDE.Windows",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/23",
+      "source_locator": "/inventories/2/resources/23"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-SQL/extensions/MicrosoftDefenderForSQL",
+      "name": "MicrosoftDefenderForSQL",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/24",
+      "source_locator": "/inventories/2/resources/24"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-SQL/extensions/WindowsAgent.SqlServer",
+      "name": "WindowsAgent.SqlServer",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/25",
+      "source_locator": "/inventories/2/resources/25"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-SQL/extensions/WindowsPatchExtension",
+      "name": "WindowsPatchExtension",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/26",
+      "source_locator": "/inventories/2/resources/26"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K22",
+      "name": "ArcBox-Win2K22",
+      "type": "microsoft.hybridcompute/machines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/27",
+      "source_locator": "/inventories/2/resources/27"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K22/extensions/AzureMonitorWindowsAgent",
+      "name": "AzureMonitorWindowsAgent",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/28",
+      "source_locator": "/inventories/2/resources/28"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K22/extensions/DependencyAgentWindows",
+      "name": "DependencyAgentWindows",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/29",
+      "source_locator": "/inventories/2/resources/29"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K22/extensions/MDE.Windows",
+      "name": "MDE.Windows",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/30",
+      "source_locator": "/inventories/2/resources/30"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K22/extensions/WindowsPatchExtension",
+      "name": "WindowsPatchExtension",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/31",
+      "source_locator": "/inventories/2/resources/31"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K25",
+      "name": "ArcBox-Win2K25",
+      "type": "microsoft.hybridcompute/machines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/32",
+      "source_locator": "/inventories/2/resources/32"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K25/extensions/AzureMonitorWindowsAgent",
+      "name": "AzureMonitorWindowsAgent",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/33",
+      "source_locator": "/inventories/2/resources/33"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K25/extensions/DependencyAgentWindows",
+      "name": "DependencyAgentWindows",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/34",
+      "source_locator": "/inventories/2/resources/34"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K25/extensions/MDE.Windows",
+      "name": "MDE.Windows",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/35",
+      "source_locator": "/inventories/2/resources/35"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/ArcBox-Win2K25/extensions/WindowsPatchExtension",
+      "name": "WindowsPatchExtension",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/36",
+      "source_locator": "/inventories/2/resources/36"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-01",
+      "name": "Arcbox-Ubuntu-01",
+      "type": "microsoft.hybridcompute/machines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/37",
+      "source_locator": "/inventories/2/resources/37"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-01/extensions/AzureMonitorLinuxAgent",
+      "name": "AzureMonitorLinuxAgent",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/38",
+      "source_locator": "/inventories/2/resources/38"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-01/extensions/LinuxPatchExtension",
+      "name": "LinuxPatchExtension",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/39",
+      "source_locator": "/inventories/2/resources/39"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-01/extensions/MDE.Linux",
+      "name": "MDE.Linux",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/40",
+      "source_locator": "/inventories/2/resources/40"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-02",
+      "name": "Arcbox-Ubuntu-02",
+      "type": "microsoft.hybridcompute/machines",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/41",
+      "source_locator": "/inventories/2/resources/41"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-02/extensions/AzureMonitorLinuxAgent",
+      "name": "AzureMonitorLinuxAgent",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/42",
+      "source_locator": "/inventories/2/resources/42"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-02/extensions/LinuxPatchExtension",
+      "name": "LinuxPatchExtension",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/43",
+      "source_locator": "/inventories/2/resources/43"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.HybridCompute/machines/Arcbox-Ubuntu-02/extensions/MDE.Linux",
+      "name": "MDE.Linux",
+      "type": "microsoft.hybridcompute/machines/extensions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/44",
+      "source_locator": "/inventories/2/resources/44"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Insights/dataCollectionEndpoints/sqlbpa-ArcBox-SQL4dz6ulafwam6w-dce",
+      "name": "sqlbpa-ArcBox-SQL4dz6ulafwam6w-dce",
+      "type": "microsoft.insights/datacollectionendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/45",
+      "source_locator": "/inventories/2/resources/45"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Insights/dataCollectionRules/Jumpstart-DefenderForSQL-DCR",
+      "name": "Jumpstart-DefenderForSQL-DCR",
+      "type": "microsoft.insights/datacollectionrules",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/46",
+      "source_locator": "/inventories/2/resources/46"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Insights/dataCollectionRules/MSVMI-ama-vmi-default-dcr",
+      "name": "MSVMI-ama-vmi-default-dcr",
+      "type": "microsoft.insights/datacollectionrules",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/47",
+      "source_locator": "/inventories/2/resources/47"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Insights/dataCollectionRules/sqlbpa-ArcBox-SQL-4dz6ulafwam6w-dcr",
+      "name": "sqlbpa-ArcBox-SQL-4dz6ulafwam6w-dcr",
+      "type": "microsoft.insights/datacollectionrules",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/48",
+      "source_locator": "/inventories/2/resources/48"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.KeyVault/vaults/arcbox4dz6ulafwam6w",
+      "name": "arcbox4dz6ulafwam6w",
+      "type": "microsoft.keyvault/vaults",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/49",
+      "source_locator": "/inventories/2/resources/49"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Network/bastionHosts/ArcBox-Bastion",
+      "name": "ArcBox-Bastion",
+      "type": "microsoft.network/bastionhosts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/50",
+      "source_locator": "/inventories/2/resources/50"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Network/networkInterfaces/ArcBox-Client-NIC",
+      "name": "ArcBox-Client-NIC",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/51",
+      "source_locator": "/inventories/2/resources/51"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Network/networkSecurityGroups/ArcBox-Bastion-NSG",
+      "name": "ArcBox-Bastion-NSG",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/52",
+      "source_locator": "/inventories/2/resources/52"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Network/networkSecurityGroups/ArcBox-NSG",
+      "name": "ArcBox-NSG",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/53",
+      "source_locator": "/inventories/2/resources/53"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Network/publicIPAddresses/ArcBox-Bastion-PIP",
+      "name": "ArcBox-Bastion-PIP",
+      "type": "microsoft.network/publicipaddresses",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/54",
+      "source_locator": "/inventories/2/resources/54"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Network/virtualNetworks/ArcBox-VNet",
+      "name": "ArcBox-VNet",
+      "type": "microsoft.network/virtualnetworks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/55",
+      "source_locator": "/inventories/2/resources/55"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.OperationalInsights/workspaces/ArcBox-la",
+      "name": "ArcBox-la",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/56",
+      "source_locator": "/inventories/2/resources/56"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.OperationsManagement/solutions/SQLAdvancedThreatProtection(ArcBox-la)",
+      "name": "SQLAdvancedThreatProtection(ArcBox-la)",
+      "type": "microsoft.operationsmanagement/solutions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/57",
+      "source_locator": "/inventories/2/resources/57"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.OperationsManagement/solutions/SQLVulnerabilityAssessment(ArcBox-la)",
+      "name": "SQLVulnerabilityAssessment(ArcBox-la)",
+      "type": "microsoft.operationsmanagement/solutions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/58",
+      "source_locator": "/inventories/2/resources/58"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.OperationsManagement/solutions/Security(ArcBox-la)",
+      "name": "Security(ArcBox-la)",
+      "type": "microsoft.operationsmanagement/solutions",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/59",
+      "source_locator": "/inventories/2/resources/59"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/Microsoft.Storage/storageAccounts/arcbox4dz6ulafwam6w",
+      "name": "arcbox4dz6ulafwam6w",
+      "type": "microsoft.storage/storageaccounts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/60",
+      "source_locator": "/inventories/2/resources/60"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/microsoft.insights/workbooks/00000000-0000-4000-8000-000000000105",
+      "name": "00000000-0000-4000-8000-000000000105",
+      "type": "microsoft.insights/workbooks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/61",
+      "source_locator": "/inventories/2/resources/61"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-arcbox-swc01/providers/microsoft.insights/workbooks/00000000-0000-4000-8000-000000000106",
+      "name": "00000000-0000-4000-8000-000000000106",
+      "type": "microsoft.insights/workbooks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/62",
+      "source_locator": "/inventories/2/resources/62"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.ApplicationMigration/PGSQLSites/azmig-demo4559pgsql",
+      "name": "azmig-demo4559pgsql",
+      "type": "microsoft.applicationmigration/pgsqlsites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/63",
+      "source_locator": "/inventories/2/resources/63"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.ApplicationMigration/StorageSites/azmig-demo4559storage",
+      "name": "azmig-demo4559storage",
+      "type": "microsoft.applicationmigration/storagesites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/64",
+      "source_locator": "/inventories/2/resources/64"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.ApplicationMigration/containerSites/azmig-democontainer",
+      "name": "azmig-democontainer",
+      "type": "microsoft.applicationmigration/containersites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/65",
+      "source_locator": "/inventories/2/resources/65"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.ApplicationMigration/discoveryHubs/azmig-demo4559hub",
+      "name": "azmig-demo4559hub",
+      "type": "microsoft.applicationmigration/discoveryhubs",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/66",
+      "source_locator": "/inventories/2/resources/66"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.ApplicationMigration/mongoSites/azmig-demo4559mongo",
+      "name": "azmig-demo4559mongo",
+      "type": "microsoft.applicationmigration/mongosites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/67",
+      "source_locator": "/inventories/2/resources/67"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.ApplicationMigration/networkSites/azmig-demonetwork",
+      "name": "azmig-demonetwork",
+      "type": "microsoft.applicationmigration/networksites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/68",
+      "source_locator": "/inventories/2/resources/68"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.ApplicationMigration/oracleSites/azmig-demooracle",
+      "name": "azmig-demooracle",
+      "type": "microsoft.applicationmigration/oraclesites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/69",
+      "source_locator": "/inventories/2/resources/69"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.DataReplication/replicationVaults/azmig-demo4479replicationvault",
+      "name": "azmig-demo4479replicationvault",
+      "type": "microsoft.datareplication/replicationvaults",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/70",
+      "source_locator": "/inventories/2/resources/70"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.DependencyMap/maps/azmig-demo4559depmap",
+      "name": "azmig-demo4559depmap",
+      "type": "microsoft.dependencymap/maps",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/71",
+      "source_locator": "/inventories/2/resources/71"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.DependencyMap/maps/azmig-demo4559depmap/discoverySources/jumpstartaug261522mapsrc",
+      "name": "jumpstartaug261522mapsrc",
+      "type": "microsoft.dependencymap/maps/discoverysources",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/72",
+      "source_locator": "/inventories/2/resources/72"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.KeyVault/vaults/azmig-demo4559kv",
+      "name": "azmig-demo4559kv",
+      "type": "microsoft.keyvault/vaults",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/73",
+      "source_locator": "/inventories/2/resources/73"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.Migrate/assessmentProjects/jumpstartaug261522project",
+      "name": "jumpstartaug261522project",
+      "type": "microsoft.migrate/assessmentprojects",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/74",
+      "source_locator": "/inventories/2/resources/74"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.Migrate/migrateprojects/azmig-demo",
+      "name": "azmig-demo",
+      "type": "microsoft.migrate/migrateprojects",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/75",
+      "source_locator": "/inventories/2/resources/75"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.MySqlDiscovery/MySQLSites/azmig-demo4559mysql",
+      "name": "azmig-demo4559mysql",
+      "type": "microsoft.mysqldiscovery/mysqlsites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/76",
+      "source_locator": "/inventories/2/resources/76"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.OffAzure/HyperVSites/jumpstartaug261522site",
+      "name": "jumpstartaug261522site",
+      "type": "microsoft.offazure/hypervsites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/77",
+      "source_locator": "/inventories/2/resources/77"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-azmig-swc01/providers/Microsoft.OffAzure/MasterSites/azmig-demo4559mastersite",
+      "name": "azmig-demo4559mastersite",
+      "type": "microsoft.offazure/mastersites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/78",
+      "source_locator": "/inventories/2/resources/78"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.EventGrid/systemTopics/stcpharness01devlrn4rt-00000000-0000-4000-8000-000000000107",
+      "name": "stcpharness01devlrn4rt-00000000-0000-4000-8000-000000000107",
+      "type": "microsoft.eventgrid/systemtopics",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/79",
+      "source_locator": "/inventories/2/resources/79"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Insights/actiongroups/ag-ops-cp-harness-01",
+      "name": "ag-ops-cp-harness-01",
+      "type": "microsoft.insights/actiongroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/80",
+      "source_locator": "/inventories/2/resources/80"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Insights/components/appi-cp-harness-01-dev-lrn4rt",
+      "name": "appi-cp-harness-01-dev-lrn4rt",
+      "type": "microsoft.insights/components",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/81",
+      "source_locator": "/inventories/2/resources/81"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Insights/metricalerts/alert-5xx-api-cp-harness-01-dev",
+      "name": "alert-5xx-api-cp-harness-01-dev",
+      "type": "microsoft.insights/metricalerts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/82",
+      "source_locator": "/inventories/2/resources/82"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Insights/metricalerts/alert-5xx-web-cp-harness-01-dev",
+      "name": "alert-5xx-web-cp-harness-01-dev",
+      "type": "microsoft.insights/metricalerts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/83",
+      "source_locator": "/inventories/2/resources/83"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Insights/metricalerts/alert-cpu-asp-cp-harness-01-dev",
+      "name": "alert-cpu-asp-cp-harness-01-dev",
+      "type": "microsoft.insights/metricalerts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/84",
+      "source_locator": "/inventories/2/resources/84"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Insights/metricalerts/alert-dtu-sql-cp-harness-01-dev",
+      "name": "alert-dtu-sql-cp-harness-01-dev",
+      "type": "microsoft.insights/metricalerts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/85",
+      "source_locator": "/inventories/2/resources/85"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-api-cp-harness-01-dev",
+      "name": "id-api-cp-harness-01-dev",
+      "type": "microsoft.managedidentity/userassignedidentities",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/86",
+      "source_locator": "/inventories/2/resources/86"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-web-cp-harness-01-dev",
+      "name": "id-web-cp-harness-01-dev",
+      "type": "microsoft.managedidentity/userassignedidentities",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/87",
+      "source_locator": "/inventories/2/resources/87"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/networkInterfaces/pe-api-cp-harness-01-dev.nic.00000000-0000-4000-8000-000000000108",
+      "name": "pe-api-cp-harness-01-dev.nic.00000000-0000-4000-8000-000000000108",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/88",
+      "source_locator": "/inventories/2/resources/88"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/networkInterfaces/pe-blob-cp-harness-01-dev.nic.00000000-0000-4000-8000-000000000109",
+      "name": "pe-blob-cp-harness-01-dev.nic.00000000-0000-4000-8000-000000000109",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/89",
+      "source_locator": "/inventories/2/resources/89"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/networkInterfaces/pe-sql-cp-harness-01-dev.nic.00000000-0000-4000-8000-000000000110",
+      "name": "pe-sql-cp-harness-01-dev.nic.00000000-0000-4000-8000-000000000110",
+      "type": "microsoft.network/networkinterfaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/90",
+      "source_locator": "/inventories/2/resources/90"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/networkSecurityGroups/nsg-snet-app-integration-cp-harness-01-dev",
+      "name": "nsg-snet-app-integration-cp-harness-01-dev",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/91",
+      "source_locator": "/inventories/2/resources/91"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/networkSecurityGroups/nsg-snet-pe-cp-harness-01-dev",
+      "name": "nsg-snet-pe-cp-harness-01-dev",
+      "type": "microsoft.network/networksecuritygroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/92",
+      "source_locator": "/inventories/2/resources/92"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateDnsZones/privatelink.azurewebsites.net",
+      "name": "privatelink.azurewebsites.net",
+      "type": "microsoft.network/privatednszones",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/93",
+      "source_locator": "/inventories/2/resources/93"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateDnsZones/privatelink.azurewebsites.net/virtualNetworkLinks/link-web-cp-harness-01-dev",
+      "name": "link-web-cp-harness-01-dev",
+      "type": "microsoft.network/privatednszones/virtualnetworklinks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/94",
+      "source_locator": "/inventories/2/resources/94"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net",
+      "name": "privatelink.blob.core.windows.net",
+      "type": "microsoft.network/privatednszones",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/95",
+      "source_locator": "/inventories/2/resources/95"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net/virtualNetworkLinks/link-blob-cp-harness-01-dev",
+      "name": "link-blob-cp-harness-01-dev",
+      "type": "microsoft.network/privatednszones/virtualnetworklinks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/96",
+      "source_locator": "/inventories/2/resources/96"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateDnsZones/privatelink.database.windows.net",
+      "name": "privatelink.database.windows.net",
+      "type": "microsoft.network/privatednszones",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/97",
+      "source_locator": "/inventories/2/resources/97"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateDnsZones/privatelink.database.windows.net/virtualNetworkLinks/link-sql-cp-harness-01-dev",
+      "name": "link-sql-cp-harness-01-dev",
+      "type": "microsoft.network/privatednszones/virtualnetworklinks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/98",
+      "source_locator": "/inventories/2/resources/98"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateEndpoints/pe-api-cp-harness-01-dev",
+      "name": "pe-api-cp-harness-01-dev",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/99",
+      "source_locator": "/inventories/2/resources/99"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateEndpoints/pe-blob-cp-harness-01-dev",
+      "name": "pe-blob-cp-harness-01-dev",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/100",
+      "source_locator": "/inventories/2/resources/100"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/privateEndpoints/pe-sql-cp-harness-01-dev",
+      "name": "pe-sql-cp-harness-01-dev",
+      "type": "microsoft.network/privateendpoints",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/101",
+      "source_locator": "/inventories/2/resources/101"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Network/virtualNetworks/vnet-cp-harness-01-dev",
+      "name": "vnet-cp-harness-01-dev",
+      "type": "microsoft.network/virtualnetworks",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/102",
+      "source_locator": "/inventories/2/resources/102"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.OperationalInsights/workspaces/log-cp-harness-01-dev-lrn4rt",
+      "name": "log-cp-harness-01-dev-lrn4rt",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/103",
+      "source_locator": "/inventories/2/resources/103"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Sql/servers/sql-cp-harness-01-dev-lrn4rt",
+      "name": "sql-cp-harness-01-dev-lrn4rt",
+      "type": "microsoft.sql/servers",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/104",
+      "source_locator": "/inventories/2/resources/104"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Sql/servers/sql-cp-harness-01-dev-lrn4rt/databases/master",
+      "name": "master",
+      "type": "microsoft.sql/servers/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/105",
+      "source_locator": "/inventories/2/resources/105"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Sql/servers/sql-cp-harness-01-dev-lrn4rt/databases/sqldb-cp-harness-01-dev",
+      "name": "sqldb-cp-harness-01-dev",
+      "type": "microsoft.sql/servers/databases",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/106",
+      "source_locator": "/inventories/2/resources/106"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Storage/storageAccounts/stcpharness01devlrn4rt",
+      "name": "stcpharness01devlrn4rt",
+      "type": "microsoft.storage/storageaccounts",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/107",
+      "source_locator": "/inventories/2/resources/107"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Web/serverFarms/asp-cp-harness-01-dev",
+      "name": "asp-cp-harness-01-dev",
+      "type": "microsoft.web/serverfarms",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/108",
+      "source_locator": "/inventories/2/resources/108"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Web/sites/app-api-cp-harness-01-dev-lrn4rt",
+      "name": "app-api-cp-harness-01-dev-lrn4rt",
+      "type": "microsoft.web/sites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/109",
+      "source_locator": "/inventories/2/resources/109"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/Microsoft.Web/sites/app-web-cp-harness-01-dev-lrn4rt",
+      "name": "app-web-cp-harness-01-dev-lrn4rt",
+      "type": "microsoft.web/sites",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/110",
+      "source_locator": "/inventories/2/resources/110"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000003/resourceGroups/rg-cp-harness-01-dev/providers/microsoft.insights/actiongroups/Application Insights Smart Detection",
+      "name": "Application Insights Smart Detection",
+      "type": "microsoft.insights/actiongroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/2/resources/111",
+      "source_locator": "/inventories/2/resources/111"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000004/resourceGroups/Default-ActivityLogAlerts/providers/Microsoft.Insights/actiongroups/AGOwner",
+      "name": "AGOwner",
+      "type": "microsoft.insights/actiongroups",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/3/resources/0",
+      "source_locator": "/inventories/3/resources/0"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000004/resourceGroups/McapsGovernance/providers/Microsoft.OperationalInsights/workspaces/mcaps43cfb14ac7dbe16ac0cf-la",
+      "name": "mcaps43cfb14ac7dbe16ac0cf-la",
+      "type": "microsoft.operationalinsights/workspaces",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/3/resources/1",
+      "source_locator": "/inventories/3/resources/1"
+    },
+    {
+      "id": "/subscriptions/00000000-0000-4000-8000-000000000004/resourceGroups/NetworkWatcherRG/providers/Microsoft.Network/networkWatchers/NetworkWatcher_swedencentral",
+      "name": "NetworkWatcher_swedencentral",
+      "type": "microsoft.network/networkwatchers",
+      "count": 1,
+      "evidence_id": "inventory",
+      "locator": "/inventories/3/resources/2",
+      "source_locator": "/inventories/3/resources/2"
+    }
+  ]
+}

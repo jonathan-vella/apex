@@ -1,0 +1,262 @@
+{
+  "generated_at": "2026-11-11T16:05:12.090Z",
+  "findings": [
+    {
+      "id": "F01",
+      "pillars": [
+        "Security",
+        "Reliability",
+        "Operational Excellence"
+      ],
+      "title": "Verify private DNS, routing, identities and target permissions",
+      "impact": "Private application dependencies must work before the critical flows can be relied on.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Approved endpoint and peering states do not prove data-plane reachability; the shared private zones are linked to the hub, not observed directly to the member-01 spoke."
+    },
+    {
+      "id": "F02",
+      "pillars": [
+        "Reliability",
+        "Operational Excellence"
+      ],
+      "title": "Validate MI Link, timed cutover and documented rollback",
+      "impact": "The declared under-one-hour registrar cutover has no observed timed test or rollback evidence.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Verify replication health and recovery with a separately authorized test; do not infer success from resource metadata."
+    },
+    {
+      "id": "F03",
+      "pillars": [
+        "Reliability",
+        "Cost Optimization"
+      ],
+      "title": "Reconcile the three-member reference with current and historical inventory",
+      "impact": "Current member-02 and member-03 inventories do not contain the declared spoke groups, so simultaneous three-stack readiness is unverified.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Determine desired lab lifecycle and ownership before proposing any deployment or cleanup."
+    },
+    {
+      "id": "F04",
+      "pillars": [
+        "Reliability",
+        "Performance Efficiency",
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "title": "Evaluate application redundancy beyond the intentional single-instance lab",
+      "impact": "A single observed non-zonal plan limits resilience and headroom if higher availability is required.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "The current single P0v3 instance is a declared lab choice, not a confirmed production requirement or approved change."
+    },
+    {
+      "id": "F05",
+      "pillars": [
+        "Reliability",
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "title": "Review LRS data and backup resilience against recovery needs",
+      "impact": "Blob LRS and a SQL MI LRS backup signal are observed, but effective MI backup redundancy and restores remain unknown.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "LRS is a declared lab trade-off. The dedicated current/requested SQL MI backup fields returned empty. Verify them, retention, recovery tests and residency before considering alternatives."
+    },
+    {
+      "id": "F06",
+      "pillars": [
+        "Security",
+        "Reliability",
+        "Operational Excellence"
+      ],
+      "title": "Verify the declared Key Vault purge-protection trade-off",
+      "impact": "A destructive-recovery control and the assumed guardrail require confirmation without assuming the null projected flag is false.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Purge protection disabled is declared for teardown but not observed. Confirm actual setting and authority before any change."
+    },
+    {
+      "id": "F07",
+      "pillars": [
+        "Security"
+      ],
+      "title": "Reconcile public HTTPS ingress with applicable tenant controls",
+      "impact": "Observed public ingress matches the brief but differs from the assumed Corp floor if that floor applies.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Effective policy, exception authority and protective edge controls are unknown; this is not a policy violation verdict."
+    },
+    {
+      "id": "F08",
+      "pillars": [
+        "Security"
+      ],
+      "title": "Verify the permission model of the separate Azure Migrate vault",
+      "impact": "An observed access-policy model differs from the assumed RBAC guardrail, while ownership and effective policy are unknown.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "The group is unattributed; coordinate with its actual owner before recommending changes."
+    },
+    {
+      "id": "F09",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "title": "Verify SQL MI Azure Hybrid Benefit license eligibility",
+      "impact": "BasePrice is observed but eligibility and license allocation were not verified.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Validate qualifying entitlements and avoid claiming either savings or a licensing violation without evidence."
+    },
+    {
+      "id": "F10",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence",
+        "Reliability"
+      ],
+      "title": "Assess legacy VM deallocation after authorized cutover",
+      "impact": "Both reference-associated legacy VMs are observed running, but cutover and future required hours are unknown.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "October attributed VM spend is a historical baseline, not a recurring saving. Disks and other charges may continue."
+    },
+    {
+      "id": "F11",
+      "pillars": [
+        "Cost Optimization",
+        "Operational Excellence"
+      ],
+      "title": "Reconcile historical billed groups absent from current inventory",
+      "impact": "Current inventory and historical group-attributed charges differ, preventing confident lifecycle allocation.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Investigate ownership and historical lifecycle; do not infer an orphan or authorize deletion."
+    },
+    {
+      "id": "F12",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ],
+      "title": "Verify diagnostics, alert routing and recipient ownership",
+      "impact": "Configured monitoring resources do not demonstrate complete diagnostics or alert delivery.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Establish responsible owner, destination, delivery test and retention without reading recipient addresses in this assessment."
+    },
+    {
+      "id": "F13",
+      "pillars": [
+        "Performance Efficiency"
+      ],
+      "title": "Investigate B1 plan CPU saturation in the unattributed harness group",
+      "impact": "An observed hourly maximum CPU sample reaches 100%, without proof of application degradation.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Contact the actual owner and inspect latency, memory and load before considering sizing changes."
+    },
+    {
+      "id": "F14",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ],
+      "title": "Review inherited policy-state findings within the authorized scope",
+      "impact": "Subscription-scoped snapshots contain NonCompliant state rows, but their effects and exemptions were not assessed.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "This is a nonbinding assessment follow-up, not a formal Governance phase or compliance declaration."
+    },
+    {
+      "id": "F15",
+      "pillars": [
+        "Operational Excellence",
+        "Security"
+      ],
+      "title": "Inventory deployed application, database and OS versions",
+      "impact": "Declared runtimes and server versions were not observed; support cannot be inferred from service names.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Use separately authorized metadata-only evidence; .NET Framework 4.8 support follows its parent Windows lifecycle."
+    },
+    {
+      "id": "F16",
+      "pillars": [
+        "Security",
+        "Operational Excellence"
+      ],
+      "title": "Reconcile the required developer administration path and shared Bastion",
+      "impact": "The declared shared Bastion is absent from the shared-subscription snapshot; a different member-01 Bastion exists but target access was not tested.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Verify identity, routing, NSGs, target VM and ownership. No shared or member Bastion deployment or change is authorized."
+    },
+    {
+      "id": "F17",
+      "pillars": [
+        "Operational Excellence"
+      ],
+      "title": "Review resource and group regions against the declared preferences",
+      "impact": "Resources and group metadata include locations outside the stated Sweden Central and Germany West Central preferences.",
+      "evidence_paths": [
+        "_meta/waf-checks.json",
+        "_meta/01-discovered-evidence.json",
+        "contracts/assessment-evidence.json"
+      ],
+      "limitations": "Group metadata is not the region of each resource. Determine owners and applicability; no residency law or policy breach is inferred."
+    }
+  ]
+}

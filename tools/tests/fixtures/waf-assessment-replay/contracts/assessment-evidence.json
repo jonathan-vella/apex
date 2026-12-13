@@ -1,0 +1,269 @@
+{
+  "coverage": "partial",
+  "checks": [
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "observed",
+      "evidence": "Reconciled 21 resources and 7 resource-group containers; 21 scalar configuration rows. Sources: _meta/live-inventory.json#/inventories/0; _meta/resource-groups.json#/subscriptions/0; _meta/controls-evidence.json#/configuration/0."
+    },
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "unknown",
+      "evidence": "Individual unprojected or null settings, tags, app settings, effective identities and version/build facts are not assessed; see _meta/scalar-configuration-extra.json#/subscriptions/0."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "observed",
+      "evidence": "Separate paginated, server-side scalar network/DNS/peering/endpoint and subnet-ID projections: _meta/scalar-topology.json#/subscriptions/0; _meta/scalar-topology-followup.json#/subscriptions/0. The stock collector's unsafe topology projection was never run."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "unknown",
+      "evidence": "No runtime connectivity, DNS resolution, route effectiveness, data-plane access or application flow was tested."
+    },
+    {
+      "category": "utilization",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "observed",
+      "evidence": "1 representative resources, 2 observed metric windows; source _meta/metrics-evidence.json. Missing or unsampled hours are not zero; targets are not comprehensive."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "observed",
+      "evidence": "Allowlisted monitoring, action-group and alert metadata only: _meta/scalar-operations.json#/subscriptions/0. Workspace linkage and configured enabled state do not establish ingestion or alert delivery."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "unknown",
+      "evidence": "Diagnostic-setting coverage, alert recipients, application health and actual delivery remain unverified; the stock raw diagnostic-settings listing was deliberately not run."
+    },
+    {
+      "category": "recovery",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "unknown",
+      "evidence": "0 selected SQL/vault redundancy records; _meta/diagnostics-recovery-evidence.json#/recovery/0. Restore, MI Link health, recovery and under-one-hour cutover were not tested; an empty projection is not a recovery finding."
+    },
+    {
+      "category": "billing",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "observed",
+      "evidence": "Primary ActualCost/PreTaxCost query and forecast evidence: contracts/03-cost-management.json#/evidence. Separate AmortizedCost: _meta/amortized-cost/contracts/03-cost-management.json; independent group allocation view: _meta/resource-group-cost/contracts/03-cost-management.json. MTD may be revised, forecast is separate from actual, and historical/unlabeled group ownership is not inferred."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "observed",
+      "evidence": "67 subscription-scoped PolicyResources state rows with assignment-ID references, including inherited IDs where present: _meta/scoped-policy-observations.json#/subscriptions/0. No management-group-wide read was performed."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000001",
+      "status": "unknown",
+      "evidence": "Effective assignment definitions, exemptions, policy parameters, full compliance and enforcement are not established by this snapshot; these observations are not formal Governance."
+    },
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "observed",
+      "evidence": "Reconciled 75 resources and 6 resource-group containers; 75 scalar configuration rows. Sources: _meta/live-inventory.json#/inventories/1; _meta/resource-groups.json#/subscriptions/1; _meta/controls-evidence.json#/configuration/1."
+    },
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "unknown",
+      "evidence": "Individual unprojected or null settings, tags, app settings, effective identities and version/build facts are not assessed; see _meta/scalar-configuration-extra.json#/subscriptions/1."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "observed",
+      "evidence": "Separate paginated, server-side scalar network/DNS/peering/endpoint and subnet-ID projections: _meta/scalar-topology.json#/subscriptions/1; _meta/scalar-topology-followup.json#/subscriptions/1. The stock collector's unsafe topology projection was never run."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "unknown",
+      "evidence": "No runtime connectivity, DNS resolution, route effectiveness, data-plane access or application flow was tested."
+    },
+    {
+      "category": "utilization",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "observed",
+      "evidence": "4 representative resources, 8 observed metric windows; source _meta/metrics-evidence.json. Missing or unsampled hours are not zero; targets are not comprehensive."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "observed",
+      "evidence": "Allowlisted monitoring, action-group and alert metadata only: _meta/scalar-operations.json#/subscriptions/1. Workspace linkage and configured enabled state do not establish ingestion or alert delivery."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "unknown",
+      "evidence": "Diagnostic-setting coverage, alert recipients, application health and actual delivery remain unverified; the stock raw diagnostic-settings listing was deliberately not run."
+    },
+    {
+      "category": "recovery",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "observed",
+      "evidence": "1 selected SQL/vault redundancy records; _meta/diagnostics-recovery-evidence.json#/recovery/1. Restore, MI Link health, recovery and under-one-hour cutover were not tested; an empty projection is not a recovery finding."
+    },
+    {
+      "category": "billing",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "observed",
+      "evidence": "Primary ActualCost/PreTaxCost query and forecast evidence: contracts/03-cost-management.json#/evidence. Separate AmortizedCost: _meta/amortized-cost/contracts/03-cost-management.json; independent group allocation view: _meta/resource-group-cost/contracts/03-cost-management.json. MTD may be revised, forecast is separate from actual, and historical/unlabeled group ownership is not inferred."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "observed",
+      "evidence": "338 subscription-scoped PolicyResources state rows with assignment-ID references, including inherited IDs where present: _meta/scoped-policy-observations.json#/subscriptions/1. No management-group-wide read was performed."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000002",
+      "status": "unknown",
+      "evidence": "Effective assignment definitions, exemptions, policy parameters, full compliance and enforcement are not established by this snapshot; these observations are not formal Governance."
+    },
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "observed",
+      "evidence": "Reconciled 112 resources and 6 resource-group containers; 112 scalar configuration rows. Sources: _meta/live-inventory.json#/inventories/2; _meta/resource-groups.json#/subscriptions/2; _meta/controls-evidence.json#/configuration/2."
+    },
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "unknown",
+      "evidence": "Individual unprojected or null settings, tags, app settings, effective identities and version/build facts are not assessed; see _meta/scalar-configuration-extra.json#/subscriptions/2."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "observed",
+      "evidence": "Separate paginated, server-side scalar network/DNS/peering/endpoint and subnet-ID projections: _meta/scalar-topology.json#/subscriptions/2; _meta/scalar-topology-followup.json#/subscriptions/2. The stock collector's unsafe topology projection was never run."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "unknown",
+      "evidence": "No runtime connectivity, DNS resolution, route effectiveness, data-plane access or application flow was tested."
+    },
+    {
+      "category": "utilization",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "observed",
+      "evidence": "2 representative resources, 4 observed metric windows; source _meta/metrics-evidence.json. Missing or unsampled hours are not zero; targets are not comprehensive."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "observed",
+      "evidence": "Allowlisted monitoring, action-group and alert metadata only: _meta/scalar-operations.json#/subscriptions/2. Workspace linkage and configured enabled state do not establish ingestion or alert delivery."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "unknown",
+      "evidence": "Diagnostic-setting coverage, alert recipients, application health and actual delivery remain unverified; the stock raw diagnostic-settings listing was deliberately not run."
+    },
+    {
+      "category": "recovery",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "observed",
+      "evidence": "2 selected SQL/vault redundancy records; _meta/diagnostics-recovery-evidence.json#/recovery/2. Restore, MI Link health, recovery and under-one-hour cutover were not tested; an empty projection is not a recovery finding."
+    },
+    {
+      "category": "billing",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "observed",
+      "evidence": "Primary ActualCost/PreTaxCost query and forecast evidence: contracts/03-cost-management.json#/evidence. Separate AmortizedCost: _meta/amortized-cost/contracts/03-cost-management.json; independent group allocation view: _meta/resource-group-cost/contracts/03-cost-management.json. MTD may be revised, forecast is separate from actual, and historical/unlabeled group ownership is not inferred."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "observed",
+      "evidence": "283 subscription-scoped PolicyResources state rows with assignment-ID references, including inherited IDs where present: _meta/scoped-policy-observations.json#/subscriptions/2. No management-group-wide read was performed."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000003",
+      "status": "unknown",
+      "evidence": "Effective assignment definitions, exemptions, policy parameters, full compliance and enforcement are not established by this snapshot; these observations are not formal Governance."
+    },
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "observed",
+      "evidence": "Reconciled 3 resources and 3 resource-group containers; 3 scalar configuration rows. Sources: _meta/live-inventory.json#/inventories/3; _meta/resource-groups.json#/subscriptions/3; _meta/controls-evidence.json#/configuration/3."
+    },
+    {
+      "category": "configuration",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "unknown",
+      "evidence": "Individual unprojected or null settings, tags, app settings, effective identities and version/build facts are not assessed; see _meta/scalar-configuration-extra.json#/subscriptions/3."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "observed",
+      "evidence": "Separate paginated, server-side scalar network/DNS/peering/endpoint and subnet-ID projections: _meta/scalar-topology.json#/subscriptions/3; _meta/scalar-topology-followup.json#/subscriptions/3. The stock collector's unsafe topology projection was never run."
+    },
+    {
+      "category": "topology",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "unknown",
+      "evidence": "No runtime connectivity, DNS resolution, route effectiveness, data-plane access or application flow was tested."
+    },
+    {
+      "category": "utilization",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "unknown",
+      "evidence": "0 representative resources, 0 observed metric windows; source _meta/metrics-evidence.json. Missing or unsampled hours are not zero; targets are not comprehensive."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "observed",
+      "evidence": "Allowlisted monitoring, action-group and alert metadata only: _meta/scalar-operations.json#/subscriptions/3. Workspace linkage and configured enabled state do not establish ingestion or alert delivery."
+    },
+    {
+      "category": "operations",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "unknown",
+      "evidence": "Diagnostic-setting coverage, alert recipients, application health and actual delivery remain unverified; the stock raw diagnostic-settings listing was deliberately not run."
+    },
+    {
+      "category": "recovery",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "unknown",
+      "evidence": "0 selected SQL/vault redundancy records; _meta/diagnostics-recovery-evidence.json#/recovery/3. Restore, MI Link health, recovery and under-one-hour cutover were not tested; an empty projection is not a recovery finding."
+    },
+    {
+      "category": "billing",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "observed",
+      "evidence": "Primary ActualCost/PreTaxCost query and forecast evidence: contracts/03-cost-management.json#/evidence. Separate AmortizedCost: _meta/amortized-cost/contracts/03-cost-management.json; independent group allocation view: _meta/resource-group-cost/contracts/03-cost-management.json. MTD may be revised, forecast is separate from actual, and historical/unlabeled group ownership is not inferred."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "observed",
+      "evidence": "51 subscription-scoped PolicyResources state rows with assignment-ID references, including inherited IDs where present: _meta/scoped-policy-observations.json#/subscriptions/3. No management-group-wide read was performed."
+    },
+    {
+      "category": "policy",
+      "scope": "/subscriptions/00000000-0000-4000-8000-000000000004",
+      "status": "unknown",
+      "evidence": "Effective assignment definitions, exemptions, policy parameters, full compliance and enforcement are not established by this snapshot; these observations are not formal Governance."
+    }
+  ]
+}
