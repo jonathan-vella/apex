@@ -550,3 +550,30 @@ def test_validate_register_export_resolves_bundled_plugin_layout(assessment_proj
         revisions = module.validate_register_export(directory, data, reg_input)
         assert isinstance(revisions, dict)
 
+
+def test_resolve_plugin_asset_supports_repo_plugins_apex_skills_and_tools_scripts(tmp_path: Path, monkeypatch):
+    from apex_recall.state_writer import resolve_plugin_asset
+
+    repo_root = tmp_path / "repo"
+    graph = repo_root / "plugins/apex/skills/apex-workflow-engine/templates/workflow-graph.json"
+    graph.parent.mkdir(parents=True, exist_ok=True)
+    graph.write_text('{"schema_version":"1.0"}\n', encoding="utf-8")
+
+    cost_script = repo_root / "tools/scripts/assessment-cost.mjs"
+    cost_script.parent.mkdir(parents=True, exist_ok=True)
+    cost_script.write_text("export {};\n", encoding="utf-8")
+
+    monkeypatch.setenv("APEX_PLUGIN_ROOT", str(repo_root))
+
+    resolved_graph = resolve_plugin_asset(
+        ".github/skills/apex-workflow-engine/templates/workflow-graph.json",
+        tmp_path / "brownfield-workspace",
+    )
+    resolved_script = resolve_plugin_asset(
+        "tools/scripts/assessment-cost.mjs",
+        tmp_path / "brownfield-workspace",
+    )
+    assert resolved_graph == graph.resolve()
+    assert resolved_script == cost_script.resolve()
+
+
