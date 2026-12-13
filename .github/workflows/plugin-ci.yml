@@ -24,7 +24,7 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
-  verify:
+  verify-node:
     name: Verify Node & Plugin (${{ matrix.os }})
     # Release commits pushed alongside a v* tag are verified by publish-plugin.yml via workflow_call.
     if: "${{ inputs.is_release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v') }}"
@@ -220,3 +220,24 @@ jobs:
       - name: Run apex-recall pytest suite
         shell: bash
         run: python -m pytest tools/apex-recall/tests -n auto -q
+
+  verify:
+    name: Verify (${{ matrix.os }})
+    needs: [verify-node, verify-recall]
+    if: "${{ always() && (inputs.is_release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v')) }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check required verification jobs
+        shell: bash
+        env:
+          NODE_RESULT: ${{ needs.verify-node.result }}
+          RECALL_RESULT: ${{ needs.verify-recall.result }}
+        run: |
+          if [ "$NODE_RESULT" != "success" ] || [ "$RECALL_RESULT" != "success" ]; then
+            echo "::error::Verification failed (verify-node=$NODE_RESULT, verify-recall=$RECALL_RESULT)"
+            exit 1
+          fi
