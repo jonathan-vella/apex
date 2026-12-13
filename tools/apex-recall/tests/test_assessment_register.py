@@ -498,3 +498,55 @@ def test_v3_visual_charts_contract_requires_waf_scores_and_rendered_charts(asses
     bad_status["pillars"][0]["status"] = "unknown_status"
     with pytest.raises(ValueError, match="status or confidence"):
         module.validate_waf_scores_document(bad_status, "synthetic", req["reporting"]["as_of"])
+
+
+def test_validate_register_export_resolves_bundled_plugin_layout(assessment_project, tmp_path):
+    """Bundled plugin layout stores tools under server/{scripts,python,schemas}, not tools/scripts."""
+    directory, writer, module, _cli = assessment_project
+    plugin_root = tmp_path / "bundled-apex"
+    scripts_dir = plugin_root / "server/scripts"
+    python_dir = plugin_root / "server/python"
+    schemas_dir = plugin_root / "server/schemas"
+    for d in (scripts_dir, python_dir, schemas_dir):
+        d.mkdir(parents=True)
+
+    script_bytes = b"// bundled assessment-action-register.mjs\n"
+    py_bytes = b"# bundled render-assessment-action-register.py\n"
+    schema_bytes = b'{"$schema":"https://json-schema.org/draft/2020-12/schema"}\n'
+    (scripts_dir / "assessment-action-register.mjs").write_bytes(script_bytes)
+    (python_dir / "render-assessment-action-register.py").write_bytes(py_bytes)
+    (schemas_dir / "assessment-action-register.schema.json").write_bytes(schema_bytes)
+
+    expected_hashes = {
+        "assessment-action-register.mjs": sha256(script_bytes).hexdigest(),
+        "render-assessment-action-register.py": sha256(py_bytes).hexdigest(),
+        "../schemas/assessment-action-register.schema.json": sha256(schema_bytes).hexdigest(),
+    }
+
+    # Path containment rejects traversal and absolute paths in packaged layout
+    for bad in ("../../outside.txt", "/etc/passwd", r"..\schemas\x.json"):
+        with pytest.raises(ValueError, match="escapes tool scope"):
+            module._resolve_register_tool_path(plugin_root, bad)
+
+    # Full validate_register_export succeeds against packaged server/{scripts,python,schemas}
+    data = state(writer)
+    reg_input = directory / "contracts/assessment-action-register.json"
+    reg_input.parent.mkdir(parents=True, exist_ok=True)
+    reg_input.write_text('{"actions":[]}\n', encoding="utf-8")
+    fake_output = json.dumps({"valid": True, "receipt": {"evidence_hashes": {}, "tool_hashes": expected_hashes}})
+
+    with (
+        patch.object(module, "plugin_assets_root_for", return_value=plugin_root),
+        patch.object(
+            module,
+            "resolve_plugin_asset",
+            side_effect=lambda rel, _root=None: plugin_root
+            / rel.replace("tools/scripts/", "server/scripts/")
+            .replace("tools/schemas/", "server/schemas/")
+            .replace("tools/registry/", "server/data/"),
+        ),
+        patch.object(module, "_node_check", return_value=fake_output),
+    ):
+        revisions = module.validate_register_export(directory, data, reg_input)
+        assert isinstance(revisions, dict)
+

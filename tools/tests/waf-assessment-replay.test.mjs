@@ -215,12 +215,60 @@ test("built plugin replays sanitized legacy WAF assessment-bundle-v3 end-to-end"
   assert.equal(csvRes.stderr.includes("WAF scores error"), false, `Unexpected bundled CLI collision: ${csvRes.stderr}`);
   assert.equal(JSON.parse(csvRes.stdout).valid, true);
   const csvText = fs.readFileSync(csvPath, "utf8");
-  assert.ok(csvText.includes("Category,Question,Answers,Selected Answer"), "Expected WARP CSV header");
-  assert.equal(
-    csvText.includes(',"None of the above."'),
-    false,
-    "WARP CSV export must not fabricate 'None of the above.' as a Selected Answer",
+  const parseCsvRows = (text) => {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            field += '"';
+            i += 1;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(field);
+        field = "";
+      } else if (ch === "\r" || ch === "\n") {
+        if (ch === "\r" && text[i + 1] === "\n") i += 1;
+        row.push(field);
+        if (row.some((cell) => cell !== "")) rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += ch;
+      }
+    }
+    if (field !== "" || row.length > 0) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows;
+  };
+  const csvRows = parseCsvRows(csvText);
+  const headerIdx = csvRows.findIndex(
+    (r) => r[0] === "Category" && r[1] === "Question" && r[2] === "Answers" && r[3] === "Selected Answer",
   );
+  assert.ok(headerIdx >= 0, "Expected WARP CSV header row with Category,Question,Answers,Selected Answer");
+  const selectedAnswerIdx = csvRows[headerIdx].indexOf("Selected Answer");
+  const dataRows = csvRows.slice(headerIdx + 1);
+  assert.ok(dataRows.length > 0, "Expected WARP CSV data rows");
+  for (const row of dataRows) {
+    assert.notEqual(
+      (row[selectedAnswerIdx] ?? "").trim(),
+      "None of the above.",
+      `WARP CSV export must not fabricate 'None of the above.' in Selected Answer (row: ${JSON.stringify(row.slice(0, 4))})`,
+    );
+  }
 
   // 5. Visual charts renderer (WAF posture + cost trends + cost drivers)
   const chartRes = runCmd(

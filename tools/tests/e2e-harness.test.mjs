@@ -61,6 +61,22 @@ import {
   executePricingQueryBatch,
   publishEstimate,
 } from "../scripts/cost-estimate.mjs";
+import {
+  WAF_ASSESSMENT_PHASES,
+  assertNoSymlinks,
+  buildScopedWafPhasePrompt,
+  buildWafAgentEnv,
+  buildWafAssessmentPrompt,
+  buildWafCopilotArgs,
+  captureWafPhaseBaseline,
+  normalizeWafPhaseId,
+  restoreWafPhaseBaseline,
+  runWafPhasePipeline,
+  seedBrownfieldIacWorkspace,
+  validateWafPhaseReceipt,
+  validateWafTerminalBundle,
+} from "../scripts/e2e-waf-canary.mjs";
+import { computeWafScores } from "../scripts/assessment-waf-scores.mjs";
 import { digestObject } from "../scripts/_lib/pricing-evidence.mjs";
 
 test("failure classifier separates azure_env, code_or_prompt, and non_healable conservatively", () => {
@@ -1699,5 +1715,553 @@ test("canary prompts declare app_publishing_origin out of scope so Step 2 does n
   assert.match(bicepPrompt, /app_publishing_origin:.*out of scope/i);
   assert.match(tfPrompt, /app_publishing_origin:.*out of scope/i);
 });
+
+function makeValidPngBuffer(width = 800, height = 400) {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdrLen = Buffer.alloc(4);
+  ihdrLen.writeUInt32BE(13, 0);
+  const ihdrType = Buffer.from("IHDR", "ascii");
+  const ihdrData = Buffer.alloc(13);
+  ihdrData.writeUInt32BE(width, 0);
+  ihdrData.writeUInt32BE(height, 4);
+  ihdrData[8] = 8;
+  ihdrData[9] = 2;
+  const crc = Buffer.alloc(4);
+  return Buffer.concat([sig, ihdrLen, ihdrType, ihdrData, crc]);
+}
+
+function makeValidSvg() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="#fff"/></svg>\n`;
+}
+
+function makeMinimalWafChecks(project, asOf = "2026-12-01T00:00:00Z") {
+  const pillars = [
+    ["Security", "SE:01"],
+    ["Reliability", "RE:01"],
+    ["Performance Efficiency", "PE:01"],
+    ["Cost Optimization", "CO:01"],
+    ["Operational Excellence", "OE:01"],
+  ];
+  return {
+    schema_version: "assessment-waf-checks-v1",
+    project,
+    as_of: asOf,
+    checks: pillars.map(([pillar, code], i) => ({
+      id: `CHK-${i + 1}`,
+      pillar,
+      waf_code: code,
+      check: `${pillar} baseline control`,
+      state: i % 2 === 0 ? "risk" : "passed",
+      provenance: "declared",
+      evidence: "infra/main.bicep",
+    })),
+    evidence_availability: [],
+    attested_practices: [],
+  };
+}
+
+function makeWafSessionState(project, { completedPhases = [], phase = "scope", status = "in_progress", stepsOverride = {} } = {}) {
+  const defaultPending = () => ({
+    status: "pending",
+    started: null,
+    completed: null,
+    artifacts: [],
+  });
+  return {
+    project,
+    decisions: { workflow_mode: "assessment", workflow_contract: "practical-v1" },
+    steps: {
+      "1": defaultPending(),
+      "2": defaultPending(),
+      "3": defaultPending(),
+      "3_5": defaultPending(),
+      "4": defaultPending(),
+      "5": defaultPending(),
+      "6": defaultPending(),
+      "7": defaultPending(),
+      ...stepsOverride,
+    },
+    assessment_run: {
+      schema_version: "assessment-run-v1",
+      bundle_contract: "assessment-bundle-v3",
+      action_register: true,
+      visual_charts: true,
+      scenario: "evidence_only",
+      source: "iac",
+      scope: {
+        categories: ["configuration", "topology", "operations", "recovery", "billing"],
+        iac_paths: ["infra"],
+        azure_scopes: [],
+      },
+      reporting: {
+        as_of: "2026-12-01T00:00:00Z",
+        currency: "USD",
+        periods: [{ id: "baseline_estimate", kind: "custom", from: "2026-11-01", to: "2026-11-30" }],
+      },
+      receipt: { owner: "canary-harness", request_id: "canary-scope-test", approved: true },
+      phase,
+      status,
+      completed_phases: completedPhases,
+      scope_digest: "a".repeat(64),
+      review_links: { comprehensive: "b".repeat(64), "cost-feasibility": "c".repeat(64) },
+      frozen_inputs: { "02-architecture-assessment.md": "d".repeat(64) },
+      coverage: "complete",
+      started_at: "2026-12-01T00:00:00Z",
+      ...(status === "accepted"
+        ? {
+            acceptance: { owner: "canary-harness", request_id: "canary-accept-test", approved: true },
+            accepted_at: "2026-12-01T00:10:00Z",
+            reviews: [
+              { lens: "comprehensive", cycle_id: "b".repeat(64), artifact: "02-architecture-assessment.md" },
+              { lens: "cost-feasibility", cycle_id: "c".repeat(64), artifact: "03-cost-management-report.md" },
+            ],
+          }
+        : {}),
+    },
+  };
+}
+
+function seedCompleteWafBundle(ws, project = "waf-canary", { stepsOverride = {} } = {}) {
+  const projectDir = path.join(ws, "agent-output", project);
+  for (const sub of ["_meta", "contracts", "assets", "reviews"]) {
+    fs.mkdirSync(path.join(projectDir, sub), { recursive: true });
+  }
+  const asOf = "2026-12-01T00:00:00Z";
+  const checksDoc = makeMinimalWafChecks(project, asOf);
+  const scoresDoc = computeWafScores(checksDoc, { project, asOf });
+
+  fs.writeFileSync(
+    path.join(projectDir, "_meta", "00-session-state.json"),
+    JSON.stringify(
+      makeWafSessionState(project, {
+        completedPhases: WAF_ASSESSMENT_PHASES.map((p) => p.id),
+        phase: "terminal",
+        status: "accepted",
+        stepsOverride,
+      }),
+      null,
+      2,
+    ),
+    "utf8",
+  );
+  fs.writeFileSync(path.join(projectDir, "01-assessment-brief.md"), "# Assessment Brief\n", "utf8");
+  fs.writeFileSync(
+    path.join(projectDir, "contracts", "assessment-evidence.json"),
+    JSON.stringify({ scopes: ["infra"], checks: [{ id: "E1", status: "observed" }] }),
+    "utf8",
+  );
+  fs.writeFileSync(path.join(projectDir, "02-architecture-assessment.md"), "# Architecture Assessment\n", "utf8");
+  fs.writeFileSync(path.join(projectDir, "03-cost-management-report.md"), "# Cost Management Report\n", "utf8");
+  fs.writeFileSync(path.join(projectDir, "contracts", "03-cost-management.json"), JSON.stringify({ currency: "USD" }), "utf8");
+  fs.writeFileSync(path.join(projectDir, "04-assessment-action-register.md"), "# Action Register\n", "utf8");
+  fs.writeFileSync(path.join(projectDir, "contracts", "assessment-action-register.json"), JSON.stringify({ actions: [] }), "utf8");
+  fs.writeFileSync(path.join(projectDir, "_meta", "action-register-derived.json"), JSON.stringify({ totals: {} }), "utf8");
+  fs.writeFileSync(path.join(projectDir, "_meta", "action-register-export.json"), JSON.stringify({ valid: true }), "utf8");
+  fs.writeFileSync(path.join(projectDir, "_meta", "waf-checks.json"), JSON.stringify(checksDoc, null, 2), "utf8");
+  fs.writeFileSync(path.join(projectDir, "_meta", "waf-scores.json"), JSON.stringify(scoresDoc, null, 2), "utf8");
+  fs.writeFileSync(path.join(projectDir, "README.md"), "# WAF Canary\n", "utf8");
+  fs.writeFileSync(path.join(projectDir, "00-handoff.md"), "# Terminal Handoff\n", "utf8");
+
+  const png = makeValidPngBuffer(800, 400);
+  const svg = makeValidSvg();
+  for (const stem of ["02-waf-posture", "03-cost-trends", "03-cost-drivers", "03-des-diagram"]) {
+    fs.writeFileSync(path.join(projectDir, "assets", `${stem}.png`), png);
+    fs.writeFileSync(path.join(projectDir, "assets", `${stem}.svg`), svg, "utf8");
+  }
+  fs.writeFileSync(path.join(projectDir, "assets", "03-des-diagram.py"), "# generated diagram source\n", "utf8");
+  fs.writeFileSync(
+    path.join(projectDir, "assets", "04-assessment-action-register.xlsx"),
+    Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]),
+  );
+
+  fs.writeFileSync(
+    path.join(projectDir, "reviews", "challenge-findings-architecture.json"),
+    JSON.stringify({ lens: "comprehensive", verdict: "APPROVED", findings: [] }),
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(projectDir, "reviews", "challenge-findings-cost-estimate.json"),
+    JSON.stringify({ lens: "cost-feasibility", verdict: "APPROVED", findings: [] }),
+    "utf8",
+  );
+}
+
+test("WAF canary seeds brownfield Bicep and Terraform workspaces and enforces zero-Azure-login isolation", () => {
+  const wsBicep = fs.mkdtempSync(path.join(os.tmpdir(), "apex-waf-seed-bicep-"));
+  const wsTf = fs.mkdtempSync(path.join(os.tmpdir(), "apex-waf-seed-tf-"));
+  const azEmpty = path.join(wsBicep, "az-empty");
+  try {
+    const b = seedBrownfieldIacWorkspace(wsBicep, { iacKind: "bicep" });
+    assert.equal(b.iacKind, "bicep");
+    assert.deepEqual(b.iacPaths, ["infra"]);
+    assert.ok(fs.existsSync(path.join(wsBicep, "infra", "main.bicep")));
+    assert.ok(fs.existsSync(path.join(wsBicep, "azure.yaml")));
+
+    const t = seedBrownfieldIacWorkspace(wsTf, { iacKind: "terraform" });
+    assert.equal(t.iacKind, "terraform");
+    assert.ok(fs.existsSync(path.join(wsTf, "infra", "main.tf")));
+    assert.ok(fs.existsSync(path.join(wsTf, "infra", "variables.tf")));
+
+    assert.throws(() => seedBrownfieldIacWorkspace(wsBicep, { iacKind: "pulumi" }), /Unsupported --iac-kind/);
+
+    // Enforceable zero-Azure-login env & tool boundary
+    const agentEnv = buildWafAgentEnv(
+      {
+        PATH: "/usr/bin",
+        AZURE_CLIENT_SECRET: "secret",
+        ARM_TENANT_ID: "tenant",
+        AZD_ENV_NAME: "prod",
+        MSI_ENDPOINT: "http://169.254.169.254",
+        IMDS_ENDPOINT: "http://169.254.169.254",
+        AZURE_POD_IDENTITY_AUTHORITY_HOST: "login",
+      },
+      {
+        isolatedHome: path.join(wsBicep, "home"),
+        isolatedXdgState: path.join(wsBicep, "xdg"),
+        isolatedPluginData: path.join(wsBicep, "pdata"),
+        isolatedPricingCache: path.join(wsBicep, "pcache"),
+        isolatedAzureConfigDir: azEmpty,
+      },
+    );
+    assert.equal(agentEnv.AZURE_CLIENT_SECRET, undefined);
+    assert.equal(agentEnv.ARM_TENANT_ID, undefined);
+    assert.equal(agentEnv.AZD_ENV_NAME, undefined);
+    assert.equal(agentEnv.MSI_ENDPOINT, undefined);
+    assert.equal(agentEnv.IMDS_ENDPOINT, undefined);
+    assert.equal(agentEnv.AZURE_POD_IDENTITY_AUTHORITY_HOST, undefined);
+    assert.equal(agentEnv.AZURE_CONFIG_DIR, azEmpty);
+
+    const args = buildWafCopilotArgs({ prompt: "test", extraDirs: [wsBicep] });
+    assert.ok(args.includes("apex-mcp"));
+    assert.ok(args.includes("shell"));
+    assert.equal(args.includes("apex-azure-mcp"), false);
+  } finally {
+    fs.rmSync(wsBicep, { recursive: true, force: true });
+    fs.rmSync(wsTf, { recursive: true, force: true });
+  }
+});
+
+test("WAF canary prompts separate scope and acceptance receipts and handle REVIEW_REQUIRED", () => {
+  const base = buildWafAssessmentPrompt({
+    projectName: "waf-canary",
+    iacPaths: ["infra"],
+    runId: "r42",
+    pluginRoot: "/plugins/apex",
+  });
+  assert.match(base, /workflow_mode: assessment/);
+  assert.match(base, /source: iac/);
+  assert.match(base, /action_register: true/);
+  assert.match(base, /visual_charts: true/);
+  assert.match(base, /canary-scope-r42/);
+  assert.doesNotMatch(base, /canary-accept-r42/);
+
+  const reviewPrompt = buildScopedWafPhasePrompt({
+    basePrompt: base,
+    phase: WAF_ASSESSMENT_PHASES.find((p) => p.id === "review"),
+    projectName: "waf-canary",
+    runId: "r42",
+  });
+  assert.match(reviewPrompt, /REVIEW_REQUIRED/);
+  assert.doesNotMatch(reviewPrompt, /canary-accept-r42/);
+
+  const acceptPrompt = buildScopedWafPhasePrompt({
+    basePrompt: base,
+    phase: WAF_ASSESSMENT_PHASES.find((p) => p.id === "acceptance"),
+    projectName: "waf-canary",
+    runId: "r42",
+  });
+  assert.match(acceptPrompt, /canary-accept-r42/);
+  assert.match(acceptPrompt, /assessment-acceptance\.json/);
+});
+
+test("WAF canary assertNoSymlinks rejects symlinked files inside plugin tree", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "apex-waf-symlink-"));
+  try {
+    const realFile = path.join(tmp, "real.txt");
+    fs.writeFileSync(realFile, "ok", "utf8");
+    assert.doesNotThrow(() => assertNoSymlinks(tmp));
+    const linkFile = path.join(tmp, "link.txt");
+    try {
+      fs.symlinkSync(realFile, linkFile);
+    } catch (err) {
+      if (err?.code === "EPERM" || err?.code === "EACCES") return;
+      throw err;
+    }
+    assert.throws(() => assertNoSymlinks(tmp), /Symlink rejected/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("WAF canary validateWafTerminalBundle validates complete bundle and fails closed on regressions", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-waf-bundle-"));
+  const project = "waf-canary";
+  try {
+    seedCompleteWafBundle(ws, project);
+
+    // 1. Valid bundle passes (with recall-initialized pending delivery steps 3_5..7)
+    const okRes = validateWafTerminalBundle({
+      workspace: ws,
+      projectName: project,
+      runRecallCheck: false,
+      runRegisterExportValidator: false,
+      runDiagramValidator: true,
+    });
+    assert.equal(okRes.ok, true, `Expected valid WAF bundle, got errors: ${okRes.errors.join("; ")}`);
+    assert.equal(okRes.checks.wafScoresVerified, true);
+    assert.equal(okRes.checks.diagramValidated, true);
+    assert.equal(okRes.checks.deliveryBoundaryClean, true);
+
+    // 2. Delivery-step leakage (Step 3_5 moved out of pending) fails closed
+    seedCompleteWafBundle(ws, project, {
+      stepsOverride: { "3_5": { status: "in_progress", started: "2026-12-01T00:11:00Z", completed: null, artifacts: [] } },
+    });
+    const leakStep = validateWafTerminalBundle({
+      workspace: ws,
+      projectName: project,
+      runRecallCheck: false,
+      runRegisterExportValidator: false,
+      runDiagramValidator: false,
+    });
+    assert.equal(leakStep.ok, false);
+    assert.ok(leakStep.errors.some((e) => /Delivery step "3_5"/i.test(e)));
+
+    // 3. Delivery artifact (05-iac-handoff.json) fails closed
+    seedCompleteWafBundle(ws, project);
+    fs.writeFileSync(path.join(ws, "agent-output", project, "05-iac-handoff.json"), "{}", "utf8");
+    const leakFile = validateWafTerminalBundle({
+      workspace: ws,
+      projectName: project,
+      runRecallCheck: false,
+      runRegisterExportValidator: false,
+      runDiagramValidator: false,
+    });
+    assert.equal(leakFile.ok, false);
+    assert.ok(leakFile.errors.some((e) => /Forbidden delivery artifact/i.test(e)));
+    fs.rmSync(path.join(ws, "agent-output", project, "05-iac-handoff.json"));
+
+    // 4. Tampered _meta/waf-scores.json fails deterministic verifyWafScores
+    const scoresPath = path.join(ws, "agent-output", project, "_meta", "waf-scores.json");
+    const tampered = JSON.parse(fs.readFileSync(scoresPath, "utf8"));
+    tampered.pillars[0].score = 10;
+    fs.writeFileSync(scoresPath, JSON.stringify(tampered), "utf8");
+    const badScores = validateWafTerminalBundle({
+      workspace: ws,
+      projectName: project,
+      runRecallCheck: false,
+      runRegisterExportValidator: false,
+      runDiagramValidator: false,
+    });
+    assert.equal(badScores.ok, false);
+    assert.ok(badScores.errors.some((e) => /WAF scores verification failed/i.test(e)));
+
+    // 5. Unresolved must_fix review finding fails closed
+    seedCompleteWafBundle(ws, project);
+    fs.writeFileSync(
+      path.join(ws, "agent-output", project, "reviews", "challenge-findings-architecture.json"),
+      JSON.stringify({ lens: "comprehensive", findings: [{ severity: "must_fix", status: "open" }] }),
+      "utf8",
+    );
+    const badReview = validateWafTerminalBundle({
+      workspace: ws,
+      projectName: project,
+      runRecallCheck: false,
+      runRegisterExportValidator: false,
+      runDiagramValidator: false,
+    });
+    assert.equal(badReview.ok, false);
+    assert.ok(badReview.errors.some((e) => /unresolved must_fix/i.test(e)));
+
+    // 6. Missing evidence brief & corrupt XLSX signature fail closed
+    seedCompleteWafBundle(ws, project);
+    fs.rmSync(path.join(ws, "agent-output", project, "01-assessment-brief.md"));
+    fs.writeFileSync(path.join(ws, "agent-output", project, "assets", "04-assessment-action-register.xlsx"), "not-a-zip");
+    const missingEv = validateWafTerminalBundle({
+      workspace: ws,
+      projectName: project,
+      runRecallCheck: false,
+      runRegisterExportValidator: false,
+      runDiagramValidator: false,
+    });
+    assert.equal(missingEv.ok, false);
+    assert.ok(missingEv.errors.some((e) => /01-assessment-brief\.md/i.test(e)));
+    assert.ok(missingEv.errors.some((e) => /Invalid XLSX/i.test(e)));
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("WAF canary runWafPhasePipeline enforces receipts, timeout retries, cleanupFailed, process_failed, and --from-phase resume", async () => {
+  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-waf-pipeline-"));
+  const ws = path.join(runDir, "workspace");
+  const isolatedHome = path.join(runDir, "copilot-home");
+  const baselinesDir = path.join(runDir, "baselines");
+  const project = "waf-canary";
+  fs.mkdirSync(ws, { recursive: true });
+  fs.mkdirSync(isolatedHome, { recursive: true });
+
+  const twoPhases = [WAF_ASSESSMENT_PHASES[0], WAF_ASSESSMENT_PHASES[1]]; // scope -> evidence
+  const metaDir = path.join(ws, "agent-output", project, "_meta");
+  const contractsDir = path.join(ws, "agent-output", project, "contracts");
+
+  const writeScopeComplete = () => {
+    fs.mkdirSync(metaDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(metaDir, "00-session-state.json"),
+      JSON.stringify(makeWafSessionState(project, { completedPhases: ["scope"], phase: "evidence" })),
+      "utf8",
+    );
+  };
+  const writeEvidenceComplete = () => {
+    fs.mkdirSync(contractsDir, { recursive: true });
+    fs.writeFileSync(path.join(ws, "agent-output", project, "01-assessment-brief.md"), "# Brief\n", "utf8");
+    fs.writeFileSync(path.join(contractsDir, "assessment-evidence.json"), JSON.stringify({ scopes: ["infra"] }), "utf8");
+    fs.writeFileSync(
+      path.join(metaDir, "00-session-state.json"),
+      JSON.stringify(makeWafSessionState(project, { completedPhases: ["scope", "evidence"], phase: "analysis" })),
+      "utf8",
+    );
+  };
+
+  try {
+    // 1. Missing baseline for --from-phase fails closed
+    await assert.rejects(
+      () =>
+        runWafPhasePipeline({
+          workspace: ws,
+          projectName: project,
+          isolatedHome,
+          baselinesDir,
+          fromPhase: "evidence",
+          basePrompt: "base",
+          phases: twoPhases,
+          invokePhase: async () => ({ ok: true, status: 0, stdout: "", stderr: "" }),
+        }),
+      /missing pre-phase baseline/,
+    );
+
+    // 2. process_cleanup_failed fails closed with ZERO retries
+    let cleanupCalls = 0;
+    await assert.rejects(
+      () =>
+        runWafPhasePipeline({
+          workspace: ws,
+          projectName: project,
+          isolatedHome,
+          baselinesDir,
+          basePrompt: "base",
+          phases: [twoPhases[0]],
+          maxTimeoutRetries: 2,
+          invokePhase: async () => {
+            cleanupCalls += 1;
+            return {
+              ok: false,
+              status: 1,
+              stdout: "",
+              stderr: "",
+              timedOut: true,
+              cleanupFailed: true,
+              error: Object.assign(new Error("cleanup failed"), { code: "ETIMEDOUT", cleanupFailed: true }),
+            };
+          },
+        }),
+      /process-tree cleanup failed/,
+    );
+    assert.equal(cleanupCalls, 1);
+
+    // 3. Non-zero exit fails closed EVEN if persisted state looks complete
+    await assert.rejects(
+      () =>
+        runWafPhasePipeline({
+          workspace: ws,
+          projectName: project,
+          isolatedHome,
+          basePrompt: "base",
+          phases: [twoPhases[0]],
+          invokePhase: async () => {
+            writeScopeComplete();
+            return { ok: false, status: 2, stdout: "", stderr: "crash" };
+          },
+        }),
+      /exit 2/,
+    );
+
+    // Reset workspace for happy-path + timeout retry + completed_after_timeout + --from-phase resume
+    fs.rmSync(ws, { recursive: true, force: true });
+    fs.mkdirSync(ws, { recursive: true });
+
+    let scopeAttempts = 0;
+    const res = await runWafPhasePipeline({
+      workspace: ws,
+      projectName: project,
+      isolatedHome,
+      baselinesDir,
+      basePrompt: "base",
+      phases: twoPhases,
+      maxTimeoutRetries: 2,
+      invokePhase: async ({ phase }) => {
+        if (phase.id === "scope") {
+          scopeAttempts += 1;
+          if (scopeAttempts === 1) {
+            return { ok: false, status: 1, stdout: "", stderr: "", timedOut: true, error: Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }) };
+          }
+          writeScopeComplete();
+          return { ok: true, status: 0, stdout: "scope ok", stderr: "" };
+        }
+        // evidence completes before timeout -> completed_after_timeout
+        writeEvidenceComplete();
+        return { ok: false, status: 1, stdout: "", stderr: "", timedOut: true, error: Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }) };
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(scopeAttempts, 2);
+    assert.equal(res.steps.scope.outcome, "completed");
+    assert.equal(res.steps.evidence.outcome, "completed_after_timeout");
+    assert.match(res.timingTable, /\| waf \| scope \(Scope\) \| completed \|/);
+    assert.match(res.timingTable, /\| waf \| evidence \(Evidence\) \| completed_after_timeout \|/);
+
+    // 4. Resume --from-phase evidence restores pre-evidence baseline, skips scope, reruns evidence
+    const rerunPhases = [];
+    const resumed = await runWafPhasePipeline({
+      workspace: ws,
+      projectName: project,
+      isolatedHome,
+      baselinesDir,
+      fromPhase: "evidence",
+      basePrompt: "base",
+      phases: twoPhases,
+      invokePhase: async ({ phase }) => {
+        rerunPhases.push(phase.id);
+        assert.equal(fs.existsSync(path.join(ws, "agent-output", project, "01-assessment-brief.md")), false);
+        writeEvidenceComplete();
+        return { ok: true, status: 0, stdout: "evidence ok", stderr: "" };
+      },
+    });
+    assert.deepEqual(rerunPhases, ["evidence"]);
+    assert.equal(resumed.steps.scope.outcome, "already_complete");
+    assert.equal(resumed.steps.evidence.outcome, "completed");
+
+    // 5. USER_INPUT_REQUIRED fails closed immediately
+    assert.equal(normalizeWafPhaseId("REVIEW"), "review");
+    assert.throws(() => normalizeWafPhaseId("governance"), /Invalid WAF assessment phase/);
+    await assert.rejects(
+      () =>
+        runWafPhasePipeline({
+          workspace: ws,
+          projectName: project,
+          isolatedHome,
+          baselinesDir,
+          fromPhase: "evidence",
+          basePrompt: "base",
+          phases: twoPhases,
+          invokePhase: async () => ({ ok: true, status: 0, stdout: "USER_INPUT_REQUIRED", stderr: "" }),
+        }),
+      /blocked on USER_INPUT_REQUIRED/,
+    );
+  } finally {
+    fs.rmSync(runDir, { recursive: true, force: true });
+  }
+});
+
 
 
