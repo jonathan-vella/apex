@@ -2,6 +2,8 @@ name: Publish Plugin
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -17,7 +19,7 @@ on:
         default: ""
 
 # GitHub Actions keeps at most one running and one pending run per concurrency group.
-# Back-to-back tags supersede intermediate pending runs; the origin/main tip check below
+# Back-to-back releases supersede intermediate pending runs; the origin/main tip check below
 # ensures only the current main commit can publish.
 concurrency:
   group: publish-plugin
@@ -29,6 +31,7 @@ permissions:
 jobs:
   verify:
     name: Verify Plugin CI
+    if: "${{ github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.event.head_commit.message, 'release: v') }}"
     uses: ./.github/workflows/plugin-ci.yml
     with:
       is_release: true
@@ -38,6 +41,8 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     environment: plugin-release
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v7
@@ -87,6 +92,7 @@ jobs:
         env:
           APEX_PLUGINS_PUBLISH_TOKEN: ${{ secrets.APEX_PLUGINS_PUBLISH_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_FULL: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_TAG: ${{ inputs.tag }}
@@ -98,9 +104,18 @@ jobs:
           fi
 
           PKG_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json","utf8")).version')"
-          if [ "$EVENT_NAME" = "push" ]; then
+          if [ "$EVENT_NAME" = "push" ] && [[ "$GITHUB_REF_FULL" == refs/tags/* ]]; then
             DRY_RUN="false"
             TAG="$REF_NAME"
+          elif [ "$EVENT_NAME" = "push" ] && [ "$GITHUB_REF_FULL" = "refs/heads/main" ]; then
+            DRY_RUN="false"
+            TAG="v$PKG_VERSION"
+            SUBJECT="$(git log -1 --format=%s HEAD)"
+            ESCAPED_VERSION="${PKG_VERSION//./\\.}"
+            if [[ ! "$SUBJECT" =~ ^release:\ v${ESCAPED_VERSION}(\ \(#[0-9]+\))?$ ]]; then
+              echo "::error::Head commit subject '$SUBJECT' does not match expected 'release: v$PKG_VERSION' (or 'release: v$PKG_VERSION (#NNN)')."
+              exit 1
+            fi
           else
             DRY_RUN="${INPUT_DRY_RUN:-true}"
             TAG="${INPUT_TAG:-v$PKG_VERSION}"
@@ -123,6 +138,14 @@ jobs:
           COMMIT_SHA="$(printf '%s' "$RESULT" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log(d.commitSha ?? "n/a (dry-run)");')"
 
           {
+            echo "dry_run=$DRY_RUN"
+            echo "version=$PKG_VERSION"
+            echo "tag=$TAG"
+            echo "sha256=$SHA256"
+            echo "commit_sha=$COMMIT_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+          {
             echo "## APEX Plugin Publish Summary"
             echo ""
             echo "| Field | Value |"
@@ -133,3 +156,34 @@ jobs:
             echo "| Bundle SHA-256 | \`$SHA256\` |"
             echo "| apex-plugins peeled commit | \`$COMMIT_SHA\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create source tag and GitHub Release
+        if: steps.publish.outputs.dry_run != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.publish.outputs.tag }}
+          VERSION: ${{ steps.publish.outputs.version }}
+          PLUGIN_COMMIT_SHA: ${{ steps.publish.outputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists; skipping."
+            exit 0
+          fi
+
+          NOTES_FILE="$(mktemp)"
+          trap 'rm -f "$NOTES_FILE"' EXIT
+          NOTES_FILE="$NOTES_FILE" node --input-type=module -e '
+            import fs from "node:fs";
+            import { extractChangelogSection } from "./tools/scripts/release-plugin.mjs";
+            const md = fs.readFileSync("CHANGELOG.md", "utf8");
+            const section = extractChangelogSection(md, process.env.VERSION);
+            const footer = `\n\n---\nPublished to \`jonathan-vella/apex-plugins\` at \`${process.env.PLUGIN_COMMIT_SHA}\` (tag \`${process.env.TAG}\`).\n`;
+            fs.writeFileSync(process.env.NOTES_FILE, `${section || `APEX ${process.env.TAG}`}${footer}`, "utf8");
+          '
+
+          gh release create "$TAG" \
+            --target "$(git rev-parse HEAD)" \
+            --title "APEX $TAG" \
+            --notes-file "$NOTES_FILE"
