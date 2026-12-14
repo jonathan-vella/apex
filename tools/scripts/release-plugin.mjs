@@ -215,6 +215,8 @@ export function releasePlugin({
 
   const startBranch = runCmd("git", ["rev-parse", "--abbrev-ref", "HEAD"], repoRoot).stdout;
   let branchCreated = false;
+  let committed = false;
+  let pushed = false;
   try {
     runCmd("git", ["checkout", "-b", releaseBranch], repoRoot);
     branchCreated = true;
@@ -228,10 +230,12 @@ export function releasePlugin({
 
     runCmd("git", ["add", ...VERSION_FILES], repoRoot);
     runCmd("git", ["commit", "-m", prTitle], repoRoot);
+    committed = true;
 
     let prUrl = null;
     if (push) {
       runCmd("git", ["push", "-u", "origin", `refs/heads/${releaseBranch}`], repoRoot);
+      pushed = true;
       if (createPr) {
         prUrl = runCmd(
           "gh",
@@ -253,7 +257,14 @@ export function releasePlugin({
       nextCommand,
     };
   } catch (err) {
-    const recovery = branchCreated ? `\nRecovery: git checkout ${startBranch} && git branch -D ${releaseBranch}` : "";
+    let recovery = "";
+    if (pushed) {
+      recovery = `\nRecovery: retry PR creation with: gh pr create --head ${releaseBranch} --base main --title "${prTitle}" (or clean up with: git push origin --delete ${releaseBranch} && git checkout ${startBranch} && git branch -D ${releaseBranch})`;
+    } else if (committed) {
+      recovery = `\nRecovery: git checkout ${startBranch} && git branch -D ${releaseBranch}`;
+    } else if (branchCreated) {
+      recovery = `\nRecovery: git reset --hard HEAD && git checkout ${startBranch} && git branch -D ${releaseBranch}`;
+    }
     throw new Error(`${err.message}${recovery}`);
   }
 }

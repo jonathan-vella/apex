@@ -111,13 +111,11 @@ jobs:
             DRY_RUN="false"
             TAG="v$PKG_VERSION"
             SUBJECT="$(git log -1 --format=%s HEAD)"
-            case "$SUBJECT" in
-              "release: v$PKG_VERSION"*) ;;
-              *)
-                echo "::error::Head commit subject '$SUBJECT' does not match expected 'release: v$PKG_VERSION'."
-                exit 1
-                ;;
-            esac
+            ESCAPED_VERSION="${PKG_VERSION//./\\.}"
+            if [[ ! "$SUBJECT" =~ ^release:\ v${ESCAPED_VERSION}(\ \(#[0-9]+\))?$ ]]; then
+              echo "::error::Head commit subject '$SUBJECT' does not match expected 'release: v$PKG_VERSION' (or 'release: v$PKG_VERSION (#NNN)')."
+              exit 1
+            fi
           else
             DRY_RUN="${INPUT_DRY_RUN:-true}"
             TAG="${INPUT_TAG:-v$PKG_VERSION}"
