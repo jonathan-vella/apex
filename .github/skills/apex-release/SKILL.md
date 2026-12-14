@@ -38,7 +38,7 @@ This skill lives under `.github/skills/apex-release/` and is **repo-only** (excl
   git add package.json package-lock.json plugins/apex/plugin.json .github/plugin/marketplace.json tools/mcp-servers/apex-mcp/package.json tools/mcp-servers/apex-mcp/package-lock.json CHANGELOG.md
   git commit -m "release: vX.Y.Z"
   git push -u origin release/vX.Y.Z
-  gh pr create --head release/vX.Y.Z --base main --title "release: vX.Y.Z"
+  gh pr create --head release/vX.Y.Z --base main --title "release: vX.Y.Z" --body "Bumps APEX plugin manifests and lockfiles to X.Y.Z and promotes CHANGELOG.md. Merging to main triggers publish-plugin.yml."
   ```
 - Watch PR checks (`gh pr checks <PR> --watch`) and resolve any review comments. Name the exact PR number when telling the maintainer it is ready to merge.
 
