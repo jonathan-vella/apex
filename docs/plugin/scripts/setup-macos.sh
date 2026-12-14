@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Automated setup, verification, update, and uninstall for APEX (apex@apex-plugins) on macOS.
+# Automated setup, verification, update, and uninstall for APEX (apex@apex-plugins) on macOS (Apple Silicon + Homebrew).
 #
 # Usage:
 #   ./setup-macos.sh [--with-azure-tools] [--verify-only] [--update] [--uninstall]
@@ -38,6 +38,14 @@ for arg in "$@"; do
   esac
 done
 
+ARCH="$(uname -m)"
+if [[ "$ARCH" != "arm64" ]]; then
+  echo "Unsupported macOS architecture: $ARCH." >&2
+  echo "Native macOS setup supports Apple Silicon (M1+) with Homebrew only." >&2
+  echo "On Intel Macs, use GitHub Codespaces, Remote Linux (VS Code Remote SSH), or a local Linux VM with setup-linux.sh." >&2
+  exit 1
+fi
+
 # Override from local prereqs.json when run from a checkout
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/prereqs.json" ]] && command -v python3 >/dev/null 2>&1; then
@@ -70,7 +78,7 @@ require_brew() {
 }
 
 ensure_tool() {
-  local label="$1" cmd="$2" ver_flag="$3" min_ver="$4" brew_pkg="$5"
+  local label="$1" cmd="$2" ver_flag="$3" min_ver="$4" brew_pkg="$5" brew_mode="${6:-formula}"
   local current=""
   if command -v "$cmd" >/dev/null 2>&1; then
     current="$("$cmd" $ver_flag 2>&1 | extract_semver)"
@@ -84,8 +92,13 @@ ensure_tool() {
     return 1
   fi
   require_brew
-  echo "Installing $label ($brew_pkg) via Homebrew..."
-  brew install "$brew_pkg"
+  if [[ "$brew_mode" == "cask" ]]; then
+    echo "Installing $label ($brew_pkg) via Homebrew Cask..."
+    brew install --cask "$brew_pkg"
+  else
+    echo "Installing $label ($brew_pkg) via Homebrew..."
+    brew install "$brew_pkg"
+  fi
   current="$("$cmd" $ver_flag 2>&1 | extract_semver || true)"
   if [[ -n "$current" ]] && ver_ge "$current" "$min_ver"; then
     echo "[OK]   $label $current (>= $min_ver)"
@@ -112,7 +125,7 @@ ALL_OK=true
 
 ensure_tool "Node.js"            "node"    "--version" "$MIN_NODE"        "node@26"        || ALL_OK=false
 ensure_tool "Python"             "python3" "--version" "$MIN_PYTHON"      "python@3.15"    || ALL_OK=false
-ensure_tool "GitHub Copilot CLI" "copilot"  "--version" "$MIN_COPILOT_CLI" "copilot-cli"    || ALL_OK=false
+ensure_tool "GitHub Copilot CLI" "copilot"  "--version" "$MIN_COPILOT_CLI" "copilot-cli"    "cask" || ALL_OK=false
 ensure_tool "Lefthook"           "lefthook" "version"   "$MIN_LEFTHOOK"    "lefthook"       || ALL_OK=false
 
 if command -v python3 >/dev/null 2>&1 && check_fts5 python3; then
@@ -123,7 +136,7 @@ else
 fi
 
 if $WITH_AZURE_TOOLS; then
-  ensure_tool "Azure CLI"  "az"        "version"   "$MIN_AZURE_CLI" "azure-cli"                || ALL_OK=false
+  ensure_tool "Azure CLI"  "az"        "version"   "$MIN_AZURE_CLI" "azure-cli"                "cask" || ALL_OK=false
   ensure_tool "Bicep"      "bicep"     "--version" "$MIN_BICEP"     "azure/bicep/bicep"        || ALL_OK=false
   ensure_tool "Terraform"  "terraform" "version"   "$MIN_TERRAFORM" "hashicorp/tap/terraform"  || ALL_OK=false
   if command -v azd >/dev/null 2>&1; then
