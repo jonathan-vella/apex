@@ -36,10 +36,17 @@ Do not request secrets, sign in, change credentials or broaden access automatica
 Use `python3 "$PLUGIN_ROOT/server/python/collect-assessment-evidence.py" --project-dir agent-output/<project>` to collect
 paginated, scalar-allowlisted inventory, topology (including NSG rule summaries), configuration (including
 Storage, App Service, SQL, Key Vault, ACR, Service Bus, AKS, Container Apps, PostgreSQL, Redis, plus
-`AdvisorResources` and `SecurityResources` posture in `_meta/advisor-defender-evidence.json`), operations,
-recovery (including `RecoveryServicesResources` backup protected-item status), policy headers, and read-only
-static IaC/CI-CD practice signals (`_meta/static-iac-evidence.json` + `_meta/01-discovered-evidence.json`
-suggestions) uniformly across all approved scopes without persisting raw ARM properties, secrets or tag values.
+`AdvisorResources` and `SecurityResources` posture in `_meta/advisor-defender-evidence.json`), operations
+(including `activitylogalerts` and `autoscalesettings`), recovery (including `RecoveryServicesResources` backup
+protected-item status and RSV soft-delete/immutability), policy headers, optional scoped read-only lock/budget
+probes (graceful `unknown` fallback), read-only static IaC/CI-CD practice signals (`_meta/static-iac-evidence.json`
++ `_meta/01-discovered-evidence.json` suggestions), and deterministic 5-pillar quick-win candidates
+(`_meta/quick-wins.json` with per-rule `observed`/`unknown`/`not_applicable` status and rollout-risk tiers)
+uniformly across all approved scopes without persisting raw ARM properties, secrets or tag values. `Architect`
+reviews `_meta/quick-wins.json`, surfaces validated items in the `### ⚡ 5-Pillar Quick Wins Roadmap` subsection of
+`02-architecture-assessment.md`, and maps deduplicated, evidence-linked actions into
+`contracts/assessment-action-register.json` (using optional `quick_win` and `rollout_risk` fields rather than
+auto-inserting raw detector rows).
 
 Cost settings are part of the scope: last completed calendar month, preceding-month comparison,
 month-to-date and current-month forecast when available are suggested defaults. Persist resolved dates;

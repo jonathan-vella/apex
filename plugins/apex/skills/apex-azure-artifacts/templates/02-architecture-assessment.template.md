@@ -119,6 +119,15 @@ flowchart TB
 | 💰 Cost Optimization      | /10   | High / Med / Low |         |
 | 🔧 Operational Excellence | /10   | High / Med / Low |         |
 
+### ⚡ 5-Pillar Quick Wins Roadmap
+
+> High-impact, evidence-backed improvements derived from `_meta/quick-wins.json` and reviewed against workload context.
+> Treat `Requires client/traffic test` and `Irreversible / Governance approval` items as requiring explicit owner sign-off and staged rollout; never infer compliance or score uplift without rubric evidence.
+
+| Pillar | WAF Check | Quick Win | Affected Resources | Effort | Rollout Risk | Advisory Remediation |
+| --- | --- | --- | --- | --- | --- | --- |
+| {Security / Reliability / Cost / Ops / Perf} | {e.g., SE:06} | {concise observed quick win} | {count + sample names} | {<1h / 1-4h / 1-2d} | {Low-risk config / Requires client/traffic test / Irreversible / Governance approval} | {nonbinding CLI/AVM hint} |
+
 **Primary Pillar Optimized**: {pillar}
 **Trade-offs Accepted**: {trade-offs}
 

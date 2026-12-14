@@ -283,6 +283,8 @@ def scan_static_iac_and_cicd(
         "private_networking": False,
         "rbac_or_entra_auth": False,
         "zone_redundancy": False,
+        "key_vault_references": False,
+        "inline_key_access_pattern": False,
         "cicd_iac_validation": False,
         "cicd_deployment_gates": False,
         "cicd_security_scanning": False,
@@ -328,6 +330,12 @@ def scan_static_iac_and_cicd(
                 signals["rbac_or_entra_auth"] = True
             if re.search(r"\bzoneredundant\s*:\s*true\b", low) or re.search(r"\bzones\s*:\s*\[\s*['\"123]", low):
                 signals["zone_redundancy"] = True
+            if "@microsoft.keyvault(" in low or ".getsecret(" in low:
+                signals["key_vault_references"] = True
+                signal_sources.setdefault("key_vault_references", rel)
+            if re.search(r"\.(?:listkeys|listcredentials|listaccountkeys)\s*\(", low):
+                signals["inline_key_access_pattern"] = True
+                signal_sources.setdefault("inline_key_access_pattern", rel)
         elif suffix in {".tf", ".tfvars"}:
             tf_files.append(rel)
             tf_resources += len(re.findall(r'(?m)^\s*resource\s+"[^"]+"\s+"[^"]+"', cleaned))
@@ -347,6 +355,12 @@ def scan_static_iac_and_cicd(
                 signals["rbac_or_entra_auth"] = True
             if re.search(r"\bzone_redundant\s*=\s*true\b", low) or re.search(r"\bzones\s*=\s*\[\s*['\"123]", low):
                 signals["zone_redundancy"] = True
+            if "@microsoft.keyvault(" in low or "azurerm_key_vault_secret" in low:
+                signals["key_vault_references"] = True
+                signal_sources.setdefault("key_vault_references", rel)
+            if re.search(r"\.(?:primary_access_key|primary_connection_string|admin_password)\b", low):
+                signals["inline_key_access_pattern"] = True
+                signal_sources.setdefault("inline_key_access_pattern", rel)
         elif suffix in {".yml", ".yaml"} and (
             ("jobs:" in low and "runs-on:" in low) or ("stages:" in low and "trigger:" in low)
         ):
@@ -593,6 +607,7 @@ def collect_assessment_evidence(
     inventories: list[dict[str, Any]] = []
     topology_obs: list[dict[str, Any]] = []
     config_obs: list[dict[str, Any]] = []
+    extended_obs: list[dict[str, Any]] = []
     advisor_obs: list[dict[str, Any]] = []
     defender_obs: list[dict[str, Any]] = []
     operations_obs: list[dict[str, Any]] = []
@@ -656,6 +671,7 @@ def collect_assessment_evidence(
         scope_inventories: list[dict[str, Any]] = []
         scope_topology: list[dict[str, Any]] = []
         scope_config: list[dict[str, Any]] = []
+        scope_extended: list[dict[str, Any]] = []
         scope_advisor: list[dict[str, Any]] = []
         scope_defender: list[dict[str, Any]] = []
         scope_ops: list[dict[str, Any]] = []
@@ -727,6 +743,7 @@ def collect_assessment_evidence(
                 "inventories": scope_inventories,
                 "topology": scope_topology,
                 "config": scope_config,
+                "extended": scope_extended,
                 "advisor": scope_advisor,
                 "defender": scope_defender,
                 "ops": scope_ops,
@@ -754,7 +771,10 @@ def collect_assessment_evidence(
             before_count, count_err = arg_count(runner, sub_id, where_clause)
             extra_projection = (
                 ", skuName=tostring(sku.name), skuTier=tostring(sku.tier), resourceKind=tostring(['kind']), "
-                "availabilityZones=tostring(zones), identityType=tostring(identity.type)"
+                "availabilityZones=tostring(zones), identityType=tostring(identity.type), "
+                "hasOwnerTag=(isnotempty(tostring(tags['Owner'])) or isnotempty(tostring(tags['owner']))), "
+                "hasEnvTag=(isnotempty(tostring(tags['Environment'])) or isnotempty(tostring(tags['environment'])) or isnotempty(tostring(tags['env']))), "
+                "hasCostCenterTag=(isnotempty(tostring(tags['CostCenter'])) or isnotempty(tostring(tags['costCenter'])) or isnotempty(tostring(tags['cost-center'])))"
                 if include_config_scalars
                 else ""
             )
@@ -969,11 +989,18 @@ def collect_assessment_evidence(
             cfg_query = (
                 f"Resources | where {where_clause} "
                 "| project id, name, type, resourceGroup, location, skuName=tostring(sku.name), "
-                "availabilityZones=tostring(zones), "
+                "skuTier=tostring(sku.tier), resourceKind=tostring(['kind']), "
+                "availabilityZones=tostring(zones), identityType=tostring(identity.type), "
                 "httpsOnly=tobool(properties.httpsOnly), "
                 "http20Enabled=tobool(properties.siteConfig.http20Enabled), "
                 "minTlsVersion=tostring(properties.siteConfig.minTlsVersion), "
                 "ftpsState=tostring(properties.siteConfig.ftpsState), "
+                "alwaysOn=tobool(properties.siteConfig.alwaysOn), "
+                "healthCheckPath=tostring(properties.siteConfig.healthCheckPath), "
+                "linuxFxVersion=tostring(properties.siteConfig.linuxFxVersion), "
+                "netFrameworkVersion=tostring(properties.siteConfig.netFrameworkVersion), "
+                "acrUseManagedIdentityCreds=tobool(properties.siteConfig.acrUseManagedIdentityCreds), "
+                "keyVaultRefIdentity=tostring(properties.keyVaultReferenceIdentity), "
                 "publicNetworkAccess=coalesce(tostring(properties.publicNetworkAccess), tostring(properties.network.publicNetworkAccess)), "
                 "vnetSubnetId=coalesce(tostring(properties.virtualNetworkSubnetId), tostring(properties.network.delegatedSubnetResourceId)), "
                 "vnetRouteAllEnabled=tobool(properties.vnetRouteAllEnabled), "
@@ -982,6 +1009,7 @@ def collect_assessment_evidence(
                 "storageMinTls=tostring(properties.minimumTlsVersion), "
                 "storageAllowBlobPublic=tobool(properties.allowBlobPublicAccess), "
                 "storageAllowSharedKey=tobool(properties.allowSharedKeyAccess), "
+                "storageNetworkDefaultAction=tostring(properties.networkAcls.defaultAction), "
                 "sqlMinTls=tostring(properties.minimalTlsVersion), "
                 "sqlStorageAccountType=tostring(properties.storageAccountType), "
                 "sqlBackupRedundancy=tostring(properties.requestedBackupStorageRedundancy), "
@@ -997,18 +1025,83 @@ def collect_assessment_evidence(
                 "pgGeoBackup=tostring(properties.backup.geoRedundantBackup), "
                 "redisEnableNonSslPort=tobool(properties.enableNonSslPort), "
                 "redisMinTlsVersion=tostring(properties.minimumTlsVersion), "
+                "redisDisableAccessKeyAuth=tobool(properties.disableAccessKeyAuthentication), "
                 "aksPrivateCluster=tobool(properties.apiServerAccessProfile.enablePrivateCluster), "
                 "aksEnableRbac=tobool(properties.enableRBAC), "
                 "aksDisableLocalAccounts=tobool(properties.disableLocalAccounts), "
+                "aksVersion=tostring(properties.kubernetesVersion), "
+                "aksAgentPools=tostring(properties.agentPoolProfiles), "
                 "acaExternalIngress=tobool(properties.configuration.ingress.external), "
                 "acaAllowInsecure=tobool(properties.configuration.ingress.allowInsecure), "
                 "kvRbac=tobool(properties.enableRbacAuthorization), "
                 "kvSoftDelete=tobool(properties.enableSoftDelete), "
                 "kvPurgeProtection=tobool(properties.enablePurgeProtection), "
+                "kvSoftDeleteRetentionDays=toint(properties.softDeleteRetentionInDays), "
+                "kvNetworkDefaultAction=tostring(properties.networkAcls.defaultAction), "
                 "acrAdminEnabled=tobool(properties.adminUserEnabled), "
                 "acrNetworkBypass=tostring(properties.networkRuleBypassOptions), "
                 "sbDisableLocalAuth=tobool(properties.disableLocalAuth), "
+                "sbMinTls=tostring(properties.minimumTlsVersion), "
+                "cosmosMinTls=tostring(properties.minimalTlsVersion), "
+                "aiDisableLocalAuth=tobool(properties.DisableLocalAuth), "
+                "apimTls10=tostring(properties.customProperties['Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Protocols.Tls10']), "
+                "apimTls11=tostring(properties.customProperties['Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Protocols.Tls11']), "
                 "arcStatus=tostring(properties.status) | order by id asc"
+            )
+            waf_compute_query = (
+                f"Resources | where {where_clause} and type in~ ("
+                "'microsoft.network/applicationgateways',"
+                "'microsoft.network/applicationgatewaywebapplicationfirewallpolicies',"
+                "'microsoft.network/frontdoorwebapplicationfirewallpolicies',"
+                "'microsoft.network/firewallpolicies',"
+                "'microsoft.network/virtualnetworks',"
+                "'microsoft.network/publicipaddresses',"
+                "'microsoft.network/loadbalancers',"
+                "'microsoft.network/networkinterfaces',"
+                "'microsoft.network/networkwatchers/flowlogs',"
+                "'microsoft.cdn/profiles',"
+                "'microsoft.compute/disks',"
+                "'microsoft.compute/snapshots',"
+                "'microsoft.compute/virtualmachines',"
+                "'microsoft.web/serverfarms') "
+                "| project id, name, type, resourceGroup, location, skuName=tostring(sku.name), "
+                "skuTier=tostring(sku.tier), skuCapacity=toint(sku.capacity), "
+                "appGwWafEnabled=tobool(properties.webApplicationFirewallConfiguration.enabled), "
+                "appGwWafMode=tostring(properties.webApplicationFirewallConfiguration.firewallMode), "
+                "appGwFirewallPolicyId=tostring(properties.firewallPolicy.id), "
+                "appGwMinTls=tostring(properties.sslPolicy.minProtocolVersion), "
+                "wafPolicyMode=tostring(properties.policySettings.mode), "
+                "wafPolicyState=coalesce(tostring(properties.policySettings.state), tostring(properties.policySettings.enabledState)), "
+                "wafManagedRules=tostring(properties.managedRules.managedRuleSets), "
+                "fwIdpsMode=tostring(properties.intrusionDetection.mode), "
+                "vnetDdosEnabled=tobool(properties.enableDdosProtection), "
+                "pipAttached=isnotempty(tostring(properties.ipConfiguration.id)), "
+                "nicAttachedVm=isnotempty(tostring(properties.virtualMachine.id)), "
+                "nicAttachedPe=isnotempty(tostring(properties.privateEndpoint.id)), "
+                "nicHasPublicIp=isnotempty(tostring(properties.ipConfigurations[0].properties.publicIPAddress.id)), "
+                "nicVmId=tostring(properties.virtualMachine.id), "
+                "enableAcceleratedNetworking=tobool(properties.enableAcceleratedNetworking), "
+                "diskState=tostring(properties.diskState), "
+                "timeCreated=tostring(properties.timeCreated), "
+                "vmSize=tostring(properties.hardwareProfile.vmSize), "
+                "vmLicenseType=tostring(properties.licenseType), "
+                "vmOsType=tostring(properties.storageProfile.osDisk.osType), "
+                "vmPowerState=tostring(properties.extended.instanceView.powerState.code), "
+                "aspNumberOfSites=toint(properties.numberOfSites) | order by id asc"
+            )
+            defender_pricings_query = (
+                f"SecurityResources | where subscriptionId =~ '{sub_id}' and type =~ 'microsoft.security/pricings' "
+                "| project id, name, pricingTier=tostring(properties.pricingTier) | order by name asc"
+            )
+            rbac_sprawl_query = (
+                f"AuthorizationResources | where subscriptionId =~ '{sub_id}' "
+                "and type =~ 'microsoft.authorization/roleassignments' "
+                "and tolower(tostring(properties.scope)) == tolower(strcat('/subscriptions/', subscriptionId)) "
+                "| extend roleDefId=tolower(tostring(properties.roleDefinitionId)) "
+                "| where roleDefId endswith '/8e3af657-a8ff-443c-a75c-2fe8c4bcb635' "
+                "or roleDefId endswith '/b24988ac-6180-42a0-ab88-20f7382dd24c' "
+                "or roleDefId endswith '/18d7d88d-d35e-4fb5-a5c3-7773c20a72d9' "
+                "| summarize count=count() by roleDefId"
             )
             advisor_query = (
                 f"AdvisorResources | where {where_clause} and type =~ 'microsoft.advisor/recommendations' "
@@ -1036,10 +1129,89 @@ def collect_assessment_evidence(
                 "| order by id asc"
             )
             cfg_rows, _, cfg_err = run_arg_paginated(runner, sub_id, cfg_query)
+            ext_rows, _, ext_err = run_arg_paginated(runner, sub_id, waf_compute_query)
+            pricing_rows, _, pricing_err = run_arg_paginated(runner, sub_id, defender_pricings_query)
+            rbac_rows, _, rbac_err = run_arg_paginated(runner, sub_id, rbac_sprawl_query)
             adv_rows, _, adv_err = run_arg_paginated(runner, sub_id, advisor_query)
             def_rows, _, def_err = run_arg_paginated(runner, sub_id, defender_query)
+
+            # Optional scoped read-only ARM probes (not listed in ARG supported-types catalog)
+            lock_items: list[dict[str, Any]] = []
+            lock_err: str | None = None
+            l_code, l_out, l_stderr = runner(
+                [
+                    "az",
+                    "lock",
+                    "list",
+                    "--subscription",
+                    sub_id,
+                    "--query",
+                    "[].{id:id,name:name,level:level,resourceGroup:resourceGroup}",
+                    "--only-show-errors",
+                    "-o",
+                    "json",
+                ]
+            )
+            if l_code == 0:
+                try:
+                    parsed_locks = json.loads(l_out)
+                    if isinstance(parsed_locks, list):
+                        lock_items = parsed_locks
+                    else:
+                        lock_err = "malformed_locks_json"
+                except json.JSONDecodeError:
+                    lock_err = "malformed_locks_json"
+            else:
+                lock_err = classify_cli_error(l_stderr)
+
+            budget_items: list[dict[str, Any]] = []
+            budget_err: str | None = None
+            b_code, b_out, b_stderr = runner(
+                [
+                    "az",
+                    "consumption",
+                    "budget",
+                    "list",
+                    "--subscription",
+                    sub_id,
+                    "--query",
+                    "[].{id:id,name:name,amount:amount,timeGrain:timeGrain}",
+                    "--only-show-errors",
+                    "-o",
+                    "json",
+                ]
+            )
+            if b_code == 0:
+                try:
+                    parsed_budgets = json.loads(b_out)
+                    if isinstance(parsed_budgets, list):
+                        budget_items = parsed_budgets
+                    else:
+                        budget_err = "malformed_budgets_json"
+                except json.JSONDecodeError:
+                    budget_err = "malformed_budgets_json"
+            else:
+                budget_err = classify_cli_error(b_stderr)
+
             combined_cfg_err = cfg_err or adv_err or def_err
             scope_config.append({"scope": raw_scope, "count": len(cfg_rows), "items": cfg_rows, "error": cfg_err})
+            scope_extended.append(
+                {
+                    "scope": raw_scope,
+                    "subscription_id": sub_id,
+                    "resource_group": rg_name,
+                    "waf_compute_items": ext_rows,
+                    "waf_compute_error": ext_err,
+                    "defender_pricings": pricing_rows,
+                    "defender_pricings_error": pricing_err,
+                    "rbac_privileged_counts": rbac_rows,
+                    "rbac_error": rbac_err,
+                    "locks": lock_items,
+                    "locks_error": lock_err,
+                    "budgets": budget_items,
+                    "budgets_error": budget_err,
+                }
+            )
             scope_advisor.append({"scope": raw_scope, "count": len(adv_rows), "items": adv_rows, "error": adv_err})
             scope_defender.append({"scope": raw_scope, "count": len(def_rows), "items": def_rows, "error": def_err})
             scope_checks.append(
@@ -1061,13 +1233,26 @@ def collect_assessment_evidence(
                 f"Resources | where {where_clause} and type in~ ("
                 "'microsoft.operationalinsights/workspaces','microsoft.insights/components',"
                 "'microsoft.insights/actiongroups','microsoft.insights/metricalerts',"
+                "'microsoft.insights/activitylogalerts','microsoft.insights/autoscalesettings',"
                 "'microsoft.insights/datacollectionrules') "
                 "| project id, name, type, resourceGroup, location, "
                 "retentionInDays=toint(properties.retentionInDays), "
+                "dailyQuotaGb=todouble(properties.workspaceCapping.dailyQuotaGb), "
                 "workspaceResourceId=tostring(properties.WorkspaceResourceId), "
                 "enabled=tobool(properties.enabled), "
                 "emailCount=array_length(properties.emailReceivers), "
-                "armRoleCount=array_length(properties.armRoleReceivers) | order by id asc"
+                "armRoleCount=array_length(properties.armRoleReceivers), "
+                "totalReceivers=(coalesce(array_length(properties.emailReceivers),0)"
+                "+coalesce(array_length(properties.smsReceivers),0)"
+                "+coalesce(array_length(properties.webhookReceivers),0)"
+                "+coalesce(array_length(properties.azureAppPushReceivers),0)"
+                "+coalesce(array_length(properties.itsmReceivers),0)"
+                "+coalesce(array_length(properties.azureFunctionReceivers),0)"
+                "+coalesce(array_length(properties.logicAppReceivers),0)"
+                "+coalesce(array_length(properties.armRoleReceivers),0)"
+                "+coalesce(array_length(properties.eventHubReceivers),0)), "
+                "alertConditions=tostring(properties.condition.allOf), "
+                "autoscaleTargetId=tostring(properties.targetResourceUri) | order by id asc"
             )
             ops_rows, _, ops_err = run_arg_paginated(runner, sub_id, ops_query)
             diag_samples: list[dict[str, Any]] = []
@@ -1148,7 +1333,9 @@ def collect_assessment_evidence(
                 "zoneRedundant=tobool(properties.zoneRedundant), "
                 "storageAccountType=tostring(properties.storageAccountType), "
                 "currentBackupStorageRedundancy=tostring(properties.currentBackupStorageRedundancy), "
-                "requestedBackupStorageRedundancy=tostring(properties.requestedBackupStorageRedundancy) "
+                "requestedBackupStorageRedundancy=tostring(properties.requestedBackupStorageRedundancy), "
+                "rsvSoftDelete=tostring(properties.securitySettings.softDeleteSettings.softDeleteState), "
+                "rsvImmutability=tostring(properties.securitySettings.immutabilitySettings.state) "
                 "| order by id asc"
             )
             if rg_name:
@@ -1415,6 +1602,7 @@ def collect_assessment_evidence(
             "inventories": scope_inventories,
             "topology": scope_topology,
             "config": scope_config,
+            "extended": scope_extended,
             "advisor": scope_advisor,
             "defender": scope_defender,
             "ops": scope_ops,
@@ -1433,6 +1621,7 @@ def collect_assessment_evidence(
             inventories.extend(res["inventories"])
             topology_obs.extend(res["topology"])
             config_obs.extend(res["config"])
+            extended_obs.extend(res["extended"])
             advisor_obs.extend(res["advisor"])
             defender_obs.extend(res["defender"])
             operations_obs.extend(res["ops"])
@@ -1481,6 +1670,7 @@ def collect_assessment_evidence(
             "collected_at": timestamp,
             "topology": topology_obs,
             "configuration": config_obs,
+            "extended": extended_obs,
             "advisor": advisor_obs,
             "defender": defender_obs,
             "policy": policy_obs,
@@ -1531,9 +1721,1164 @@ def collect_assessment_evidence(
             ],
         },
     )
+    quick_wins_doc = derive_quick_wins(
+        collected_at=timestamp,
+        inventories=inventories,
+        topology_obs=topology_obs,
+        config_obs=config_obs,
+        extended_obs=extended_obs,
+        advisor_obs=advisor_obs,
+        defender_obs=defender_obs,
+        operations_obs=operations_obs,
+        recovery_obs=recovery_obs,
+        metrics_obs=metrics_obs,
+        static_iac_summary=static_iac_summary,
+        scope_request=scope_request,
+    )
+    write_json_atomic(safe_project_file(project_root, "_meta/quick-wins.json"), quick_wins_doc)
     evidence_contract = {"coverage": coverage, "checks": checks}
     write_json_atomic(safe_project_file(project_root, "contracts/assessment-evidence.json"), evidence_contract)
     return evidence_contract
+
+
+SENSITIVE_NSG_PORTS = (22, 3389, 1433, 3306, 5432, 6379, 27017, 9200)
+PUBLIC_SOURCES = {"*", "internet", "0.0.0.0/0", "any", "::/0"}
+EXEMPT_NSG_SUBNETS = {"gatewaysubnet", "azurefirewallsubnet", "azurebastionsubnet", "routeserversubnet", "azurefirewallmanagementsubnet"}
+OUTDATED_TLS_VALUES = {"1.0", "1.1", "tls1_0", "tls1_1", "tlsv1_0", "tlsv1_1", "tls10", "tls11"}
+EOL_APP_RUNTIMES = ("node|14", "node|16", "node|18", "python|3.7", "python|3.8", "python|3.9", "dotnetcore|3", "dotnetcore|5", "dotnetcore|6", "dotnetcore|7", "php|7.")
+LEGACY_VM_PREFIXES = ("standard_a", "standard_d1_v2", "standard_d2_v2", "standard_d3_v2", "standard_d4_v2", "standard_ds1_v2", "standard_ds2_v2", "standard_ds3_v2", "standard_ds4_v2")
+DIAG_CRITICAL_TYPES = {
+    "microsoft.keyvault/vaults",
+    "microsoft.network/azurefirewalls",
+    "microsoft.network/applicationgateways",
+    "microsoft.sql/managedinstances",
+    "microsoft.sql/servers",
+    "microsoft.storage/storageaccounts",
+    "microsoft.containerservice/managedclusters",
+    "microsoft.web/sites",
+}
+STATEFUL_LOCK_TYPES = {
+    "microsoft.keyvault/vaults",
+    "microsoft.sql/servers",
+    "microsoft.sql/managedinstances",
+    "microsoft.documentdb/databaseaccounts",
+    "microsoft.dbforpostgresql/flexibleservers",
+    "microsoft.storage/storageaccounts",
+    "microsoft.recoveryservices/vaults",
+}
+MIN_METRIC_SAMPLES_7D = 118  # >= 70% of 168 hourly samples in a 7-day window
+
+
+def _is_outdated_tls(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    norm = value.strip().lower().replace("-", "_")
+    return norm in OUTDATED_TLS_VALUES
+
+
+def _parse_port_specs(single: Any, multi: Any) -> list[str]:
+    specs: list[str] = []
+    if isinstance(single, str) and single.strip():
+        specs.append(single.strip())
+    if isinstance(multi, list):
+        specs.extend(str(p).strip() for p in multi if str(p).strip())
+    elif isinstance(multi, str) and multi.strip():
+        raw = multi.strip()
+        if raw.startswith("["):
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, list):
+                    specs.extend(str(p).strip() for p in parsed if str(p).strip())
+            except json.JSONDecodeError:
+                specs.append(raw)
+        else:
+            specs.append(raw)
+    return specs
+
+
+def _spec_covers_port(spec: str, port: int) -> bool:
+    if spec == "*":
+        return True
+    if "-" in spec:
+        parts = spec.split("-", 1)
+        try:
+            lo, hi = int(parts[0]), int(parts[1])
+            return lo <= port <= hi
+        except ValueError:
+            return False
+    try:
+        return int(spec) == port
+    except ValueError:
+        return False
+
+
+def _rule_has_public_source(rule: dict[str, Any]) -> bool:
+    for spec in _parse_port_specs(rule.get("sourcePrefix"), rule.get("sourcePrefixes")):
+        if spec.lower() in PUBLIC_SOURCES:
+            return True
+    return False
+
+
+def _nsg_exposed_ports(rules: list[dict[str, Any]]) -> list[int]:
+    """Evaluate inbound NSG rules in priority order; higher-priority Deny blocks lower-priority Allow."""
+    inbound = sorted(
+        (r for r in rules if str(r.get("direction") or "").lower() == "inbound"),
+        key=lambda r: int(r.get("priority") or 65535),
+    )
+    exposed: list[int] = []
+    for port in SENSITIVE_NSG_PORTS:
+        for rule in inbound:
+            if not _rule_has_public_source(rule):
+                continue
+            ports = _parse_port_specs(rule.get("destPort"), rule.get("destPorts"))
+            if not any(_spec_covers_port(spec, port) for spec in ports):
+                continue
+            access = str(rule.get("access") or "").lower()
+            if access == "deny":
+                break
+            if access == "allow":
+                exposed.append(port)
+                break
+    return exposed
+
+
+def _is_covered_by_lock(res_id: str, locks: list[dict[str, Any]]) -> bool:
+    """Return True if resource, its RG, or its subscription has a CanNotDelete/ReadOnly lock."""
+    low_id = res_id.lower()
+    parts = low_id.split("/")
+    sub_prefix = f"/subscriptions/{parts[2]}" if len(parts) > 2 and parts[1] == "subscriptions" else ""
+    rg_prefix = f"{sub_prefix}/resourcegroups/{parts[4]}" if len(parts) > 4 and parts[3] == "resourcegroups" else ""
+    for lock in locks:
+        level = str(lock.get("level") or "").lower()
+        if level not in ("cannotdelete", "readonly"):
+            continue
+        lid = str(lock.get("id") or "").lower()
+        if "/providers/microsoft.authorization/locks/" in lid:
+            lock_scope = lid.split("/providers/microsoft.authorization/locks/", 1)[0]
+            if lock_scope in (sub_prefix, rg_prefix, low_id) or low_id.startswith(lock_scope + "/"):
+                return True
+    return False
+
+
+def _qw_rule(
+    rule_id: str,
+    pillar: str,
+    waf_check_id: str,
+    title: str,
+    *,
+    status: str,
+    impact: str,
+    effort: str,
+    rollout_risk: str,
+    evaluated_count: int,
+    affected_ids: list[str],
+    provenance: str,
+    remediation_hint: str,
+    incomplete_reason: str | None = None,
+    advisory_savings: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    deduped = list(dict.fromkeys(affected_ids))
+    entry: dict[str, Any] = {
+        "rule_id": rule_id,
+        "pillar": pillar,
+        "waf_check_id": waf_check_id,
+        "title": title,
+        "status": status,
+        "impact": impact,
+        "effort": effort,
+        "rollout_risk": rollout_risk,
+        "evaluated_count": evaluated_count,
+        "affected_count": len(deduped),
+        "sample_resource_ids": deduped[:10],
+        "provenance": provenance,
+        "remediation_hint": remediation_hint,
+    }
+    if incomplete_reason:
+        entry["incomplete_reason"] = incomplete_reason
+    if advisory_savings:
+        entry["advisory_savings"] = advisory_savings
+    return entry
+
+
+def derive_quick_wins(
+    *,
+    collected_at: str,
+    inventories: list[dict[str, Any]],
+    topology_obs: list[dict[str, Any]],
+    config_obs: list[dict[str, Any]],
+    extended_obs: list[dict[str, Any]],
+    advisor_obs: list[dict[str, Any]],
+    defender_obs: list[dict[str, Any]],
+    operations_obs: list[dict[str, Any]],
+    recovery_obs: list[dict[str, Any]],
+    metrics_obs: list[dict[str, Any]],
+    static_iac_summary: dict[str, Any] | None,
+    scope_request: dict[str, Any],
+) -> dict[str, Any]:
+    """Derive deterministic, epistemically honest 5-pillar WAF quick wins from collected evidence."""
+    rules: list[dict[str, Any]] = []
+    all_inv = [r for inv in inventories for r in inv.get("resources", []) if r.get("rg_role") != "excluded"]
+    inv_complete = bool(inventories) and all(inv.get("complete") for inv in inventories)
+    cfg_items = [r for c in config_obs for r in c.get("items", [])]
+    cfg_complete = bool(config_obs) and all(c.get("error") is None for c in config_obs)
+    ext_items = [r for e in extended_obs for r in e.get("waf_compute_items", [])]
+    ext_complete = bool(extended_obs) and all(e.get("waf_compute_error") is None for e in extended_obs)
+    topo_complete = bool(topology_obs) and all(t.get("error") is None for t in topology_obs)
+    ops_items = [r for o in operations_obs for r in o.get("monitoring_resources", [])]
+    ops_complete = bool(operations_obs) and all(o.get("error") is None for o in operations_obs)
+    rec_items = [r for rc in recovery_obs for r in rc.get("items", [])]
+    bkp_items = [r for rc in recovery_obs for r in rc.get("protected_items", [])]
+    rec_complete = bool(recovery_obs) and all(rc.get("error") is None for rc in recovery_obs)
+
+    env_text = json.dumps(scope_request.get("reporting", {})).lower()
+    is_non_prod = any(tok in env_text for tok in ("dev", "test", "lab", "sandbox"))
+
+    # ── 1. SECURITY (SE) ────────────────────────────────────────────────────
+    waf_policies = [
+        r for r in ext_items
+        if str(r.get("type", "")).lower()
+        in (
+            "microsoft.network/applicationgatewaywebapplicationfirewallpolicies",
+            "microsoft.network/frontdoorwebapplicationfirewallpolicies",
+        )
+    ]
+    app_gws = [r for r in ext_items if str(r.get("type", "")).lower() == "microsoft.network/applicationgateways"]
+    waf_detect_ids: list[str] = []
+    for p in waf_policies:
+        mode = str(p.get("wafPolicyMode") or "").lower()
+        state = str(p.get("wafPolicyState") or "").lower()
+        if mode == "detection" or state == "disabled":
+            waf_detect_ids.append(p["id"])
+    for gw in app_gws:
+        if not gw.get("appGwFirewallPolicyId"):
+            if gw.get("appGwWafEnabled") is False or str(gw.get("appGwWafMode") or "").lower() == "detection":
+                waf_detect_ids.append(gw["id"])
+    rules.append(
+        _qw_rule(
+            "SE-WAF-PREVENTION",
+            "Security",
+            "SE:06",
+            "WAF operating in Detection or Disabled mode (move to Prevention after log tuning)",
+            status="observed" if ext_complete else "unknown",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(waf_policies) + len(app_gws),
+            affected_ids=waf_detect_ids,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Review WAF false positives in logs, add exclusions, then set policySettings.mode='Prevention'.",
+            incomplete_reason=None if ext_complete else "Extended WAF/compute ARG query incomplete or not collected.",
+        )
+    )
+
+    public_http = [
+        r for r in cfg_items
+        if (
+            (str(r.get("type", "")).lower() in ("microsoft.web/sites", "microsoft.apimanagement/service") and str(r.get("publicNetworkAccess") or "").lower() != "disabled")
+            or (str(r.get("type", "")).lower() == "microsoft.app/containerapps" and r.get("acaExternalIngress") is True)
+        )
+    ]
+    has_waf_in_scope = bool(waf_policies) or any(gw.get("appGwWafEnabled") is True or gw.get("appGwFirewallPolicyId") for gw in app_gws)
+    rules.append(
+        _qw_rule(
+            "SE-WAF-MISSING",
+            "Security",
+            "SE:06",
+            "Public HTTP endpoints with no observed WAF front-end in authorized scope",
+            status=("observed" if (cfg_complete and ext_complete) else "unknown") if public_http else "not_applicable",
+            impact="High",
+            effort="1-2d",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(public_http),
+            affected_ids=[r["id"] for r in public_http] if (public_http and not has_waf_in_scope) else [],
+            provenance="_meta/controls-evidence.json#configuration+extended",
+            remediation_hint="Place public web/API endpoints behind Azure Front Door or Application Gateway with Prevention-mode WAF (verify if edge WAF exists outside authorized scope).",
+            incomplete_reason=None if (cfg_complete and ext_complete) else "Configuration or WAF evidence incomplete.",
+        )
+    )
+
+    fw_policies = [r for r in ext_items if str(r.get("type", "")).lower() == "microsoft.network/firewallpolicies"]
+    fw_idps_ids = [
+        r["id"] for r in fw_policies
+        if str(r.get("fwIdpsMode") or "").lower() in ("off", "alert", "")
+        and "premium" in str(r.get("skuTier") or "").lower()
+    ]
+    rules.append(
+        _qw_rule(
+            "SE-FW-IDPS",
+            "Security",
+            "SE:06",
+            "Azure Firewall Premium IDPS in Off/Alert mode instead of Deny",
+            status=("observed" if ext_complete else "unknown") if fw_policies else "not_applicable",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(fw_policies),
+            affected_ids=fw_idps_ids,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Review IDPS Alert logs, tune bypass/signature rules, then switch intrusionDetection.mode to Deny.",
+            incomplete_reason=None if ext_complete else "Firewall policy evidence incomplete.",
+        )
+    )
+
+    # Outdated TLS (explicit < 1.2 only; never treat null siteConfig as outdated)
+    tls_bad: list[str] = []
+    for r in cfg_items:
+        rt = str(r.get("type", "")).lower()
+        if (
+            (rt == "microsoft.web/sites" and _is_outdated_tls(r.get("minTlsVersion")))
+            or (rt == "microsoft.storage/storageaccounts" and _is_outdated_tls(r.get("storageMinTls")))
+            or (rt in ("microsoft.sql/servers", "microsoft.sql/managedinstances") and _is_outdated_tls(r.get("sqlMinTls")))
+            or (rt == "microsoft.cache/redis" and _is_outdated_tls(r.get("redisMinTlsVersion")))
+            or (rt == "microsoft.documentdb/databaseaccounts" and _is_outdated_tls(r.get("cosmosMinTls")))
+            or (rt in ("microsoft.servicebus/namespaces", "microsoft.eventhub/namespaces") and _is_outdated_tls(r.get("sbMinTls")))
+            or (rt == "microsoft.apimanagement/service" and (str(r.get("apimTls10") or "").lower() == "true" or str(r.get("apimTls11") or "").lower() == "true"))
+        ):
+            tls_bad.append(r["id"])
+    for gw in app_gws:
+        if _is_outdated_tls(gw.get("appGwMinTls")):
+            tls_bad.append(gw["id"])
+    rules.append(
+        _qw_rule(
+            "SE-TLS-OUTDATED",
+            "Security",
+            "SE:07",
+            "Outdated TLS (< 1.2) explicitly configured on services or gateways",
+            status="observed" if (cfg_complete and ext_complete) else "unknown",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(cfg_items) + len(app_gws),
+            affected_ids=tls_bad,
+            provenance="_meta/controls-evidence.json#configuration+extended",
+            remediation_hint="Verify legacy client compatibility, then enforce TLS 1.2 minimum across App Service, Storage, SQL, Redis, Cosmos, Service Bus, Event Hubs, App Gateway, and APIM.",
+            incomplete_reason=None if (cfg_complete and ext_complete) else "Configuration evidence incomplete.",
+        )
+    )
+
+    # Static credentials / local auth enabled
+    local_auth_ids: list[str] = []
+    for r in cfg_items:
+        rt = str(r.get("type", "")).lower()
+        if (
+            (rt == "microsoft.storage/storageaccounts" and r.get("storageAllowSharedKey") is True)
+            or (rt == "microsoft.containerregistry/registries" and r.get("acrAdminEnabled") is True)
+            or (rt in ("microsoft.servicebus/namespaces", "microsoft.eventhub/namespaces", "microsoft.documentdb/databaseaccounts", "microsoft.cognitiveservices/accounts") and r.get("sbDisableLocalAuth") is False)
+            or (rt == "microsoft.insights/components" and r.get("aiDisableLocalAuth") is False)
+            or (rt == "microsoft.cache/redis" and r.get("redisDisableAccessKeyAuth") is False)
+            or (rt == "microsoft.sql/servers" and r.get("entraOnlySql") is False)
+            or (rt == "microsoft.dbforpostgresql/flexibleservers" and str(r.get("pgPasswordAuth") or "").lower() == "enabled")
+            or (rt == "microsoft.containerservice/managedclusters" and r.get("aksDisableLocalAccounts") is False)
+        ):
+            local_auth_ids.append(r["id"])
+    rules.append(
+        _qw_rule(
+            "SE-LOCAL-AUTH-ENABLED",
+            "Security",
+            "SE:05",
+            "Static keys or local authentication enabled (migrate to Managed Identity + Entra RBAC)",
+            status="observed" if cfg_complete else "unknown",
+            impact="High",
+            effort="1-2d",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(cfg_items),
+            affected_ids=local_auth_ids,
+            provenance="_meta/controls-evidence.json#configuration",
+            remediation_hint="Assign Managed Identities and least-privilege Entra RBAC roles to callers first, validate auth logs, then disable shared keys/local auth.",
+            incomplete_reason=None if cfg_complete else "Configuration evidence incomplete.",
+        )
+    )
+
+    # Workloads without Managed Identity (verification signal, not proof of static creds)
+    mi_types = {"microsoft.web/sites", "microsoft.app/containerapps", "microsoft.compute/virtualmachines", "microsoft.logic/workflows", "microsoft.datafactory/factories"}
+    mi_targets = [r for r in cfg_items if str(r.get("type", "")).lower() in mi_types]
+    no_mi_ids = [r["id"] for r in mi_targets if not str(r.get("identityType") or "").strip() or str(r.get("identityType")).lower() == "none"]
+    rules.append(
+        _qw_rule(
+            "SE-MISSING-MANAGED-IDENTITY",
+            "Security",
+            "SE:05",
+            "Compute/app workloads without Managed Identity enabled (verify credential model)",
+            status=("observed" if cfg_complete else "unknown") if mi_targets else "not_applicable",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(mi_targets),
+            affected_ids=no_mi_ids,
+            provenance="_meta/controls-evidence.json#configuration",
+            remediation_hint="Enable System-Assigned or User-Assigned Managed Identity on workloads and replace any app-setting secrets with Entra RBAC or Key Vault references.",
+            incomplete_reason=None if cfg_complete else "Configuration evidence incomplete.",
+        )
+    )
+
+    # Key Vault hardening (RBAC, purge protection, ACL defaultAction)
+    kvs = [r for r in cfg_items if str(r.get("type", "")).lower() == "microsoft.keyvault/vaults"]
+    kv_rbac_ids = [r["id"] for r in kvs if r.get("kvRbac") is False]
+    kv_purge_ids = [r["id"] for r in kvs if r.get("kvPurgeProtection") is not True]
+    kv_acl_ids = [r["id"] for r in kvs if str(r.get("kvNetworkDefaultAction") or "").lower() == "allow"]
+    rules.append(
+        _qw_rule(
+            "SE-KV-RBAC-ACL",
+            "Security",
+            "SE:09",
+            "Key Vaults using legacy Access Policies or open network ACL defaultAction=Allow",
+            status=("observed" if cfg_complete else "unknown") if kvs else "not_applicable",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(kvs),
+            affected_ids=kv_rbac_ids + kv_acl_ids,
+            provenance="_meta/controls-evidence.json#configuration",
+            remediation_hint="Grant equivalent Key Vault RBAC roles before enabling enableRbacAuthorization=true, and restrict networkAcls.defaultAction to Deny with Private Endpoints.",
+            incomplete_reason=None if cfg_complete else "Configuration evidence incomplete.",
+        )
+    )
+    rules.append(
+        _qw_rule(
+            "SE-KV-PURGE-PROTECTION",
+            "Security",
+            "SE:09",
+            "Key Vaults without Purge Protection enabled",
+            status=("observed" if cfg_complete else "unknown") if kvs else "not_applicable",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Irreversible / Governance approval",
+            evaluated_count=len(kvs),
+            affected_ids=kv_purge_ids,
+            provenance="_meta/controls-evidence.json#configuration",
+            remediation_hint="Enable enablePurgeProtection=true after confirming retention governance (note: purge protection cannot be disabled once enabled).",
+            incomplete_reason=None if cfg_complete else "Configuration evidence incomplete.",
+        )
+    )
+
+    # Static IaC inline key access signal
+    if static_iac_summary is not None:
+        iac_sigs = static_iac_summary.get("signals", {})
+        iac_bad = [static_iac_summary.get("signal_sources", {}).get("inline_key_access_pattern", "static-iac")] if iac_sigs.get("inline_key_access_pattern") else []
+        rules.append(
+            _qw_rule(
+                "SE-IAC-INLINE-KEYS",
+                "Security",
+                "SE:09",
+                "Static IaC references listKeys()/primary_access_key instead of Managed Identity or Key Vault references",
+                status="observed",
+                impact="High",
+                effort="1-4h",
+                rollout_risk="Requires client/traffic test",
+                evaluated_count=len(static_iac_summary.get("bicep_files", [])) + len(static_iac_summary.get("terraform_files", [])),
+                affected_ids=iac_bad,
+                provenance="_meta/static-iac-evidence.json",
+                remediation_hint="Replace listKeys()/primary_access_key outputs with RBAC role assignments or @Microsoft.KeyVault(...) references.",
+            )
+        )
+
+    # App Service / Storage / Redis quick transport hardening
+    transport_ids: list[str] = []
+    for r in cfg_items:
+        rt = str(r.get("type", "")).lower()
+        if (
+            (rt == "microsoft.web/sites" and (r.get("httpsOnly") is False or str(r.get("ftpsState") or "").lower() == "allallowed"))
+            or (rt == "microsoft.storage/storageaccounts" and (r.get("storageHttpsOnly") is False or r.get("storageAllowBlobPublic") is True))
+            or (rt == "microsoft.cache/redis" and r.get("redisEnableNonSslPort") is True)
+        ):
+            transport_ids.append(r["id"])
+    rules.append(
+        _qw_rule(
+            "SE-TRANSPORT-HARDENING",
+            "Security",
+            "SE:07",
+            "HTTPS-only disabled, FTP AllAllowed, public Blob access enabled, or Redis non-SSL port open",
+            status="observed" if cfg_complete else "unknown",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(cfg_items),
+            affected_ids=transport_ids,
+            provenance="_meta/controls-evidence.json#configuration",
+            remediation_hint="Enforce httpsOnly=true, ftpsState=Disabled, supportsHttpsTrafficOnly=true, allowBlobPublicAccess=false, and Redis enableNonSslPort=false.",
+            incomplete_reason=None if cfg_complete else "Configuration evidence incomplete.",
+        )
+    )
+
+    # Open NSG management/data ports (priority-aware; labeled as configured allowance)
+    nsg_rules_by_id: dict[str, list[dict[str, Any]]] = {}
+    for t in topology_obs:
+        for rule in t.get("nsg_rules", []):
+            nid = str(rule.get("nsgId") or "")
+            if nid:
+                nsg_rules_by_id.setdefault(nid, []).append(rule)
+    exposed_nsgs = [nid for nid, rlist in nsg_rules_by_id.items() if _nsg_exposed_ports(rlist)]
+    rules.append(
+        _qw_rule(
+            "SE-NSG-OPEN-PORTS",
+            "Security",
+            "SE:06",
+            "NSGs with inbound Allow rules from Internet/* to management or data ports (configured rule allowance)",
+            status=("observed" if topo_complete else "unknown") if nsg_rules_by_id else ("not_applicable" if topo_complete else "unknown"),
+            impact="High",
+            effort="<1h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(nsg_rules_by_id),
+            affected_ids=exposed_nsgs,
+            provenance="_meta/scalar-topology.json#nsg_rules",
+            remediation_hint="Restrict inbound SSH/RDP/DB rules to Azure Bastion, private CIDRs, or JIT access; confirm effective public reachability before tightening.",
+            incomplete_reason=None if topo_complete else "Topology NSG projection truncated or incomplete.",
+        )
+    )
+
+    # Subnets without NSGs
+    all_subnets = [s for t in topology_obs for s in t.get("subnets", [])]
+    no_nsg_subnets = [
+        f"{s.get('vnetId')}/subnets/{s.get('subnetName')}"
+        for s in all_subnets
+        if str(s.get("subnetName") or "").lower() not in EXEMPT_NSG_SUBNETS and not str(s.get("nsgId") or "").strip()
+    ]
+    rules.append(
+        _qw_rule(
+            "SE-SUBNET-NO-NSG",
+            "Security",
+            "SE:06",
+            "Non-gateway subnets without an associated Network Security Group",
+            status=("observed" if topo_complete else "unknown") if all_subnets else ("not_applicable" if topo_complete else "unknown"),
+            impact="Medium",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(all_subnets),
+            affected_ids=no_nsg_subnets,
+            provenance="_meta/scalar-topology.json#subnets",
+            remediation_hint="Associate least-privilege NSGs to workload subnets (excluding GatewaySubnet, AzureFirewallSubnet, AzureBastionSubnet).",
+            incomplete_reason=None if topo_complete else "Topology subnet projection truncated or incomplete.",
+        )
+    )
+
+    # VMs with direct Public IPs
+    vm_nics = [r for r in ext_items if str(r.get("type", "")).lower() == "microsoft.network/networkinterfaces" and r.get("nicAttachedVm") is True]
+    vm_pip_ids = [str(r.get("nicVmId") or r["id"]) for r in vm_nics if r.get("nicHasPublicIp") is True]
+    rules.append(
+        _qw_rule(
+            "SE-VM-DIRECT-PIP",
+            "Security",
+            "SE:06",
+            "Virtual Machines attached directly to Public IP addresses",
+            status=("observed" if ext_complete else "unknown") if vm_nics else "not_applicable",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(vm_nics),
+            affected_ids=vm_pip_ids,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Remove direct VM Public IPs and route admin via Azure Bastion and egress via NAT Gateway / Azure Firewall.",
+            incomplete_reason=None if ext_complete else "NIC evidence incomplete.",
+        )
+    )
+
+    # Defender for Cloud Free-tier plans
+    pricings_complete = bool(extended_obs) and all(e.get("defender_pricings_error") is None for e in extended_obs)
+    free_plans = [
+        p["id"] for e in extended_obs for p in e.get("defender_pricings", [])
+        if str(p.get("pricingTier") or "").lower() == "free"
+        and str(p.get("name") or "").lower() in ("virtualmachines", "storageaccounts", "keyvaults", "appservices", "sqlservers", "containers")
+    ]
+    rules.append(
+        _qw_rule(
+            "SE-DEFENDER-FREE-TIER",
+            "Security",
+            "SE:10",
+            "Microsoft Defender for Cloud workload plans on Free tier",
+            status="observed" if pricings_complete else "unknown",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=sum(len(e.get("defender_pricings", [])) for e in extended_obs),
+            affected_ids=free_plans,
+            provenance="_meta/controls-evidence.json#extended.defender_pricings",
+            remediation_hint="Enable Standard Defender plans on production Key Vaults, Storage, Servers, SQL, App Services, and Containers (review per-resource pricing).",
+            incomplete_reason=None if pricings_complete else "Defender pricing query unauthorized or incomplete.",
+        )
+    )
+
+    # ── 2. RELIABILITY (RE) ─────────────────────────────────────────────────
+    locks_complete = bool(extended_obs) and all(e.get("locks_error") is None for e in extended_obs)
+    all_locks = [lk for e in extended_obs for lk in e.get("locks", [])]
+    stateful_targets = [r for r in all_inv if str(r.get("type", "")).lower() in STATEFUL_LOCK_TYPES]
+    unlocked_stateful = [r["id"] for r in stateful_targets if not _is_covered_by_lock(r["id"], all_locks)]
+    rules.append(
+        _qw_rule(
+            "RE-MISSING-LOCKS",
+            "Reliability",
+            "RE:07",
+            "Stateful data/security resources without CanNotDelete lock (including inherited sub/RG locks)"
+            + (" [verify prod criticality]" if not is_non_prod else " [non-prod scope]"),
+            status=("not_applicable" if is_non_prod else ("observed" if (locks_complete and inv_complete) else "unknown")) if stateful_targets else "not_applicable",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(stateful_targets),
+            affected_ids=[] if is_non_prod else unlocked_stateful,
+            provenance="_meta/controls-evidence.json#extended.locks",
+            remediation_hint="Apply CanNotDelete locks at production RG or stateful resource scope after confirming CI/CD automation compatibility.",
+            incomplete_reason=None if (locks_complete and inv_complete) else "Lock probe unauthorized or inventory incomplete.",
+        )
+    )
+
+    basic_skus = [
+        r["id"] for r in ext_items
+        if str(r.get("type", "")).lower() in ("microsoft.network/publicipaddresses", "microsoft.network/loadbalancers")
+        and str(r.get("skuName") or "").lower() == "basic"
+    ]
+    rules.append(
+        _qw_rule(
+            "RE-BASIC-SKU-RETIRING",
+            "Reliability",
+            "RE:05",
+            "Legacy Basic SKU Public IPs or Load Balancers (retired / non-zone-redundant)",
+            status="observed" if ext_complete else "unknown",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=sum(1 for r in ext_items if str(r.get("type", "")).lower() in ("microsoft.network/publicipaddresses", "microsoft.network/loadbalancers")),
+            affected_ids=basic_skus,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Upgrade Basic Public IPs and Basic Load Balancers to Standard SKU with zone redundancy.",
+            incomplete_reason=None if ext_complete else "Extended networking evidence incomplete.",
+        )
+    )
+
+    # App Service alwaysOn / healthCheckPath (explicit non-null values only; exclude Free/Shared/Consumption)
+    eligible_asps = {
+        r["id"].lower(): str(r.get("skuTier") or "").lower()
+        for r in ext_items
+        if str(r.get("type", "")).lower() == "microsoft.web/serverfarms"
+    }
+    web_sites = [
+        r for r in cfg_items
+        if str(r.get("type", "")).lower() == "microsoft.web/sites"
+        and "functionapp" not in str(r.get("resourceKind") or "").lower()
+    ]
+    app_resilience_ids = [
+        r["id"] for r in web_sites
+        if r.get("alwaysOn") is False
+    ]
+    rules.append(
+        _qw_rule(
+            "RE-APP-ALWAYSON",
+            "Reliability",
+            "RE:06",
+            "Eligible App Service apps with alwaysOn explicitly set to false (null siteConfig treated as unknown)",
+            status=("observed" if cfg_complete else "unknown") if web_sites else "not_applicable",
+            impact="Medium",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(web_sites),
+            affected_ids=app_resilience_ids,
+            provenance="_meta/controls-evidence.json#configuration",
+            remediation_hint="Enable alwaysOn=true and configure healthCheckPath on Basic+ App Service apps to prevent cold-start drops.",
+            incomplete_reason=None if cfg_complete else "Configuration evidence incomplete.",
+        )
+    )
+
+    # Separate Azure VMs backup (RecoveryServicesResources) from Azure SQL DB/MI (built-in backup redundancy)
+    vms = [r for r in ext_items if str(r.get("type", "")).lower() == "microsoft.compute/virtualmachines"]
+    protected_sources = {str(b.get("sourceResourceId") or "").lower() for b in bkp_items if b.get("sourceResourceId")}
+    unprotected_vms = [v["id"] for v in vms if v["id"].lower() not in protected_sources]
+    rules.append(
+        _qw_rule(
+            "RE-VM-UNPROTECTED-BACKUP",
+            "Reliability",
+            "RE:09",
+            "Azure VMs with no observed Recovery Services protected item in authorized scope",
+            status=("observed" if (rec_complete and ext_complete) else "unknown") if vms else "not_applicable",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(vms),
+            affected_ids=unprotected_vms,
+            provenance="_meta/diagnostics-recovery-evidence.json#recovery.protected_items",
+            remediation_hint="Enroll production VMs in Azure Backup (verify if backup vaults live outside authorized scope first).",
+            incomplete_reason=None if (rec_complete and ext_complete) else "Recovery protected-item evidence incomplete.",
+        )
+    )
+
+    sql_dbs = [r for r in rec_items if str(r.get("type", "")).lower() in ("microsoft.sql/managedinstances", "microsoft.sql/servers/databases")]
+    sql_lrs_ids = [
+        r["id"] for r in sql_dbs
+        if str(r.get("currentBackupStorageRedundancy") or "").lower() in ("local", "locallyredundant")
+    ]
+    rules.append(
+        _qw_rule(
+            "RE-SQL-BACKUP-LRS",
+            "Reliability",
+            "RE:09",
+            "Azure SQL DB / SQL MI built-in automated backups using Local (LRS) redundancy",
+            status=("not_applicable" if is_non_prod else ("observed" if rec_complete else "unknown")) if sql_dbs else "not_applicable",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(sql_dbs),
+            affected_ids=[] if is_non_prod else sql_lrs_ids,
+            provenance="_meta/diagnostics-recovery-evidence.json#recovery.items",
+            remediation_hint="Switch built-in SQL backup storage redundancy to Zone-redundant (ZRS) or Geo-redundant (GRS) for production RPO/DR targets.",
+            incomplete_reason=None if rec_complete else "Recovery evidence incomplete.",
+        )
+    )
+
+    rsvs = [r for r in rec_items if str(r.get("type", "")).lower() == "microsoft.recoveryservices/vaults"]
+    rsv_soft_ids = [
+        r["id"] for r in rsvs
+        if (r.get("rsvSoftDelete") and str(r.get("rsvSoftDelete")).lower() != "alwayson")
+        or (r.get("rsvImmutability") and str(r.get("rsvImmutability")).lower() != "locked")
+    ]
+    rules.append(
+        _qw_rule(
+            "RE-RSV-IMMUTABILITY",
+            "Reliability",
+            "RE:09",
+            "Recovery Services Vaults without AlwaysOn soft delete or Locked immutability",
+            status=("observed" if rec_complete else "unknown") if rsvs else "not_applicable",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Irreversible / Governance approval",
+            evaluated_count=len(rsvs),
+            affected_ids=rsv_soft_ids,
+            provenance="_meta/diagnostics-recovery-evidence.json#recovery.items",
+            remediation_hint="Confirm retention governance before locking immutability/AlwaysOn soft delete (irreversible once locked).",
+            incomplete_reason=None if rec_complete else "Recovery evidence incomplete.",
+        )
+    )
+
+    eol_app_ids = [
+        r["id"] for r in cfg_items
+        if str(r.get("type", "")).lower() == "microsoft.web/sites"
+        and any(tok in str(r.get("linuxFxVersion") or "").lower() for tok in EOL_APP_RUNTIMES)
+    ]
+    rules.append(
+        _qw_rule(
+            "RE-EOL-RUNTIME",
+            "Reliability",
+            "RE:08",
+            "App Service workloads running explicit EOL language runtimes",
+            status=("observed" if cfg_complete else "unknown") if web_sites else "not_applicable",
+            impact="High",
+            effort="1-2d",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(web_sites),
+            affected_ids=eol_app_ids,
+            provenance="_meta/controls-evidence.json#configuration",
+            remediation_hint="Upgrade EOL Node/Python/.NET/PHP runtime stacks in staging slot first, then swap to production.",
+            incomplete_reason=None if cfg_complete else "Configuration evidence incomplete.",
+        )
+    )
+
+    # ── 3. COST OPTIMIZATION (CO) ───────────────────────────────────────────
+    orphan_ids: list[str] = []
+    for r in ext_items:
+        rt = str(r.get("type", "")).lower()
+        if (
+            (rt == "microsoft.compute/disks" and str(r.get("diskState") or "").lower() == "unattached")
+            or (rt == "microsoft.network/publicipaddresses" and r.get("pipAttached") is False)
+            or (rt == "microsoft.network/networkinterfaces" and r.get("nicAttachedVm") is False and r.get("nicAttachedPe") is False)
+            or (rt == "microsoft.web/serverfarms" and r.get("aspNumberOfSites") == 0)
+            or (rt == "microsoft.compute/virtualmachines" and str(r.get("vmPowerState") or "").lower() == "powerstate/stopped")
+        ):
+            orphan_ids.append(r["id"])
+    rules.append(
+        _qw_rule(
+            "CO-ORPHANED-RESOURCES",
+            "Cost Optimization",
+            "CO:07",
+            "Orphaned/idle resources (unattached disks, unassociated PIPs, orphaned NICs, empty ASPs, stopped-not-deallocated VMs)",
+            status="observed" if ext_complete else "unknown",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(ext_items),
+            affected_ids=orphan_ids,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Verify no DR/snapshot dependency, then delete unattached disks/PIPs/NICs/empty ASPs and deallocate stopped VMs.",
+            incomplete_reason=None if ext_complete else "Extended compute/network evidence incomplete.",
+        )
+    )
+
+    ahb_ids: list[str] = []
+    for r in ext_items:
+        if (
+            str(r.get("type", "")).lower() == "microsoft.compute/virtualmachines"
+            and str(r.get("vmOsType") or "").lower() == "windows"
+            and not str(r.get("vmLicenseType") or "").strip()
+        ):
+            ahb_ids.append(r["id"])
+    for r in cfg_items:
+        if (
+            str(r.get("type", "")).lower() in ("microsoft.sql/managedinstances", "microsoft.sql/servers/databases")
+            and str(r.get("sqlLicenseType") or "").lower() == "licenseincluded"
+        ):
+            ahb_ids.append(r["id"])
+    rules.append(
+        _qw_rule(
+            "CO-HYBRID-BENEFIT",
+            "Cost Optimization",
+            "CO:05",
+            "Windows VMs or SQL resources without Azure Hybrid Benefit (verify Software Assurance eligibility)",
+            status="observed" if (cfg_complete and ext_complete) else "unknown",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(vms) + len(sql_dbs),
+            affected_ids=ahb_ids,
+            provenance="_meta/controls-evidence.json#configuration+extended",
+            remediation_hint="If customer holds eligible Windows Server/SQL Software Assurance, enable Azure Hybrid Benefit (no workload restart required).",
+            incomplete_reason=None if (cfg_complete and ext_complete) else "Configuration evidence incomplete.",
+        )
+    )
+
+    budgets_complete = bool(extended_obs) and all(e.get("budgets_error") is None for e in extended_obs)
+    no_budget_subs = [e["scope"] for e in extended_obs if not e.get("budgets")]
+    rules.append(
+        _qw_rule(
+            "CO-MISSING-BUDGETS",
+            "Cost Optimization",
+            "CO:04",
+            "Subscriptions with no Azure Cost Budget configured",
+            status="observed" if budgets_complete else "unknown",
+            impact="Medium",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(extended_obs),
+            affected_ids=no_budget_subs if budgets_complete else [],
+            provenance="_meta/controls-evidence.json#extended.budgets",
+            remediation_hint="Create monthly Cost Budgets with 80%/100% actual and forecasted alert thresholds linked to an Action Group.",
+            incomplete_reason=None if budgets_complete else "Budget probe unauthorized or unavailable.",
+        )
+    )
+
+    # Advisor Cost recommendations (preserving currency and attribution; never summing overlaps)
+    adv_complete = bool(advisor_obs) and all(a.get("error") is None for a in advisor_obs)
+    adv_cost_items = [
+        item for a in advisor_obs for item in a.get("items", [])
+        if str(item.get("category") or "").lower() == "cost"
+    ]
+    advisory_savings = [
+        {
+            "resource_id": item.get("targetResourceId") or item.get("id"),
+            "annual_savings": item.get("annualSavingsAmount"),
+            "currency": item.get("savingsCurrency"),
+            "problem": item.get("problem"),
+        }
+        for item in adv_cost_items[:10]
+        if isinstance(item.get("annualSavingsAmount"), (int, float)) and item["annualSavingsAmount"] > 0
+    ]
+    rules.append(
+        _qw_rule(
+            "CO-ADVISOR-SAVINGS",
+            "Cost Optimization",
+            "CO:07",
+            "Active Azure Advisor Cost Optimization recommendations",
+            status="observed" if adv_complete else "unknown",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(adv_cost_items),
+            affected_ids=[str(i.get("targetResourceId") or i.get("id")) for i in adv_cost_items],
+            provenance="_meta/advisor-defender-evidence.json#advisor",
+            remediation_hint="Review Advisor Cost recommendations individually (do not sum overlapping right-size + reservation savings).",
+            incomplete_reason=None if adv_complete else "Advisor evidence incomplete.",
+            advisory_savings=advisory_savings or None,
+        )
+    )
+
+    # ── 4. OPERATIONAL EXCELLENCE (OE) ──────────────────────────────────────
+    act_alerts = [r for r in ops_items if str(r.get("type", "")).lower() == "microsoft.insights/activitylogalerts"]
+    has_svc_health = any(
+        "servicehealth" in str(r.get("alertConditions") or "").lower() and r.get("enabled") is not False
+        for r in act_alerts
+    )
+    rules.append(
+        _qw_rule(
+            "OE-SERVICE-HEALTH-ALERTS",
+            "Operational Excellence",
+            "OE:07",
+            "Missing active Azure Service Health activity log alerts",
+            status="observed" if ops_complete else "unknown",
+            impact="High",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(operations_obs),
+            affected_ids=[o["scope"] for o in operations_obs] if (ops_complete and not has_svc_health) else [],
+            provenance="_meta/diagnostics-recovery-evidence.json#operations",
+            remediation_hint="Create subscription-level Service Health activity log alerts routed to an active Action Group.",
+            incomplete_reason=None if ops_complete else "Operations evidence incomplete.",
+        )
+    )
+
+    # Action Groups with zero receivers across ALL receiver types
+    action_groups = [r for r in ops_items if str(r.get("type", "")).lower() == "microsoft.insights/actiongroups"]
+    empty_ags = [r["id"] for r in action_groups if r.get("totalReceivers") == 0]
+    rules.append(
+        _qw_rule(
+            "OE-EMPTY-ACTION-GROUPS",
+            "Operational Excellence",
+            "OE:07",
+            "Monitor Action Groups with zero configured receivers across all receiver channels",
+            status=("observed" if ops_complete else "unknown") if action_groups else "not_applicable",
+            impact="Medium",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(action_groups),
+            affected_ids=empty_ags,
+            provenance="_meta/diagnostics-recovery-evidence.json#operations",
+            remediation_hint="Add email, ITSM, webhook, or ARM-role receivers to empty Action Groups or remove unused ones.",
+            incomplete_reason=None if ops_complete else "Operations evidence incomplete.",
+        )
+    )
+
+    # Classic (deprecated) Application Insights
+    appis = [r for r in ops_items if str(r.get("type", "")).lower() == "microsoft.insights/components"]
+    classic_appis = [r["id"] for r in appis if not str(r.get("workspaceResourceId") or "").strip()]
+    rules.append(
+        _qw_rule(
+            "OE-CLASSIC-APP-INSIGHTS",
+            "Operational Excellence",
+            "OE:07",
+            "Deprecated Classic Application Insights resources (migrate to Workspace-based)",
+            status=("observed" if ops_complete else "unknown") if appis else "not_applicable",
+            impact="Medium",
+            effort="<1h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(appis),
+            affected_ids=classic_appis,
+            provenance="_meta/diagnostics-recovery-evidence.json#operations",
+            remediation_hint="Link Classic Application Insights instances to a central Log Analytics workspace.",
+            incomplete_reason=None if ops_complete else "Operations evidence incomplete.",
+        )
+    )
+
+    # Missing Diagnostic Settings on security/critical resources (suppressed if capped!)
+    diag_capped = any(o.get("error") == "diag_target_cap_exceeded" for o in operations_obs)
+    diag_by_id = {
+        str(d.get("resource_id") or "").lower(): d.get("settings", [])
+        for o in operations_obs
+        for d in o.get("diagnostic_settings", [])
+    }
+    diag_critical_missing = [
+        rid for rid, settings in diag_by_id.items()
+        if any(f"/providers/{t}/" in rid for t in DIAG_CRITICAL_TYPES) and not settings
+    ]
+    rules.append(
+        _qw_rule(
+            "OE-MISSING-DIAGNOSTICS",
+            "Operational Excellence",
+            "OE:07",
+            "Security/critical resources with zero Diagnostic Settings configured",
+            status="observed" if (ops_complete and not diag_capped) else "unknown",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(diag_by_id),
+            affected_ids=diag_critical_missing if (ops_complete and not diag_capped) else [],
+            provenance="_meta/diagnostics-recovery-evidence.json#operations.diagnostic_settings",
+            remediation_hint="Configure Diagnostic Settings on Key Vault, Firewall, App Gateway, SQL, Storage, AKS, and App Service to ship audit logs to central LAW.",
+            incomplete_reason="Diagnostic sampling was capped or incomplete." if (diag_capped or not ops_complete) else None,
+        )
+    )
+
+    # Privacy-safe tagging hygiene (boolean key presence only)
+    untagged_ids = [
+        r["id"] for r in all_inv
+        if r.get("hasOwnerTag") is False and r.get("hasEnvTag") is False and r.get("hasCostCenterTag") is False
+    ]
+    rules.append(
+        _qw_rule(
+            "OE-TAGGING-HYGIENE",
+            "Operational Excellence",
+            "OE:04",
+            "Resources missing Owner, Environment, and CostCenter tag keys",
+            status="observed" if (inv_complete and cfg_complete) else "unknown",
+            impact="Medium",
+            effort="1-4h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(all_inv),
+            affected_ids=untagged_ids,
+            provenance="_meta/live-inventory.json",
+            remediation_hint="Apply standard Owner/Environment/CostCenter tags via IaC and enforce via Azure Policy Modify/Audit.",
+            incomplete_reason=None if (inv_complete and cfg_complete) else "Inventory incomplete.",
+        )
+    )
+
+    # ── 5. PERFORMANCE EFFICIENCY (PE) ──────────────────────────────────────
+    autoscale_targets = {
+        str(r.get("autoscaleTargetId") or "").lower()
+        for r in ops_items
+        if str(r.get("type", "")).lower() == "microsoft.insights/autoscalesettings" and r.get("enabled") is not False
+    }
+    prod_asps = [
+        r for r in ext_items
+        if str(r.get("type", "")).lower() == "microsoft.web/serverfarms"
+        and str(r.get("skuTier") or "").lower() not in ("free", "shared", "dynamic", "consumption", "")
+        and (r.get("aspNumberOfSites") or 0) > 0
+    ]
+    no_autoscale_asps = [r["id"] for r in prod_asps if r["id"].lower() not in autoscale_targets]
+    rules.append(
+        _qw_rule(
+            "PE-MISSING-AUTOSCALE",
+            "Performance Efficiency",
+            "PE:05",
+            "Active Standard/Premium App Service Plans without Azure Monitor Autoscale rules",
+            status=("observed" if (ext_complete and ops_complete) else "unknown") if prod_asps else "not_applicable",
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Low-risk config",
+            evaluated_count=len(prod_asps),
+            affected_ids=no_autoscale_asps,
+            provenance="_meta/diagnostics-recovery-evidence.json#operations+extended",
+            remediation_hint="Add CPU/memory/HTTP-queue Azure Monitor autoscale rules with min/max instance bounds on production App Service Plans.",
+            incomplete_reason=None if (ext_complete and ops_complete) else "App Service Plan or autoscale evidence incomplete.",
+        )
+    )
+
+    hdd_disks = [
+        r["id"] for r in ext_items
+        if str(r.get("type", "")).lower() == "microsoft.compute/disks"
+        and str(r.get("diskState") or "").lower() == "attached"
+        and str(r.get("skuName") or "").lower() == "standard_lrs"
+    ]
+    rules.append(
+        _qw_rule(
+            "PE-STANDARD-HDD-DISKS",
+            "Performance Efficiency",
+            "PE:06",
+            "Attached VM disks using Standard HDD (Standard_LRS) instead of Standard/Premium SSD",
+            status="observed" if ext_complete else "unknown",
+            impact="Medium",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=sum(1 for r in ext_items if str(r.get("type", "")).lower() == "microsoft.compute/disks"),
+            affected_ids=hdd_disks,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Migrate attached Standard HDD disks on active VMs to Standard SSD or Premium SSD during a brief maintenance window.",
+            incomplete_reason=None if ext_complete else "Disk evidence incomplete.",
+        )
+    )
+
+    legacy_vm_ids = [
+        r["id"] for r in vms
+        if any(str(r.get("vmSize") or "").lower().startswith(p) for p in LEGACY_VM_PREFIXES)
+    ]
+    rules.append(
+        _qw_rule(
+            "PE-LEGACY-VM-SKU",
+            "Performance Efficiency",
+            "PE:07",
+            "Virtual Machines running legacy VM generations (A-series / Dv2 / DSv2)",
+            status=("observed" if ext_complete else "unknown") if vms else "not_applicable",
+            impact="Medium",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(vms),
+            affected_ids=legacy_vm_ids,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Resize legacy VMs to current-generation v5/v6 SKUs for better CPU/network performance at comparable or lower cost.",
+            incomplete_reason=None if ext_complete else "VM evidence incomplete.",
+        )
+    )
+
+    no_accel_net_ids = [
+        str(r.get("nicVmId") or r["id"])
+        for r in vm_nics
+        if r.get("enableAcceleratedNetworking") is False
+    ]
+    rules.append(
+        _qw_rule(
+            "PE-ACCELERATED-NETWORKING",
+            "Performance Efficiency",
+            "PE:06",
+            "VM NICs with Accelerated Networking disabled (verify VM SKU/OS eligibility)",
+            status=("observed" if ext_complete else "unknown") if vm_nics else "not_applicable",
+            impact="Medium",
+            effort="<1h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=len(vm_nics),
+            affected_ids=no_accel_net_ids,
+            provenance="_meta/controls-evidence.json#extended.waf_compute_items",
+            remediation_hint="Confirm VM size supports Accelerated Networking (>= 2 vCPU on supported SKUs) and enable during a planned stop/deallocate window.",
+            incomplete_reason=None if ext_complete else "NIC evidence incomplete.",
+        )
+    )
+
+    # 7-day hourly utilization check (requires >= 70% coverage = 118 samples; sustained avg threshold, not single max spike)
+    metrics_capped = any("metric_target_cap_exceeded" in (m.get("errors") or []) for m in metrics_obs)
+    metrics_complete = bool(metrics_obs) and not metrics_capped and all(not m.get("errors") for m in metrics_obs)
+    low_util_ids: list[str] = []
+    high_util_ids: list[str] = []
+    evaluated_metric_targets = 0
+    for m in metrics_obs:
+        for item in m.get("items", []):
+            if item.get("status") != "ok":
+                continue
+            for series in item.get("metrics", []):
+                mname = str(series.get("name") or "").lower()
+                if "cpu" not in mname and "dtu" not in mname:
+                    continue
+                samples = int(series.get("sample_count") or 0)
+                if samples < MIN_METRIC_SAMPLES_7D:
+                    continue
+                evaluated_metric_targets += 1
+                avg_v = series.get("average")
+                max_v = series.get("maximum")
+                if isinstance(avg_v, (int, float)) and isinstance(max_v, (int, float)):
+                    if avg_v < 5.0 and max_v < 20.0:
+                        low_util_ids.append(item["resource_id"])
+                    elif avg_v > 75.0:
+                        high_util_ids.append(item["resource_id"])
+    rules.append(
+        _qw_rule(
+            "CO-LOW-UTIL-CANDIDATES",
+            "Cost Optimization",
+            "CO:07",
+            "Sustained low 7-day CPU/DTU utilization (avg < 5%, max < 20%; verify memory/IOPS before right-sizing)",
+            status="observed" if (metrics_complete and evaluated_metric_targets > 0) else ("not_applicable" if metrics_complete else "unknown"),
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=evaluated_metric_targets,
+            affected_ids=low_util_ids,
+            provenance="_meta/metrics-evidence.json",
+            remediation_hint="Verify memory, disk IOPS, and business peak windows before downsizing over-provisioned compute/database SKUs.",
+            incomplete_reason=None if metrics_complete else "7-day metric collection capped or incomplete.",
+        )
+    )
+    rules.append(
+        _qw_rule(
+            "PE-SUSTAINED-HIGH-UTIL",
+            "Performance Efficiency",
+            "PE:05",
+            "Sustained high 7-day CPU/DTU utilization (avg > 75% across >= 70% hourly coverage)",
+            status="observed" if (metrics_complete and evaluated_metric_targets > 0) else ("not_applicable" if metrics_complete else "unknown"),
+            impact="High",
+            effort="1-4h",
+            rollout_risk="Requires client/traffic test",
+            evaluated_count=evaluated_metric_targets,
+            affected_ids=high_util_ids,
+            provenance="_meta/metrics-evidence.json",
+            remediation_hint="Scale out/up or add autoscale rules for sustained high-utilization compute/database targets.",
+            incomplete_reason=None if metrics_complete else "7-day metric collection capped or incomplete.",
+        )
+    )
+
+    by_pillar: dict[str, int] = {}
+    for rule in rules:
+        if rule["status"] == "observed" and rule["affected_count"] > 0:
+            by_pillar[rule["pillar"]] = by_pillar.get(rule["pillar"], 0) + 1
+
+    return {
+        "collected_at": collected_at,
+        "summary": {
+            "total_rules": len(rules),
+            "triggered_rules": sum(1 for r in rules if r["status"] == "observed" and r["affected_count"] > 0),
+            "unknown_rules": sum(1 for r in rules if r["status"] == "unknown"),
+            "triggered_by_pillar": by_pillar,
+        },
+        "rules": rules,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

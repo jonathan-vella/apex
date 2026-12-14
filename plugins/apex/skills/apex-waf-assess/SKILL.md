@@ -19,7 +19,7 @@ Coordinate a standalone existing-workload Well-Architected Framework assessment 
    - Node scripts: `${PLUGIN_ROOT}/server/scripts/{assessment-waf-scores,collect-assessment-cost,assessment-cost,assessment-action-register,export-waf-review-csv}.mjs`
    - Python scripts: `${PLUGIN_ROOT}/server/python/{collect-assessment-evidence,render-assessment-charts,render-assessment-action-register,validate-assessment-diagram}.py`
 6. Deliver one terminal bundle under `agent-output/<project>/`:
-   - Five-pillar WAF report (`02-architecture-assessment.md`) + deterministic `_meta/waf-scores.json`
+   - Five-pillar WAF report (`02-architecture-assessment.md`, including reviewed 5-pillar Quick Wins from `_meta/quick-wins.json`) + deterministic `_meta/waf-scores.json`
    - Existing-state architecture diagram (mandatory for standalone assessments; validated via `validate-assessment-diagram.py`)
    - Cost Management report (`03-cost-management-report.md`) + visual charts (`visual_charts: true` → `assets/02-waf-posture.{png,svg}`, `assets/03-cost-trends.{png,svg}`, `assets/03-cost-drivers.{png,svg}`). For Azure report actual spend, trends, and available forecast; for IaC report labelled estimates. **Missing cost evidence is not zero.**
    - Prioritized nonbinding Action Register (`04-assessment-action-register.md` + `assets/04-assessment-action-register.xlsx`) for Azure/combined runs or when `action_register: true` is requested for IaC-only runs
