@@ -87,7 +87,7 @@ For locked-down enterprise repositories, pin the marketplace in `.github/copilot
 
 ## 7. Maintainer Release Flow (`jonathan-vella/apex-plugins`)
 
-Publishing is handled by `.github/workflows/publish-plugin.yml` in `jonathan-vella/apex`, triggered on `v*` tag pushes or manual `workflow_dispatch`.
+Publishing is handled by `.github/workflows/publish-plugin.yml` in `jonathan-vella/apex`, triggered automatically when a `release: vX.Y.Z` PR merges to `main` (or on `v*` tag push / manual `workflow_dispatch`).
 
 ### One-time repository secret setup
 
@@ -96,25 +96,18 @@ Publishing is handled by `.github/workflows/publish-plugin.yml` in `jonathan-vel
 
 ### Cutting a release
 
-1. Ensure `CHANGELOG.md` has release notes under `## [Unreleased]`, and your local `main` branch is clean and synced with `origin/main`.
+1. Ensure `CHANGELOG.md` has release notes under `## [Unreleased]`, and your working tree is clean and synced with `origin/main`.
 2. Preview the version bump:
    ```bash
    npm run release:plugin -- patch --dry-run
    ```
-3. Bump manifests (`package.json`, `package-lock.json`, `plugins/apex/plugin.json`, `.github/plugin/marketplace.json`, `tools/mcp-servers/apex-mcp/package{,-lock}.json`, and `CHANGELOG.md`), validate the built plugin, commit `release: vX.Y.Z`, and create annotated tag `vX.Y.Z`:
+3. Create the `release/vX.Y.Z` branch, bump manifests (`package.json`, `package-lock.json`, `plugins/apex/plugin.json`, `.github/plugin/marketplace.json`, `tools/mcp-servers/apex-mcp/package{,-lock}.json`, and `CHANGELOG.md`), validate the built plugin, push the branch, and open the release PR:
    ```bash
-   npm run release:plugin -- patch
+   npm run release:plugin -- patch --push
    ```
-   (Accepts `patch`, `minor`, `major`, or an explicit `X.Y.Z`. Pass `--push` to push immediately, or run the printed atomic push command.)
-4. Push `main` and the release tag atomically to trigger `publish-plugin.yml`:
-   ```bash
-   git push --atomic origin refs/heads/main refs/tags/vX.Y.Z
-   ```
-   If a local commit or tag needs to be rolled back before pushing:
-   ```bash
-   git tag -d vX.Y.Z && git reset --hard HEAD~1
-   ```
-5. `publish-plugin.yml` runs the full `plugin-ci.yml` matrix first, verifies `HEAD` matches current `origin/main`, runs isolated-bundle smoke tests (`node tools/scripts/smoke-plugin-install.mjs --skip-cli`), publishes atomically to `jonathan-vella/apex-plugins`, and prints the peeled `apex-plugins` commit SHA in the workflow summary.
+   (Accepts `patch`, `minor`, `major`, or an explicit `X.Y.Z`. Omit `--push` to inspect the local `release/vX.Y.Z` branch first.)
+4. Merge the `release: vX.Y.Z` PR into `main` (squash merge with title `release: vX.Y.Z`).
+5. `publish-plugin.yml` triggers automatically on the merged `release: vX.Y.Z` commit, runs the full `plugin-ci.yml` cross-OS matrix, verifies `HEAD` matches `origin/main`, runs isolated-bundle smoke tests (`--skip-cli`), publishes atomically to `jonathan-vella/apex-plugins`, creates tag `vX.Y.Z` and the GitHub Release on `jonathan-vella/apex` from `CHANGELOG.md`, and prints the peeled `apex-plugins` commit SHA in the workflow summary.
 6. **Optional post-release follow-up**: When `actions/governance-baseline` changed in the release, update `DEFAULT_PLUGINS_REF` and `DEFAULT_PLUGINS_TAG_COMMENT` in `tools/scripts/apex-onboard.mjs` with the peeled commit SHA printed in the workflow summary.
 
 For a manual dry-run without pushing, trigger **Publish Plugin** via `workflow_dispatch` with `dry_run: true` (the default), or run `npm run publish:dry` locally.

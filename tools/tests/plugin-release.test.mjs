@@ -11,7 +11,7 @@ import {
   redactSecrets,
   validateTagMatchesVersion,
 } from "../scripts/publish-plugin.mjs";
-import { bumpSemver, promoteChangelog, releasePlugin } from "../scripts/release-plugin.mjs";
+import { bumpSemver, extractChangelogSection, promoteChangelog, releasePlugin } from "../scripts/release-plugin.mjs";
 
 function cleanGitEnv() {
   const env = { ...process.env };
@@ -87,26 +87,38 @@ test("bumpSemver handles patch, minor, major, explicit semver, and rejects inval
   assert.throws(() => bumpSemver("1.5.1", "invalid"), /Invalid bump specifier/);
 });
 
-test("promoteChangelog promotes Unreleased entries and rejects empty Unreleased", () => {
+test("promoteChangelog promotes Unreleased entries, extracts release notes, and rejects empty Unreleased", () => {
   const md = "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Thing.\n\n## [1.5.1] - 2026-12-11\n\n- Old.\n";
   const next = promoteChangelog(md, "1.5.2", "2026-12-13");
   assert.match(next, /## \[Unreleased\]\n\n## \[1\.5\.2\] - 2026-12-13\n\n### Added\n\n- Thing\.\n\n## \[1\.5\.1\] - 2026-12-11/);
+  assert.equal(extractChangelogSection(next, "1.5.2"), "### Added\n\n- Thing.");
+  assert.equal(extractChangelogSection(next, "9.9.9"), "");
 
   const empty = "# Changelog\n\n## [Unreleased]\n\n## [1.5.1] - 2026-12-11\n";
   assert.throws(() => promoteChangelog(empty, "1.5.2", "2026-12-13"), /empty/);
 });
 
-test("releasePlugin updates all manifests, creates annotated tag, and pushes atomically", () => {
+test("releasePlugin creates release/vX.Y.Z branch, updates all manifests, and pushes branch", () => {
   const { root, remoteDir, workDir } = createTempReleaseRepo();
   try {
     const dry = releasePlugin({ bump: "patch", dryRun: true, repoRoot: workDir, today: "2026-12-13", skipValidation: true });
     assert.equal(dry.mode, "dry-run");
     assert.equal(dry.nextVersion, "1.5.2");
+    assert.equal(dry.branch, "release/v1.5.2");
     assert.equal(JSON.parse(fs.readFileSync(path.join(workDir, "package.json"), "utf8")).version, "1.5.1");
 
-    const pushed = releasePlugin({ bump: "patch", push: true, repoRoot: workDir, today: "2026-12-13", skipValidation: true });
-    assert.equal(pushed.mode, "pushed");
+    const pushed = releasePlugin({
+      bump: "patch",
+      push: true,
+      createPr: false,
+      repoRoot: workDir,
+      today: "2026-12-13",
+      skipValidation: true,
+    });
+    assert.equal(pushed.mode, "branch-pushed");
     assert.equal(pushed.tag, "v1.5.2");
+    assert.equal(pushed.branch, "release/v1.5.2");
+    assert.equal(git(["rev-parse", "--abbrev-ref", "HEAD"], workDir), "release/v1.5.2");
 
     for (const rel of [
       "package.json",
@@ -122,14 +134,14 @@ test("releasePlugin updates all manifests, creates annotated tag, and pushes ato
     assert.equal(mkt.plugins[0].version, "1.5.2");
     assert.match(fs.readFileSync(path.join(workDir, "CHANGELOG.md"), "utf8"), /## \[1\.5\.2\] - 2026-12-13/);
 
-    const remoteTags = git(["--git-dir", remoteDir, "tag", "-l"], root);
-    assert.equal(remoteTags, "v1.5.2");
+    const remoteHeads = git(["--git-dir", remoteDir, "branch", "--list", "release/v1.5.2"], root);
+    assert.match(remoteHeads, /release\/v1\.5\.2/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("releasePlugin preflight rejects non-main branch and existing remote tags", () => {
+test("releasePlugin preflight rejects existing remote tags, existing release branches, and diverged HEAD", () => {
   const { root, workDir } = createTempReleaseRepo();
   try {
     git(["tag", "-a", "v1.5.2", "-m", "existing"], workDir);
@@ -140,10 +152,18 @@ test("releasePlugin preflight rejects non-main branch and existing remote tags",
       /already exists on origin/,
     );
 
-    git(["checkout", "-b", "feature/test"], workDir);
+    git(["branch", "release/v1.6.0"], workDir);
     assert.throws(
       () => releasePlugin({ bump: "minor", dryRun: true, repoRoot: workDir, skipValidation: true }),
-      /branch "main"/,
+      /Release branch "release\/v1\.6\.0" already exists locally/,
+    );
+
+    fs.writeFileSync(path.join(workDir, "README.md"), "ahead\n", "utf8");
+    git(["add", "README.md"], workDir);
+    git(["commit", "-m", "ahead of origin/main"], workDir);
+    assert.throws(
+      () => releasePlugin({ bump: "major", dryRun: true, repoRoot: workDir, skipValidation: true }),
+      /does not match origin\/main/,
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

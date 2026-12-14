@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * One-step APEX plugin release preparation script.
+ * One-step APEX plugin release preparation script (PR-based for branch-protected `main`).
  *
  * Usage:
  *   npm run release:plugin -- <patch|minor|major|X.Y.Z> [--dry-run] [--push]
  *
- * Preflights clean `main` synced with `origin/main`, git identity, tag uniqueness,
- * and non-empty `## [Unreleased]` in `CHANGELOG.md`, then bumps all plugin version
- * files, validates the built payload, commits `release: vX.Y.Z`, and creates an
- * annotated `vX.Y.Z` tag.
+ * Preflights a clean tree at `origin/main`, git identity, branch/tag uniqueness,
+ * and non-empty `## [Unreleased]` in `CHANGELOG.md`, then creates `release/vX.Y.Z`,
+ * bumps all plugin manifests/lockfiles + `CHANGELOG.md`, validates the built payload,
+ * commits `release: vX.Y.Z`, and (with `--push`) pushes the branch and opens the PR.
+ * Merging the PR to `main` automatically triggers `publish-plugin.yml`.
  */
 
 import { spawnSync } from "node:child_process";
@@ -95,6 +96,17 @@ export function promoteChangelog(markdown, nextVersion, dateStr) {
   return `${prefix}${promoted}${afterUnreleased}`.replace(/\n{3,}/g, "\n\n");
 }
 
+export function extractChangelogSection(markdown, version) {
+  const normalized = String(markdown || "").replace(/\r\n/g, "\n");
+  const escaped = String(version || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const headingRe = new RegExp(`^## \\[${escaped}\\][^\\n]*\\n`, "m");
+  const match = headingRe.exec(normalized);
+  if (!match) return "";
+  const rest = normalized.slice(match.index + match[0].length);
+  const nextHeading = /^## \[/m.exec(rest);
+  return (nextHeading ? rest.slice(0, nextHeading.index) : rest).trim();
+}
+
 function updateJsonFile(filePath, mutator) {
   const raw = fs.readFileSync(filePath, "utf8");
   const data = JSON.parse(raw);
@@ -134,6 +146,7 @@ export function releasePlugin({
   bump,
   dryRun = false,
   push = false,
+  createPr = true,
   repoRoot = REPO_ROOT,
   today = new Date().toISOString().slice(0, 10),
   skipValidation = false,
@@ -142,11 +155,8 @@ export function releasePlugin({
   const currentVersion = rootPkg.version;
   const nextVersion = bumpSemver(currentVersion, bump);
   const tag = `v${nextVersion}`;
+  const releaseBranch = `release/${tag}`;
 
-  const branch = runCmd("git", ["rev-parse", "--abbrev-ref", "HEAD"], repoRoot).stdout;
-  if (branch !== "main") {
-    throw new Error(`Releases must be cut from branch "main" (current branch: "${branch}")`);
-  }
   const dirty = runCmd("git", ["status", "--porcelain"], repoRoot).stdout;
   if (dirty) {
     throw new Error(`Working tree is not clean; commit or stash changes first:\n${dirty}`);
@@ -156,7 +166,7 @@ export function releasePlugin({
   const headSha = runCmd("git", ["rev-parse", "HEAD"], repoRoot).stdout;
   const originMainSha = runCmd("git", ["rev-parse", "origin/main"], repoRoot).stdout;
   if (headSha !== originMainSha) {
-    throw new Error(`Local main (${headSha}) does not match origin/main (${originMainSha}); pull or rebase first`);
+    throw new Error(`HEAD (${headSha}) does not match origin/main (${originMainSha}); sync with main first`);
   }
 
   const gitName = runCmd("git", ["config", "--get", "user.name"], repoRoot, { allowFail: true });
@@ -174,57 +184,78 @@ export function releasePlugin({
     throw new Error(`Tag "${tag}" already exists on origin`);
   }
 
+  const localBranch = runCmd("git", ["branch", "--list", releaseBranch], repoRoot).stdout;
+  if (localBranch) {
+    throw new Error(`Release branch "${releaseBranch}" already exists locally`);
+  }
+  const remoteBranch = runCmd("git", ["ls-remote", "--heads", "origin", `refs/heads/${releaseBranch}`], repoRoot).stdout;
+  if (remoteBranch) {
+    throw new Error(`Release branch "${releaseBranch}" already exists on origin`);
+  }
+
   // Validate CHANGELOG.md before touching any files.
   promoteChangelog(fs.readFileSync(path.join(repoRoot, "CHANGELOG.md"), "utf8"), nextVersion, today);
 
-  const pushCommand = `git push --atomic origin refs/heads/main refs/tags/${tag}`;
+  const prTitle = `release: ${tag}`;
+  const prBody = `Bumps APEX plugin manifests and lockfiles to \`${nextVersion}\` and promotes \`CHANGELOG.md\`. Merging this PR to \`main\` automatically tags \`${tag}\`, creates the GitHub Release, and publishes to \`jonathan-vella/apex-plugins\`.`;
+  const nextCommand = `git push -u origin ${releaseBranch} && gh pr create --head ${releaseBranch} --base main --title "${prTitle}"`;
+
   if (dryRun) {
     return {
       mode: "dry-run",
       currentVersion,
       nextVersion,
       tag,
+      branch: releaseBranch,
       date: today,
       files: VERSION_FILES,
-      nextPushCommand: pushCommand,
+      nextCommand,
     };
   }
 
-  updateVersionFiles(repoRoot, nextVersion, today);
-
-  if (!skipValidation) {
-    runCmd("npm", ["run", "build:plugins"], repoRoot);
-    runCmd("npm", ["run", "validate:plugins"], repoRoot);
-  }
-
-  let committed = false;
-  let tagged = false;
+  const startBranch = runCmd("git", ["rev-parse", "--abbrev-ref", "HEAD"], repoRoot).stdout;
+  let branchCreated = false;
   try {
-    runCmd("git", ["add", ...VERSION_FILES], repoRoot);
-    runCmd("git", ["commit", "-m", `release: ${tag}`], repoRoot);
-    committed = true;
-    runCmd("git", ["tag", "-a", tag, "-m", `APEX ${tag}`], repoRoot);
-    tagged = true;
-    if (push) {
-      runCmd("git", ["push", "--atomic", "origin", "refs/heads/main", `refs/tags/${tag}`], repoRoot);
-    }
-  } catch (err) {
-    const recovery = [];
-    if (tagged) recovery.push(`git tag -d ${tag}`);
-    if (committed) recovery.push("git reset --hard HEAD~1");
-    const suffix = recovery.length > 0 ? `\nRecovery: ${recovery.join(" && ")}` : "";
-    throw new Error(`${err.message}${suffix}`);
-  }
+    runCmd("git", ["checkout", "-b", releaseBranch], repoRoot);
+    branchCreated = true;
 
-  return {
-    mode: push ? "pushed" : "tagged-local",
-    currentVersion,
-    nextVersion,
-    tag,
-    date: today,
-    files: VERSION_FILES,
-    nextPushCommand: pushCommand,
-  };
+    updateVersionFiles(repoRoot, nextVersion, today);
+
+    if (!skipValidation) {
+      runCmd("npm", ["run", "build:plugins"], repoRoot);
+      runCmd("npm", ["run", "validate:plugins"], repoRoot);
+    }
+
+    runCmd("git", ["add", ...VERSION_FILES], repoRoot);
+    runCmd("git", ["commit", "-m", prTitle], repoRoot);
+
+    let prUrl = null;
+    if (push) {
+      runCmd("git", ["push", "-u", "origin", `refs/heads/${releaseBranch}`], repoRoot);
+      if (createPr) {
+        prUrl = runCmd(
+          "gh",
+          ["pr", "create", "--head", releaseBranch, "--base", "main", "--title", prTitle, "--body", prBody],
+          repoRoot,
+        ).stdout;
+      }
+    }
+
+    return {
+      mode: push ? (prUrl ? "pr-opened" : "branch-pushed") : "branch-ready",
+      currentVersion,
+      nextVersion,
+      tag,
+      branch: releaseBranch,
+      date: today,
+      files: VERSION_FILES,
+      ...(prUrl ? { prUrl } : {}),
+      nextCommand,
+    };
+  } catch (err) {
+    const recovery = branchCreated ? `\nRecovery: git checkout ${startBranch} && git branch -D ${releaseBranch}` : "";
+    throw new Error(`${err.message}${recovery}`);
+  }
 }
 
 if (
