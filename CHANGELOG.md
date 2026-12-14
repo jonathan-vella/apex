@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-13
+
+### Added
+
+- Added `.github/workflows/publish-plugin.yml` and `npm run release:plugin` for automated `jonathan-vella/apex-plugins` publishing, with parallelized/sharded `plugin-ci.yml` waves and `Verify (ubuntu-latest/windows-latest)` branch-protection aggregator checks (#873, #875).
+- Added Layer 1 WAF assessment replay test (`test:waf-replay`) and parallel preview / Gate A/B/C self-healing E2E harness with offline pricing replay (#868, #872).
+
+### Changed
+
+- Updated `apex-adapt-archetype` skill for MFA, `PARTIAL` governance handling, and Step 6/7 handoff (#870).
+- Derived `apex-mcp` `SERVER_VERSION` directly from `tools/mcp-servers/apex-mcp/package.json` (#873).
+
+### Fixed
+
+- Fixed WAF E2E canary shell permissions, Python bytecode drift, repo-mode `resolve_plugin_asset()` lookup under `plugins/apex/skills/`, and bundled CLI regressions (#866, #872, #874).
+- Fixed governance resource-group scope, private recall projections, and review JSON recovery (#871).
+- Fixed deterministic cost pricing to skip confirmed-zero Bandwidth queries, alias services, and disambiguate `StorageV2` (#869).
+- Fixed Linux setup script support for Azure Linux WSL (#867).
+
 ## [1.5.1] - 2026-12-11
 
 ### Changed
