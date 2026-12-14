@@ -29,7 +29,12 @@ from dlib import *  # noqa: E402, F403
 
 ---
 
-## 0. End-to-End Architecture Overview (`gen02` Style — Primary Pattern)
+## 0. Executive / Bid Architecture Overview (`gen02` Card Style)
+
+Use this executive card layout for RFI/RFP briefings and capability overviews.
+For technical design (`03-des-diagram`), runtime (`04-runtime-diagram`), and as-built
+(`07-ab-diagram`) diagrams, use the **AAC Technical Architecture** patterns in
+Sections 5 and 6 (`zone()`, `tile()`, `flow()`, `dataflow_key()`, `finish(..., style="aac")`).
 
 Wraps the canvas in an outer `tenant()` boundary with a top-left visual `legend()`,
 shared platform / edge band at the top, workload subscription below with left-to-right
@@ -422,25 +427,26 @@ finish("agent-output/my-project/04-deployment-pipeline", "Phased infrastructure 
 
 ---
 
-## 5. Multi-Subscription Existing-State Assessment (`assessment` Profile)
+## 5. Multi-Subscription Existing-State Assessment (`assessment` Profile — AAC Style)
 
-For standalone WAF assessments across `1–10` subscriptions, render **all observed resource families**
-from `_meta/live-inventory.json` and `_meta/controls-evidence.json` rather than omitting subscriptions
-without VNet peering rows:
+For standalone WAF assessments across `1–10` subscriptions, use **AAC primitives**
+(`zone()`, `tile()`, `flow()`, `dataflow_key()`, `finish(..., style="aac")`) and render
+all observed resource families from `_meta/live-inventory.json` and `_meta/controls-evidence.json`
+without omitting unpeered or dormant subscriptions:
 
-- **Left / Top**: Shared platform / hub subscription (`rg-hub`, `vnet-hub`, Firewall, Bastion, Private DNS zones, central Log Analytics workspace).
-- **Center**: Detailed primary workload stamp (`rg-spoke` VNet + subnets + Private Endpoints, `rg-datacenter` VMs/Arc, workload RG service cards with SKUs and counts).
-- **Right**: Per-subscription Stamp Summary & Drift cards for sibling subscriptions (resource count, top families, monthly spend, peering status, and amber/red region-drift badges; muted slate card for empty/torn-down scopes).
-- **Epistemic visual encoding**: Solid `net`/`peer`/`tel` connectors = observed ARM configuration/peering; dashed `mig`/`AM` connectors = user-declared runtime flows (unverified); bottom unknown/caveat strip kept `<= 95px` (`< 10%` of canvas height).
+- **Left**: Shared platform / hub subscription (`rg-hub`, `vnet-hub`, Firewall, Private DNS zones, central Log Analytics workspace).
+- **Center**: Primary workload subscription (`rg-spoke` VNet + subnets, workload RG bare Azure `tile()` icons, `rg-datacenter` VMs/Arc/Bastion).
+- **Right**: Sibling subscriptions as clean `zone(..., kind="sub")` containers with `tile()` icons for key observed families, drift notes in `subtitle`/`sublabel`, and minimal/dormant scopes shown explicitly.
+- **Dedicated routing corridors & epistemic encoding**: Leave `>= 30px` corridors between sibling zones for orthogonal `flow()` connectors (`private` = observed peering/VNet binding, `dns` = observed Private DNS link, `tel` = observed diagnostics, `async` = declared/unverified runtime path), explained in a compact bottom `dataflow_key()` (`<= 10%` of canvas height).
 
 ```python
+import os
 import sys
 from pathlib import Path
 
-import os
 _ROOT = os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
 _SCRIPTS = next(p for p in [
-    *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
+    *([Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex/skills/apex-python-diagrams/scripts"] if _ROOT else []),
     Path.home() / ".copilot/installed-plugins/awesome-copilot/apex/skills/apex-python-diagrams/scripts",
     Path.home() / ".copilot/installed-plugins/apex-plugins/apex/skills/apex-python-diagrams/scripts",
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex/skills/apex-python-diagrams/scripts")),
@@ -451,44 +457,68 @@ sys.path.insert(0, str(_SCRIPTS.resolve()))
 from dlib import *  # noqa: E402, F403
 
 reset()
-add(t(50, 102, "OBSERVED ARM SNAPSHOT  •  solid = observed config/peering  •  dashed amber = declared flow (unverified)", 18, "700", NAVY))
 
-# Shared hub subscription
-add(sub(35, 125, 480, 760, "Shared Hub Subscription", BL, "#F5FAFF", "OBSERVED • 21 RES", 190))
-add(rg(52, 178, 446, 430, "rg-hub", BL))
-add(card(70, 226, 410, 66, "vnet", [("vnet-hub", 1), ("Reciprocal peering connected", 0)], "#FFFFFF", BL))
-add(card(70, 310, 410, 66, "fw", [("Azure Firewall", 1), ("Shared east-west / egress hub", 0)], "#FFFFFF", BL))
-add(card(70, 394, 410, 66, "dns", [("4 Private DNS Zones", 1), ("4 VNet links observed", 0)], "#FFFFFF", BL))
-add(rg(52, 628, 446, 235, "rg-management", BL))
-add(card(70, 680, 410, 72, "law", [("log-management", 1), ("30-day retention • Sweden Central", 0)], "#FFFFFF", BL))
+# Shared hub subscription (left)
+add(zone(30, 74, 380, 780, "Shared Hub Subscription", kind="sub", zone_id="sub-hub", subtitle="21 observed resources • swedencentral"))
+add(zone(48, 130, 344, 440, "rg-hub", kind="rg", zone_id="rg-hub", parent_id="sub-hub"))
+add(zone(64, 174, 312, 180, "vnet-hub", kind="vnet", zone_id="vnet-hub", parent_id="rg-hub", subtitle="10.100.0.0/16"))
+add(tile(220, 266, "fw", "Azure Firewall", node_id="fw-hub", parent_id="vnet-hub", sublabel="Std • egress hub"))
+add(tile(220, 466, "dns", "4 Private DNS Zones", node_id="dns-hub", parent_id="rg-hub", sublabel="4 VNet links"))
+add(zone(48, 592, 344, 244, "rg-management", kind="rg", zone_id="rg-mgmt", parent_id="sub-hub"))
+add(tile(220, 704, "law", "log-management", node_id="law-hub", parent_id="rg-mgmt", sublabel="30d retention"))
 
-# Primary observed workload subscription
-add(sub(555, 125, 760, 760, "Workload 01 Subscription", TL, "#F2FAF8", "OBSERVED • 75 RES", 190))
-add(rg(575, 178, 720, 430, "rg-spoke + rg-university", TL))
-add(card(595, 226, 325, 66, "vnet", [("vnet-spoke", 1), ("snet-app, snet-pe, snet-sqlmi", 0)], "#FFFFFF", TL))
-add(card(950, 226, 325, 66, "app", [("App Service (P0v3)", 1), ("HTTPS-only • VNet integrated", 0)], "#FFFFFF", TL))
-add(card(595, 314, 325, 66, "sqlmi", [("SQL Managed Instance", 1), ("GP Gen5 4 vCore • LRS • no AZ", 0)], "#FFFFFF", TL))
-add(card(950, 314, 325, 66, "pe", [("4 Private Endpoints", 1), ("ACR, KV, Blob, Service Bus", 0)], "#FFFFFF", TL))
-add(rg(575, 628, 720, 235, "rg-datacenter", SL))
-add(card(595, 680, 680, 72, "vm", [("2 Simulated Datacenter VMs + Arc", 1), ("vnet-datacenter peered to hub", 0)], "#FFFFFF", SL))
+# Primary workload subscription (center)
+add(zone(460, 74, 880, 780, "Workload 01 Subscription", kind="sub", zone_id="sub-w1", subtitle="75 observed resources • swedencentral"))
+add(zone(478, 130, 410, 440, "rg-spoke", kind="rg", zone_id="rg-spoke", parent_id="sub-w1"))
+add(zone(494, 174, 378, 380, "vnet-spoke", kind="vnet", zone_id="vnet-spoke", parent_id="rg-spoke", subtitle="10.20.1.0/24"))
+add(zone(510, 226, 346, 96, "snet-app", kind="subnet", zone_id="snet-app", parent_id="vnet-spoke", subtitle="10.20.1.0/26"))
+add(zone(510, 336, 346, 96, "snet-pe", kind="subnet", zone_id="snet-pe", parent_id="vnet-spoke", subtitle="10.20.1.64/26 • 4 PEs"))
+add(zone(510, 446, 346, 96, "snet-sqlmi", kind="subnet", zone_id="snet-sqlmi", parent_id="vnet-spoke", subtitle="10.20.1.128/26"))
 
-# Sibling subscription summary & drift cards
-add(sub(1355, 125, 530, 460, "Workload 02 Subscription", AM, AMF, "DRIFT • 111 RES", 175))
-add(card(1375, 190, 490, 72, "bas", [("Standard Bastion + VMs", 1), ("No hub peering • top cost driver", 0)], "#FFFFFF", AM))
-add(card(1375, 282, 490, 72, "sqldb", [("2 App Sites + SQL DB + Arc/Migrate", 1), ("Divergent non-MI stamp", 0)], "#FFFFFF", AM))
-add(card(1375, 374, 490, 72, "kv", [("Region Drift Observed", 1), ("Resources in North Europe & West US 2", 0)], "#FFFFFF", AM))
+add(zone(930, 130, 392, 440, "rg-university", kind="rg", zone_id="rg-app", parent_id="sub-w1"))
+add(tile(1030, 244, "app", "App Service", node_id="app-w1", parent_id="rg-app", sublabel="P0v3 • Public ON"))
+add(tile(1220, 244, "ai", "App Insights", node_id="ai-w1", parent_id="rg-app", sublabel="Diag → hub LAW"))
+add(tile(1030, 386, "pe", "4 Private Targets", node_id="pe-w1", parent_id="rg-app", sublabel="ACR, KV, Blob, SB"))
+add(tile(1220, 386, "sqlmi", "SQL Managed Instance", node_id="sqlmi-w1", parent_id="rg-app", sublabel="GP 4vC • LRS"))
 
-add(sub(1355, 610, 530, 275, "Workload 03 Subscription", SL, GRF, "MINIMAL • 3 RES", 175))
-add(card(1375, 680, 490, 72, "mon", [("Network Watcher + Action Group + LAW", 1), ("Workload stamp unprovisioned / torn down", 0)], "#FFFFFF", SL))
+add(zone(478, 592, 844, 244, "rg-datacenter", kind="rg", zone_id="rg-dc", parent_id="sub-w1", subtitle="vnet-datacenter • 10.10.1.0/24"))
+add(tile(640, 704, "vm", "2 Datacenter VMs", node_id="vm-dc", parent_id="rg-dc", sublabel="Std HDD"))
+add(tile(900, 704, "arcsql", "Arc SQL Server", node_id="arc-dc", parent_id="rg-dc", sublabel="Disconnected"))
+add(tile(1160, 704, "bas", "Bastion & NAT", node_id="bas-dc", parent_id="rg-dc", sublabel="Standard"))
 
-# Connectors + compact <=90px caveat strip
-add(arr("M480 259H595", "net", start=True))
-add(arr("M950 259H920V347H920", "mig"))
-add(box(35, 910, 1850, 82, AMF, AM, sw=1.5))
-add(t(55, 943, "UNVERIFIED: End-to-end runtime traffic, effective RBAC/DNS resolution, restore/cutover drills, and log ingestion.", 17, "700", NAVY))
-add(t(55, 972, "Observed configuration references and peerings do not establish live reachability or policy compliance.", 16, "400", GR))
+# Sibling subscriptions (right)
+add(zone(1390, 74, 500, 476, "Workload 02 Subscription", kind="sub", zone_id="sub-w2", subtitle="79 resources • unpeered • region drift"))
+add(zone(1408, 130, 464, 248, "rg-arcbox", kind="rg", zone_id="rg-arcbox", parent_id="sub-w2", subtitle="ArcBox-VNet • 0 peerings"))
+add(tile(1525, 242, "arc-machines", "Arc Servers & SQL", node_id="arc-w2", parent_id="rg-arcbox", sublabel="5 offline • 2 SQL"))
+add(tile(1755, 242, "bas", "Client VM & Bastion", node_id="bas-w2", parent_id="rg-arcbox", sublabel="Isolated LAW"))
+add(zone(1408, 394, 464, 140, "rg-azmig (DRIFT)", kind="rg", zone_id="rg-mig", parent_id="sub-w2", subtitle="16 resources in northeurope"))
+add(tile(1640, 464, "rsv", "Azure Migrate & Vault", node_id="mig-w2", parent_id="rg-mig", sublabel="Region drift"))
 
-finish("agent-output/my-project/assets/03-des-diagram", "Existing-State Multi-Subscription Architecture")
+add(zone(1390, 574, 500, 280, "Workload 03 Subscription", kind="sub", zone_id="sub-w3", subtitle="3 resources • dormant / governance only"))
+add(tile(1540, 704, "law", "mcaps-la", node_id="law-w3", parent_id="sub-w3", sublabel="westus2 • 30d"))
+add(tile(1740, 704, "mon", "AG & NetWatcher", node_id="mon-w3", parent_id="sub-w3", sublabel="No VNets"))
+
+# Numbered orthogonal flows in dedicated corridors
+add(flow([(376, 266), (435, 266), (435, 274), (494, 274)], step=1, style="private", bidirectional=True, source_id="vnet-hub", target_id="vnet-spoke"))
+add(flow([(376, 290), (435, 290), (435, 704), (478, 704)], step=2, style="private", bidirectional=True, source_id="vnet-hub", target_id="rg-dc"))
+add(flow([(220, 434), (220, 354)], step=3, style="dns", source_id="dns-hub", target_id="vnet-hub"))
+add(flow([(856, 274), (910, 274), (910, 244), (990, 244)], step=4, style="private", source_id="snet-app", target_id="app-w1"))
+add(flow([(856, 386), (990, 386)], step=5, style="private", source_id="snet-pe", target_id="pe-w1"))
+add(flow([(856, 494), (1220, 494), (1220, 444)], step=6, style="private", source_id="snet-sqlmi", target_id="sqlmi-w1"))
+add(flow([(1030, 304), (1030, 344)], step=7, style="async", source_id="app-w1", target_id="pe-w1"))
+
+# Compact Dataflow & epistemic caveat key (<= 10% canvas height)
+add(dataflow_key(30, 874, 1860, [
+    (1, "Observed Connected peering: vnet-hub ↔ vnet-spoke (private DNS via hub)."),
+    (2, "Observed Connected peering: vnet-hub ↔ vnet-datacenter."),
+    (3, "Observed 4 Private DNS zones linked to vnet-hub (resolution unverified)."),
+    (4, "Observed App Service VNet integration to snet-app (public access ON)."),
+    (5, "Observed 4 Private Endpoints in snet-pe (ACR, KV, Blob, Service Bus)."),
+    (6, "Observed SQL MI delegated subnet binding in snet-sqlmi."),
+    (7, "Unverified runtime app-to-data path; ARM config does not prove reachability."),
+], title="Observed Topology & Evidence Boundaries (solid = observed ARM config; dashed = unverified runtime)", cols=2))
+
+finish("agent-output/my-project/assets/03-des-diagram", "Existing-State Multi-Subscription Architecture", style="aac")
 ```
 
 ---
