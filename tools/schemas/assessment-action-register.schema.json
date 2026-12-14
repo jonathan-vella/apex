@@ -230,6 +230,15 @@
             "verification_followup"
           ]
         },
+        "quick_win": { "type": "boolean" },
+        "rollout_risk": {
+          "enum": [
+            "Low-risk config",
+            "Requires client/traffic test",
+            "Irreversible / Governance approval",
+            "High"
+          ]
+        },
         "comments": { "type": "string", "maxLength": 4000 },
         "notes": { "$ref": "#/$defs/notes" },
         "target_window": { "enum": ["Immediate", "Week 1", "Weeks 2-4", "Months 2-6"] },

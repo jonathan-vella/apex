@@ -61,6 +61,8 @@ ACTION_HEADERS = (
     "Currency",
     "Basis",
     "Exact Monthly Contribution",
+    "Quick Win",
+    "Rollout Risk",
 )
 FINANCE_HEADERS = (
     "Scenario (proposed)",
@@ -177,6 +179,11 @@ def view_rows(payload: dict) -> list[tuple[tuple[str, ...], list[list[object]]]]
             + action["notes"]
             + [f"Dependencies: {', '.join(action['dependencies']) or 'none supplied'}"]
         )
+        is_quick_win = (
+            action["quick_win"]
+            if "quick_win" in action
+            else (action["impact"] == "High" and action["effort"] == "Low")
+        )
         action_rows.append(
             [
                 action["category"],
@@ -196,6 +203,8 @@ def view_rows(payload: dict) -> list[tuple[tuple[str, ...], list[list[object]]]]
                 value["currency"] or "Unknown currency",
                 value["basis_id"],
                 exact(value["monthly_contribution"]),
+                "Yes" if is_quick_win else "No",
+                action.get("rollout_risk") or "Not specified",
             ]
         )
     scenario_names = {row["id"]: row["name"] for row in register["scenarios"]}
@@ -270,7 +279,7 @@ def view_rows(payload: dict) -> list[tuple[tuple[str, ...], list[list[object]]]]
         basis_rows.append(
             ["Action", action["id"], "Applicability", f"{action['applicability']}; {action.get('condition', '')}"]
         )
-        for key in ("disposition", "alternative_group", "overlap_group", "critical_evidence_id", "lifecycle"):
+        for key in ("disposition", "quick_win", "rollout_risk", "alternative_group", "overlap_group", "critical_evidence_id", "lifecycle"):
             if key in action:
                 basis_rows.append(["Action", action["id"], key, json.dumps(action[key], ensure_ascii=False)])
         finance = action["finance"]
@@ -345,6 +354,10 @@ def view_rows(payload: dict) -> list[tuple[tuple[str, ...], list[list[object]]]]
 def markdown(payload: dict) -> str:
     register = payload["register"]
     views = view_rows(payload)
+    quick_win_actions = [
+        a for a in register["actions"]
+        if (a["quick_win"] if "quick_win" in a else (a["impact"] == "High" and a["effort"] == "Low"))
+    ]
     lines = [
         f"# Assessment Action Register — {md_text(register['project'])}",
         "",
@@ -355,13 +368,20 @@ def markdown(payload: dict) -> str:
         NOTICE,
         "",
         f"Assessment source: {register['source']}. As of: {register['as_of']}. "
-        f"Evidence-backed actions: {len(register['actions'])}.",
+        f"Evidence-backed actions: {len(register['actions'])} (Quick Wins: {len(quick_win_actions)}).",
         "",
         f"[Download the generated workbook]({XLSX})",
         "",
-        "## Action Register",
-        "",
     ]
+    if quick_win_actions:
+        lines.extend(["### Top Quick Wins", ""])
+        for qw in quick_win_actions[:10]:
+            risk_note = f" | Rollout risk: {md_text(qw['rollout_risk'])}" if qw.get("rollout_risk") else ""
+            lines.append(
+                f"- **{md_text(qw['id'])}** ({md_text(', '.join(qw['pillars']))} | {md_text(qw['target_window'])}{risk_note}): {md_text(qw['task'])}"
+            )
+        lines.append("")
+    lines.extend(["## Action Register", ""])
     if not register["actions"]:
         lines.append(
             "No evidence-backed actions identified."
@@ -415,7 +435,7 @@ def md_table(headers: tuple[str, ...], rows: list[list[object]]) -> list[str]:
 
 
 def fill_sheet(sheet: object, index: int, payload: dict, headers: tuple[str, ...], rows: list[list[object]]) -> None:
-    widths = [28, 42, 14, 14, 45, 24, 18, 50, 35, 25, 24, 20, 35, 30, 12, 24, 25] if index == 0 else [28] * len(headers)
+    widths = [28, 42, 14, 14, 45, 24, 18, 50, 35, 25, 24, 20, 35, 30, 12, 24, 25, 12, 28] if index == 0 else [28] * len(headers)
     if index == 2:
         widths = [20, 32, 30, 100]
     metadata = [
