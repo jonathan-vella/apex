@@ -82,33 +82,99 @@ function listPosixDescendants(rootPid) {
   return descendants;
 }
 
-function quoteWinCmdArg(arg) {
-  const s = String(arg);
-  if (/[\r\n]/.test(s)) {
-    throw new Error("Windows .cmd/.bat arguments cannot contain newline characters");
+function findOnPath(fileName, env = process.env, cwd = process.cwd()) {
+  const baseDir = cwd ?? process.cwd();
+  if (path.isAbsolute(fileName) || /[\\/]/.test(fileName)) {
+    const candidate = path.resolve(baseDir, fileName);
+    return fs.existsSync(candidate) ? candidate : null;
   }
-  if (s === "") return '""';
-  if (!/[\s"&|<>^()%!]/.test(s)) return s;
-  return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+  const rawPath = env?.PATH ?? env?.Path ?? "";
+  for (const rawDir of rawPath.split(path.delimiter)) {
+    const dir = rawDir.trim().replace(/^"(.*)"$/, "$1");
+    if (!dir) continue;
+    const candidate = path.resolve(baseDir, dir, fileName);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function resolveNpmCliJs(shimPath, env, execPath) {
+  const candidates = [];
+  if (env?.npm_execpath && /npm-cli\.js$/i.test(env.npm_execpath)) {
+    candidates.push(env.npm_execpath);
+  }
+  candidates.push(path.join(path.dirname(execPath), "node_modules", "npm", "bin", "npm-cli.js"));
+  if (shimPath) {
+    candidates.push(path.join(path.dirname(shimPath), "node_modules", "npm", "bin", "npm-cli.js"));
+  }
+  return candidates.find((p) => fs.existsSync(p)) ?? null;
+}
+
+function resolveNpmCmdShimTarget(shimPath) {
+  if (!shimPath || !fs.existsSync(shimPath)) return null;
+  const content = fs.readFileSync(shimPath, "utf8");
+  const match = /(?:%dp0%|%~dp0%)[\\/]([^"\r\n]+\.(?:m?js|cjs))/i.exec(content);
+  if (!match) return null;
+  const target = path.resolve(path.dirname(shimPath), match[1].replaceAll("\\", "/"));
+  return fs.existsSync(target) ? target : null;
 }
 
 /**
- * Resolves a command + args for cross-OS execution without `shell: true`
- * (avoiding Node DEP0190 on Windows `.cmd`/`.bat` shims).
+ * Resolves a command + args for cross-OS execution without `shell: true` or `cmd.exe`
+ * (avoiding Node DEP0190 and shell command injection on Windows `.cmd`/`.bat` shims).
  */
-export function resolveSpawnCommand(cmd, args = [], platform = process.platform) {
+export function resolveSpawnCommand(
+  cmd,
+  args = [],
+  platform = process.platform,
+  { env = process.env, execPath = process.execPath, cwd = process.cwd() } = {},
+) {
   const isWinCmd = platform === "win32" && /\.(cmd|bat)$/i.test(cmd);
   if (!isWinCmd) {
     return { cmd, args, shell: false, windowsVerbatimArguments: false };
   }
-  const comSpec = process.env.ComSpec || "cmd.exe";
-  const cmdLine = [quoteWinCmdArg(cmd), ...args.map(quoteWinCmdArg)].join(" ");
-  return {
-    cmd: comSpec,
-    args: ["/d", "/s", "/c", `"${cmdLine}"`],
-    shell: false,
-    windowsVerbatimArguments: true,
-  };
+
+  const shimPath = findOnPath(cmd, env, cwd);
+  if (shimPath) {
+    const sameDirExe = shimPath.replace(/\.(cmd|bat)$/i, ".exe");
+    if (fs.existsSync(sameDirExe)) {
+      return { cmd: sameDirExe, args, shell: false, windowsVerbatimArguments: false };
+    }
+  } else {
+    const exeSibling = cmd.replace(/\.(cmd|bat)$/i, ".exe");
+    const resolvedExe = findOnPath(exeSibling, env, cwd);
+    if (resolvedExe) {
+      return { cmd: resolvedExe, args, shell: false, windowsVerbatimArguments: false };
+    }
+  }
+
+  const baseName = path.basename(cmd).toLowerCase();
+
+  if (baseName === "npm.cmd") {
+    const npmCliJs = resolveNpmCliJs(shimPath, env, execPath);
+    if (npmCliJs) {
+      return { cmd: execPath, args: [npmCliJs, ...args], shell: false, windowsVerbatimArguments: false };
+    }
+  }
+
+  if (baseName === "az.cmd" && shimPath) {
+    const azPython = path.resolve(path.dirname(shimPath), "..", "python.exe");
+    if (fs.existsSync(azPython)) {
+      return {
+        cmd: azPython,
+        args: ["-IBm", "azure.cli", ...args],
+        shell: false,
+        windowsVerbatimArguments: false,
+      };
+    }
+  }
+
+  const jsEntry = resolveNpmCmdShimTarget(shimPath);
+  if (jsEntry) {
+    return { cmd: execPath, args: [jsEntry, ...args], shell: false, windowsVerbatimArguments: false };
+  }
+
+  throw new Error(`Cannot resolve Windows shim "${cmd}" to a native executable without cmd.exe.`);
 }
 
 /**
@@ -123,12 +189,14 @@ export function runProcessTreeSafe(
 ) {
   return new Promise((resolve) => {
     const isWin = process.platform === "win32";
-    const resolved = resolveSpawnCommand(cmd, args);
+    const resolved = resolveSpawnCommand(cmd, args, process.platform, {
+      env: env ?? process.env,
+      cwd: cwd ?? process.cwd(),
+    });
     const child = spawn(resolved.cmd, resolved.args, {
       cwd,
       env,
-      shell: resolved.shell,
-      windowsVerbatimArguments: resolved.windowsVerbatimArguments,
+      shell: false,
       detached: !isWin,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
