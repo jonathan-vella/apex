@@ -73,14 +73,13 @@ npm run test:all
 | `tools/scripts/` | In-process validators, `pretool-guard.mjs`, and build/validate/smoke/publish pipeline |
 | `tools/schemas/` | Runtime JSON schemas bundled into `server/schemas/` |
 | `docs/plugin/` | Source of truth for `jonathan-vella/apex-plugins` (`README.md` + `USER-GUIDE.md`) |
-| `docs/` | [ARCHITECTURE.md](./docs/ARCHITECTURE.md), [OPERATIONAL-RUNBOOK.md](./docs/OPERATIONAL-RUNBOOK.md), [PRD.md](./docs/PRD.md), [BACKLOG.md](./docs/BACKLOG.md) |
+| `docs/` | [ARCHITECTURE.md](./docs/ARCHITECTURE.md), [OPERATIONAL-RUNBOOK.md](./docs/OPERATIONAL-RUNBOOK.md) |
 
 ## Documentation Index
 
 - **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)** — End-user setup, 7-step workflow, prompts, standalone capabilities, enterprise pinning, troubleshooting
 - **[Architecture & Contributor Guide](./docs/ARCHITECTURE.md)** — Build pipeline, `apex-mcp` tools, three-store contract, hooks, versioning, and contribution workflow
 - **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)** — Host prerequisites, single-store install, Windows update/restart, sandboxing, and release publishing
-- **[PRD](./docs/PRD.md)** · **[Backlog](./docs/BACKLOG.md)** · **[Migration Execution Plan](./docs/exec-plans/apex-agent-plugins-migration.md)** — Architecture decisions and migration history
 
 ## License
 
