@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(TEST_DIR, "../..");
 const SETUP_SCRIPT = path.join(REPO_ROOT, "docs/plugin/scripts/setup-linux.sh");
+const MACOS_SETUP_SCRIPT = path.join(REPO_ROOT, "docs/plugin/scripts/setup-macos.sh");
 
 function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
@@ -87,6 +88,44 @@ fi
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /marketplace .* is already registered/i);
   assert.match(fs.readFileSync(log, "utf8"), /install/);
+});
+
+test("macOS setup uses Homebrew Cask for copilot-cli and azure-cli and enforces Apple Silicon", () => {
+  const script = fs.readFileSync(MACOS_SETUP_SCRIPT, "utf8");
+
+  assert.match(script, /brew install --cask "\$brew_pkg"/);
+  assert.match(script, /"copilot-cli"\s+"cask"/);
+  assert.match(script, /"azure-cli"\s+"cask"/);
+  assert.match(script, /uname -m/);
+  assert.match(script, /arm64/);
+});
+
+test("macOS setup allows --help on x86_64 and fails fast on Intel Macs otherwise", (t) => {
+  const bash = spawnSync("bash", ["--version"], { encoding: "utf8" });
+  if (bash.error?.code === "ENOENT") {
+    t.skip("bash is not available");
+    return;
+  }
+
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "apex-macos-setup-"));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const bin = path.join(tempRoot, "bin");
+  fs.mkdirSync(bin);
+  writeExecutable(path.join(bin, "uname"), '#!/usr/bin/env bash\necho "x86_64"\n');
+
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
+  };
+
+  const helpResult = spawnSync("bash", [MACOS_SETUP_SCRIPT, "--help"], { encoding: "utf8", env });
+  assert.equal(helpResult.status, 0, helpResult.stderr || helpResult.stdout);
+  assert.match(helpResult.stdout, /Usage:/);
+
+  const intelResult = spawnSync("bash", [MACOS_SETUP_SCRIPT, "--verify-only"], { encoding: "utf8", env });
+  assert.notEqual(intelResult.status, 0);
+  assert.match(intelResult.stderr, /Apple Silicon \(M1\+\) with Homebrew/);
+  assert.match(intelResult.stderr, /setup-linux\.sh/);
 });
 
 test("buildPlugins excludes repo-only .github/skills/ (including apex-testing) from dist/plugins/", async (t) => {

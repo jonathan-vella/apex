@@ -56,7 +56,9 @@ irm https://raw.githubusercontent.com/jonathan-vella/apex-plugins/main/scripts/s
 .\setup-windows.ps1 -Uninstall
 ```
 
-#### macOS (Homebrew)
+#### macOS (Apple Silicon M1+ + Homebrew)
+
+Native macOS support requires **Apple Silicon (M1+) with Homebrew**. On Intel Macs, use GitHub Codespaces, Remote Linux + VS Code Remote SSH, or a local Linux VM with `setup-linux.sh`.
 
 ```bash
 # Download and inspect first (recommended)
@@ -122,9 +124,9 @@ copilot plugin list
 
 | Host | Supported OS | How to Start |
 |---|---|---|
-| **VS Code** | Windows, Linux, macOS | Open Chat, select **`APEX`** from the agent picker, and run `/apex-health` |
-| **GitHub Copilot CLI** | Windows, WSL2, Linux, macOS | Run `copilot` in your workspace and invoke `/apex-health` or `/apex-start` |
-| **GitHub Copilot App** | Windows (native + WSL2), macOS, Linux AppImage | Open your workspace folder, select **`APEX`**, and run `/apex-health` |
+| **VS Code** | Windows, Linux, macOS (Apple Silicon) | Open Chat, select **`APEX`** from the agent picker, and run `/apex-health` |
+| **GitHub Copilot CLI** | Windows, WSL2, Linux, macOS (Apple Silicon) | Run `copilot` in your workspace and invoke `/apex-health` or `/apex-start` |
+| **GitHub Copilot App** | Windows (native + WSL2), macOS (Apple Silicon), Linux AppImage | Open your workspace folder, select **`APEX`**, and run `/apex-health` |
 
 > **One-host-per-workspace rule:** Native Windows and WSL2 maintain separate `~/.copilot/` plugin stores, `PATH`s, and `az login` / `gh auth` sessions. Pick one host per workspace and do not mix native Windows and WSL2 runs on the same checkout.
 

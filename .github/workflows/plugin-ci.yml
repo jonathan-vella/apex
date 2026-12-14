@@ -59,6 +59,25 @@ jobs:
           python --version
           python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"
 
+      - name: Smoke-check macOS setup script
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          bash -n docs/plugin/scripts/setup-macos.sh
+          bash docs/plugin/scripts/setup-macos.sh --help
+          set +e
+          OUT="$(bash docs/plugin/scripts/setup-macos.sh --verify-only 2>&1)"
+          RC=$?
+          set -e
+          echo "$OUT"
+          echo "$OUT" | grep -q "\[OK\]   Node.js"
+          echo "$OUT" | grep -q "\[OK\]   Python "
+          echo "$OUT" | grep -q "\[OK\]   Python sqlite3 FTS5"
+          if [[ "$RC" -ne 0 && "$RC" -ne 1 ]]; then
+            echo "::error::setup-macos.sh --verify-only exited with unexpected code $RC"
+            exit "$RC"
+          fi
+
       - name: Install Node dependencies
         shell: bash
         run: |
