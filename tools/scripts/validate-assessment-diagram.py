@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import struct
 import sys
@@ -27,7 +28,29 @@ def parse_png_dimensions(raw: bytes) -> tuple[int, int]:
     return width, height
 
 
-def validate_svg_file(svg_path: Path) -> None:
+def _parse_bbox(raw: str) -> tuple[float, float, float, float] | None:
+    parts = raw.split(",")
+    if len(parts) != 4:
+        return None
+    try:
+        x, y, w, h = (float(p) for p in parts)
+    except ValueError:
+        return None
+    if not all(math.isfinite(v) for v in (x, y, w, h)) or w <= 0 or h <= 0:
+        return None
+    return (x, y, x + w, y + h)
+
+
+def _boxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], pad: float = 1.0) -> bool:
+    return (a[0] + pad) < b[2] and (b[0] + pad) < a[2] and (a[1] + pad) < b[3] and (b[1] + pad) < a[3]
+
+
+def validate_svg_file(
+    svg_path: Path,
+    *,
+    is_primary: bool = False,
+    require_aac: bool = False,
+) -> dict[str, Any]:
     content = svg_path.read_text(encoding="utf-8")
     upper = content.upper()
     if "<!ENTITY" in upper or re.search(r"<!DOCTYPE[^>]*\[", upper):
@@ -35,6 +58,23 @@ def validate_svg_file(svg_path: Path) -> None:
     root = ET.fromstring(content)
     if root.tag.rsplit("}", 1)[-1] != "svg":
         raise ValueError(f"{svg_path.name} root element is not <svg>")
+
+    is_apex_diagram = root.attrib.get("data-apex-diagram") == "true"
+    apex_style = root.attrib.get("data-apex-style") or "unknown"
+    if require_aac and apex_style != "aac":
+        raise ValueError(
+            f"{svg_path.name} must use AAC style (data-apex-style='aac', found {apex_style!r}); "
+            "use zone()/tile()/flow()/dataflow_key() and finish(..., style='aac')"
+        )
+    if is_primary and is_apex_diagram and apex_style != "aac":
+        raise ValueError(
+            f"{svg_path.name} uses legacy dlib card style (data-apex-style={apex_style!r}); "
+            "primary 03-des-diagram must use AAC primitives (zone/tile/flow/dataflow_key + finish(..., style='aac'))"
+        )
+
+    tile_boxes: list[tuple[str, tuple[float, float, float, float]]] = []
+    zone_count = 0
+
     for elem in root.iter():
         local = elem.tag.rsplit("}", 1)[-1]
         if local == "image":
@@ -45,6 +85,20 @@ def validate_svg_file(svg_path: Path) -> None:
             href = elem.attrib.get("href") or elem.attrib.get("{http://www.w3.org/1999/xlink}href") or ""
             if href and not href.startswith("#"):
                 raise ValueError(f"{svg_path.name} contains external <use> reference: {href[:80]}")
+        role = elem.attrib.get("data-apex-role")
+        if role == "zone":
+            if apex_style == "aac" and _parse_bbox(elem.attrib.get("data-bbox", "")) is None:
+                node_id = elem.attrib.get("data-node-id", "zone")
+                raise ValueError(f"{svg_path.name} has missing or invalid data-bbox on AAC zone {node_id!r}")
+            zone_count += 1
+        elif role == "tile":
+            node_id = elem.attrib.get("data-node-id", "tile")
+            bbox = _parse_bbox(elem.attrib.get("data-bbox", ""))
+            if bbox is None:
+                if apex_style == "aac":
+                    raise ValueError(f"{svg_path.name} has missing or invalid data-bbox on AAC tile {node_id!r}")
+            else:
+                tile_boxes.append((node_id, bbox))
         text_chunks = [elem.text or "", elem.tail or ""]
         for chunk in text_chunks:
             if not chunk.strip():
@@ -54,8 +108,25 @@ def validate_svg_file(svg_path: Path) -> None:
             if FULL_GUID_RE.search(chunk):
                 raise ValueError(f"{svg_path.name} exposes a full 36-char GUID in visible text; use short prefixes")
 
+    if apex_style == "aac":
+        if not tile_boxes or zone_count == 0:
+            raise ValueError(
+                f"{svg_path.name} declares data-apex-style='aac' but has {zone_count} zones and {len(tile_boxes)} tiles"
+            )
+        for idx, (id_a, box_a) in enumerate(tile_boxes):
+            for id_b, box_b in tile_boxes[idx + 1 :]:
+                if _boxes_overlap(box_a, box_b):
+                    raise ValueError(f"{svg_path.name} has overlapping AAC tiles: {id_a} and {id_b}")
 
-def validate_assessment_diagrams(project_dir: Path, *, max_diagrams: int = 2) -> dict[str, Any]:
+    return {"style": apex_style, "zones": zone_count, "tiles": len(tile_boxes)}
+
+
+def validate_assessment_diagrams(
+    project_dir: Path,
+    *,
+    max_diagrams: int = 2,
+    require_aac: bool = False,
+) -> dict[str, Any]:
     resolved = project_dir.resolve(strict=True)
     assets = resolved / "assets"
     if not assets.is_dir() or assets.is_symlink():
@@ -80,8 +151,12 @@ def validate_assessment_diagrams(project_dir: Path, *, max_diagrams: int = 2) ->
         if svg_path.is_symlink() or not svg_path.is_file() or svg_path.stat().st_size == 0:
             raise ValueError(f"Missing paired SVG for {png_path.name}")
         width, height = parse_png_dimensions(png_path.read_bytes())
-        validate_svg_file(svg_path)
-        checked_stems.append({"stem": png_path.stem, "width": width, "height": height})
+        svg_meta = validate_svg_file(
+            svg_path,
+            is_primary=(png_path.stem == "03-des-diagram"),
+            require_aac=require_aac,
+        )
+        checked_stems.append({"stem": png_path.stem, "width": width, "height": height, **svg_meta})
 
     inv_path = resolved / "_meta/live-inventory.json"
     cov_path = assets / "03-des-coverage.json"
@@ -117,9 +192,18 @@ def main(argv: list[str] | None = None) -> int:
         default=2,
         help="Maximum allowed 03-des-*.png diagram renders (default: 2)",
     )
+    parser.add_argument(
+        "--require-aac",
+        action="store_true",
+        help="Require all 03-des-*.svg diagrams to declare data-apex-style='aac'",
+    )
     args = parser.parse_args(argv)
     try:
-        result = validate_assessment_diagrams(args.project_dir, max_diagrams=args.max_diagrams)
+        result = validate_assessment_diagrams(
+            args.project_dir,
+            max_diagrams=args.max_diagrams,
+            require_aac=args.require_aac,
+        )
         print(json.dumps(result))
         return 0
     except Exception as exc:  # noqa: BLE001

@@ -120,16 +120,18 @@ Skills provide domain methods, not new tool permissions or role transitions.
 
 1. Map approved resources, boundaries, dependencies and critical flows before drawing.
    Locate the source decision for every component; report absent evidence instead of inferring topology.
-   In standalone assessments, render **every observed resource family** inside its Subscription, RG and
-   VNet/subnet containers using `_meta/live-inventory.json` and `_meta/controls-evidence.json` (see the
-   Multi-Subscription Existing-State pattern in `common-patterns.md`). Encode epistemic state visually
-   (solid blue/teal = observed config/peering, dashed amber = declared/unverified flow, amber/red pill =
-   region/cost drift, muted card = empty/torn-down subscription) with one compact legend row; keep
-   disclaimer/unknown callout boxes to `<= 10%` of canvas height instead of omitting observed resources.
+   In standalone assessments, use the **AAC Multi-Subscription Existing-State** pattern (Section 5 of
+   `common-patterns.md`) with `zone()`, `tile()`, `flow()`, `dataflow_key()`, and `finish(..., style="aac")`:
+   render every observed resource family inside its Subscription, RG and VNet/subnet `zone()` containers
+   using `_meta/live-inventory.json` and `_meta/controls-evidence.json`, leaving dedicated routing corridors
+   between zones so connectors never cross borders or labels. Encode epistemic state via `flow()` styles
+   (`private`/`dns`/`tel` = observed ARM configuration/peering, `async` = declared/unverified runtime path)
+   and note drift or dormant scopes in zone `subtitle` / tile `sublabel` rather than heavy multi-line cards;
+   keep the bottom `dataflow_key()` / caveat strip to `<= 10%` of canvas height.
    Bound standalone assessment deliverables to `assets/03-des-diagram.{py,png,svg}` plus **at most one**
    optional `assets/03-des-inventory.{py,png,svg}` companion sheet for `>80`-resource multi-subscription
-   scopes (showing compact resource-family count badges inside secondary subscription cards on the primary
-   diagram rather than fanning out per-subscription diagram files). Validate with the bundled validator
+   scopes (keeping the primary diagram uncluttered with concise `tile()` labels and moving exhaustive
+   per-RG inventory reconciliation to the companion sheet). Validate with the bundled validator
    `python3 "$PLUGIN_ROOT/server/python/validate-assessment-diagram.py" --project-dir agent-output/<project>`
    (resolving `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`) instead of authoring custom per-project
    checker scripts.
