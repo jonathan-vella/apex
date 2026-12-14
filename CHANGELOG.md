@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-14
+
+### Added
+
+- Added 5-pillar WAF quick-wins detection, evidence probes, and Action Register surfacing (#881).
+- Added repo-only `apex-release` maintainer skill and PR-based `npm run release:plugin` with automatic tagging and publishing on `release: v*` merge (#877, #878).
+
+### Changed
+
+- Removed completed migration plans, backlog, PRD, and Phase 0 snapshot documentation (#879).
+
+### Fixed
+
+- Aligned WAF assessment diagrams to Azure Architecture Center (AAC) style and enforced style checks in the diagram validator (#880).
+- Resolved Windows `.cmd`/`.bat` shims directly to native executables without `cmd.exe` in E2E scripts, addressing CodeQL `js/shell-command-injection-from-environment` alerts (#882).
+
 ## [1.5.2] - 2026-12-13
 
 ### Added
