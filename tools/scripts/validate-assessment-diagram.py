@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import struct
 import sys
@@ -34,6 +35,8 @@ def _parse_bbox(raw: str) -> tuple[float, float, float, float] | None:
     try:
         x, y, w, h = (float(p) for p in parts)
     except ValueError:
+        return None
+    if not all(math.isfinite(v) for v in (x, y, w, h)) or w <= 0 or h <= 0:
         return None
     return (x, y, x + w, y + h)
 
@@ -84,11 +87,18 @@ def validate_svg_file(
                 raise ValueError(f"{svg_path.name} contains external <use> reference: {href[:80]}")
         role = elem.attrib.get("data-apex-role")
         if role == "zone":
+            if apex_style == "aac" and _parse_bbox(elem.attrib.get("data-bbox", "")) is None:
+                node_id = elem.attrib.get("data-node-id", "zone")
+                raise ValueError(f"{svg_path.name} has missing or invalid data-bbox on AAC zone {node_id!r}")
             zone_count += 1
         elif role == "tile":
+            node_id = elem.attrib.get("data-node-id", "tile")
             bbox = _parse_bbox(elem.attrib.get("data-bbox", ""))
-            if bbox is not None:
-                tile_boxes.append((elem.attrib.get("data-node-id", "tile"), bbox))
+            if bbox is None:
+                if apex_style == "aac":
+                    raise ValueError(f"{svg_path.name} has missing or invalid data-bbox on AAC tile {node_id!r}")
+            else:
+                tile_boxes.append((node_id, bbox))
         text_chunks = [elem.text or "", elem.tail or ""]
         for chunk in text_chunks:
             if not chunk.strip():
