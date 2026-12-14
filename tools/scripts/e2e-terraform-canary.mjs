@@ -1063,7 +1063,7 @@ function saveRunState(stateFile, state) {
 }
 
 function runCmd(cmd, args, { cwd = REPO_ROOT, env = process.env, timeoutMs = 300_000, allowFail = false } = {}) {
-  const resolved = resolveSpawnCommand(cmd, args, process.platform, { env });
+  const resolved = resolveSpawnCommand(cmd, args, process.platform, { env, cwd });
   const res = spawnSync(resolved.cmd, resolved.args, {
     cwd,
     env,

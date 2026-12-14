@@ -112,7 +112,7 @@ export function aggregateTrackFailures(tracksMap = {}) {
 function runStep({ id, label, cmd, args, cwd, env = process.env, timeoutMs = 600_000 }) {
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
-  const resolved = resolveSpawnCommand(cmd, args, process.platform, { env });
+  const resolved = resolveSpawnCommand(cmd, args, process.platform, { env, cwd });
   const res = spawnSync(resolved.cmd, resolved.args, {
     cwd,
     env,

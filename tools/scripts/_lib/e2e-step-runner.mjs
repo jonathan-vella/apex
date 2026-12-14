@@ -82,15 +82,17 @@ function listPosixDescendants(rootPid) {
   return descendants;
 }
 
-function findOnPath(fileName, env = process.env) {
+function findOnPath(fileName, env = process.env, cwd = process.cwd()) {
+  const baseDir = cwd ?? process.cwd();
   if (path.isAbsolute(fileName) || /[\\/]/.test(fileName)) {
-    return fs.existsSync(fileName) ? fileName : null;
+    const candidate = path.resolve(baseDir, fileName);
+    return fs.existsSync(candidate) ? candidate : null;
   }
   const rawPath = env?.PATH ?? env?.Path ?? "";
   for (const rawDir of rawPath.split(path.delimiter)) {
     const dir = rawDir.trim().replace(/^"(.*)"$/, "$1");
     if (!dir) continue;
-    const candidate = path.join(dir, fileName);
+    const candidate = path.resolve(baseDir, dir, fileName);
     if (fs.existsSync(candidate)) return candidate;
   }
   return null;
@@ -125,20 +127,27 @@ export function resolveSpawnCommand(
   cmd,
   args = [],
   platform = process.platform,
-  { env = process.env, execPath = process.execPath } = {},
+  { env = process.env, execPath = process.execPath, cwd = process.cwd() } = {},
 ) {
   const isWinCmd = platform === "win32" && /\.(cmd|bat)$/i.test(cmd);
   if (!isWinCmd) {
     return { cmd, args, shell: false, windowsVerbatimArguments: false };
   }
 
-  const exeSibling = cmd.replace(/\.(cmd|bat)$/i, ".exe");
-  const resolvedExe = findOnPath(exeSibling, env);
-  if (resolvedExe) {
-    return { cmd: resolvedExe, args, shell: false, windowsVerbatimArguments: false };
+  const shimPath = findOnPath(cmd, env, cwd);
+  if (shimPath) {
+    const sameDirExe = shimPath.replace(/\.(cmd|bat)$/i, ".exe");
+    if (fs.existsSync(sameDirExe)) {
+      return { cmd: sameDirExe, args, shell: false, windowsVerbatimArguments: false };
+    }
+  } else {
+    const exeSibling = cmd.replace(/\.(cmd|bat)$/i, ".exe");
+    const resolvedExe = findOnPath(exeSibling, env, cwd);
+    if (resolvedExe) {
+      return { cmd: resolvedExe, args, shell: false, windowsVerbatimArguments: false };
+    }
   }
 
-  const shimPath = findOnPath(cmd, env);
   const baseName = path.basename(cmd).toLowerCase();
 
   if (baseName === "npm.cmd") {
@@ -180,7 +189,10 @@ export function runProcessTreeSafe(
 ) {
   return new Promise((resolve) => {
     const isWin = process.platform === "win32";
-    const resolved = resolveSpawnCommand(cmd, args, process.platform, { env: env ?? process.env });
+    const resolved = resolveSpawnCommand(cmd, args, process.platform, {
+      env: env ?? process.env,
+      cwd: cwd ?? process.cwd(),
+    });
     const child = spawn(resolved.cmd, resolved.args, {
       cwd,
       env,

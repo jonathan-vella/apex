@@ -2450,7 +2450,41 @@ test("resolveSpawnCommand unwraps Windows .cmd shims directly without cmd.exe", 
     assert.deepEqual(shimResolved.args, [copilotJs, "-p", "hello"]);
     assert.equal(shimResolved.shell, false);
 
-    // 6. Unresolvable .cmd shim throws instead of falling back to cmd.exe
+    // 6. PATH precedence: earlier .cmd shim is not shadowed by a later .exe on PATH
+    const precedenceResolved = resolveSpawnCommand("copilot.cmd", ["-p", "hello"], "win32", {
+      env: { PATH: [npmBin, exeBin].join(path.delimiter) },
+      execPath: fakeNode,
+    });
+    assert.equal(precedenceResolved.cmd, fakeNode);
+    assert.deepEqual(precedenceResolved.args, [copilotJs, "-p", "hello"]);
+    assert.equal(precedenceResolved.shell, false);
+
+    // 7. Relative shim paths and relative PATH entries resolve against child cwd
+    const childWs = path.join(tmp, "workspace");
+    const relBin = path.join(childWs, "bin");
+    const relJs = path.join(relBin, "node_modules", "tool", "cli.js");
+    const relCmd = path.join(relBin, "tool.cmd");
+    fs.mkdirSync(path.dirname(relJs), { recursive: true });
+    fs.writeFileSync(relJs, "", "utf8");
+    fs.writeFileSync(relCmd, '@ECHO off\r\n"%_prog%" "%dp0%\\node_modules\\tool\\cli.js" %*\r\n', "utf8");
+
+    const relPathResolved = resolveSpawnCommand("./bin/tool.cmd", ["--check"], "win32", {
+      env: { PATH: "" },
+      execPath: fakeNode,
+      cwd: childWs,
+    });
+    assert.equal(relPathResolved.cmd, fakeNode);
+    assert.deepEqual(relPathResolved.args, [relJs, "--check"]);
+
+    const relEnvPathResolved = resolveSpawnCommand("tool.cmd", ["--check"], "win32", {
+      env: { PATH: "bin" },
+      execPath: fakeNode,
+      cwd: childWs,
+    });
+    assert.equal(relEnvPathResolved.cmd, fakeNode);
+    assert.deepEqual(relEnvPathResolved.args, [relJs, "--check"]);
+
+    // 8. Unresolvable .cmd shim throws instead of falling back to cmd.exe
     assert.throws(
       () => resolveSpawnCommand("unknown.cmd", ["--help"], "win32", { env: { PATH: tmp }, execPath: fakeNode }),
       /Cannot resolve Windows shim "unknown\.cmd"/,
