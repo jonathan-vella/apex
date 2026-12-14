@@ -112,13 +112,12 @@ export function aggregateTrackFailures(tracksMap = {}) {
 function runStep({ id, label, cmd, args, cwd, env = process.env, timeoutMs = 600_000 }) {
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
-  const resolved = resolveSpawnCommand(cmd, args);
+  const resolved = resolveSpawnCommand(cmd, args, process.platform, { env });
   const res = spawnSync(resolved.cmd, resolved.args, {
     cwd,
     env,
     encoding: "utf8",
-    shell: resolved.shell,
-    windowsVerbatimArguments: resolved.windowsVerbatimArguments,
+    shell: false,
     windowsHide: true,
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,

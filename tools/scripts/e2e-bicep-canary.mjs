@@ -494,13 +494,12 @@ export function acquireRunLock(lockFile) {
 }
 
 function runCmd(cmd, args, { cwd = REPO_ROOT, env = process.env, timeoutMs = 300_000, allowFail = false } = {}) {
-  const resolved = resolveSpawnCommand(cmd, args);
+  const resolved = resolveSpawnCommand(cmd, args, process.platform, { env });
   const res = spawnSync(resolved.cmd, resolved.args, {
     cwd,
     env,
     encoding: "utf8",
-    shell: resolved.shell,
-    windowsVerbatimArguments: resolved.windowsVerbatimArguments,
+    shell: false,
     windowsHide: true,
     timeout: timeoutMs,
     maxBuffer: 20 * 1024 * 1024,

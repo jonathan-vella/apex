@@ -55,6 +55,7 @@ import {
   isTimeoutResult,
   reconcileStepState,
   releaseSandboxLock,
+  resolveSpawnCommand,
   runAgentDrivenStepPipeline,
   validateStepCompletionReceipt,
 } from "../scripts/_lib/e2e-step-runner.mjs";
@@ -2353,6 +2354,109 @@ test("WAF canary runWafPhasePipeline enforces receipts, timeout retries, cleanup
     );
   } finally {
     fs.rmSync(runDir, { recursive: true, force: true });
+  }
+});
+
+test("resolveSpawnCommand unwraps Windows .cmd shims directly without cmd.exe", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "apex-resolve-spawn-"));
+  try {
+    // 1. Non-Windows and native binaries pass through unchanged
+    assert.deepEqual(resolveSpawnCommand("git", ["status"], "linux"), {
+      cmd: "git",
+      args: ["status"],
+      shell: false,
+      windowsVerbatimArguments: false,
+    });
+    assert.deepEqual(resolveSpawnCommand("node", ["-v"], "win32"), {
+      cmd: "node",
+      args: ["-v"],
+      shell: false,
+      windowsVerbatimArguments: false,
+    });
+
+    // 2. npm.cmd resolves via npm_execpath or sibling node_modules/npm/bin/npm-cli.js
+    const nodeDir = path.join(tmp, "nodejs");
+    const npmCli = path.join(nodeDir, "node_modules", "npm", "bin", "npm-cli.js");
+    const fakeNode = path.join(nodeDir, "node.exe");
+    fs.mkdirSync(path.dirname(npmCli), { recursive: true });
+    fs.writeFileSync(npmCli, "", "utf8");
+    fs.writeFileSync(fakeNode, "", "utf8");
+
+    const npmFromSibling = resolveSpawnCommand("npm.cmd", ["run", "test"], "win32", {
+      env: { PATH: nodeDir },
+      execPath: fakeNode,
+    });
+    assert.equal(npmFromSibling.cmd, fakeNode);
+    assert.deepEqual(npmFromSibling.args, [npmCli, "run", "test"]);
+    assert.equal(npmFromSibling.shell, false);
+
+    const customNpmCli = path.join(tmp, "custom", "npm-cli.js");
+    fs.mkdirSync(path.dirname(customNpmCli), { recursive: true });
+    fs.writeFileSync(customNpmCli, "", "utf8");
+    const npmFromEnv = resolveSpawnCommand("npm.cmd", ["--version"], "win32", {
+      env: { PATH: "", npm_execpath: customNpmCli },
+      execPath: fakeNode,
+    });
+    assert.equal(npmFromEnv.cmd, fakeNode);
+    assert.deepEqual(npmFromEnv.args, [customNpmCli, "--version"]);
+    assert.equal(npmFromEnv.shell, false);
+
+    // 3. az.cmd resolves to ..\python.exe -IBm azure.cli
+    const azRoot = path.join(tmp, "azcli");
+    const azWbin = path.join(azRoot, "wbin");
+    const azPython = path.join(azRoot, "python.exe");
+    const azCmd = path.join(azWbin, "az.cmd");
+    fs.mkdirSync(azWbin, { recursive: true });
+    fs.writeFileSync(azPython, "", "utf8");
+    fs.writeFileSync(azCmd, '@"%~dp0\\..\\python.exe" -IBm azure.cli %*\r\n', "utf8");
+
+    const azResolved = resolveSpawnCommand("az.cmd", ["group", "list", "--name", "%TEMP%&calc"], "win32", {
+      env: { PATH: azWbin },
+      execPath: fakeNode,
+    });
+    assert.equal(azResolved.cmd, azPython);
+    assert.deepEqual(azResolved.args, ["-IBm", "azure.cli", "group", "list", "--name", "%TEMP%&calc"]);
+    assert.equal(azResolved.shell, false);
+
+    // 4. .cmd with a sibling .exe resolves directly to the .exe
+    const exeBin = path.join(tmp, "exe-bin");
+    const copilotExe = path.join(exeBin, "copilot.exe");
+    fs.mkdirSync(exeBin, { recursive: true });
+    fs.writeFileSync(copilotExe, "", "utf8");
+    const exeResolved = resolveSpawnCommand("copilot.cmd", ["-p", "hello"], "win32", {
+      env: { PATH: exeBin },
+      execPath: fakeNode,
+    });
+    assert.equal(exeResolved.cmd, copilotExe);
+    assert.deepEqual(exeResolved.args, ["-p", "hello"]);
+    assert.equal(exeResolved.shell, false);
+
+    // 5. Generic npm-generated .cmd shim resolves to node + JS entry point
+    const npmBin = path.join(tmp, "npm-bin");
+    const copilotJs = path.join(npmBin, "node_modules", "@github", "copilot", "cli.js");
+    const copilotCmd = path.join(npmBin, "copilot.cmd");
+    fs.mkdirSync(path.dirname(copilotJs), { recursive: true });
+    fs.writeFileSync(copilotJs, "", "utf8");
+    fs.writeFileSync(
+      copilotCmd,
+      '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\@github\\copilot\\cli.js" %*\r\n',
+      "utf8",
+    );
+    const shimResolved = resolveSpawnCommand("copilot.cmd", ["-p", "hello"], "win32", {
+      env: { PATH: npmBin },
+      execPath: fakeNode,
+    });
+    assert.equal(shimResolved.cmd, fakeNode);
+    assert.deepEqual(shimResolved.args, [copilotJs, "-p", "hello"]);
+    assert.equal(shimResolved.shell, false);
+
+    // 6. Unresolvable .cmd shim throws instead of falling back to cmd.exe
+    assert.throws(
+      () => resolveSpawnCommand("unknown.cmd", ["--help"], "win32", { env: { PATH: tmp }, execPath: fakeNode }),
+      /Cannot resolve Windows shim "unknown\.cmd"/,
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
