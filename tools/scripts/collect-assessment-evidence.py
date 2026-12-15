@@ -1909,17 +1909,41 @@ def _qw_rule(
 _ADVISOR_COMMITMENT_RE = re.compile(
     r"\b(?:reserv(?:ed|ation)s?|savings?\s+plan|ri\s+purchase|commitment)\b", re.IGNORECASE
 )
+_ADVISOR_TERM_3Y_RE = re.compile(r"(?:\bP3Y\b|\b3[\s-]*y(?:ea)?rs?\b|\b36[\s-]*months?\b)", re.IGNORECASE)
+_ADVISOR_TERM_1Y_RE = re.compile(r"(?:\bP1Y\b|\b1[\s-]*y(?:ea)?r\b|\b12[\s-]*months?\b)", re.IGNORECASE)
 
 
-def _is_commitment_advisor_item(item: dict[str, Any]) -> bool:
+def _advisor_item_text(item: dict[str, Any]) -> str:
     fields = (
         item.get("problem"),
         item.get("solution"),
         item.get("shortDescription"),
         item.get("recommendationTypeId"),
+        item.get("term"),
     )
-    text = " ".join(str(v) for v in fields if v)
-    return bool(_ADVISOR_COMMITMENT_RE.search(text))
+    return " ".join(str(v) for v in fields if v)
+
+
+def _is_commitment_advisor_item(item: dict[str, Any]) -> bool:
+    return bool(_ADVISOR_COMMITMENT_RE.search(_advisor_item_text(item)))
+
+
+def _commitment_term_months(item: dict[str, Any]) -> int:
+    text = _advisor_item_text(item)
+    if _ADVISOR_TERM_3Y_RE.search(text) and not _ADVISOR_TERM_1Y_RE.search(text):
+        return 36
+    return 12
+
+
+def _should_exclude_commitment_item(item: dict[str, Any], wctx: dict[str, Any]) -> bool:
+    if not _is_commitment_advisor_item(item):
+        return False
+    if wctx["is_lab_or_sandbox"] or wctx["lifecycle"] in {"ephemeral", "decommissioning"}:
+        return True
+    months = wctx["lifespan_months"]
+    if isinstance(months, int) and not isinstance(months, bool):
+        return months < _commitment_term_months(item)
+    return False
 
 
 def _parse_workload_context(scope_request: dict[str, Any]) -> dict[str, Any]:
@@ -1931,13 +1955,10 @@ def _parse_workload_context(scope_request: dict[str, Any]) -> dict[str, Any]:
     criticality = str(ctx.get("criticality") or "unknown").lower()
     data_sensitivity = str(ctx.get("data_sensitivity") or "unknown").lower()
     is_lab_or_sandbox = env_tier in {"lab_poc", "sandbox"}
-    is_low_risk_non_prod = is_lab_or_sandbox or (
-        env_tier == "dev_test"
+    is_low_risk_non_prod = (
+        env_tier in {"lab_poc", "sandbox", "dev_test"}
         and data_sensitivity not in {"confidential", "regulated"}
         and criticality not in {"mission_critical", "business_critical"}
-    )
-    is_short_lived = lifecycle in {"ephemeral", "time_boxed", "decommissioning"} or (
-        isinstance(lifespan_months, int) and not isinstance(lifespan_months, bool) and lifespan_months < 12
     )
     return {
         "raw": ctx,
@@ -1948,7 +1969,6 @@ def _parse_workload_context(scope_request: dict[str, Any]) -> dict[str, Any]:
         "data_sensitivity": data_sensitivity,
         "is_lab_or_sandbox": is_lab_or_sandbox,
         "is_low_risk_non_prod": is_low_risk_non_prod,
-        "is_short_lived": is_short_lived,
     }
 
 
@@ -1985,7 +2005,6 @@ def derive_quick_wins(
     wctx = _parse_workload_context(scope_request)
     is_low_risk_non_prod = wctx["is_low_risk_non_prod"]
     is_lab_or_sandbox = wctx["is_lab_or_sandbox"]
-    is_short_lived = wctx["is_short_lived"]
 
     # ── 1. SECURITY (SE) ────────────────────────────────────────────────────
     waf_policies = [
@@ -2634,15 +2653,14 @@ def derive_quick_wins(
         item for a in advisor_obs for item in a.get("items", [])
         if str(item.get("category") or "").lower() == "cost"
     ]
-    exclude_commitments = adv_complete and (is_lab_or_sandbox or is_short_lived)
     excluded_commitment_items = (
-        [item for item in adv_cost_items if _is_commitment_advisor_item(item)]
-        if exclude_commitments
+        [item for item in adv_cost_items if _should_exclude_commitment_item(item, wctx)]
+        if adv_complete
         else []
     )
     active_adv_cost_items = (
-        [item for item in adv_cost_items if not _is_commitment_advisor_item(item)]
-        if exclude_commitments
+        [item for item in adv_cost_items if not _should_exclude_commitment_item(item, wctx)]
+        if adv_complete
         else adv_cost_items
     )
     advisory_savings = [
@@ -2659,11 +2677,10 @@ def derive_quick_wins(
     adv_context_basis_parts = []
     if is_lab_or_sandbox:
         adv_context_basis_parts.append(f"environment_tier={wctx['env_tier']}")
-    if is_short_lived:
-        if wctx["lifecycle"] in {"ephemeral", "time_boxed", "decommissioning"}:
-            adv_context_basis_parts.append(f"lifecycle={wctx['lifecycle']}")
-        if isinstance(wctx["lifespan_months"], int) and not isinstance(wctx["lifespan_months"], bool) and wctx["lifespan_months"] < 12:
-            adv_context_basis_parts.append(f"expected_lifespan_months={wctx['lifespan_months']}")
+    if wctx["lifecycle"] in {"ephemeral", "decommissioning"}:
+        adv_context_basis_parts.append(f"lifecycle={wctx['lifecycle']}")
+    if isinstance(wctx["lifespan_months"], int) and not isinstance(wctx["lifespan_months"], bool):
+        adv_context_basis_parts.append(f"expected_lifespan_months={wctx['lifespan_months']}")
     adv_context_reason = (
         f"Excluded {len(excluded_commitment_items)} commitment/reservation Advisor item(s) due to workload_context ({', '.join(adv_context_basis_parts)}); non-commitment and unclassified items remain active."
         if excluded_commitment_items

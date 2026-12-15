@@ -1038,6 +1038,8 @@ def test_workload_context_persists_validates_digests_and_gates_adoption(assessme
     [
         {"unknown_key": "x"},
         {"environment_tier": "prod"},
+        {"environment_tier": []},
+        {"criticality": {}},
         {"lifecycle": "forever"},
         {"expected_lifespan_months": -1},
         {"expected_lifespan_months": True},

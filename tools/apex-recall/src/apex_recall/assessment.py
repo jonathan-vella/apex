@@ -168,7 +168,7 @@ def _validate_workload_context(value: object) -> None:
     if not isinstance(value, dict) or set(value) - WORKLOAD_CONTEXT_KEYS:
         raise ValueError("Invalid workload_context object or unknown fields")
     for field, allowed_values in WORKLOAD_CONTEXT_ENUMS.items():
-        if field in value and value[field] not in allowed_values:
+        if field in value and (not isinstance(value[field], str) or value[field] not in allowed_values):
             raise ValueError(f"Invalid workload_context.{field}: {value[field]!r}")
     if "expected_lifespan_months" in value:
         months = value["expected_lifespan_months"]

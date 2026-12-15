@@ -533,3 +533,69 @@ def test_workload_context_all_commitment_advisor_items_marks_rule_not_applicable
     assert rules["CO-ADVISOR-SAVINGS"]["context_excluded_count"] == 2
 
 
+def test_workload_context_high_risk_lab_does_not_suppress_locks_or_sql_lrs():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000014"
+    inputs = _base_context_inputs(sub)
+    doc = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "lab_poc",
+                "criticality": "mission_critical",
+                "data_sensitivity": "regulated",
+            },
+        },
+    )
+    rules = _rules_by_id(doc)
+    assert rules["RE-MISSING-LOCKS"]["status"] == "observed"
+    assert rules["RE-MISSING-LOCKS"]["affected_count"] == 1
+    assert "context_reason" not in rules["RE-MISSING-LOCKS"]
+    assert rules["RE-SQL-BACKUP-LRS"]["status"] == "observed"
+    assert rules["RE-SQL-BACKUP-LRS"]["affected_count"] == 1
+
+
+def test_workload_context_time_boxed_lifespan_respects_commitment_term():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000015"
+    rg = f"{sub}/resourcegroups/rg-workload"
+    inputs = _base_context_inputs(sub)
+    inputs["advisor_obs"][0]["items"] = [
+        {"id": "adv-1y", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm1", "category": "Cost", "problem": "Buy 1-year Virtual Machine Reserved Instance", "solution": "Purchase 1-year reservation", "annualSavingsAmount": 1200, "savingsCurrency": "USD"},
+        {"id": "adv-3y", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm2", "category": "Cost", "problem": "Buy 3-year Virtual Machine Reserved Instance", "solution": "Purchase 3-year reservation", "annualSavingsAmount": 2400, "savingsCurrency": "USD"},
+        {"id": "adv-rs", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm3", "category": "Cost", "problem": "Right-size underutilized virtual machine", "annualSavingsAmount": 500, "savingsCurrency": "USD"},
+    ]
+    # 36-month time-boxed production keeps both 1-year and 3-year reservations
+    doc_36 = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "production",
+                "lifecycle": "time_boxed",
+                "expected_lifespan_months": 36,
+            },
+        },
+    )
+    rules_36 = _rules_by_id(doc_36)
+    assert rules_36["CO-ADVISOR-SAVINGS"]["affected_count"] == 3
+    assert "context_excluded_count" not in rules_36["CO-ADVISOR-SAVINGS"]
+
+    # 24-month time-boxed production excludes only 3-year reservation, keeps 1-year + right-size
+    doc_24 = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "production",
+                "lifecycle": "time_boxed",
+                "expected_lifespan_months": 24,
+            },
+        },
+    )
+    rules_24 = _rules_by_id(doc_24)
+    assert rules_24["CO-ADVISOR-SAVINGS"]["context_excluded_count"] == 1
+    assert rules_24["CO-ADVISOR-SAVINGS"]["affected_count"] == 2
+    assert f"{rg}/providers/microsoft.compute/virtualmachines/vm2" not in rules_24["CO-ADVISOR-SAVINGS"]["sample_resource_ids"]
+
+
+
