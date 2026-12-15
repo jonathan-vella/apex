@@ -51,6 +51,20 @@
 > In implementation planning, resolve ❌ items before implementation. In an existing-workload Assessment,
 > retain them as evidence gaps and do not block the assessment solely because the workload cannot be changed.
 
+### Workload Context
+
+Authorized workload profile from `_meta/assessment-scope.json` used to correlate findings (`not_applicable` vs.
+`intentional_tradeoff` vs. `risk`) and Action Register dispositions. Record `Unknown` when not supplied.
+
+| Attribute | Declared Value | Correlation Impact |
+| --- | --- | --- |
+| Environment tier | {production / staging / dev_test / lab_poc / sandbox / Unknown} | {e.g., lab/sandbox relaxes locks & LRS backup rules; security baseline stays enforced} |
+| Lifecycle & lifespan | {long_lived / time_boxed / ephemeral / decommissioning / Unknown} ({months}) | {e.g., ephemeral/short-lived excludes 1–3yr reservation/Savings Plan commitments} |
+| Criticality | {mission_critical / business_critical / standard / low / Unknown} | {e.g., resilience and recovery priority} |
+| Operating schedule | {24x7 / business_hours / on_demand / Unknown} | {e.g., start/stop scheduling vs. 24x7 uptime} |
+| Data sensitivity | {public / internal / confidential / regulated / Unknown} | {e.g., data protection and backup floor} |
+| Accepted trade-offs | {explicit owner-declared trade-offs or None declared} | {linked to `intentional_tradeoff` / `intentional_lab_tradeoff` items} |
+
 ### Required Capability Dependencies
 
 Capture only capabilities required by the approved brief. Identify the consumer and every dependency needed for

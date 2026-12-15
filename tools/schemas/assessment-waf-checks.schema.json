@@ -11,6 +11,7 @@
     "as_of": { "type": "string", "format": "date-time" },
     "generated_at": { "type": "string", "format": "date-time" },
     "rubric": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "workload_context": { "$ref": "#/$defs/assessmentWorkloadContext" },
     "evidence_availability": {
       "type": "array",
       "maxItems": 500,
@@ -75,6 +76,7 @@
           "evidence": { "type": "string", "minLength": 1, "maxLength": 1000 },
           "provenance": { "enum": ["observed", "declared"] },
           "waf_code": { "type": "string", "pattern": "^(RE|SE|CO|OE|PE):[0-9]{2}$" },
+          "context_basis": { "type": "string", "minLength": 1, "maxLength": 500 },
           "notes": { "type": "string", "maxLength": 2000 }
         }
       }
@@ -83,6 +85,39 @@
   "$defs": {
     "pillar": {
       "enum": ["Security", "Reliability", "Performance Efficiency", "Cost Optimization", "Operational Excellence"]
+    },
+    "assessmentWorkloadContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment_tier": {
+          "enum": ["production", "staging", "dev_test", "lab_poc", "sandbox", "unknown"]
+        },
+        "lifecycle": {
+          "enum": ["long_lived", "time_boxed", "ephemeral", "decommissioning", "unknown"]
+        },
+        "expected_lifespan_months": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 600
+        },
+        "criticality": {
+          "enum": ["mission_critical", "business_critical", "standard", "low", "unknown"]
+        },
+        "operating_schedule": {
+          "enum": ["24x7", "business_hours", "on_demand", "unknown"]
+        },
+        "data_sensitivity": {
+          "enum": ["public", "internal", "confidential", "regulated", "unknown"]
+        },
+        "accepted_tradeoffs": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "notes": { "type": "string", "maxLength": 1000 }
+      }
     }
   }
 }

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Added optional `workload_context` to standalone WAF assessment scope, `apex-recall`, quick-win correlation (`collect-assessment-evidence.py`), WAF checks (`context_basis`), CSV export, and report templates.
+
 ## [1.6.0] - 2026-12-14
 
 ### Added

@@ -98,6 +98,39 @@
         }
       }
     },
+    "assessmentWorkloadContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment_tier": {
+          "enum": ["production", "staging", "dev_test", "lab_poc", "sandbox", "unknown"]
+        },
+        "lifecycle": {
+          "enum": ["long_lived", "time_boxed", "ephemeral", "decommissioning", "unknown"]
+        },
+        "expected_lifespan_months": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 600
+        },
+        "criticality": {
+          "enum": ["mission_critical", "business_critical", "standard", "low", "unknown"]
+        },
+        "operating_schedule": {
+          "enum": ["24x7", "business_hours", "on_demand", "unknown"]
+        },
+        "data_sensitivity": {
+          "enum": ["public", "internal", "confidential", "regulated", "unknown"]
+        },
+        "accepted_tradeoffs": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "notes": { "type": "string", "maxLength": 1000 }
+      }
+    },
     "assessmentRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -114,6 +147,7 @@
         "source": { "enum": ["iac", "azure", "combined"] },
         "scope": { "$ref": "#/$defs/assessmentScope" },
         "reporting": { "$ref": "#/$defs/assessmentReporting" },
+        "workload_context": { "$ref": "#/$defs/assessmentWorkloadContext" },
         "receipt": { "$ref": "#/$defs/assessmentReceipt" },
         "action_register": { "type": "boolean" },
         "visual_charts": { "type": "boolean" },
@@ -241,6 +275,7 @@
         "source": { "enum": ["iac", "azure", "combined"] },
         "scope": { "$ref": "#/$defs/assessmentScope" },
         "reporting": { "$ref": "#/$defs/assessmentReporting" },
+        "workload_context": { "$ref": "#/$defs/assessmentWorkloadContext" },
         "receipt": { "$ref": "#/$defs/assessmentReceipt" },
         "phase": {
           "enum": ["scope", "requirements", "evidence", "analysis", "diagram", "review", "acceptance", "terminal"]
