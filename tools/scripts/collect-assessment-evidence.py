@@ -1876,6 +1876,8 @@ def _qw_rule(
     remediation_hint: str,
     incomplete_reason: str | None = None,
     advisory_savings: list[dict[str, Any]] | None = None,
+    context_reason: str | None = None,
+    context_excluded_count: int | None = None,
 ) -> dict[str, Any]:
     deduped = list(dict.fromkeys(affected_ids))
     entry: dict[str, Any] = {
@@ -1897,7 +1899,77 @@ def _qw_rule(
         entry["incomplete_reason"] = incomplete_reason
     if advisory_savings:
         entry["advisory_savings"] = advisory_savings
+    if context_reason:
+        entry["context_reason"] = context_reason
+    if context_excluded_count is not None and context_excluded_count > 0:
+        entry["context_excluded_count"] = context_excluded_count
     return entry
+
+
+_ADVISOR_COMMITMENT_RE = re.compile(
+    r"\b(?:reserv(?:ed|ation)s?|savings?\s+plan|ri\s+purchase|commitment)\b", re.IGNORECASE
+)
+_ADVISOR_TERM_3Y_RE = re.compile(r"(?:\bP3Y\b|\b3[\s-]*y(?:ea)?rs?\b|\b36[\s-]*months?\b)", re.IGNORECASE)
+_ADVISOR_TERM_1Y_RE = re.compile(r"(?:\bP1Y\b|\b1[\s-]*y(?:ea)?r\b|\b12[\s-]*months?\b)", re.IGNORECASE)
+
+
+def _advisor_item_text(item: dict[str, Any]) -> str:
+    fields = (
+        item.get("problem"),
+        item.get("solution"),
+        item.get("shortDescription"),
+        item.get("recommendationTypeId"),
+        item.get("term"),
+    )
+    return " ".join(str(v) for v in fields if v)
+
+
+def _is_commitment_advisor_item(item: dict[str, Any]) -> bool:
+    return bool(_ADVISOR_COMMITMENT_RE.search(_advisor_item_text(item)))
+
+
+def _commitment_term_months(item: dict[str, Any]) -> int:
+    text = _advisor_item_text(item)
+    if _ADVISOR_TERM_3Y_RE.search(text) and not _ADVISOR_TERM_1Y_RE.search(text):
+        return 36
+    return 12
+
+
+def _should_exclude_commitment_item(item: dict[str, Any], wctx: dict[str, Any]) -> bool:
+    if not _is_commitment_advisor_item(item):
+        return False
+    if wctx["is_lab_or_sandbox"] or wctx["lifecycle"] in {"ephemeral", "decommissioning"}:
+        return True
+    months = wctx["lifespan_months"]
+    if isinstance(months, int) and not isinstance(months, bool):
+        return months < _commitment_term_months(item)
+    return False
+
+
+def _parse_workload_context(scope_request: dict[str, Any]) -> dict[str, Any]:
+    raw = scope_request.get("workload_context")
+    ctx = raw if isinstance(raw, dict) else {}
+    env_tier = str(ctx.get("environment_tier") or "unknown").lower()
+    lifecycle = str(ctx.get("lifecycle") or "unknown").lower()
+    lifespan_months = ctx.get("expected_lifespan_months")
+    criticality = str(ctx.get("criticality") or "unknown").lower()
+    data_sensitivity = str(ctx.get("data_sensitivity") or "unknown").lower()
+    is_lab_or_sandbox = env_tier in {"lab_poc", "sandbox"}
+    is_low_risk_non_prod = (
+        env_tier in {"lab_poc", "sandbox", "dev_test"}
+        and data_sensitivity not in {"confidential", "regulated"}
+        and criticality not in {"mission_critical", "business_critical"}
+    )
+    return {
+        "raw": ctx,
+        "env_tier": env_tier,
+        "lifecycle": lifecycle,
+        "lifespan_months": lifespan_months,
+        "criticality": criticality,
+        "data_sensitivity": data_sensitivity,
+        "is_lab_or_sandbox": is_lab_or_sandbox,
+        "is_low_risk_non_prod": is_low_risk_non_prod,
+    }
 
 
 def derive_quick_wins(
@@ -1930,8 +2002,9 @@ def derive_quick_wins(
     bkp_items = [r for rc in recovery_obs for r in rc.get("protected_items", [])]
     rec_complete = bool(recovery_obs) and all(rc.get("error") is None for rc in recovery_obs)
 
-    env_text = json.dumps(scope_request.get("reporting", {})).lower()
-    is_non_prod = any(tok in env_text for tok in ("dev", "test", "lab", "sandbox"))
+    wctx = _parse_workload_context(scope_request)
+    is_low_risk_non_prod = wctx["is_low_risk_non_prod"]
+    is_lab_or_sandbox = wctx["is_lab_or_sandbox"]
 
     # ── 1. SECURITY (SE) ────────────────────────────────────────────────────
     waf_policies = [
@@ -2302,22 +2375,34 @@ def derive_quick_wins(
     all_locks = [lk for e in extended_obs for lk in e.get("locks", [])]
     stateful_targets = [r for r in all_inv if str(r.get("type", "")).lower() in STATEFUL_LOCK_TYPES]
     unlocked_stateful = [r["id"] for r in stateful_targets if not _is_covered_by_lock(r["id"], all_locks)]
+    locks_evidence_ok = locks_complete and inv_complete
+    locks_context_gated = bool(stateful_targets) and locks_evidence_ok and is_low_risk_non_prod
     rules.append(
         _qw_rule(
             "RE-MISSING-LOCKS",
             "Reliability",
             "RE:07",
             "Stateful data/security resources without CanNotDelete lock (including inherited sub/RG locks)"
-            + (" [verify prod criticality]" if not is_non_prod else " [non-prod scope]"),
-            status=("not_applicable" if is_non_prod else ("observed" if (locks_complete and inv_complete) else "unknown")) if stateful_targets else "not_applicable",
+            + (" [non-prod scope]" if is_low_risk_non_prod else " [verify prod criticality]"),
+            status=(
+                "not_applicable"
+                if (not stateful_targets or locks_context_gated)
+                else ("observed" if locks_evidence_ok else "unknown")
+            ),
             impact="High",
             effort="<1h",
             rollout_risk="Low-risk config",
             evaluated_count=len(stateful_targets),
-            affected_ids=[] if is_non_prod else unlocked_stateful,
+            affected_ids=[] if locks_context_gated else unlocked_stateful,
             provenance="_meta/controls-evidence.json#extended.locks",
             remediation_hint="Apply CanNotDelete locks at production RG or stateful resource scope after confirming CI/CD automation compatibility.",
-            incomplete_reason=None if (locks_complete and inv_complete) else "Lock probe unauthorized or inventory incomplete.",
+            incomplete_reason=None if locks_evidence_ok else "Lock probe unauthorized or inventory incomplete.",
+            context_reason=(
+                f"Marked not_applicable due to workload_context.environment_tier={wctx['env_tier']} (low-risk non-prod)."
+                if locks_context_gated
+                else None
+            ),
+            context_excluded_count=len(unlocked_stateful) if locks_context_gated else None,
         )
     )
 
@@ -2404,21 +2489,32 @@ def derive_quick_wins(
         r["id"] for r in sql_dbs
         if str(r.get("currentBackupStorageRedundancy") or "").lower() in ("local", "locallyredundant")
     ]
+    sql_lrs_context_gated = bool(sql_dbs) and rec_complete and is_low_risk_non_prod
     rules.append(
         _qw_rule(
             "RE-SQL-BACKUP-LRS",
             "Reliability",
             "RE:09",
             "Azure SQL DB / SQL MI built-in automated backups using Local (LRS) redundancy",
-            status=("not_applicable" if is_non_prod else ("observed" if rec_complete else "unknown")) if sql_dbs else "not_applicable",
+            status=(
+                "not_applicable"
+                if (not sql_dbs or sql_lrs_context_gated)
+                else ("observed" if rec_complete else "unknown")
+            ),
             impact="High",
             effort="<1h",
             rollout_risk="Low-risk config",
             evaluated_count=len(sql_dbs),
-            affected_ids=[] if is_non_prod else sql_lrs_ids,
+            affected_ids=[] if sql_lrs_context_gated else sql_lrs_ids,
             provenance="_meta/diagnostics-recovery-evidence.json#recovery.items",
             remediation_hint="Switch built-in SQL backup storage redundancy to Zone-redundant (ZRS) or Geo-redundant (GRS) for production RPO/DR targets.",
             incomplete_reason=None if rec_complete else "Recovery evidence incomplete.",
+            context_reason=(
+                f"Marked not_applicable due to workload_context.environment_tier={wctx['env_tier']} (low-risk non-prod)."
+                if sql_lrs_context_gated
+                else None
+            ),
+            context_excluded_count=len(sql_lrs_ids) if sql_lrs_context_gated else None,
         )
     )
 
@@ -2557,6 +2653,16 @@ def derive_quick_wins(
         item for a in advisor_obs for item in a.get("items", [])
         if str(item.get("category") or "").lower() == "cost"
     ]
+    excluded_commitment_items = (
+        [item for item in adv_cost_items if _should_exclude_commitment_item(item, wctx)]
+        if adv_complete
+        else []
+    )
+    active_adv_cost_items = (
+        [item for item in adv_cost_items if not _should_exclude_commitment_item(item, wctx)]
+        if adv_complete
+        else adv_cost_items
+    )
     advisory_savings = [
         {
             "resource_id": item.get("targetResourceId") or item.get("id"),
@@ -2564,25 +2670,40 @@ def derive_quick_wins(
             "currency": item.get("savingsCurrency"),
             "problem": item.get("problem"),
         }
-        for item in adv_cost_items[:10]
+        for item in active_adv_cost_items[:10]
         if isinstance(item.get("annualSavingsAmount"), (int, float)) and item["annualSavingsAmount"] > 0
     ]
+    adv_all_excluded = bool(excluded_commitment_items) and not active_adv_cost_items
+    adv_context_basis_parts = []
+    if is_lab_or_sandbox:
+        adv_context_basis_parts.append(f"environment_tier={wctx['env_tier']}")
+    if wctx["lifecycle"] in {"ephemeral", "decommissioning"}:
+        adv_context_basis_parts.append(f"lifecycle={wctx['lifecycle']}")
+    if isinstance(wctx["lifespan_months"], int) and not isinstance(wctx["lifespan_months"], bool):
+        adv_context_basis_parts.append(f"expected_lifespan_months={wctx['lifespan_months']}")
+    adv_context_reason = (
+        f"Excluded {len(excluded_commitment_items)} commitment/reservation Advisor item(s) due to workload_context ({', '.join(adv_context_basis_parts)}); non-commitment and unclassified items remain active."
+        if excluded_commitment_items
+        else None
+    )
     rules.append(
         _qw_rule(
             "CO-ADVISOR-SAVINGS",
             "Cost Optimization",
             "CO:07",
             "Active Azure Advisor Cost Optimization recommendations",
-            status="observed" if adv_complete else "unknown",
+            status=("not_applicable" if adv_all_excluded else "observed") if adv_complete else "unknown",
             impact="High",
             effort="1-4h",
             rollout_risk="Low-risk config",
             evaluated_count=len(adv_cost_items),
-            affected_ids=[str(i.get("targetResourceId") or i.get("id")) for i in adv_cost_items],
+            affected_ids=[str(i.get("targetResourceId") or i.get("id")) for i in active_adv_cost_items],
             provenance="_meta/advisor-defender-evidence.json#advisor",
             remediation_hint="Review Advisor Cost recommendations individually (do not sum overlapping right-size + reservation savings).",
             incomplete_reason=None if adv_complete else "Advisor evidence incomplete.",
             advisory_savings=advisory_savings or None,
+            context_reason=adv_context_reason,
+            context_excluded_count=len(excluded_commitment_items) if excluded_commitment_items else None,
         )
     )
 
@@ -2869,7 +2990,7 @@ def derive_quick_wins(
         if rule["status"] == "observed" and rule["affected_count"] > 0:
             by_pillar[rule["pillar"]] = by_pillar.get(rule["pillar"], 0) + 1
 
-    return {
+    result: dict[str, Any] = {
         "collected_at": collected_at,
         "summary": {
             "total_rules": len(rules),
@@ -2879,6 +3000,9 @@ def derive_quick_wins(
         },
         "rules": rules,
     }
+    if wctx["raw"]:
+        result["workload_context"] = wctx["raw"]
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:

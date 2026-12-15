@@ -487,13 +487,17 @@ export function createApexMcpServer(): McpServer {
           ),
         context: z.unknown().optional().describe("Optional applicability context ({ answers, fields })."),
         requireContext: z.boolean().optional(),
-        stage: z.string().optional().describe("Discovery stage for discovery_form (e.g. business, migration, workload, access)."),
+        stage: z.string().optional().describe("Discovery stage for discovery_form (e.g. business, practices, migration, workload, access)."),
         answers: z.record(z.string(), z.unknown()).optional().describe("Captured answers for discovery_form."),
         evidence: z.unknown().optional().describe("Optional workspace evidence for discovery_form."),
+        assessment_mode: z
+          .enum(["evidence_only", "requirements_led"])
+          .optional()
+          .describe("Optional standalone assessment mode for discovery_form."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    async ({ action, workspace, form, context, requireContext = false, stage, answers = {}, evidence }) => {
+    async ({ action, workspace, form, context, requireContext = false, stage, answers = {}, evidence, assessment_mode }) => {
       if (action === "repo_defaults") {
         if (!workspace) {
           return jsonResult({ ok: false, error: "workspace is required for repo_defaults" }, true);
@@ -516,7 +520,12 @@ export function createApexMcpServer(): McpServer {
       if (!stage) {
         return jsonResult({ ok: false, error: "stage is required for discovery_form" }, true);
       }
-      const result = buildDiscoveryForm(stage, answers, evidence);
+      const result = buildDiscoveryForm(
+        stage,
+        answers,
+        evidence,
+        assessment_mode ? { assessmentMode: assessment_mode } : {},
+      );
       const repoDefaults = workspace ? loadRepoDefaults(assertWorkspaceRoot(workspace)) : null;
       return jsonResult({
         ok: true,

@@ -173,6 +173,20 @@ Classify action-register recommendations with `disposition` (`remediate_now`, `p
 trade-offs are distinguished from unintended drift/cost leaks and production cutover blockers. Quantify recurring
 monthly savings when closed-month resource-attributed Cost Management + utilization/Advisor observations substantiate them.
 
+Correlate observed controls against authorized `workload_context` (`_meta/assessment-scope.json`) using a
+3-way rubric and record `context_basis` on every context-adjusted check in `_meta/waf-checks.json` (carrying
+`context_reason` from `_meta/quick-wins.json` through Architect review into `waf-checks.json` and Action Register
+`disposition`):
+- **`not_applicable`** (excluded from score and coverage): control makes no sense for the declared workload
+  context (for example 1–3yr Reservations or Savings Plans on an `ephemeral`/`time_boxed` or `lab_poc`/`sandbox`
+  workload, or `CanNotDelete` locks / SQL ZRS-GRS backups on low-risk `lab_poc`/`sandbox` scopes with complete
+  evidence). Never convert incomplete/unauthorized (`unknown`) probes or `production`/`staging` findings into
+  `not_applicable`.
+- **`intentional_tradeoff`** (`0.5` weight): valid WAF gap consciously accepted for non-prod/lab context that
+  becomes a `production_readiness_gap` if promoted (for example single-instance compute or LRS storage in a PoC).
+- **`risk`** (`0` weight): baseline security hygiene or waste not excused by non-prod/lab context (for example
+  open RDP/SSH NSG rules, public storage keys, disabled HTTPS/legacy TLS, or orphaned disks/IPs).
+
 | Pillar | Workload checks | Cross-subscription checks |
 | --- | --- | --- |
 | Security | Entra/managed identity, HTTPS/TLS, private data access, secret handling | RBAC and identity boundaries, peering/NSG isolation, DNS links, policy/Defender coverage |

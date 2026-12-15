@@ -154,8 +154,43 @@ def required_outputs(run: dict, graph: dict) -> list[str]:
     return [path for phase in route(run, graph) for path in output_paths(run, graph, phase)]
 
 
+WORKLOAD_CONTEXT_ENUMS = {
+    "environment_tier": {"production", "staging", "dev_test", "lab_poc", "sandbox", "unknown"},
+    "lifecycle": {"long_lived", "time_boxed", "ephemeral", "decommissioning", "unknown"},
+    "criticality": {"mission_critical", "business_critical", "standard", "low", "unknown"},
+    "operating_schedule": {"24x7", "business_hours", "on_demand", "unknown"},
+    "data_sensitivity": {"public", "internal", "confidential", "regulated", "unknown"},
+}
+WORKLOAD_CONTEXT_KEYS = set(WORKLOAD_CONTEXT_ENUMS) | {"expected_lifespan_months", "accepted_tradeoffs", "notes"}
+
+
+def _validate_workload_context(value: object) -> None:
+    if not isinstance(value, dict) or set(value) - WORKLOAD_CONTEXT_KEYS:
+        raise ValueError("Invalid workload_context object or unknown fields")
+    for field, allowed_values in WORKLOAD_CONTEXT_ENUMS.items():
+        if field in value and (not isinstance(value[field], str) or value[field] not in allowed_values):
+            raise ValueError(f"Invalid workload_context.{field}: {value[field]!r}")
+    if "expected_lifespan_months" in value:
+        months = value["expected_lifespan_months"]
+        if months is not None and (type(months) is not int or not (0 <= months <= 600)):
+            raise ValueError("workload_context.expected_lifespan_months must be an integer in [0, 600] or null")
+    if "accepted_tradeoffs" in value:
+        tradeoffs = value["accepted_tradeoffs"]
+        if (
+            not isinstance(tradeoffs, list)
+            or len(tradeoffs) > 20
+            or any(not isinstance(item, str) or not (1 <= len(item) <= 200) for item in tradeoffs)
+            or len(tradeoffs) != len(set(tradeoffs))
+        ):
+            raise ValueError("workload_context.accepted_tradeoffs must be <= 20 unique non-empty strings (max 200 chars)")
+    if "notes" in value and (not isinstance(value["notes"], str) or len(value["notes"]) > 1000):
+        raise ValueError("workload_context.notes must be a string (max 1000 chars)")
+
+
 def scope_projection(run: dict) -> dict:
     result = {key: run[key] for key in ("scenario", "source", "scope", "reporting", "receipt")}
+    if "workload_context" in run:
+        result["workload_context"] = run["workload_context"]
     contract = run.get("bundle_contract", BUNDLE_V1)
     if contract == BUNDLE_V2:
         result.update({key: run[key] for key in ("bundle_contract", "action_register")})
@@ -203,6 +238,7 @@ def validate_scope(request: dict, *, require_approval: bool = True) -> None:
         "source",
         "scope",
         "reporting",
+        "workload_context",
         "receipt",
         "review_links",
         "expected_revision",
@@ -211,6 +247,8 @@ def validate_scope(request: dict, *, require_approval: bool = True) -> None:
     }
     if not isinstance(request, dict) or set(request) - allowed:
         raise ValueError("Unknown assessment request fields")
+    if "workload_context" in request:
+        _validate_workload_context(request["workload_context"])
     if request.get("scenario") not in ("evidence_only", "requirements_led"):
         raise ValueError("Assessment scenario must be evidence_only or requirements_led")
     if request.get("source") not in ("iac", "azure", "combined"):
@@ -453,6 +491,7 @@ def validate_state(data: dict) -> None:
         "started_at",
     }
     if required - set(run) or set(run) - required - {
+        "workload_context",
         "acceptance",
         "accepted_at",
         "reviews",
@@ -466,7 +505,10 @@ def validate_state(data: dict) -> None:
         isinstance(run[key], dict) for key in ("review_links", "frozen_inputs")
     ):
         raise ValueError("Invalid assessment coverage or binding maps")
-    validate_scope({key: run[key] for key in ("scenario", "source", "scope", "reporting", "receipt")})
+    scope_check = {key: run[key] for key in ("scenario", "source", "scope", "reporting", "receipt")}
+    if "workload_context" in run:
+        scope_check["workload_context"] = run["workload_context"]
+    validate_scope(scope_check)
     graph = profile()
     bundle_contract(run, graph)
     required_outputs(run, graph)
@@ -1047,7 +1089,9 @@ def adopt_bundle(project: str, data: dict, request: dict, graph: dict, *, previe
     old_contract = bundle_contract(run, graph)
     if graph["_graph_version"] not in ("3.2", "3.3"):
         raise ValueError("Register or visual bundle adoption requires graph 3.2 or 3.3")
-    if any(request[key] != run[key] for key in ("scenario", "source", "scope", "reporting")):
+    if any(request[key] != run[key] for key in ("scenario", "source", "scope", "reporting")) or request.get(
+        "workload_context"
+    ) != run.get("workload_context"):
         raise ValueError("Bundle adoption cannot change the existing authorized assessment evidence scope")
     want_visual = bool(request.get("visual_charts", False))
     if want_visual and graph["_graph_version"] != "3.3":
@@ -1159,6 +1203,7 @@ def mutate(
             else False,
             **({"visual_charts": True} if selected_contract == BUNDLE_V3 else {}),
             **{key: request[key] for key in ("scenario", "source", "scope", "reporting")},
+            **({"workload_context": deepcopy(request["workload_context"])} if "workload_context" in request else {}),
             "receipt": request.get("receipt"),
             "phase": graph["entry"],
             "status": "in_progress",
