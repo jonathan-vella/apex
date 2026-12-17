@@ -2,13 +2,20 @@
 name: apex-iac-common
 user-invocable: false
 disable-model-invocation: false
-description: '**UTILITY SKILL** — Shared Bicep/Terraform workflow contracts: planning, codegen cadence, handoffs, deployment strategies, preflight validation, and bounded recovery. WHEN: "shared IaC workflow", "phased deployment", "circuit breaker", "deploy strategy", "deploy issue", "infraops preflight", "shared IaC pattern". DO NOT USE FOR: language-specific modules (apex-azure-bicep-patterns, apex-terraform-patterns).'
+description: '**UTILITY SKILL** — Authoritative APEX Bicep/Terraform & azd workflow contracts (overrides upstream azure-prepare, azure-validate, azure-deploy in APEX workspaces): co-located infra/{iac}/{project}/azure.yaml, azd provision, planning, codegen cadence, handoffs, preflight validation, and bounded recovery. WHEN: "azd", "azure.yaml", "azd provision", "shared IaC workflow", "phased deployment", "circuit breaker", "deploy strategy", "deploy issue", "infraops preflight", "shared IaC pattern". DO NOT USE FOR: language-specific modules (apex-azure-bicep-patterns, apex-terraform-patterns).'
 ---
 
 # IaC Common Skill
 
 Shared planning, codegen and deployment contracts used by Bicep and Terraform
 agents and their explicitly authorized leaf workers.
+
+> **⛔ Precedence Over `azure@awesome-copilot` Workflow Skills (`azure-prepare`, `azure-validate`, `azure-deploy`)**
+>
+> In any APEX workspace (`agent-output/{project}/` or `infra/{bicep|terraform}/{project}/`), APEX skills and contracts **strictly overrule** generic `azure-prepare`, `azure-validate`, and `azure-deploy`:
+> - **Never** invoke `azure-prepare`, `azure-validate`, or `azure-deploy` on an APEX project.
+> - **Never** create repo-root `azure.yaml`, repo-root `.azure/`, or generic `.azure/plan.md`.
+> - **Always** co-locate `infra/{iac}/{project}/azure.yaml` (`infra.path: .`), isolate state with `azd env new {project}-{env}` inside `infra/{iac}/{project}`, and execute `azd provision` (gated by `05-iac-handoff.json` and L3 `06-policy-precheck.json`) rather than generic `azd up` recipes.
 
 > **Preflight validation** (CLI auth, governance mapping, stop rules, known issues)
 > lives in [`references/infraops-preflight.md`](references/infraops-preflight.md).
@@ -17,9 +24,8 @@ agents and their explicitly authorized leaf workers.
 
 ## Rules
 
-- **Preflight first** — `apex:deploy` uses [`references/infraops-preflight.md`](references/infraops-preflight.md) and the shared deploy readiness contract;
-  generic applications use the official `azure-validate` skill with their prepared plan and recorded proof. Preflight never starts generic preparation for APEX.
-- **azd by default** — use `azd provision` / `azd up` for all new projects. The legacy `deploy.ps1` path is deprecated; full decision matrix in [`references/azd-vs-deploy-guide.md`](references/azd-vs-deploy-guide.md).
+- **APEX precedence first** — `apex:codegen` and `apex:deploy` follow [`references/infraops-preflight.md`](references/infraops-preflight.md), [`references/rules/azure-yaml.instructions.md`](references/rules/azure-yaml.instructions.md), and `05-iac-handoff.json`; never delegate an APEX project to upstream `azure-prepare`, `azure-validate`, or `azure-deploy`.
+- **azd by default** — use co-located `azure.yaml` (`infra.path: .`) + `azd provision` for all new projects. The legacy `deploy.ps1` path is deprecated; full decision matrix in [`references/azd-vs-deploy-guide.md`](references/azd-vs-deploy-guide.md).
 - **Phased deployment for high-risk changes** — split into Foundation → Security → Data → Compute → Edge with user approval at each gate
 - **Circuit breaker** — stop deployment automatically when policy violations, governance failures, or budget breaches are detected; surface to user before retrying
 - **Set environment values before `--no-prompt`** — `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_ENV_NAME`, `AZURE_LOCATION` must all be present (`azd env get-values`)

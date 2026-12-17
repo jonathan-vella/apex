@@ -279,7 +279,20 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
     `// Avoid 'AzurePlatformDNS' with Allow; use '168.63.129.16'\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'allow-https', properties: { access: 'Allow', destinationAddressPrefix: 'VirtualNetwork' } }\n      { name: 'deny-imds', properties: { access: 'Deny', destinationAddressPrefix: 'AzurePlatformIMDS' } }\n    ]\n  }\n}\n`,
     "utf8",
   );
+  fs.writeFileSync(
+    path.join(bicepDir, "azure.yaml"),
+    `name: proj\ninfra:\n  provider: bicep\n  path: .\n`,
+    "utf8",
+  );
   const okRes = validateIacSecurityBaseline({ root: tmpWs });
   assert.equal(okRes.ok, true, JSON.stringify(okRes.violations));
+
+  // 4. Repo-root azure.yaml or escaping infra.path MUST fail closed
+  fs.writeFileSync(path.join(tmpWs, "azure.yaml"), "name: root-app\ninfra:\n  provider: bicep\n  path: ./infra\n", "utf8");
+  fs.writeFileSync(path.join(bicepDir, "azure.yaml"), "name: proj\ninfra:\n  provider: bicep\n  path: ..\n", "utf8");
+  const badAzdRes = validateIacSecurityBaseline({ root: tmpWs });
+  assert.equal(badAzdRes.ok, false);
+  assert.ok(badAzdRes.violations.some((v) => v.file === "azure.yaml" && /Repo-root azure\.yaml is prohibited/i.test(v.message)));
+  assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("infra/bicep/demo/azure.yaml") && /invalid infra\.path/i.test(v.message)));
 });
 

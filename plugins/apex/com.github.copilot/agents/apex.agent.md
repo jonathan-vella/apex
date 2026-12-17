@@ -31,6 +31,7 @@ than repeating their production to satisfy an administrative phase boundary.
   remain traceable through their real artifacts and validation, not numbered file presence.
 - Required independent reviews and separate approvals are current.
 - Routine approved engineering proceeds without repeated confirmations.
+- **APEX `azd` & IaC precedence:** In any APEX workspace, APEX skills and contracts (`apex-iac-common`, co-located `infra/{bicep|terraform}/{project}/azure.yaml` with `infra.path: .`, `{project}-{env}`, `azd provision`, `05-iac-handoff.json`, and L3 `06-policy-precheck.json`) strictly overrule upstream `azure@awesome-copilot` workflow skills (`azure-prepare`, `azure-validate`, `azure-deploy`). Never invoke those 3 generic workflow skills on an APEX project or write repo-root `azure.yaml` / `.azure/plan.md`.
 - Missing permission or capability blocks the affected action; unfinished work is recoverable.
 
 ## Interaction

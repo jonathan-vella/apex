@@ -22,6 +22,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SHELL_TOOLS = new Set(["powershell", "bash", "run_in_terminal", "shell", "terminal", "execute"]);
+const SKILL_TOOLS = new Set(["skill", "use_skill", "invoke_skill"]);
+const FILE_WRITE_TOOLS = new Set([
+  "create",
+  "edit",
+  "write",
+  "create_file",
+  "write_file",
+  "replace_string_in_file",
+  "multi_replace_string_in_file",
+  "insert_edit_into_file",
+]);
+const OVERRULED_UPSTREAM_SKILLS = new Set(["azure-prepare", "azure-validate", "azure-deploy"]);
 
 const MUTATING_PATTERNS = [
   { label: "az deployment create", re: /\baz\s+deployment\s+(?:sub|group|mg|tenant)\s+create\b/i },
@@ -130,24 +142,113 @@ function normalizeCwd(rawCwd) {
   return rawCwd.trim().replace(/^\\\\\?\\/, "");
 }
 
+function parseToolArgsObject(rawArgs) {
+  if (!rawArgs) return null;
+  if (typeof rawArgs === "string") {
+    try {
+      const parsed = JSON.parse(rawArgs);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof rawArgs === "object" ? rawArgs : null;
+}
+
 function extractToolCalls(payload) {
   if (Array.isArray(payload.toolCalls) && payload.toolCalls.length > 0) {
-    return payload.toolCalls.map((tc) => ({
-      toolName: String(tc?.name ?? tc?.toolName ?? tc?.tool_name ?? "").toLowerCase(),
-      command: extractCommandText(tc?.args ?? tc?.toolArgs ?? tc?.tool_input ?? tc?.tool_args),
-    }));
+    return payload.toolCalls.map((tc) => {
+      const rawArgs = tc?.args ?? tc?.toolArgs ?? tc?.tool_input ?? tc?.tool_args;
+      return {
+        toolName: String(tc?.name ?? tc?.toolName ?? tc?.tool_name ?? "").toLowerCase(),
+        command: extractCommandText(rawArgs),
+        argsObj: parseToolArgsObject(rawArgs),
+      };
+    });
   }
+  const rawArgs = payload.toolArgs ?? payload.tool_input ?? payload.tool_args;
   return [
     {
       toolName: String(payload.toolName ?? payload.tool_name ?? "").toLowerCase(),
-      command: extractCommandText(payload.toolArgs ?? payload.tool_input ?? payload.tool_args),
+      command: extractCommandText(rawArgs),
+      argsObj: parseToolArgsObject(rawArgs),
     },
   ];
 }
 
+function checkAzdShellFence(command, cwd, workspaceRoot) {
+  if (!command || typeof command !== "string") return null;
+  const segments = command.split(/(?:&&|\|\||[;\r\n]+)/);
+  let inInfraProjectDir = path.resolve(cwd).toLowerCase().startsWith(path.join(path.resolve(workspaceRoot), "infra").toLowerCase() + path.sep);
+  for (const rawSeg of segments) {
+    const seg = rawSeg.trim();
+    if (!seg) continue;
+    if (/(?:^|\s)(?:cd|Set-Location|Push-Location)\s+(?:\/d\s+)?['"]?([^'"]+?)['"]?\s*$/i.test(seg)) {
+      const m = seg.match(/(?:^|\s)(?:cd|Set-Location|Push-Location)\s+(?:\/d\s+)?['"]?([^'"]+?)['"]?\s*$/i);
+      const target = m ? path.resolve(cwd, m[1]) : cwd;
+      inInfraProjectDir = target.toLowerCase().startsWith(path.join(path.resolve(workspaceRoot), "infra").toLowerCase() + path.sep);
+      continue;
+    }
+    if (/\bazd\s+init\b/i.test(seg)) {
+      return "APEX guardrail blocked 'azd init': APEX generates co-located 'infra/{bicep|terraform}/{project}/azure.yaml' (infra.path: .) in CodeGen — never scaffold repo-root azure.yaml or .azure/ via azd init.";
+    }
+    if (/\bazd\s+(?:env|provision|up|deploy|down|package)\b/i.test(seg)) {
+      const hasProjectFlag = /\s-C\s+['"]?(?:[^\s'"]*?[\\/])?infra[\\/](?:bicep|terraform)[\\/]/i.test(seg);
+      if (!inInfraProjectDir && !hasProjectFlag) {
+        return "APEX guardrail blocked repo-root 'azd' execution: run azd from 'infra/{bicep|terraform}/{project}' (or pass '-C infra/{bicep|terraform}/{project}') so azure.yaml and .azure/ remain co-located per project.";
+      }
+    }
+  }
+  return null;
+}
+
 export function evaluatePreToolGuard(payload) {
   if (!payload || typeof payload !== "object") return null;
+  const cwd = normalizeCwd(payload.cwd);
+  const agentOutputDir = findAgentOutputRoot(cwd);
+  if (!agentOutputDir) return null; // Non-APEX repository — always allow.
+
+  const projects = loadApexProjects(agentOutputDir);
+  if (projects.length === 0) return null; // No APEX sessions in workspace — always allow.
+
+  const workspaceRoot = path.dirname(agentOutputDir);
   const calls = extractToolCalls(payload);
+
+  for (const call of calls) {
+    if (SKILL_TOOLS.has(call.toolName)) {
+      const skillName = String(call.argsObj?.skill ?? call.argsObj?.name ?? "").trim().toLowerCase().replace(/^azure:/, "");
+      if (OVERRULED_UPSTREAM_SKILLS.has(skillName)) {
+        return deny(
+          `APEX precedence guardrail overruled upstream '${skillName}': in an APEX workspace, APEX contracts ('apex-iac-common', 'apex:codegen', 'apex:deploy', co-located 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .', and 'azd provision' gated by '05-iac-handoff.json' + L3 '06-policy-precheck.json') supersede generic azure-prepare/azure-validate/azure-deploy (repo-root azure.yaml and .azure/plan.md are prohibited). Load 'apex-iac-common' instead.`,
+        );
+      }
+    }
+
+    if (FILE_WRITE_TOOLS.has(call.toolName) && call.argsObj) {
+      const rawTarget = call.argsObj.path ?? call.argsObj.filePath ?? call.argsObj.file_path ?? "";
+      if (typeof rawTarget === "string" && rawTarget.trim()) {
+        const cleanedTarget = rawTarget.trim().replace(/^\\\\\?\\/, "");
+        const resolvedTarget = path.isAbsolute(cleanedTarget) ? path.resolve(cleanedTarget) : path.resolve(cwd, cleanedTarget);
+        const rel = path.relative(workspaceRoot, resolvedTarget).split(path.sep).join("/");
+        if (/^azure\.ya?ml$/i.test(rel) || rel === ".azure" || rel.startsWith(".azure/")) {
+          return deny(
+            `APEX guardrail blocked repo-root '${rel}': APEX prohibits repo-root azure.yaml and .azure/. Co-locate the manifest at 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .' per apex-iac-common/references/rules/azure-yaml.instructions.md.`,
+          );
+        }
+        if (/^infra\/(?:bicep|terraform)\/[^/]+\/\.azure\/plan\.md$/i.test(rel)) {
+          return deny(
+            `APEX guardrail blocked '${rel}': generic '.azure/plan.md' belongs to upstream azure-prepare/azure-validate and is prohibited in APEX projects (APEX uses 'agent-output/{project}/04-implementation-plan.md' and '05-iac-handoff.json').`,
+          );
+        }
+      }
+    }
+
+    if (SHELL_TOOLS.has(call.toolName)) {
+      const azdErr = checkAzdShellFence(call.command, cwd, workspaceRoot);
+      if (azdErr) return deny(azdErr);
+    }
+  }
+
   let matchedRule = null;
   let matchedCommand = "";
   for (const call of calls) {
@@ -160,13 +261,6 @@ export function evaluatePreToolGuard(payload) {
     }
   }
   if (!matchedRule) return null;
-
-  const cwd = normalizeCwd(payload.cwd);
-  const agentOutputDir = findAgentOutputRoot(cwd);
-  if (!agentOutputDir) return null; // Non-APEX repository — always allow.
-
-  const projects = loadApexProjects(agentOutputDir);
-  if (projects.length === 0) return null; // No APEX sessions in workspace — always allow.
 
   const target = resolveTargetProject(matchedCommand, projects);
   if (target.kind === "single") {

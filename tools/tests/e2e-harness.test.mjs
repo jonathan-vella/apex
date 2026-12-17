@@ -389,6 +389,65 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       toolArgs: { command: "az deployment group create -g rg-test -f infra/bicep/bicep-canary/main.bicep" },
     });
     assert.equal(allowed, null);
+
+    // Precedence fence: blocks upstream azure-prepare/azure-validate/azure-deploy, repo-root azure.yaml/.azure, and repo-root azd
+    for (const upstreamSkill of ["azure-prepare", "azure-validate", "azure-deploy"]) {
+      const deniedSkill = evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "skill",
+        toolArgs: { skill: upstreamSkill },
+      });
+      assert.equal(deniedSkill?.permissionDecision, "deny");
+      assert.match(deniedSkill?.permissionDecisionReason ?? "", /precedence guardrail overruled upstream/i);
+    }
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "skill", toolArgs: { skill: "apex-iac-common" } }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "create", toolArgs: { path: path.join(ws, "azure.yaml") } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "create",
+        toolArgs: { path: path.join(ws, "infra/bicep/bicep-canary/.azure/plan.md") },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "create",
+        toolArgs: { path: path.join(ws, "infra/bicep/bicep-canary/azure.yaml") },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd init" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "azd -C infra/bicep/bicep-canary env list" },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "cd infra/bicep/bicep-canary && azd provision --no-prompt" },
+      }),
+      null,
+    );
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }

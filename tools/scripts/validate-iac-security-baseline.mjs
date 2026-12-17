@@ -146,7 +146,7 @@ function walkFiles(dir, ext) {
     if (entry.name === ".terraform" || entry.name === "node_modules" || entry.name === ".git") continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) results.push(...walkFiles(full, ext));
-    else if (entry.isFile() && entry.name.endsWith(ext)) results.push(full);
+    else if (entry.isFile() && (ext.startsWith(".") ? entry.name.endsWith(ext) : entry.name === ext)) results.push(full);
   }
   return results;
 }
@@ -342,11 +342,50 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
     }
   }
 
+  function scanAzureYaml(yamlPath) {
+    if (!fs.existsSync(yamlPath) || !fs.statSync(yamlPath).isFile()) return;
+    const relPath = path.relative(workspaceRoot, yamlPath).split(path.sep).join("/");
+    scannedFiles.push(relPath);
+    const raw = fs.readFileSync(yamlPath, "utf-8");
+    const infraBlock = raw.match(/^infra\s*:\s*(?:#.*)?\r?\n((?:[ \t]+.*\r?\n?)*)/m)?.[1] ?? "";
+    const pathMatch = infraBlock.match(/^[ \t]+path\s*:\s*['"]?([^'"#\r\n]+?)['"]?\s*(?:#.*)?$/m);
+    if (!pathMatch) {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: "Co-located azure.yaml MUST declare 'infra.path: .' (apex-iac-common/references/rules/azure-yaml.instructions.md)",
+      });
+      return;
+    }
+    const infraPathVal = pathMatch[1].trim();
+    if (infraPathVal !== "." && infraPathVal !== "./") {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: `Co-located azure.yaml has invalid infra.path '${infraPathVal}' — MUST be '.' (never '..', absolute paths, or subdirectories)`,
+      });
+    }
+  }
+
+  for (const rootYaml of ["azure.yaml", "azure.yml"]) {
+    const rootYamlPath = path.join(workspaceRoot, rootYaml);
+    if (fs.existsSync(rootYamlPath) && fs.statSync(rootYamlPath).isFile()) {
+      violations.push({
+        file: rootYaml,
+        line: null,
+        message:
+          "Repo-root azure.yaml is prohibited — co-locate each manifest at 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .' (apex-iac-common/references/rules/azure-yaml.instructions.md)",
+      });
+    }
+  }
+
   if (projectDir) {
     const targetDir = path.isAbsolute(projectDir) ? path.resolve(projectDir) : path.resolve(workspaceRoot, projectDir);
     if (!fs.existsSync(targetDir)) {
       violations.push({ file: projectDir, line: null, message: `Target directory not found: ${projectDir}` });
     } else {
+      for (const f of walkFiles(targetDir, "azure.yaml")) scanAzureYaml(f);
+      for (const f of walkFiles(targetDir, "azure.yml")) scanAzureYaml(f);
       for (const f of walkFiles(targetDir, ".bicepparam")) scanFile(f, BICEPPARAM_VIOLATIONS, []);
       for (const f of walkFiles(targetDir, ".bicep")) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
       for (const f of walkFiles(targetDir, ".tf")) scanFile(f, TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
@@ -361,6 +400,10 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
           scanFile(path.join(infraDir, entry.name), TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
       }
     }
+    for (const f of walkFiles(path.join(infraDir, "bicep"), "azure.yaml")) scanAzureYaml(f);
+    for (const f of walkFiles(path.join(infraDir, "bicep"), "azure.yml")) scanAzureYaml(f);
+    for (const f of walkFiles(path.join(infraDir, "terraform"), "azure.yaml")) scanAzureYaml(f);
+    for (const f of walkFiles(path.join(infraDir, "terraform"), "azure.yml")) scanAzureYaml(f);
     for (const f of walkFiles(path.join(infraDir, "bicep"), ".bicepparam")) scanFile(f, BICEPPARAM_VIOLATIONS, []);
     for (const f of walkFiles(path.join(infraDir, "bicep"), ".bicep")) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
     for (const f of walkFiles(path.join(infraDir, "terraform"), ".tf"))

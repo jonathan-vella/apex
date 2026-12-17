@@ -15,7 +15,7 @@ Run this skill in the built-in `agent` owner, not `APEX`: `APEX` coordinates ful
 agent, **STOP** and ask the user to switch to the built-in agent. Do not widen tools to compensate.
 
 The skill needs `execute`, `read`, `ask_user`, and PowerShell (`pwsh` 7+ on macOS/Linux/WSL or Windows PowerShell / `pwsh` on Windows — verify `pwsh --version` or `$PSVersionTable` before running `preflight.ps1`). Use native `ask_user` for the inputs below. A declined or
-cancelled question is not an answer, and nothing here counts as the user's approval to deploy.
+cancelled question is not an answer, and nothing here counts as the user's approval to deploy. Never invoke generic `azure-prepare`, `azure-validate`, or `azure-deploy` from `azure@awesome-copilot`, and never create repo-root `azure.yaml` or `.azure/` — the archetype uses its co-located `infra/bicep/university/azure.yaml` (`infra.path: .`).
 
 ## Inputs
 
