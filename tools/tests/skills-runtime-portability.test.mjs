@@ -466,13 +466,14 @@ test("all 27 built CLI scripts execute their main entrypoints under multi-entry 
 
   const regJsonPath = path.join(projDir, "contracts", "assessment-action-register.json");
   const builtRegisterCli = path.join(coreScriptsDir, "assessment-action-register.mjs");
+  const prefixedInput = process.platform === "win32" ? `\\\\?\\${regJsonPath}` : regJsonPath;
   const renderRes = spawnSync(
     process.execPath,
     [
       builtRegisterCli,
       "render",
       "--input",
-      regJsonPath,
+      prefixedInput,
       "--root",
       projDir,
       "--as-of",

@@ -779,12 +779,23 @@ export function validateAssessmentActionRegister(data, options = {}) {
 
 function checked(root, input, asOf) {
   instant(asOf);
-  const expected = projectPath(root, ACTION_REGISTER_OUTPUTS.input);
-  requireValue(path.resolve(input) === expected, `Canonical input must be ${ACTION_REGISTER_OUTPUTS.input}`);
-  const bytes = reader(root)(ACTION_REGISTER_OUTPUTS.input);
+  const cleanRoot = String(root ?? "").replace(/^\\\\\?\\/, "");
+  const expected = projectPath(cleanRoot, ACTION_REGISTER_OUTPUTS.input);
+  const cleanInput = String(input ?? "").replace(/^\\\\\?\\/, "");
+  const resolvedInput = path.isAbsolute(cleanInput) ? path.resolve(cleanInput) : path.resolve(cleanRoot, cleanInput);
+  const canonicalInput =
+    fs.existsSync(resolvedInput) && !fs.lstatSync(resolvedInput).isSymbolicLink()
+      ? fs.realpathSync(resolvedInput)
+      : resolvedInput;
+  const matchesExpected =
+    process.platform === "win32"
+      ? canonicalInput.toLowerCase() === expected.toLowerCase()
+      : canonicalInput === expected;
+  requireValue(matchesExpected, `Canonical input must be ${ACTION_REGISTER_OUTPUTS.input}`);
+  const bytes = reader(cleanRoot)(ACTION_REGISTER_OUTPUTS.input);
   const register = JSON.parse(bytes);
   const evidenceHashes = {};
-  const result = calculateAssessmentActionRegister(register, { root, asOf, evidenceHashes });
+  const result = calculateAssessmentActionRegister(register, { root: cleanRoot, asOf, evidenceHashes });
   requireValue(result.valid, result.errors.join("; "));
   return {
     register,
