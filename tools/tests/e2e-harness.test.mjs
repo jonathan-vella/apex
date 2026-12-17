@@ -22,6 +22,8 @@ import {
   assertWhatIfNonDestructive,
   buildAgentDrivenPrompt,
   resolveDeployDriver,
+  STEP7_REQUIRED_DELIVERABLES,
+  validateStep7AsBuiltCompletion,
 } from "../scripts/e2e-bicep-canary.mjs";
 import {
   assertCanaryTerraformConstraints,
@@ -389,6 +391,216 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       toolArgs: { command: "az deployment group create -g rg-test -f infra/bicep/bicep-canary/main.bicep" },
     });
     assert.equal(allowed, null);
+
+    // Precedence fence: blocks upstream azure-prepare/azure-validate/azure-deploy/azure-enterprise-infra-planner/azure-app-onboard,
+    // repo-root azure.yaml/.azure across create/apply_patch/multi_replace/shell redirects, and non-co-located azd
+    for (const upstreamSkill of [
+      "azure-prepare",
+      "azure-validate",
+      "azure-deploy",
+      "azure-enterprise-infra-planner",
+      "azure-app-onboard",
+      "discover-azure-skills",
+    ]) {
+      const deniedSkill = evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "skill",
+        toolArgs: { skill: upstreamSkill },
+      });
+      assert.equal(deniedSkill?.permissionDecision, "deny");
+      assert.match(deniedSkill?.permissionDecisionReason ?? "", /precedence guardrail overruled upstream/i);
+    }
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "skill", toolArgs: { skill: "apex-iac-common" } }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "create", toolArgs: { path: path.join(ws, "azure.yaml") } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "apply_patch",
+        toolArgs: { input: "*** Begin Patch\n*** Add File: azure.yaml\n+name: x\n*** End Patch" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "apply_patch",
+        toolArgs: { input: "*** Begin Patch\n*** Update File: notes.md\n*** Move to: azure.yaml\n*** End Patch" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "multi_replace_string_in_file",
+        toolArgs: { replacements: [{ filePath: path.join(ws, "azure.yaml"), oldString: "a", newString: "b" }] },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "cat > azure.yaml <<EOF\nname: x\nEOF" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "Set-Content -Path .azure/plan.md -Value 'bad'" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "create",
+        toolArgs: { path: path.join(ws, "infra/bicep/bicep-canary/.azure/plan.md") },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "create",
+        toolArgs: { path: path.join(ws, "infra/bicep/bicep-canary/azure.yaml") },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd init" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C . init" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd --cwd . env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep/.. env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "(cd infra/bicep/bicep-canary); azd env new bicep-canary-dev" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "azd -C infra/bicep/bicep-canary env list" },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "cd infra/bicep/bicep-canary && azd provision --no-prompt" },
+      }),
+      null,
+    );
+
+    // Step 6 pending: read-only azd provision --preview (including Set-Location -Path and subshell) MUST pass,
+    // while leading-flag azd -C ... provision, terraform -chdir=... apply, and az aks create MUST be blocked
+    fs.writeFileSync(stateFile, JSON.stringify({ steps: { "6": { status: "pending" } } }), "utf8");
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "Set-Location -Path infra/bicep/bicep-canary; azd provision --preview" },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "(cd infra/bicep/bicep-canary && azd provision --preview)" },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "azd -C infra/bicep/bicep-canary provision --no-prompt" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "terraform -chdir=infra/terraform/bicep-canary apply -auto-approve" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "az aks create -g rg-test -n aks-demo" },
+      })?.permissionDecision,
+      "deny",
+    );
+    // Env-assignment prefixes, env/timeout wrappers, and nested bash -c / pwsh -Command must also be blocked when Step 6 is pending
+    for (const wrappedCmd of [
+      "AZURE_CORE_ONLY_SHOW_ERRORS=true az group delete --name rg-demo --yes",
+      "env TF_IN_AUTOMATION=1 terraform -chdir=infra/terraform/bicep-canary apply -auto-approve",
+      "timeout 60 terraform -chdir=infra/terraform/bicep-canary apply -auto-approve",
+      "bash -c 'az group delete --name rg-demo --yes'",
+      "pwsh -Command 'azd init'",
+    ]) {
+      assert.equal(
+        evaluatePreToolGuard({ cwd: ws, toolName: "bash", toolArgs: { command: wrappedCmd } })?.permissionDecision,
+        "deny",
+        `Expected wrapped command to be denied: ${wrappedCmd}`,
+      );
+    }
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "bash", toolArgs: { command: "command -v az" } }),
+      null,
+    );
+
+    // Onboarded workspace (.apex/defaults.json without 00-session-state.json yet) also enforces precedence fence
+    const freshWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-guard-fresh-"));
+    try {
+      fs.mkdirSync(path.join(freshWs, ".apex"), { recursive: true });
+      fs.writeFileSync(path.join(freshWs, ".apex", "defaults.json"), '{"region":"swedencentral"}', "utf8");
+      assert.equal(
+        evaluatePreToolGuard({ cwd: freshWs, toolName: "skill", toolArgs: { skill: "azure-prepare" } })?.permissionDecision,
+        "deny",
+      );
+      assert.equal(
+        evaluatePreToolGuard({ cwd: freshWs, toolName: "create", toolArgs: { path: path.join(freshWs, "azure.yaml") } })?.permissionDecision,
+        "deny",
+      );
+    } finally {
+      fs.rmSync(freshWs, { recursive: true, force: true });
+    }
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
@@ -599,10 +811,64 @@ test("terraform handoff validation enforces iac-handoff-v1 schema, verdict, and 
     );
     assert.throws(() => validateTerraformHandoff(ws, handoffPath), /iac-handoff-v1/);
 
-    // Valid canonical handoff must pass
-    fs.writeFileSync(handoffPath, JSON.stringify(validHandoff, null, 2), "utf8");
+    // Valid canonical handoff with not-applicable row omitting iac_ref must pass
+    const handoffWithNa = {
+      ...validHandoff,
+      governance_attestation: {
+        ...validHandoff.governance_attestation,
+        rows: [
+          {
+            policy_id: "/providers/Microsoft.Authorization/policyDefinitions/vm-sku",
+            resource_logical_name: "none",
+            status: "not-applicable",
+          },
+        ],
+      },
+    };
+    fs.writeFileSync(handoffPath, JSON.stringify(handoffWithNa, null, 2), "utf8");
     const parsed = validateTerraformHandoff(ws, handoffPath);
     assert.equal(parsed.iac_tool, "Terraform");
+    assert.equal(parsed.governance_attestation.rows[0].status, "not-applicable");
+
+    // ResourceGroup-scoped Bicep handoff accepts az bicep build validate_gate pre-deploy
+    const { validationEvidenceErrors } = await import("../scripts/validate-iac-handoff.mjs");
+    assert.deepEqual(
+      validationEvidenceErrors({
+        iac_tool: "Bicep",
+        entrypoint: { path: "infra/bicep/bicep-canary/main.bicep", kind: "bicep-main", scope: "resourceGroup" },
+        validation_summary: {
+          verdict: "APPROVED",
+          validate_gate: { command: "az bicep build --file infra/bicep/bicep-canary/main.bicep", exit_code: 0, stdout_sha256: "0".repeat(64) },
+        },
+        governance_attestation: { l2_summary: { mismatched: 0, verified_at: new Date().toISOString() } },
+      }),
+      [],
+    );
+    // Pre-provision Terraform handoff accepts terraform validate when data azurerm_resource_group does not exist yet
+    assert.deepEqual(
+      validationEvidenceErrors({
+        iac_tool: "Terraform",
+        entrypoint: { path: "infra/terraform/terraform-canary", kind: "terraform-root" },
+        validation_summary: {
+          verdict: "APPROVED",
+          validate_gate: { command: "terraform validate", exit_code: 0, stdout_sha256: "0".repeat(64) },
+        },
+        governance_attestation: { l2_summary: { mismatched: 0, verified_at: new Date().toISOString() } },
+      }),
+      [],
+    );
+    // Subscription-scoped Bicep handoff still rejects bicep build without az deployment sub validate
+    assert.equal(
+      validationEvidenceErrors({
+        iac_tool: "Bicep",
+        entrypoint: { path: "infra/bicep/bicep-canary/main.bicep", kind: "bicep-main", scope: "subscription" },
+        validation_summary: {
+          verdict: "APPROVED",
+          validate_gate: { command: "az bicep build --file infra/bicep/bicep-canary/main.bicep", exit_code: 0, stdout_sha256: "0".repeat(64) },
+        },
+      }).length,
+      1,
+    );
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
@@ -1002,6 +1268,41 @@ test("step-scoped canary runner reconciles step-scoped reviews, pricing ledger, 
     assert.equal(step5Valid.complete, true);
     const recon = reconcileStepState({ workspace: ws, projectName: project, track: "bicep", stepId: "5", isolatedHome });
     assert.equal(recon.receipt.complete, true);
+
+    // Timeout-interrupted 'started' review attempt (with zero completed rubber-duck events) is owner-reconciled as failed/empty
+    fs.writeFileSync(
+      path.join(metaDir, "00-session-state.json"),
+      JSON.stringify({
+        current_step: 4,
+        steps: { "4": { status: "in_progress" } },
+        review_attempts: [
+          {
+            schema_version: "review-attempt-v1",
+            id: "plan-pass1",
+            step: "4",
+            kind: "invocation",
+            input_digest: "a".repeat(64),
+            outcome: "started",
+            retry_of: null,
+            recorded_at: "2026-12-17T09:00:00Z",
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const timeoutRecon = reconcileStepState({
+      workspace: ws,
+      projectName: project,
+      track: "terraform",
+      stepId: "4",
+      isolatedHome,
+      priorReviewIds: new Set(["rd-step1-old", "rd-step2-new"]),
+      timedOut: true,
+    });
+    assert.match(timeoutRecon.resumeGuidance, /plan-pass1.*owner-reconciled.*empty-output-retry/i);
+    const updatedState = JSON.parse(fs.readFileSync(path.join(metaDir, "00-session-state.json"), "utf8"));
+    assert.equal(updatedState.review_attempts.at(-1).outcome, "failed");
+    assert.equal(updatedState.review_attempts.at(-1).review_output, "empty");
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
@@ -1227,19 +1528,26 @@ test("atomic cross-track sandbox live lock enforces ownership and handles concur
 test("Bicep assertWhatIfNonDestructive enforces effective RG scope and rejects deploymentScripts", () => {
   const rg = "rg-apex-e2e-test";
   const inScopeId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Storage/storageAccounts/st1`;
+  const extInScopeId = `[extensionResourceId('${inScopeId}/blobServices/default/containers/canarydata', 'Microsoft.Authorization/roleAssignments', guid('${inScopeId}'))]`;
   const okRes = assertWhatIfNonDestructive(
-    { changes: [{ changeType: "Create", resourceId: inScopeId, after: { type: "Microsoft.Storage/storageAccounts" } }] },
+    {
+      changes: [
+        { changeType: "Create", resourceId: inScopeId, after: { type: "Microsoft.Storage/storageAccounts" } },
+        { changeType: "Create", resourceId: extInScopeId },
+      ],
+    },
     { expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID, expectedRg: rg },
   );
-  assert.equal(okRes.ok, true);
+  assert.equal(okRes.ok, true, JSON.stringify(okRes.errors));
 
   const outOfScopeId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/rg-other/providers/Microsoft.Storage/storageAccounts/st1`;
+  const extOutOfScopeId = `[extensionResourceId('${outOfScopeId}/blobServices/default/containers/canarydata', 'Microsoft.Authorization/roleAssignments', guid('x'))]`;
   const badScope = assertWhatIfNonDestructive(
-    { changes: [{ changeType: "Create", resourceId: outOfScopeId }] },
+    { changes: [{ changeType: "Create", resourceId: outOfScopeId }, { changeType: "Create", resourceId: extOutOfScopeId }] },
     { expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID, expectedRg: rg },
   );
   assert.equal(badScope.ok, false);
-  assert.equal(badScope.outOfScopeIds.length, 1);
+  assert.equal(badScope.outOfScopeIds.length, 2);
 
   const scriptId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Resources/deploymentScripts/runme`;
   const badScript = assertWhatIfNonDestructive(
@@ -1413,6 +1721,44 @@ test("Terraform recursive tfplan JSON scope gate validates nested modules, provi
     change: { actions: ["create"], after: {}, after_unknown: { parent_id: true } },
   });
   const varEscapeRes = assertTerraformPlanSandboxScope(varEscapePlan, { expectedRg: rg });
+  assert.equal(varEscapeRes.ok, false);
+
+  // Multi-ID association with in-scope subnet_id + out-of-scope network_security_group_id MUST fail closed
+  const mixedAssocPlan = structuredClone(basePlan);
+  mixedAssocPlan.resource_changes.push({
+    address: "azurerm_subnet_network_security_group_association.escape",
+    mode: "managed",
+    type: "azurerm_subnet_network_security_group_association",
+    provider_name: "registry.terraform.io/hashicorp/azurerm",
+    change: {
+      actions: ["create"],
+      after: {
+        subnet_id: `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Network/virtualNetworks/v1/subnets/s1`,
+        network_security_group_id: `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/rg-other/providers/Microsoft.Network/networkSecurityGroups/nsg-other`,
+      },
+      after_unknown: {},
+    },
+  });
+  const mixedAssocRes = assertTerraformPlanSandboxScope(mixedAssocPlan, { expectedRg: rg });
+  assert.equal(mixedAssocRes.ok, false);
+  assert.ok(mixedAssocRes.errors.some((e) => /network_security_group_id.*rg-other/i.test(e)));
+
+  // Step 7 As-Built completion requires both steps['7'].status === 'complete' and all 7 graph deliverables (>100 bytes)
+  const abProjDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-step7-ab-"));
+  try {
+    fs.mkdirSync(path.join(abProjDir, "_meta"), { recursive: true });
+    fs.writeFileSync(path.join(abProjDir, "_meta", "00-session-state.json"), JSON.stringify({ steps: { "7": { status: "in_progress" } } }), "utf8");
+    fs.writeFileSync(path.join(abProjDir, "07-operations-runbook.md"), "x".repeat(200), "utf8");
+    assert.equal(validateStep7AsBuiltCompletion(abProjDir), false, "Single partial file with in_progress Step 7 must fail");
+    for (const f of STEP7_REQUIRED_DELIVERABLES) {
+      fs.writeFileSync(path.join(abProjDir, f), "x".repeat(200), "utf8");
+    }
+    assert.equal(validateStep7AsBuiltCompletion(abProjDir), false, "All files with Step 7 still in_progress must fail");
+    fs.writeFileSync(path.join(abProjDir, "_meta", "00-session-state.json"), JSON.stringify({ steps: { "7": { status: "complete" } } }), "utf8");
+    assert.equal(validateStep7AsBuiltCompletion(abProjDir), true);
+  } finally {
+    fs.rmSync(abProjDir, { recursive: true, force: true });
+  }
   assert.equal(varEscapeRes.ok, false);
   assert.ok(varEscapeRes.errors.some((e) => /11111111-1111-1111-1111-111111111111/i.test(e)));
   assert.ok(varEscapeRes.errors.some((e) => /azapi_resource\.sneaky.*unknown\/unprovable parent_id/i.test(e)));
@@ -1714,11 +2060,14 @@ test("invalidateStepAndDownstream writes integer current_step compatible with ap
   }
 });
 
-test("canary prompts declare app_publishing_origin out of scope so Step 2 does not block on private SCM runner", () => {
+test("canary prompts declare app_publishing_origin out of scope, deployment_strategy: Single, and canary parameter bindings", () => {
   const bicepPrompt = buildAgentDrivenPrompt({ rgName: "rg-bicep-test" });
   const tfPrompt = buildTerraformAgentDrivenPrompt({ rgName: "rg-tf-test", statePath: "terraform.tfstate" });
   assert.match(bicepPrompt, /app_publishing_origin:.*out of scope/i);
   assert.match(tfPrompt, /app_publishing_origin:.*out of scope/i);
+  assert.match(bicepPrompt, /- deployment_strategy: Single\b/);
+  assert.match(tfPrompt, /- deployment_strategy: Single\b/);
+  assert.match(bicepPrompt, /canary_parameter_bindings:/);
 });
 
 function makeValidPngBuffer(width = 800, height = 400) {
@@ -1993,10 +2342,10 @@ test("WAF canary seeds brownfield Bicep and Terraform workspaces and enforces ze
       if (args[i] === "--deny-tool") deniedTools.push(args[i + 1]);
       if (args[i] === "--allow-tool") allowedTools.push(args[i + 1]);
     }
-    assert.ok(deniedTools.includes("apex-azure-mcp"));
+    assert.ok(deniedTools.includes("azure"));
     assert.ok(deniedTools.includes("shell(az:*)"));
     assert.ok(deniedTools.includes("shell(azd:*)"));
-    assert.equal(allowedTools.includes("apex-azure-mcp"), false);
+    assert.equal(allowedTools.includes("azure"), false);
   } finally {
     fs.rmSync(wsBicep, { recursive: true, force: true });
     fs.rmSync(wsTf, { recursive: true, force: true });

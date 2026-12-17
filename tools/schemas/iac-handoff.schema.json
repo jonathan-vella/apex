@@ -132,7 +132,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["policy_id", "resource_logical_name", "iac_ref"],
+            "required": ["policy_id", "resource_logical_name"],
             "additionalProperties": false,
             "properties": {
               "policy_id": { "type": "string" },
@@ -149,9 +149,22 @@
               },
               "status": {
                 "type": "string",
-                "enum": ["satisfied", "exempt", "n/a"]
+                "enum": ["satisfied", "exempt", "n/a", "not-applicable"]
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": { "enum": ["n/a", "not-applicable", "exempt"] }
+                  },
+                  "required": ["status"]
+                },
+                "else": {
+                  "required": ["iac_ref"]
+                }
+              }
+            ]
           }
         }
       }

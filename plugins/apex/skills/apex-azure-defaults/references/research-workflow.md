@@ -34,12 +34,9 @@
 
 ## Bounded Tool Results
 
-- Call `azure-mcp-documentation` (`mcp_azure-mcp_documentation`) directly with `learn: false` and an explicit `command`:
-   `command: "microsoft_docs_search"` (`parameters: {"query": "<search terms>"}`) or `command: "microsoft_docs_fetch"`
-   (`parameters: {"url": "<https-url>"}`). Only pass a `url` to `microsoft_docs_fetch` that was returned as a `contentUrl`
-   by `microsoft_docs_search` (never guess Learn paths, which frequently 404). Never call `azure-mcp-documentation` or
-   `azure-mcp-wellarchitectedframework` with `learn: true` or without `command`, which triggers a failing reverse MCP
-   sampling call (`Sampling for azure-mcp did not complete`).
+- Prefer `microsoft-learn` (`microsoft_docs_search` / `microsoft_docs_fetch`) from the mandatory `microsoft-docs` plugin (or `azure` `documentation` with `learn: false` and explicit `command`). Only pass a `url` to `microsoft_docs_fetch` that was returned as a `contentUrl`
+   by `microsoft_docs_search` (never guess Learn paths, which frequently 404). Never call `@azure/mcp` router tools (`documentation` or `wellarchitectedframework`) with `learn: true` or without `command`, which triggers a failing reverse MCP
+   sampling call.
 - Once a shared MCP server returns a process-start failure, do not fan out more calls to that server in the
    same research phase. Use an available authorized fallback or report the missing capability.
 - Prefer targeted documentation search and the specific section needed for a claim. Avoid multi-page full-content
@@ -70,13 +67,13 @@ Azure SLA percentages come from the Microsoft Online Services SLA document, not 
 
 ## WAF Service Guides
 
-The Azure MCP tool `mcp_azure-mcp_wellarchitectedframework` (command `wellarchitectedframework_serviceguide_get`)
+The `azure` MCP `wellarchitectedframework` tool (`wellarchitectedframework_serviceguide_get`, passing `learn: false` if router-wrapped)
 returns the list of services that have a Well-Architected service guide, or, with `parameters: {"service": "<name>"}`,
 a link to one guide. The call is small; fetching a whole guide afterwards is the size risk.
 
 1. List the supported services once per step, then get the link once for each listed in-scope service.
 2. Search that guide on Microsoft Learn for the pillar and SKU questions, following the "search first, fetch second"
-   rule in `apex-microsoft-docs`.
+   rule in `microsoft-docs`.
 3. Fetch a whole guide only when search can't answer a scoring claim: one guide at a time, with a size check, the
    useful points saved to `02-waf-research.tmp.md` straight away, and never the same guide twice.
 4. After a whole-guide fetch, checkpoint and ask for a fresh chat before the assessment, chart, cost and review

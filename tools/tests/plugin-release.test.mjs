@@ -54,11 +54,18 @@ function createTempReleaseRepo({ version = "1.5.1", unreleased = "### Added\n\n-
 
   writeJson(path.join(workDir, "package.json"), { name: "apex", version });
   writeJson(path.join(workDir, "package-lock.json"), { name: "apex", version, packages: { "": { name: "apex", version } } });
-  writeJson(path.join(workDir, "plugins/apex/plugin.json"), { name: "apex", version });
+  for (const pName of ["apex", "apex-diagrams", "apex-rfi-rfp", "apex-ops"]) {
+    writeJson(path.join(workDir, `plugins/${pName}/plugin.json`), { name: pName, version });
+  }
   writeJson(path.join(workDir, ".github/plugin/marketplace.json"), {
     name: "apex-plugins",
     metadata: { version },
-    plugins: [{ name: "apex", version, source: "plugins/apex" }],
+    plugins: [
+      { name: "apex", version, source: "plugins/apex" },
+      { name: "apex-diagrams", version, source: "plugins/apex-diagrams" },
+      { name: "apex-rfi-rfp", version, source: "plugins/apex-rfi-rfp" },
+      { name: "apex-ops", version, source: "plugins/apex-ops" },
+    ],
   });
   writeJson(path.join(workDir, "tools/mcp-servers/apex-mcp/package.json"), { name: "@apex/apex-mcp", version });
   writeJson(path.join(workDir, "tools/mcp-servers/apex-mcp/package-lock.json"), {
@@ -124,6 +131,9 @@ test("releasePlugin creates release/vX.Y.Z branch, updates all manifests, and pu
       "package.json",
       "package-lock.json",
       "plugins/apex/plugin.json",
+      "plugins/apex-diagrams/plugin.json",
+      "plugins/apex-rfi-rfp/plugin.json",
+      "plugins/apex-ops/plugin.json",
       "tools/mcp-servers/apex-mcp/package.json",
       "tools/mcp-servers/apex-mcp/package-lock.json",
     ]) {
@@ -131,7 +141,10 @@ test("releasePlugin creates release/vX.Y.Z branch, updates all manifests, and pu
     }
     const mkt = JSON.parse(fs.readFileSync(path.join(workDir, ".github/plugin/marketplace.json"), "utf8"));
     assert.equal(mkt.metadata.version, "1.5.2");
-    assert.equal(mkt.plugins[0].version, "1.5.2");
+    assert.equal(mkt.plugins.length, 4);
+    for (const entry of mkt.plugins) {
+      assert.equal(entry.version, "1.5.2", entry.name);
+    }
     assert.match(fs.readFileSync(path.join(workDir, "CHANGELOG.md"), "utf8"), /## \[1\.5\.2\] - 2026-12-13/);
 
     const remoteHeads = git(["--git-dir", remoteDir, "branch", "--list", "release/v1.5.2"], root);

@@ -30,6 +30,7 @@
  */
 
 import fs from "node:fs";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { globSync } from "node:fs";
@@ -253,6 +254,6 @@ function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "derive-sku-allowlist.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isDirectCliInvocation("derive-sku-allowlist.mjs", import.meta.url)) {
   process.exit(main());
 }

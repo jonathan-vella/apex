@@ -3,7 +3,7 @@ name: Architect
 description: Expert Architect providing guidance using Azure Well-Architected Framework principles and Microsoft best practices. Evaluates decisions against WAF pillars and generates Azure MCP-priced cost estimates.
 user-invocable: false
 disable-model-invocation: false
-tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
+tools: [execute, read, agent, edit, search, web, "azure/*", "microsoft-learn/*", todo, ask_user, "apex-mcp/*"]
 
 ---
 
@@ -97,8 +97,7 @@ Changes to approved requirements return to their owner rather than silently rede
 After prerequisites, load [`apex-azure-defaults`](../../skills/apex-azure-defaults/SKILL.md) and
 [`apex-azure-artifacts`](../../skills/apex-azure-artifacts/SKILL.md), plus its
 `02-architecture-assessment.template.md` and `03-des-cost-estimate.template.md`.
-Load [`apex-azure-kubernetes`](../../skills/apex-azure-kubernetes/SKILL.md) only for an AKS candidate;
-[`apex-azure-upgrade`](../../skills/apex-azure-upgrade/SKILL.md) only for relevant existing Functions/Redis upgrades.
+Use official `azure-kubernetes` only for read-only AKS design/sizing guidance (never run `az aks` mutations), and official `azure-upgrade` / `azure-cloud-migrate` / `azure-compute` strictly for read-only assessment and SKU sizing (never execute upstream upgrade/provisioning automation or hand off to `azure-prepare`/`azure-validate`/`azure-deploy`).
 Checkpoint `phase_1_prereqs`.
 
 ## Phase 2 — WAF evidence and SKU authoring
@@ -159,9 +158,8 @@ routing sub-block: budget scope/Owner role, cost Action Group recipients/reuse, 
 and approved non-production opt-down semantics. For Assessment, report only observed monitoring and routing
 evidence; mark unavailable recipients/configuration unknown rather than presenting a proposed design as current.
 
-Load [apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md) and its
-[WAF & cost charts reference](../../skills/apex-python-diagrams/references/waf-cost-charts.md)
-(resolve `diagram_io.py` via `roots.diagramScriptsDir` from `apex_health`, never a repo-local `.github/skills/` path).
+When `companions.apexDiagrams.installed` is `true`, load companion `apex-python-diagrams` and its WAF & cost charts reference
+(resolve `diagram_io.py` via `roots.diagramScriptsDir` from `apex_health`, or fall back to `"$PLUGIN_ROOT/server/python/diagram_io.py"` — never a repo-local `.github/skills/` path).
 Generate and execute `assets/02-waf-scores.py` and embed `assets/02-waf-scores.png` inline in
 `02-architecture-assessment.md`; with COMPLETE pricing also generate and execute
 `assets/03-des-cost-distribution.py` and `assets/03-des-cost-projection.py` and embed both inline in

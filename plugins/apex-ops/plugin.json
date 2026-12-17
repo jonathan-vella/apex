@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "apex-ops",
+  "version": "1.7.0",
+  "description": "Companion repository and CoE operations skills for APEX: scoped Git/GitHub PR workflows (/apex-github-operations) and vended spoke archetype adaptation (/apex-adapt-archetype).",
+  "author": {
+    "name": "Jonathan Vella",
+    "url": "https://github.com/jonathan-vella"
+  },
+  "homepage": "https://github.com/jonathan-vella/apex",
+  "repository": "https://github.com/jonathan-vella/apex-plugins",
+  "license": "MIT",
+  "keywords": [
+    "azure",
+    "github",
+    "git",
+    "archetype",
+    "devops",
+    "apex"
+  ],
+  "extensions": {
+    "com.github.copilot": {}
+  }
+}

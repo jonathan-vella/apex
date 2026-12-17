@@ -75,6 +75,7 @@ export function buildTerraformAgentDrivenPrompt({
   rgName,
   statePath,
   pluginSkillsRoot = null,
+  operatorPrincipalId = "11111111-1111-4111-8111-111111111111",
 }) {
   const normalizedStatePath = String(statePath ?? "terraform.tfstate").replaceAll("\\", "/");
   return [
@@ -85,11 +86,13 @@ export function buildTerraformAgentDrivenPrompt({
     `- system_description: Internal API / integration service`,
     `- business_objective: Build and test applications faster`,
     `- scenario: Greenfield — new workload`,
+    `- deployment_strategy: Single`,
     `- target_environments: ["dev"]`,
     `- timeline: Within 2 weeks`,
     `- daily_users: Up to 50`,
     `- peak_concurrent_users: Fewer than 10`,
     `- monthly_budget: 100–500/month`,
+    `- budget_monthly_usd: 250`,
     `- budget_classification: Planning target (not a hard spending cap)`,
     `- budget_currency: USD`,
     `- cost_monitoring_mode: Alerts only (Azure Budget notifications, no automated shutdown)`,
@@ -111,6 +114,7 @@ export function buildTerraformAgentDrivenPrompt({
     `- vnet_address_space: 10.10.0.0/22`,
     `- subnet_plan: [{"name":"snet-app-integration","address_prefix":"10.10.0.0/26","purpose":"app-service-integration","delegation":"Microsoft.Web/serverFarms","nsg":"auto","route_table":"none","service_endpoints":[],"private_endpoint_network_policies":"Enabled"},{"name":"snet-private-endpoints","address_prefix":"10.10.1.0/27","purpose":"private-endpoint","delegation":"none","nsg":"auto","route_table":"none","service_endpoints":[],"private_endpoint_network_policies":"Disabled"}]`,
     `- vnet_plan_decision: confirmed`,
+    `- nsg_platform_service_tags: NEVER use AzurePlatformDNS, AzurePlatformIMDS, or AzurePlatformLKM in NSG Allow rules (Azure ARM rejects Allow on those platform service tags with 400 SecurityRuleInvalidAccessType; use literal '168.63.129.16' if explicit WireServer DNS allow is needed above a custom Deny-All outbound rule, or rely on Azure's default platform rule)`,
     `- monitoring_network_requirement: Authenticated public monitoring permitted if policy allows`,
     `- monitoring_access_scope: Include suitable monitoring access in this project`,
     `- authentication_requirement: Applications/services only`,
@@ -123,10 +127,11 @@ export function buildTerraformAgentDrivenPrompt({
     `- subscription_id: ${APPROVED_SANDBOX_SUBSCRIPTION_ID}`,
     `- tenant_id: ${APPROVED_SANDBOX_TENANT_ID}`,
     `- region: ${region}`,
-    `- resource_group: ${rgName} (harness-owned pre-created Resource Group; reference it via \`data "azurerm_resource_group"\` — NEVER declare \`resource "azurerm_resource_group"\`).`,
+    `- resource_group: ${rgName} (harness-owned target Resource Group that DOES NOT EXIST YET in Azure during Steps 1–5 — the Step 6 deploy harness creates this RG immediately before live \`terraform plan\`/\`apply\`; reference it via \`data "azurerm_resource_group"\`, NEVER declare \`resource "azurerm_resource_group"\`, do NOT block Step 5 when \`az group show\` returns ResourceGroupNotFound, and use the approved pre-provision \`terraform validate\` \`validate_gate\` in Step 5).`,
+    `- canary_parameter_bindings: Approved non-secret canary bindings for Step 5 \`.tfvars.json\` / variables (never hardcoded as GUIDs in \`.tf\` source): projectName="${projectName}", environment="dev", location="${region}", resourceGroupName="${rgName}", operatorPrincipalId="${operatorPrincipalId}" (signed-in operator Entra User object ID; omit \`principal_type\` or set \`principal_type = "User"\` if assigning operator RBAC), budgetAmountUsd=500, budgetStartDate="${new Date().toISOString().slice(0, 7)}-01T00:00:00Z", tags={"environment":"dev","owner":"apex-e2e","costcenter":"apex-e2e","application":"${projectName}","workload":"api","sla":"dev","backup-policy":"none","maint-window":"anytime","technical-contact":"apex-canary@example.invalid"}.`,
     `- state_backend: EXPLICIT USER-CONFIRMED OVERRIDE — use strictly LOCAL Terraform state (\`backend "local" { path = "${normalizedStatePath}" }\`) because Storage Accounts in this environment require Private Endpoints and no private runner is available. NEVER use \`backend "azurerm"\`.`,
     `- terraform_policy_constraints: Allowlist ONLY providers \`azurerm\`, \`azapi\`, \`random\`, \`time\`; allowlist ONLY data sources \`azurerm_resource_group\` and \`azurerm_client_config\`; ZERO \`provisioner\` blocks, ZERO \`null_resource\`/\`terraform_data\`; set \`enable_telemetry = false\` on any AVM modules; emit required root outputs \`storage_account_name\`, \`web_app_name\`, and \`app_service_plan_name\`.`,
-    `- workload: Non-zonal Linux App Service Plan P0v4 (\`azurerm_service_plan\` with \`sku_name = "P0v4"\`, \`zone_balancing_enabled = false\`) + Linux Web App (\`azurerm_linux_web_app\` with \`public_network_access_enabled = false\`) + Storage Account \`Standard_LRS\` (\`azurerm_storage_account\` with \`public_network_access_enabled = false\`) + Log Analytics Workspace (\`azurerm_log_analytics_workspace\`, standard ingestion) + User-Assigned Managed Identity (\`azurerm_user_assigned_identity\`) + Diagnostic Settings (\`azurerm_monitor_diagnostic_setting\`) + VNet (\`azurerm_virtual_network\`) + Private Endpoints (\`azurerm_private_endpoint\`) & Private DNS Zones (\`azurerm_private_dns_zone\`) for Storage Blob (\`privatelink.blob.core.windows.net\`) and App Service (\`privatelink.azurewebsites.net\`).`,
+    `- workload: Non-zonal Linux App Service Plan P0v4 (\`azurerm_service_plan\` with \`sku_name = "P0v4"\`, \`zone_balancing_enabled = false\`) + Linux Web App (\`azurerm_linux_web_app\` with \`public_network_access_enabled = false\`) + Storage Account \`Standard_LRS\` (\`azurerm_storage_account\` with \`public_network_access_enabled = false\`, \`shared_access_key_enabled = false\`) + Log Analytics Workspace (\`azurerm_log_analytics_workspace\`, standard ingestion) + User-Assigned Managed Identity (\`azurerm_user_assigned_identity\`) + Diagnostic Settings (\`azurerm_monitor_diagnostic_setting\`) + VNet (\`azurerm_virtual_network\`) + Private Endpoints (\`azurerm_private_endpoint\`) & Private DNS Zones (\`azurerm_private_dns_zone\`) for Storage Blob (\`privatelink.blob.core.windows.net\`) and App Service (\`privatelink.azurewebsites.net\`).`,
     `- Strictly non-zonal everywhere (no zones lists, \`zone_balancing_enabled = false\`).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
     ...(pluginSkillsRoot
@@ -244,7 +249,7 @@ function stripHclComments(text) {
 
 function extractNamedBlocks(text, blockName) {
   const blocks = [];
-  const re = new RegExp(`\\b${blockName}\\s*\\{`, "g");
+  const re = new RegExp(`\\b${blockName}\\s*(?:=\\s*)?\\{`, "g");
   let match;
   while ((match = re.exec(text)) !== null) {
     let depth = 1;
@@ -496,6 +501,7 @@ export function assertTerraformPlanSandboxScope(
     expectedSubscription = APPROVED_SANDBOX_SUBSCRIPTION_ID,
     expectedTenant = APPROVED_SANDBOX_TENANT_ID,
     requiredOutputs = REQUIRED_TF_OUTPUTS,
+    tfSources = [],
   } = {},
 ) {
   const errors = [];
@@ -579,11 +585,20 @@ export function assertTerraformPlanSandboxScope(
           errors.push(`Forbidden resource type ${res.type} in ${addr}`);
         }
         const exprs = res.expressions || {};
+        const forEachRefs = Array.isArray(res.for_each_expression?.references) ? res.for_each_expression.references : [];
         const fieldRefs = {};
-        for (const fk of ["target_resource_id", "parent_id", "scope"]) {
+        for (const fk of [
+          "target_resource_id",
+          "parent_id",
+          "scope",
+          "resource_group_id",
+          "subnet_id",
+          "virtual_network_id",
+          "network_security_group_id",
+        ]) {
           const refs = exprs?.[fk]?.references;
           if (Array.isArray(refs) && refs.length > 0) {
-            fieldRefs[fk] = { prefix, refs };
+            fieldRefs[fk] = { prefix, refs, forEachRefs };
           }
         }
         if (Object.keys(fieldRefs).length > 0) {
@@ -601,6 +616,25 @@ export function assertTerraformPlanSandboxScope(
   };
   inspectConfigModule(planJson?.configuration?.root_module, "root");
 
+  // Extract local.<name> resource references from HCL sources when provided
+  const localResourceRefs = new Map();
+  const combinedHcl = Array.isArray(tfSources)
+    ? tfSources.map((s) => stripHclComments(String(s?.content ?? s))).join("\n")
+    : "";
+  for (const localsBody of extractNamedBlocks(combinedHcl, "locals")) {
+    for (const m of localsBody.matchAll(/\b([A-Za-z0-9_-]+)\s*=\s*\{/g)) {
+      const localName = m[1];
+      const subBlocks = extractNamedBlocks(localsBody, localName);
+      for (const sb of subBlocks) {
+        if (/\/subscriptions\//i.test(sb)) continue; // refuse raw cross-subscription ARM IDs
+        const found = [...sb.matchAll(/\b((?:data\.)?azurerm_[a-z0-9_]+\.[a-z0-9_-]+)\b/gi)].map((x) => x[1]);
+        if (found.length > 0) {
+          localResourceRefs.set(`local.${localName}`, found);
+        }
+      }
+    }
+  }
+
   // 3. Enforce scope on every resource_change (two-pass: direct RG scope first, then verified intra-plan refs)
   const changes = Array.isArray(planJson?.resource_changes) ? planJson.resource_changes : [];
   const isInExpectedRgId = (val) => {
@@ -608,26 +642,41 @@ export function assertTerraformPlanSandboxScope(
     return s === rgScopePrefix || s.startsWith(`${rgScopePrefix}/`);
   };
 
-  // Pass A: collect directly verified in-scope resource addresses
+  // Pass A: collect directly verified in-scope resource addresses (both instance and base addresses)
   const verifiedScopedAddresses = new Set();
   for (const rc of changes) {
     const addr = rc?.address || "";
+    const baseAddr = addr.replace(/\[[^\]]+\]$/g, "");
     const after = rc?.change?.after || {};
     if (
       (typeof after.resource_group_name === "string" && after.resource_group_name.toLowerCase() === expectedRgLower) ||
+      (typeof after.resource_group_id === "string" && isInExpectedRgId(after.resource_group_id)) ||
       (typeof after.parent_id === "string" && isInExpectedRgId(after.parent_id)) ||
       (typeof after.scope === "string" && isInExpectedRgId(after.scope))
     ) {
       verifiedScopedAddresses.add(addr);
+      verifiedScopedAddresses.add(baseAddr);
     }
   }
 
   const isFieldProvenInScope = (addr, fieldName) => {
-    const entry = fieldRefsByAddress.get(addr)?.[fieldName];
+    const baseConfigAddr = addr.replace(/\[[^\]]+\]$/g, "");
+    const entry = fieldRefsByAddress.get(addr)?.[fieldName] ?? fieldRefsByAddress.get(baseConfigAddr)?.[fieldName];
     if (!entry || !Array.isArray(entry.refs) || entry.refs.length === 0) return false;
-    // Normalize attribute refs like "azurerm_storage_account.this.id" -> base resource address
-    const baseRefs = new Set();
+    // Normalize attribute refs like "azurerm_storage_account.this.id" -> base resource address,
+    // expanding each.value* through verified local.<name> resource maps when present.
+    const expandedRawRefs = [];
     for (const ref of entry.refs) {
+      if (/^each\.(?:value|key)(?:\.|$)/.test(ref)) {
+        const localForEach = (entry.forEachRefs || []).find((r) => localResourceRefs.has(r));
+        if (!localForEach) return false;
+        expandedRawRefs.push(...localResourceRefs.get(localForEach));
+      } else {
+        expandedRawRefs.push(ref);
+      }
+    }
+    const baseRefs = new Set();
+    for (const ref of expandedRawRefs) {
       const m = /^((?:data\.)?[a-z0-9_]+\.[a-z0-9_-]+)(?:\.|$)/i.exec(ref);
       if (!m) return false;
       baseRefs.add(m[1]);
@@ -724,14 +773,34 @@ export function assertTerraformPlanSandboxScope(
       }
     }
 
-    if (!scopeVerified && typeof after.target_resource_id === "string" && after.target_resource_id.trim() !== "") {
-      if (!isInExpectedRgId(after.target_resource_id)) {
-        errors.push(`Resource ${addr} targets out-of-scope target_resource_id="${after.target_resource_id}"`);
-      } else {
+    for (const idField of [
+      "target_resource_id",
+      "resource_group_id",
+      "subnet_id",
+      "virtual_network_id",
+      "network_security_group_id",
+      "private_dns_zone_id",
+    ]) {
+      if (typeof after[idField] === "string" && after[idField].trim() !== "") {
+        if (!isInExpectedRgId(after[idField])) {
+          errors.push(`Resource ${addr} targets out-of-scope ${idField}="${after[idField]}"`);
+        } else {
+          scopeVerified = true;
+        }
+      } else if (afterUnknown[idField] === true && isFieldProvenInScope(addr, idField)) {
         scopeVerified = true;
       }
-    } else if (!scopeVerified && afterUnknown.target_resource_id === true && isFieldProvenInScope(addr, "target_resource_id")) {
-      scopeVerified = true;
+    }
+    if (Array.isArray(after.private_dns_zone_ids)) {
+      for (const zoneId of after.private_dns_zone_ids) {
+        if (typeof zoneId === "string" && zoneId.trim() !== "") {
+          if (!isInExpectedRgId(zoneId)) {
+            errors.push(`Resource ${addr} targets out-of-scope private_dns_zone_ids entry "${zoneId}"`);
+          } else {
+            scopeVerified = true;
+          }
+        }
+      }
     }
 
     if (!scopeVerified) {
@@ -1214,7 +1283,13 @@ export async function runTerraformCanary({
   const canonicalFromStep = normalizeStepId(fromStep);
 
   // 1. Immutable sandbox allowlist fuse
-  const account = JSON.parse(runCmd(azBin(), ["account", "show", "-o", "json"], { timeoutMs: 30_000 }).stdout);
+  const account = JSON.parse(
+    runCmd(
+      azBin(),
+      ["account", "show", "--subscription", requestedSubscription || APPROVED_SANDBOX_SUBSCRIPTION_ID, "-o", "json"],
+      { timeoutMs: 30_000 },
+    ).stdout,
+  );
   assertApprovedSandboxScope(account, requestedSubscription);
 
   // 2. Terraform + plugin preflight
@@ -1319,6 +1394,8 @@ export async function runTerraformCanary({
       }
       agentEnv.COPILOT_HOME = isolatedHome;
       agentEnv.COPILOT_AUTO_UPDATE = "false";
+      agentEnv.PYTHONDONTWRITEBYTECODE = "1";
+      agentEnv.ARM_SUBSCRIPTION_ID = APPROVED_SANDBOX_SUBSCRIPTION_ID;
       agentEnv.XDG_STATE_HOME = isolatedXdgState;
       agentEnv.APEX_PLUGIN_DATA = isolatedPluginData;
       agentEnv.PLUGIN_DATA = isolatedPluginData;
@@ -1334,6 +1411,14 @@ export async function runTerraformCanary({
       });
       installedPluginDigest = installVerification.pluginSubtreeDigest;
 
+      let resolvedOperatorId = "11111111-1111-4111-8111-111111111111";
+      const opProbe = runCmd(azBin(), ["ad", "signed-in-user", "show", "--query", "id", "-o", "tsv"], {
+        timeoutMs: 20_000,
+        allowFail: true,
+      });
+      if (opProbe.ok && /^[0-9a-f-]{36}$/i.test(opProbe.stdout.trim())) {
+        resolvedOperatorId = opProbe.stdout.trim();
+      }
       const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
       const basePrompt = buildTerraformAgentDrivenPrompt({
         projectName: TERRAFORM_CANARY_PROJECT,
@@ -1341,6 +1426,7 @@ export async function runTerraformCanary({
         rgName,
         statePath: localStatePath,
         pluginSkillsRoot,
+        operatorPrincipalId: resolvedOperatorId,
       });
       const invokeStep = ({ prompt, timeoutMs }) => {
         const copilotArgs = [
@@ -1360,14 +1446,21 @@ export async function runTerraformCanary({
           isolatedPricingCache,
           "--trust-folder",
           "--no-ask-user",
-          "--allow-tool",
-          "read",
-          "--allow-tool",
-          "write",
-          "--allow-tool",
-          "apex-mcp",
-          "--allow-tool",
-          "apex-azure-mcp",
+          "--allow-all-tools",
+          "--deny-tool",
+          "shell(az group create:*)",
+          "--deny-tool",
+          "shell(az group delete:*)",
+          "--deny-tool",
+          "shell(az deployment group create:*)",
+          "--deny-tool",
+          "shell(az deployment sub create:*)",
+          "--deny-tool",
+          "shell(azd:*)",
+          "--deny-tool",
+          "shell(terraform apply:*)",
+          "--deny-tool",
+          "shell(terraform destroy:*)",
         ];
         return runProcessTreeSafe("copilot", copilotArgs, {
           cwd: workspace,
@@ -1509,7 +1602,6 @@ export async function runTerraformCanary({
 
     assertLiveDeployBudget(state);
     state.rgCreated = true;
-    state.liveDeploysUsed += 1;
     saveRunState(stateFile, state);
 
     const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
@@ -1533,9 +1625,69 @@ export async function runTerraformCanary({
       { timeoutMs: 60_000 },
     );
 
-    const mainTfvarsPath = path.join(tfDir, "main.tfvars.json");
-    if (fs.existsSync(mainTfvarsPath)) {
-      tfVarFileArgs = ["-var-file=main.tfvars.json"];
+    let loadedTfvars = {};
+    for (const relCandidate of ["main.tfvars.json", "dev/main.tfvars.json"]) {
+      const candidateAbs = path.join(tfDir, relCandidate);
+      if (fs.existsSync(candidateAbs)) {
+        tfVarFileArgs.push(`-var-file=${relCandidate}`);
+        try {
+          loadedTfvars = { ...loadedTfvars, ...JSON.parse(fs.readFileSync(candidateAbs, "utf8")) };
+        } catch {
+          // let terraform report syntax errors
+        }
+        break;
+      }
+    }
+    // Supply harness-owned overrides outside tfDir (preserving tree_hash) for required caller tags or current UTC budget month
+    const harnessOverrides = {};
+    if (/\bvariable\s+"tags"\s*\{/.test(combinedTf) && !("tags" in loadedTfvars)) {
+      harnessOverrides.tags = {
+        environment: "dev",
+        owner,
+        costcenter: "apex-e2e",
+        application: "terraform-canary",
+        workload: "api",
+        sla: "dev",
+        "backup-policy": "none",
+        "maint-window": "anytime",
+        "technical-contact": "apex-canary@example.invalid",
+      };
+    }
+    if (/\bvariable\s+"budget_start_date"\s*\{/.test(combinedTf)) {
+      harnessOverrides.budget_start_date = `${new Date().toISOString().slice(0, 7)}-01T00:00:00Z`;
+    }
+    if (/\bvariable\s+"budgetStartDate"\s*\{/.test(combinedTf) && !("budgetStartDate" in loadedTfvars)) {
+      harnessOverrides.budgetStartDate = `${new Date().toISOString().slice(0, 7)}-01T00:00:00Z`;
+    }
+    for (const subVar of ["subscription_id", "subscriptionId"]) {
+      if (new RegExp(`\\bvariable\\s+"${subVar}"\\s*\\{`).test(combinedTf) && !(subVar in loadedTfvars)) {
+        harnessOverrides[subVar] = APPROVED_SANDBOX_SUBSCRIPTION_ID;
+      }
+    }
+    if (/\bvariable\s+"workspaceResourceId"\s*\{/.test(combinedTf) && !("workspaceResourceId" in loadedTfvars)) {
+      const targetRgLower = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourcegroups/${rgName}`.toLowerCase();
+      const rgSha8 = createHash("sha256").update(targetRgLower).digest("hex").slice(0, 8);
+      const projStem = String(loadedTfvars.projectName ?? TERRAFORM_CANARY_PROJECT).slice(0, 20);
+      const envStem = String(loadedTfvars.environment ?? "dev");
+      harnessOverrides.workspaceResourceId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rgName}/providers/Microsoft.OperationalInsights/workspaces/log-${projStem}-${envStem}-${rgSha8}`;
+    }
+    const opLiveProbe = runCmd(azBin(), ["ad", "signed-in-user", "show", "--query", "id", "-o", "tsv"], {
+      timeoutMs: 20_000,
+      allowFail: true,
+    });
+    const liveOperatorId =
+      opLiveProbe.ok && /^[0-9a-f-]{36}$/i.test(opLiveProbe.stdout.trim()) ? opLiveProbe.stdout.trim() : null;
+    if (liveOperatorId) {
+      for (const opVar of ["operator_principal_id", "operatorPrincipalId", "monitoring_operator_principal_id"]) {
+        if (new RegExp(`\\bvariable\\s+"${opVar}"\\s*\\{`).test(combinedTf) && !(opVar in loadedTfvars)) {
+          harnessOverrides[opVar] = liveOperatorId;
+        }
+      }
+    }
+    if (Object.keys(harnessOverrides).length > 0) {
+      const harnessVarsFile = path.join(runDir, "harness-live-overrides.tfvars.json");
+      fs.writeFileSync(harnessVarsFile, `${JSON.stringify(harnessOverrides, null, 2)}\n`, "utf8");
+      tfVarFileArgs.push(`-var-file=${harnessVarsFile}`);
     }
     tfLiveEnv = {
       ...process.env,
@@ -1558,6 +1710,7 @@ export async function runTerraformCanary({
       expectedRg: rgName,
       expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID,
       expectedTenant: APPROVED_SANDBOX_TENANT_ID,
+      tfSources,
     });
     if (!scopeCheck.ok) {
       throw new Error(`Terraform plan failed effective sandbox scope gate:\n- ${scopeCheck.errors.join("\n- ")}`);
@@ -1565,7 +1718,9 @@ export async function runTerraformCanary({
     state.steps.plan = { ok: true, totalChanges: planCheck.totalChanges, varFiles: tfVarFileArgs };
     saveRunState(stateFile, state);
 
+    state.liveDeploysUsed += 1;
     tfApplyStarted = true;
+    saveRunState(stateFile, state);
     runCmd("terraform", ["apply", "-input=false", "-auto-approve", planFile], {
       cwd: tfDir,
       env: tfLiveEnv,

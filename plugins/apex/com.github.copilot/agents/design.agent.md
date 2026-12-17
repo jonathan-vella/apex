@@ -107,12 +107,13 @@ Use the [scope gate](../../skills/apex-azure-defaults/references/workflow-gates.
 reuse valid `design_scope`; otherwise ask Diagrams only / ADRs only / Both.
 An explicit current request may supply the answer; do not ask again.
 Record `design_scope=diagrams|adrs|both` through recall and, for diagrams,
-`diagram_tool=python`. Do not ask which diagram engine to use.
+consume `assessment_run.diagram_tool` in standalone assessment mode or check `apex_health` (`companions.apexDiagrams.installed`) in delivery mode to record `diagram_tool=python` (when `apex-diagrams` is installed) or `diagram_tool=mermaid` (when `apex-diagrams` is absent). Do not ask the user which diagram engine to use.
 Checkpoint `phase_1_prereqs`.
 
 Load only the selected branch's skill:
-[apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md) for diagrams,
-[apex-azure-adr](../../skills/apex-azure-adr/SKILL.md) for ADRs.
+companion `apex-python-diagrams` (via `companions.apexDiagrams.scriptsDir` from `apex_health`) when `diagram_tool == "python"`,
+[`apex-mermaid`](../../skills/apex-mermaid/SKILL.md) when `diagram_tool == "mermaid"`,
+and [`apex-azure-adr`](../../skills/apex-azure-adr/SKILL.md) for ADRs.
 Load [apex-azure-artifacts](../../skills/apex-azure-artifacts/SKILL.md) only when writing a requested cost estimate.
 Skills provide domain methods, not new tool permissions or role transitions.
 
@@ -120,7 +121,8 @@ Skills provide domain methods, not new tool permissions or role transitions.
 
 1. Map approved resources, boundaries, dependencies and critical flows before drawing.
    Locate the source decision for every component; report absent evidence instead of inferring topology.
-   In standalone assessments, use the **AAC Multi-Subscription Existing-State** pattern (Section 5 of
+   - **When `diagram_tool == "mermaid"` (`apex-diagrams` not installed):** Use [`apex-mermaid`](../../skills/apex-mermaid/SKILL.md) to write raw Mermaid topology syntax (starting with `flowchart`, `graph`, or `architecture-beta`, with zero markdown backticks, zero secrets, and zero full 36-char GUIDs) to `assets/03-des-diagram.mmd` in standalone assessment mode (or `03-des-diagram.mmd` in delivery mode) plus embed a fenced ` ```mermaid ` diagram in the target Markdown document, validate with `python3 "$PLUGIN_ROOT/server/python/validate-assessment-diagram.py" --project-dir agent-output/<project>` in assessment mode, and checkpoint `phase_2_diagram`.
+   - **When `diagram_tool == "python"` (`apex-diagrams` installed — default when available):** In standalone assessments, use the **AAC Multi-Subscription Existing-State** pattern (Section 5 of
    `common-patterns.md`) with `zone()`, `tile()`, `flow()`, `dataflow_key()`, and `finish(..., style="aac")`:
    render every observed resource family inside its Subscription, RG and VNet/subnet `zone()` containers
    using `_meta/live-inventory.json` and `_meta/controls-evidence.json`, leaving dedicated routing corridors
@@ -135,7 +137,7 @@ Skills provide domain methods, not new tool permissions or role transitions.
    `python3 "$PLUGIN_ROOT/server/python/validate-assessment-diagram.py" --project-dir agent-output/<project>`
    (resolving `PLUGIN_ROOT` via `apex_health` `roots.pluginRoot`) instead of authoring custom per-project
    checker scripts.
-2. Select the nearest pattern in [apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md);
+2. When `diagram_tool == "python"`, select the nearest pattern in companion `apex-python-diagrams`;
    **MUST use `dlib.py`** (`tile()`, `zone()`, `flow()`, `dataflow_key()`, `finish(..., style="aac")`)
    for Azure architecture, network, DNS, identity and swimlane diagrams — **NEVER** hand-draw architecture
    diagrams with `matplotlib` `FancyBboxPatch` boxes. `dlib.py` requires **zero `pip` packages** (pure Python

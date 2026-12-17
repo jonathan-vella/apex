@@ -125,8 +125,21 @@ def bundle_contract(run: dict, graph: dict) -> str:
 def output_paths(run: dict, graph: dict, phase: str) -> list[str]:
     """Resolve the graph's bundle/source/explicit-selection contract, never file presence."""
     contract = bundle_contract(run, graph)
+    diagram_tool = run.get("diagram_tool", "python")
+    if diagram_tool not in ("python", "mermaid"):
+        raise ValueError("Unsupported assessment diagram_tool")
     node = graph["nodes"][phase]
-    result = list(node.get("produces", []))
+    by_tool = node.get("produces_by_diagram_tool")
+    if by_tool is not None:
+        if (
+            not isinstance(by_tool, dict)
+            or set(by_tool) != {"python", "mermaid"}
+            or any(not isinstance(by_tool[k], list) or not by_tool[k] for k in ("python", "mermaid"))
+        ):
+            raise ValueError("Invalid produces_by_diagram_tool contract")
+        result = list(by_tool[diagram_tool])
+    else:
+        result = list(node.get("produces", []))
     v2_when = {"bundle_contract": BUNDLE_V2, "sources": ["azure", "combined"], "selection": "action_register"}
     v3_when = {"bundle_contract": BUNDLE_V3, "sources": ["iac", "azure", "combined"], "selection": "visual_charts"}
     for group in node.get("conditional_produces", []):
@@ -196,6 +209,8 @@ def scope_projection(run: dict) -> dict:
         result.update({key: run[key] for key in ("bundle_contract", "action_register")})
     elif contract == BUNDLE_V3:
         result.update({key: run[key] for key in ("bundle_contract", "action_register", "visual_charts")})
+    if "diagram_tool" in run:
+        result["diagram_tool"] = run["diagram_tool"]
     return result
 
 
@@ -244,6 +259,7 @@ def validate_scope(request: dict, *, require_approval: bool = True) -> None:
         "expected_revision",
         "action_register",
         "visual_charts",
+        "diagram_tool",
     }
     if not isinstance(request, dict) or set(request) - allowed:
         raise ValueError("Unknown assessment request fields")
@@ -260,6 +276,8 @@ def validate_scope(request: dict, *, require_approval: bool = True) -> None:
         raise ValueError("action_register must be boolean; Azure/combined register export cannot be disabled")
     if "visual_charts" in request and type(request["visual_charts"]) is not bool:
         raise ValueError("visual_charts must be boolean")
+    if "diagram_tool" in request and request["diagram_tool"] not in ("python", "mermaid"):
+        raise ValueError("diagram_tool must be python or mermaid")
     receipt = request.get("receipt")
     pending = receipt is None or (
         isinstance(receipt, dict) and (receipt.get("approved") is None or receipt.get("approved") is False)
@@ -498,6 +516,7 @@ def validate_state(data: dict) -> None:
         "bundle_contract",
         "action_register",
         "visual_charts",
+        "diagram_tool",
         "bundle_adoption_receipt",
     }:
         raise ValueError("Invalid assessment-run-v1 fields")
@@ -508,6 +527,8 @@ def validate_state(data: dict) -> None:
     scope_check = {key: run[key] for key in ("scenario", "source", "scope", "reporting", "receipt")}
     if "workload_context" in run:
         scope_check["workload_context"] = run["workload_context"]
+    if "diagram_tool" in run:
+        scope_check["diagram_tool"] = run["diagram_tool"]
     validate_scope(scope_check)
     graph = profile()
     bundle_contract(run, graph)
@@ -609,9 +630,26 @@ def validate_register_export(directory: Path, data: dict, path: Path) -> dict:
         revisions[readback_rel] = _watch(data, readback_path)
         if revisions[readback_rel] != output_hashes["readback"]:
             raise ValueError("Action register workbook read-back bytes changed during export validation")
+    closure_path = (assets_root / "server/data/register-tool-closure.json").resolve()
+    has_packaged_closure = closure_path.is_file()
+    if has_packaged_closure:
+        _watch(data, closure_path)
+        closure_doc = json.loads(closure_path.read_text(encoding="utf-8"))
+        closure_files = closure_doc.get("files") if isinstance(closure_doc, dict) else None
+        if closure_doc.get("contract") != "register-tool-closure-v1" or not isinstance(closure_files, dict) or not closure_files:
+            raise ValueError("Invalid register-tool-closure.json contract")
+        verified_closure_hashes: dict[str, str] = {}
+        for rel_key, expected_sha in closure_files.items():
+            dep_path = _resolve_register_tool_path(assets_root, rel_key)
+            actual_sha = _watch(data, dep_path)
+            if actual_sha != expected_sha:
+                raise ValueError(f"Action register packaged closure tampered: {rel_key}")
+            verified_closure_hashes[rel_key] = actual_sha
+
     compat_path = resolve_plugin_asset("tools/registry/register-tool-compatibility.json", root)
     compat_snapshots: list[dict] = []
     if compat_path.is_file():
+        _watch(data, compat_path)
         compat_doc = json.loads(compat_path.read_text(encoding="utf-8"))
         if compat_doc.get("contract") == "register-tool-compatibility-v1":
             compat_snapshots = [
@@ -619,13 +657,38 @@ def validate_register_export(directory: Path, data: dict, path: Path) -> dict:
                 for entry in compat_doc.get("compatible_tool_snapshots", [])
                 if isinstance(entry, dict) and isinstance(entry.get("tool_hashes"), dict)
             ]
+
+    if receipt["tool_hashes"] in compat_snapshots:
+        if not has_packaged_closure:
+            # Repo mode: also watch current repo tool files so live edits during validation are caught.
+            for relative in TOOL_WATCH_REPO_FILES:
+                dep = resolve_plugin_asset(relative, root)
+                if dep.is_file():
+                    _watch(data, dep)
+        return revisions
+
     current_tool_hashes: dict[str, str] = {}
     for relative in receipt["tool_hashes"]:
         source = _resolve_register_tool_path(assets_root, relative)
         current_tool_hashes[relative] = _watch(data, source)
-    if receipt["tool_hashes"] != current_tool_hashes and receipt["tool_hashes"] not in compat_snapshots:
+    if receipt["tool_hashes"] != current_tool_hashes:
         raise ValueError("Action register validator bytes changed during export validation")
     return revisions
+
+
+TOOL_WATCH_REPO_FILES = (
+    "tools/scripts/assessment-action-register.mjs",
+    "tools/scripts/render-assessment-action-register.py",
+    "tools/scripts/assessment-cost.mjs",
+    "tools/scripts/cost-estimate.mjs",
+    "tools/scripts/_lib/ajv-validator.mjs",
+    "tools/scripts/_lib/json.mjs",
+    "tools/scripts/_lib/project-paths.mjs",
+    "tools/scripts/_lib/pricing-evidence.mjs",
+    "tools/schemas/assessment-action-register.schema.json",
+    "tools/schemas/assessment-cost.schema.json",
+    "tools/schemas/cost-estimate.schema.json",
+)
 
 
 def _resolve_register_tool_path(assets_root: Path, relative: str) -> Path:
@@ -636,12 +699,14 @@ def _resolve_register_tool_path(assets_root: Path, relative: str) -> Path:
         or Path(relative).is_absolute()
     ):
         raise ValueError("Action register validator dependency escapes tool scope")
-    # Packaged plugin layout: server/scripts, server/python, and server/schemas (via ../schemas/*).
+    # Packaged plugin layout: server/{scripts,chunks,python,schemas} (and legacy ../schemas/*).
     server_root = (assets_root / "server").resolve()
     if server_root.is_dir():
         packaged_candidates: list[Path] = []
+        if relative.startswith(("scripts/", "chunks/", "python/", "schemas/")):
+            packaged_candidates.append(server_root / relative)
         if relative.endswith(".py"):
-            packaged_candidates.append(server_root / "python" / relative)
+            packaged_candidates.append(server_root / "python" / Path(relative).name)
         packaged_candidates.append(server_root / "scripts" / relative)
         for cand in packaged_candidates:
             resolved = cand.resolve()
@@ -697,6 +762,24 @@ def check_outputs(project: str, data: dict, phase: str, graph: dict) -> dict:
             svg = ET.fromstring(path.read_text(encoding="utf-8"))
             if svg.tag != "{http://www.w3.org/2000/svg}svg" or not list(svg):
                 raise ValueError("Assessment SVG must be a nonempty SVG document")
+        if path.suffix == ".mmd":
+            mmd_text = path.read_text(encoding="utf-8")
+            if "```" in mmd_text:
+                raise ValueError("Assessment Mermaid (.mmd) must contain raw Mermaid syntax without markdown fences")
+            stripped_lines = [
+                ln.strip()
+                for ln in mmd_text.splitlines()
+                if ln.strip() and not ln.strip().startswith("%%")
+            ]
+            if not stripped_lines or not re.match(
+                r"^(?:flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|C4\w+|architecture(?:-beta)?)\b",
+                stripped_lines[0],
+            ):
+                raise ValueError("Assessment Mermaid (.mmd) missing valid diagram header")
+            if re.search(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", mmd_text):
+                raise ValueError("Assessment Mermaid (.mmd) exposes full 36-char GUID")
+            if re.search(r"(?i)(?:bearer\s+[A-Za-z0-9._~+/-]+=*|sig=[A-Za-z0-9%/+=]+|password\s*=\s*\S+|accountkey\s*=\s*\S+)", mmd_text):
+                raise ValueError("Assessment Mermaid (.mmd) contains secret-like text")
     return revisions
 
 
@@ -1202,6 +1285,7 @@ def mutate(
             if version in ("3.2", "3.3")
             else False,
             **({"visual_charts": True} if selected_contract == BUNDLE_V3 else {}),
+            **({"diagram_tool": request["diagram_tool"]} if "diagram_tool" in request else {}),
             **{key: request[key] for key in ("scenario", "source", "scope", "reporting")},
             **({"workload_context": deepcopy(request["workload_context"])} if "workload_context" in request else {}),
             "receipt": request.get("receipt"),
@@ -1237,6 +1321,7 @@ def mutate(
             "historical_cycles": history,
             "bundle_contract": run["bundle_contract"],
             "action_register": run["action_register"],
+            "diagram_tool": run.get("diagram_tool", "python"),
             "required_outputs": outputs,
         }
     if not enabled(data):

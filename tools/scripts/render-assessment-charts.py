@@ -17,12 +17,16 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
+_HERE = Path(__file__).resolve().parent
 _SCRIPT_CANDIDATES = (
+    _HERE,
     ROOT / "skills/apex-python-diagrams/scripts",
+    ROOT / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    ROOT.parent / "apex-diagrams/skills/apex-python-diagrams/scripts",
     ROOT / "plugins/apex/skills/apex-python-diagrams/scripts",
     ROOT / ".github/skills/apex-python-diagrams/scripts",
 )
-SCRIPTS_DIR = next((p for p in _SCRIPT_CANDIDATES if p.is_dir()), _SCRIPT_CANDIDATES[0])
+SCRIPTS_DIR = next((p for p in _SCRIPT_CANDIDATES if (p / "diagram_io.py").is_file()), _SCRIPT_CANDIDATES[0])
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 

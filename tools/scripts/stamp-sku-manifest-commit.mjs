@@ -26,6 +26,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 
 function tryGit(cmd) {
   try {
@@ -83,4 +84,10 @@ function main() {
   }
 }
 
-main();
+if (isDirectCliInvocation("stamp-sku-manifest-commit.mjs", import.meta.url)) {
+  if (process.argv.includes("--help") || process.argv.includes("-h")) {
+    console.log("Usage: node stamp-sku-manifest-commit.mjs");
+  } else {
+    main();
+  }
+}

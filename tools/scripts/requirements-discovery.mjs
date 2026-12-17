@@ -717,7 +717,9 @@ export function runDiscovery(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "requirements-discovery.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
+
+if (isDirectCliInvocation("requirements-discovery.mjs", import.meta.url)) {
   try {
     process.exitCode = runDiscovery();
   } catch (error) {

@@ -537,7 +537,7 @@ test("built release candidate executes full brownfield lifecycle & three-store i
         data: {
           input: {
             toolCallId: "call_real_native_123",
-            toolName: "apex-azure-mcp-pricing",
+            toolName: "azure-pricing",
             toolArgs: {
               command: "pricing_get",
               parameters: {
@@ -648,10 +648,18 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.equal(netPreflight.ok, true, JSON.stringify(netPreflight.unresolved_items));
 
   // Regression: validateEstimate honors explicit billing_region (e.g. uksouth Private Link catalog for swedencentral deployment)
-  const costEstimateSrc = fs.readFileSync(path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"), "utf8");
+  const serverChunksDir = path.join(BUILT_CORE, "server", "chunks");
+  const chunkText = fs.existsSync(serverChunksDir)
+    ? fs
+        .readdirSync(serverChunksDir)
+        .filter((f) => f.endsWith(".mjs"))
+        .map((f) => fs.readFileSync(path.join(serverChunksDir, f), "utf8"))
+        .join("\n")
+    : "";
+  const costEstimateSrc = `${fs.readFileSync(path.join(BUILT_CORE, "server", "scripts", "cost-estimate.mjs"), "utf8")}\n${chunkText}`;
   assert.ok(
-    costEstimateSrc.includes('first.armRegionName !== (input.billing_region ?? input.region)'),
-    "Built cost-estimate.mjs must allow explicit input.billing_region during publication validation",
+    costEstimateSrc.includes("first.armRegionName !== (input.billing_region ?? input.region)"),
+    "Built cost-estimate.mjs + shared chunks must allow explicit input.billing_region during publication validation",
   );
 
   // Regression: apex_cost(capture_response) dereferences Copilot host temp offload files, allows temp responsePath, and recovers failed offload-notice captures
@@ -931,8 +939,16 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   }
 
   // Regression: built record-review & apex-mcp resolve discover.py from APEX_PLUGIN_ROOT (not workspace .github/skills)
-  const builtRecorder = fs.readFileSync(path.join(BUILT_CORE, "server", "scripts", "record-review.mjs"), "utf8");
-  assert.ok(builtRecorder.includes("resolveDiscoverScript"), "Bundled record-review.mjs must resolve discover.py via resolveDiscoverScript");
+  const builtRecorderChunksDir = path.join(BUILT_CORE, "server", "chunks");
+  const builtRecorderChunks = fs.existsSync(builtRecorderChunksDir)
+    ? fs
+        .readdirSync(builtRecorderChunksDir)
+        .filter((f) => f.endsWith(".mjs"))
+        .map((f) => fs.readFileSync(path.join(builtRecorderChunksDir, f), "utf8"))
+        .join("\n")
+    : "";
+  const builtRecorder = `${fs.readFileSync(path.join(BUILT_CORE, "server", "scripts", "record-review.mjs"), "utf8")}\n${builtRecorderChunks}`;
+  assert.ok(builtRecorder.includes("resolveDiscoverScript"), "Bundled record-review.mjs + chunks must resolve discover.py via resolveDiscoverScript");
   const builtPractical = fs.readFileSync(path.join(BUILT_CORE, "server", "python", "apex_recall", "practical.py"), "utf8");
   assert.ok(builtPractical.includes("is_private_store"), "Bundled practical.py must not mutate private-store 04-governance-constraints.json");
 
@@ -1291,7 +1307,8 @@ test("built release candidate executes full brownfield lifecycle & three-store i
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {
   const mcp = JSON.parse(fs.readFileSync(path.join(BUILT_CORE, "mcp.json"), "utf8"));
   const serverNames = Object.keys(mcp.mcpServers).sort();
-  assert.deepEqual(serverNames, ["apex-azure-mcp", "apex-mcp"]);
+  assert.deepEqual(serverNames, ["apex-mcp"]);
+  assert.equal("apex-azure-mcp" in mcp.mcpServers, false);
   assert.equal("azure" in mcp.mcpServers, false);
   assert.equal("azure-mcp" in mcp.mcpServers, false);
 

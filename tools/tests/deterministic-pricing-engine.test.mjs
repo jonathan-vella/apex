@@ -1466,3 +1466,247 @@ test("confirmed-zero egress skips Bandwidth ambiguity, StorageV2 resolves to Blo
   );
 });
 
+test("validateEstimate allows Step 3.5/4/7 non-billing manifest revisions while still rejecting billing-input drift", async (t) => {
+  const { dir, cacheDir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const { validateEstimate } = await import("../scripts/cost-estimate.mjs");
+
+  const manifestRel = "agent-output/fulcrum/contracts/sku-manifest.json";
+  const manifestAbs = path.join(dir, manifestRel);
+  const baseManifest = {
+    schema_version: "sku-manifest-v1",
+    project: "fulcrum",
+    default_region: "swedencentral",
+    created_at: "2026-12-16T19:00:00Z",
+    updated_at: "2026-12-16T19:00:00Z",
+    current_revision: 2,
+    environments: ["dev"],
+    revisions: [
+      { rev: 1, created_at: "2026-12-16T19:00:00Z", agent: "Requirements", step: "1", summary: "Initial pins" },
+      { rev: 2, created_at: "2026-12-16T19:10:00Z", agent: "Architect", step: "2", summary: "Reviewed SKUs" },
+    ],
+    services: [
+      {
+        id: "app-plan",
+        service: "App Service Plan",
+        size: "P0v3",
+        source: "user-pin",
+        source_step: "1",
+        last_modified_rev: 2,
+        iac_logical_names: { bicep: "appPlan", terraform: "azurerm_service_plan.app" },
+        capacity: { mode: "fixed", default: 1 },
+        zonal: false,
+        regions: ["swedencentral"],
+        sla_target: "99.95%",
+        commitment: { type: "on-demand" },
+      },
+    ],
+  };
+  fs.writeFileSync(manifestAbs, `${JSON.stringify(baseManifest, null, 2)}\n`, "utf8");
+
+  const reqPath = path.join(metaDir, "manifest-cost-req.json");
+  const outRel = "agent-output/fulcrum/contracts/02-cost-estimate.json";
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      manifest_path: manifestRel,
+      manifest_usage: {
+        "app-plan": [{ dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" }],
+      },
+      output_path: outRel,
+    }),
+    "utf8",
+  );
+
+  const cat = await fetchCatalogForRequest({
+    requestPath: reqPath,
+    cacheDir,
+    fetcher: makeMockFetcher(fulcrumCatalogItems()),
+    cwd: dir,
+  });
+  assert.equal(cat.ok, true, JSON.stringify(cat));
+  const selections = cat.needs_selection.map((ns) => ({
+    request_line_sha256: ns.request_line_sha256,
+    dimension: ns.dimension,
+    meter_id: "m-asp-linux",
+  }));
+  const pub = buildAndPublishEstimate({ requestPath: reqPath, selections, cwd: dir });
+  assert.equal(pub.estimate.status, "COMPLETE");
+
+  // 1. Append Step 3.5 / Step 4 revision, allowlist snapshot, iac_logical_names, and notes -> MUST PASS
+  const step4Manifest = structuredClone(JSON.parse(fs.readFileSync(manifestAbs, "utf8")));
+  step4Manifest.updated_at = "2026-12-16T20:00:00Z";
+  step4Manifest.current_revision = 3;
+  step4Manifest.revisions.push({
+    rev: 3,
+    created_at: "2026-12-16T20:00:00Z",
+    agent: "IaC Planner",
+    step: "4",
+    summary: "Locked Terraform module addresses",
+  });
+  step4Manifest.sku_allowlist_snapshot = {
+    discovered_at: "2026-12-16T19:45:00Z",
+    source: "04-governance-constraints.json",
+    allowed_skus: {},
+  };
+  step4Manifest.services[0].iac_logical_names.terraform = "azurerm_service_plan.main";
+  step4Manifest.services[0].last_modified_rev = 3;
+  step4Manifest.services[0].notes = "Step 4 logical name bound";
+  fs.writeFileSync(manifestAbs, `${JSON.stringify(step4Manifest, null, 2)}\n`, "utf8");
+
+  const estDoc = JSON.parse(fs.readFileSync(path.join(contractsDir, "02-cost-estimate.json"), "utf8"));
+  const okVal = validateEstimate(estDoc, { cwd: dir, requestPath: reqPath });
+  assert.equal(okVal.ok, true, `Expected Step 4 manifest revision append to pass: ${JSON.stringify(okVal.errors)}`);
+
+  // 2. Mutating an actual billing input (size P0v3 -> P1v3) -> MUST FAIL CLOSED
+  const driftedManifest = structuredClone(step4Manifest);
+  driftedManifest.services[0].size = "P1v3";
+  fs.writeFileSync(manifestAbs, `${JSON.stringify(driftedManifest, null, 2)}\n`, "utf8");
+  const badVal = validateEstimate(estDoc, { cwd: dir, requestPath: reqPath });
+  assert.equal(badVal.ok, false);
+  assert.ok(
+    badVal.errors.some((e) => /Original manifest billing inputs changed after preflight/i.test(e)),
+    JSON.stringify(badVal.errors),
+  );
+});
+
+test("Stage 2 regressions: timeout retries without Query-already-issued, Log Analytics retention_days<=31, PE aggregate hours guard, subscription:null, and Medium confidence", async (t) => {
+  const { dir, cacheDir, metaDir } = makeTempWorkspace(t);
+  const { validateCostRequest } = await import("../scripts/cost-estimate.mjs");
+
+  // 1. Mixed single-object { hours: 730, ingress_gb: 1, scope: 'aggregate' } with quantity=2 fails preflight cleanly
+  const badPe = validateCostRequest(
+    {
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-pe-bad.json",
+      resource_list: [
+        {
+          name: "dev-two-private-endpoints",
+          service_name: "Private Endpoint",
+          sku: "Standard",
+          region: "swedencentral",
+          billing_region: "Global",
+          quantity: 2,
+          usage: { hours: 730, ingress_gb: 1, egress_gb: 1, scope: "aggregate" },
+        },
+      ],
+    },
+    { cwd: dir },
+  );
+  assert.equal(badPe.ok, false);
+  assert.ok(badPe.unresolved_items.some((m) => /1 instance-month instead of 1460 aggregate hours/i.test(m)));
+
+  // 2. Log Analytics retention_days > 31 fails preflight with actionable guidance
+  const badLa = validateCostRequest(
+    {
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-la-bad.json",
+      resource_list: [
+        {
+          name: "la",
+          service_name: "Log Analytics",
+          sku: "PerGB2018",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { ingested_gb: 1, retention_days: 90, scope: "aggregate" },
+        },
+      ],
+    },
+    { cwd: dir },
+  );
+  assert.equal(badLa.ok, false);
+  assert.ok(badLa.unresolved_items.some((m) => /beyond 31 included days/i.test(m)));
+
+  // 3. Transient timeout on fetch_catalog retries cleanly (both in-call and across second fetch_catalog invocation)
+  // without 'Query already issued', handles Log Analytics retention_days: 30, preserves subscription: null, and emits Medium confidence
+  const reqPath = path.join(metaDir, "stage2-reg.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-stage2.json",
+      resource_list: [
+        {
+          name: "la",
+          service_name: "Log Analytics",
+          sku: "PerGB2018",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { ingested_gb: 1, retention_days: 30, scope: "aggregate" },
+        },
+        {
+          name: "pe",
+          service_name: "Private Link",
+          sku: "Standard",
+          region: "swedencentral",
+          billing_region: "Global",
+          quantity: 2,
+          subscription: "sub-hub",
+          usage: [
+            { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+            { dimension: "ingress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+            { dimension: "egress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+
+  // First call: exhaust all 5 attempts with non-retryable fetch failure so ledger has error state on cat-...-p0,
+  // then second call succeeds without throwing 'Query already issued'!
+  let mode = "hard_fail_once";
+  let callCount = 0;
+  const mockItems = [
+    ...fulcrumCatalogItems(),
+    makeItem({
+      serviceName: "Virtual Network",
+      armRegionName: "Global",
+      productName: "Virtual Network Private Link",
+      skuName: "Standard",
+      meterId: "m-pe-egress",
+      meterName: "Standard Data Processed - Egress",
+      unitOfMeasure: "1 GB",
+      retailPrice: 0.01,
+    }),
+  ];
+  const customFetcher = async (url) => {
+    callCount += 1;
+    if (mode === "hard_fail_once") {
+      throw new Error("Upstream gateway reset");
+    }
+    if (mode === "transient_timeout_once" && callCount === 1) {
+      const err = new Error("The operation was aborted due to timeout");
+      err.name = "TimeoutError";
+      throw err;
+    }
+    return makeMockFetcher(mockItems)(url);
+  };
+
+  const firstCat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, bypassCache: true, fetcher: customFetcher, cwd: dir });
+  assert.equal(firstCat.ok, false);
+
+  mode = "transient_timeout_once";
+  callCount = 0;
+  const secondCat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, bypassCache: true, fetcher: customFetcher, cwd: dir });
+  assert.equal(secondCat.ok, true, JSON.stringify(secondCat));
+  assert.equal(secondCat.unresolved.length, 0);
+
+  const pub = buildAndPublishEstimate({ requestPath: reqPath, cwd: dir });
+  assert.equal(pub.estimate.status, "COMPLETE");
+  assert.equal(pub.estimate.confidence, "Medium");
+  const laOut = pub.estimate.resources.find((r) => r.name === "la");
+  const peOut = pub.estimate.resources.find((r) => r.name === "pe");
+  assert.equal(laOut.subscription, null);
+  assert.equal(peOut.subscription, "sub-hub");
+});
+
+

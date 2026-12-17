@@ -23,6 +23,7 @@
  */
 
 import path from "node:path";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { globSync } from "node:fs";
@@ -168,11 +169,6 @@ function main() {
   r.exitOnError("Environment manifest validation passed");
 }
 
-if (
-  !globalThis.__APEX_MCP_BUNDLED__ &&
-  process.argv[1] &&
-  path.basename(process.argv[1]) === "validate-environment-manifest.mjs" &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isDirectCliInvocation("validate-environment-manifest.mjs", import.meta.url)) {
   main();
 }

@@ -31,9 +31,7 @@ Register-capable runs also use
 `templates/04-assessment-action-register.template.md`: one validated source generates Excel and Markdown.
 The register is nonbinding financial-impact reporting, not an implementation gate.
 
-For ad hoc RFI, RFP, and BAFO pursuit packages authored with
-`$PLUGIN_ROOT/skills/apex-rfi-rfp/SKILL.md`, follow
-[`references/pursuit-advisory-packages.md`](references/pursuit-advisory-packages.md): keep the exact
+For ad hoc RFI, RFP, and BAFO pursuit packages authored with the companion `apex-rfi-rfp` plugin (`/apex-rfi-rfp`): keep the exact
 `PROJECT-README` H2 sequence in `README.md`, declare non-delivery workflow status, and avoid reserved
 delivery-step filenames so artifact and challenger validators remain clean without synthetic sidecars.
 
@@ -173,4 +171,6 @@ When generating a Step N artifact, read the corresponding template:
 | `references/sku-manifest-details.md`     | SKU manifest coverage, projection, TTL and sync tooling |
 | `references/rules/azure-artifacts.instructions.md` | Mandatory artifact H2 compliance, styling, and revision rules |
 | `references/rules/sku-manifest.instructions.md`    | Mandatory SKU manifest authoring and Step 6 escalation rules |
-| `references/pursuit-advisory-packages.md` | Coexistence rules for RFI/RFP/BAFO packages in `agent-output/` |
+| `references/sku-availability.md`                   | Regional and zonal SKU availability check contract |
+| `references/assessment-cost-contract.md`           | Standalone WAF assessment cost evidence & offline helper contract |
+| `references/assessment-action-register.md`         | Standalone WAF assessment Action Register source, Excel & Markdown rules |

@@ -6,12 +6,6 @@
       "command": "node",
       "args": ["${PLUGIN_ROOT}/server/dist/index.mjs"],
       "cwd": "${PLUGIN_ROOT}"
-    },
-    "apex-azure-mcp": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["${PLUGIN_ROOT}/server/dist/launch-azure-mcp.mjs"],
-      "cwd": "${PLUGIN_ROOT}"
     }
   }
 }

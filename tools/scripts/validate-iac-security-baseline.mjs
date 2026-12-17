@@ -13,6 +13,8 @@
  */
 
 import fs from "node:fs";
+import { load as loadYaml } from "js-yaml";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -145,7 +147,7 @@ function walkFiles(dir, ext) {
     if (entry.name === ".terraform" || entry.name === "node_modules" || entry.name === ".git") continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) results.push(...walkFiles(full, ext));
-    else if (entry.isFile() && entry.name.endsWith(ext)) results.push(full);
+    else if (entry.isFile() && (ext.startsWith(".") ? entry.name.endsWith(ext) : entry.name === ext)) results.push(full);
   }
   return results;
 }
@@ -234,6 +236,338 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
       }
       if (!seen.has(lower)) seen.set(lower, key);
     }
+
+    // Azure ARM rejects NSG security rules with access='Allow' targeting platform service tags
+    // AzurePlatformDNS, AzurePlatformIMDS, or AzurePlatformLKM (400 SecurityRuleInvalidAccessType; only Deny is allowed).
+    // Lex comments, multiline '''...''' strings, Bicep '${...}' interpolations, and Terraform <<EOF heredocs,
+    // preserving exact line counts while masking non-keyword string interiors so braces/prose in descriptions never false-trigger.
+    const KEEP_LITERALS = new Set(["allow", "deny", "azureplatformdns", "azureplatformimds", "azureplatformlkm"]);
+    const lexIacForRuleScan = (src) => {
+      let out = "";
+      let idx = 0;
+      const stack = []; // { kind: "bicep_str" | "bicep_interp" | "tf_str" }
+      while (idx < src.length) {
+        const top = stack[stack.length - 1] ?? null;
+        const ch = src[idx];
+        const next = src[idx + 1];
+
+        if (!top || top.kind === "bicep_interp") {
+          // Bicep multiline '''...''' string
+          if (ch === "'" && next === "'" && src[idx + 2] === "'") {
+            out += "   ";
+            idx += 3;
+            while (idx < src.length && !(src[idx] === "'" && src[idx + 1] === "'" && src[idx + 2] === "'")) {
+              out += src[idx] === "\n" || src[idx] === "\r" ? src[idx] : " ";
+              idx += 1;
+            }
+            if (idx < src.length) {
+              out += "   ";
+              idx += 3;
+            }
+            continue;
+          }
+          // Block comment /* ... */
+          if (ch === "/" && next === "*") {
+            out += "  ";
+            idx += 2;
+            while (idx < src.length && !(src[idx] === "*" && src[idx + 1] === "/")) {
+              out += src[idx] === "\n" || src[idx] === "\r" ? src[idx] : " ";
+              idx += 1;
+            }
+            if (idx < src.length) {
+              out += "  ";
+              idx += 2;
+            }
+            continue;
+          }
+          // Line comment // or #
+          if ((ch === "/" && next === "/") || ch === "#") {
+            while (idx < src.length && src[idx] !== "\n" && src[idx] !== "\r") {
+              out += " ";
+              idx += 1;
+            }
+            continue;
+          }
+          // Terraform heredoc <<EOF or <<-EOF
+          if (ch === "<" && next === "<") {
+            const hdMatch = src.slice(idx).match(/^<<-?([A-Za-z_][A-Za-z0-9_]*)\r?\n/);
+            if (hdMatch) {
+              const ident = hdMatch[1];
+              for (let c = 0; c < hdMatch[0].length; c += 1) {
+                out += hdMatch[0][c] === "\n" || hdMatch[0][c] === "\r" ? hdMatch[0][c] : " ";
+              }
+              idx += hdMatch[0].length;
+              const endRe = new RegExp(`^[ \\t]*${ident}[ \\t]*(?:\\r?\\n|$)`, "m");
+              const rest = src.slice(idx);
+              const endMatch = endRe.exec(rest);
+              const consumeLen = endMatch ? endMatch.index + endMatch[0].length : rest.length;
+              for (let c = 0; c < consumeLen; c += 1) {
+                const hc = rest[c];
+                out += hc === "\n" || hc === "\r" ? hc : " ";
+              }
+              idx += consumeLen;
+              continue;
+            }
+          }
+          // Track nested braces inside Bicep ${...} interpolation
+          if (top?.kind === "bicep_interp") {
+            if (ch === "{") {
+              top.braceDepth += 1;
+              out += " ";
+              idx += 1;
+              continue;
+            }
+            if (ch === "}") {
+              if (top.braceDepth === 0) {
+                stack.pop();
+                out += " ";
+                idx += 1;
+                continue;
+              }
+              top.braceDepth -= 1;
+              out += " ";
+              idx += 1;
+              continue;
+            }
+          }
+          // Single-quoted (Bicep) or double-quoted (Terraform) string literal
+          if (ch === "'" || ch === '"') {
+            // Check if this is a simple uninterpolated single-line literal first
+            let scan = idx + 1;
+            let simple = true;
+            let rawInner = "";
+            while (scan < src.length && src[scan] !== ch) {
+              if (src[scan] === "\n" || src[scan] === "\r") {
+                simple = false;
+                break;
+              }
+              if (src[scan] === "\\" && scan + 1 < src.length) {
+                simple = false;
+                break;
+              }
+              if (src[scan] === "$" && src[scan + 1] === "{") {
+                simple = false;
+                break;
+              }
+              rawInner += src[scan];
+              scan += 1;
+            }
+            if (simple && scan < src.length && src[scan] === ch) {
+              if (!top && KEEP_LITERALS.has(rawInner.toLowerCase())) {
+                out += ch + rawInner + ch;
+              } else {
+                out += ch + " ".repeat(rawInner.length) + ch;
+              }
+              idx = scan + 1;
+              continue;
+            }
+            stack.push({ kind: ch === "'" ? "bicep_str" : "tf_str", quote: ch });
+            out += top ? " " : ch;
+            idx += 1;
+            continue;
+          }
+          out += top ? (ch === "\n" || ch === "\r" ? ch : " ") : ch;
+          idx += 1;
+          continue;
+        }
+
+        // Inside complex string literal (with escapes or ${...} interpolation)
+        if (ch === "\\" && idx + 1 < src.length) {
+          out += "  ";
+          idx += 2;
+          continue;
+        }
+        if (ch === "$" && next === "{") {
+          stack.push({ kind: "bicep_interp", braceDepth: 0 });
+          out += "  ";
+          idx += 2;
+          continue;
+        }
+        if (ch === top.quote) {
+          stack.pop();
+          out += stack.length === 0 ? ch : " ";
+          idx += 1;
+          continue;
+        }
+        out += ch === "\n" || ch === "\r" ? ch : " ";
+        idx += 1;
+      }
+      return out;
+    };
+
+    const strippedContent = lexIacForRuleScan(content);
+    const findRuleBlock = (text, pos) => {
+      let searchStart = pos;
+      while (searchStart >= 0) {
+        let depth = 0;
+        let openIdx = -1;
+        for (let k = searchStart; k >= 0; k -= 1) {
+          if (text[k] === "}") depth += 1;
+          else if (text[k] === "{") {
+            if (depth === 0) {
+              openIdx = k;
+              break;
+            }
+            depth -= 1;
+          }
+        }
+        if (openIdx === -1) return null;
+        depth = 1;
+        let closeIdx = -1;
+        for (let m = openIdx + 1; m < text.length; m += 1) {
+          if (text[m] === "{") depth += 1;
+          else if (text[m] === "}") {
+            depth -= 1;
+            if (depth === 0) {
+              closeIdx = m;
+              break;
+            }
+          }
+        }
+        if (closeIdx === -1) return null;
+        const block = text.slice(openIdx, closeIdx + 1);
+        if (/\baccess\s*[:=]\s*['"](?:Allow|Deny)['"]/i.test(block)) return block;
+        searchStart = openIdx - 1;
+      }
+      return null;
+    };
+    // Collect top-level / local identifier bindings whose value is a platform deny-only service tag
+    // (e.g., Bicep `var tag = 'AzurePlatformIMDS'`, `param tag string = 'AzurePlatformIMDS'`, or Terraform `locals { tag = "AzurePlatformIMDS" }`),
+    // so valid Deny rules referencing a variable/local pass while Allow rules referencing that variable/local still fail closed.
+    const platformTagRe = /['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gi;
+    const boundPlatformIdents = new Map();
+    for (const bMatch of strippedContent.matchAll(
+      /(?:^|[\n{,;])[ \t]*(?:(?:var|param)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+[A-Za-z_][A-Za-z0-9_]*)*|([A-Za-z_][A-Za-z0-9_]*))\s*=\s*['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gi,
+    )) {
+      const ident = bMatch[1] || bMatch[2];
+      const tag = bMatch[3];
+      if (
+        ident &&
+        !/^(?:destinationAddressPrefix|destination_address_prefix|sourceAddressPrefix|source_address_prefix)$/i.test(ident)
+      ) {
+        boundPlatformIdents.set(ident, tag);
+      }
+    }
+    for (const tfVarMatch of strippedContent.matchAll(
+      /\bvariable\s+['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?\s*\{[^{}]*?\bdefault\s*=\s*['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"][^{}]*?\}/gis,
+    )) {
+      boundPlatformIdents.set(tfVarMatch[1], tfVarMatch[2]);
+    }
+    for (const mapMatch of strippedContent.matchAll(
+      /(?:^|[\n{])[ \t]*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*?['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gis,
+    )) {
+      boundPlatformIdents.set(mapMatch[1], mapMatch[2]);
+    }
+
+    // 1. Direct literals inside security-rule blocks must resolve to an enclosing explicit Deny-only rule block
+    for (const match of strippedContent.matchAll(platformTagRe)) {
+      const tagName = match[1];
+      const matchIdx = match.index ?? 0;
+      const lineNum = strippedContent.slice(0, matchIdx).split(/\r?\n/).length;
+      const ruleBlock = findRuleBlock(strippedContent, matchIdx);
+      if (ruleBlock) {
+        const isDenyOnly =
+          /\baccess\s*[:=]\s*['"]Deny['"]/i.test(ruleBlock) && !/\baccess\s*[:=]\s*['"]Allow['"]/i.test(ruleBlock);
+        if (!isDenyOnly) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            message: `Azure service tag '${tagName}' only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
+          });
+        }
+      } else {
+        // Check if this literal is inside an NSG security_rule / securityRules element that omitted access='Deny'
+        const beforeSlice = strippedContent.slice(Math.max(0, matchIdx - 250), matchIdx);
+        if (/\b(?:destinationAddressPrefix|destination_address_prefix|destinationAddressPrefixes|destination_address_prefixes)\s*[:=]\s*\[?\s*$/i.test(beforeSlice)) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            message: `Azure service tag '${tagName}' only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
+          });
+        }
+      }
+    }
+
+    // 2. Variable / param / local indirection: inspect every Allow rule block for references to bound platform-tag identifiers
+    if (boundPlatformIdents.size > 0) {
+      for (const allowMatch of strippedContent.matchAll(/\baccess\s*[:=]\s*['"]Allow['"]/gi)) {
+        const allowIdx = allowMatch.index ?? 0;
+        const allowBlock = findRuleBlock(strippedContent, allowIdx);
+        if (!allowBlock) continue;
+        const lineNum = strippedContent.slice(0, allowIdx).split(/\r?\n/).length;
+        for (const [ident, tagName] of boundPlatformIdents.entries()) {
+          const escapedIdent = ident.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const identRe = new RegExp(`\\b(?:var\\.|local\\.)?${escapedIdent}\\b`);
+          if (identRe.test(allowBlock)) {
+            violations.push({
+              file: relPath,
+              line: lineNum,
+              message: `Azure service tag '${tagName}' (via '${ident}') only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  function scanAzureYaml(yamlPath) {
+    if (!fs.existsSync(yamlPath) || !fs.statSync(yamlPath).isFile()) return;
+    const relPath = path.relative(workspaceRoot, yamlPath).split(path.sep).join("/");
+    scannedFiles.push(relPath);
+    let doc;
+    try {
+      const raw = fs.readFileSync(yamlPath, "utf-8").replace(/^\uFEFF/, "");
+      doc = loadYaml(raw);
+    } catch (err) {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: `Invalid YAML in co-located azure.yaml: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      return;
+    }
+    const infraObj = doc && typeof doc === "object" && doc.infra && typeof doc.infra === "object" ? doc.infra : null;
+    const rawInfraPath = typeof infraObj?.path === "string" ? infraObj.path.trim() : "";
+    if (!rawInfraPath) {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: "Co-located azure.yaml MUST declare 'infra.path: .' (apex-iac-common/references/rules/azure-yaml.instructions.md)",
+      });
+      return;
+    }
+    if (rawInfraPath !== "." && rawInfraPath !== "./") {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: `Co-located azure.yaml has invalid infra.path '${rawInfraPath}' — MUST be '.' (never '..', absolute paths, or subdirectories)`,
+      });
+    }
+    const rawProvider = typeof infraObj?.provider === "string" ? infraObj.provider.trim().toLowerCase() : "";
+    const expectedProvider = relPath.startsWith("infra/bicep/")
+      ? "bicep"
+      : relPath.startsWith("infra/terraform/")
+        ? "terraform"
+        : "";
+    if (expectedProvider && rawProvider && rawProvider !== expectedProvider) {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: `Co-located azure.yaml declares infra.provider '${rawProvider}' under '${expectedProvider}' directory — must match '${expectedProvider}'`,
+      });
+    }
+  }
+
+  for (const rootYaml of ["azure.yaml", "azure.yml"]) {
+    const rootYamlPath = path.join(workspaceRoot, rootYaml);
+    if (fs.existsSync(rootYamlPath) && fs.statSync(rootYamlPath).isFile()) {
+      violations.push({
+        file: rootYaml,
+        line: null,
+        message:
+          "Repo-root azure.yaml is prohibited — co-locate each manifest at 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .' (apex-iac-common/references/rules/azure-yaml.instructions.md)",
+      });
+    }
   }
 
   if (projectDir) {
@@ -241,6 +575,8 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
     if (!fs.existsSync(targetDir)) {
       violations.push({ file: projectDir, line: null, message: `Target directory not found: ${projectDir}` });
     } else {
+      for (const f of walkFiles(targetDir, "azure.yaml")) scanAzureYaml(f);
+      for (const f of walkFiles(targetDir, "azure.yml")) scanAzureYaml(f);
       for (const f of walkFiles(targetDir, ".bicepparam")) scanFile(f, BICEPPARAM_VIOLATIONS, []);
       for (const f of walkFiles(targetDir, ".bicep")) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
       for (const f of walkFiles(targetDir, ".tf")) scanFile(f, TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
@@ -255,6 +591,10 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
           scanFile(path.join(infraDir, entry.name), TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
       }
     }
+    for (const f of walkFiles(path.join(infraDir, "bicep"), "azure.yaml")) scanAzureYaml(f);
+    for (const f of walkFiles(path.join(infraDir, "bicep"), "azure.yml")) scanAzureYaml(f);
+    for (const f of walkFiles(path.join(infraDir, "terraform"), "azure.yaml")) scanAzureYaml(f);
+    for (const f of walkFiles(path.join(infraDir, "terraform"), "azure.yml")) scanAzureYaml(f);
     for (const f of walkFiles(path.join(infraDir, "bicep"), ".bicepparam")) scanFile(f, BICEPPARAM_VIOLATIONS, []);
     for (const f of walkFiles(path.join(infraDir, "bicep"), ".bicep")) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
     for (const f of walkFiles(path.join(infraDir, "terraform"), ".tf"))
@@ -320,11 +660,6 @@ function runCli(argv = process.argv.slice(2)) {
   );
 }
 
-if (
-  !globalThis.__APEX_MCP_BUNDLED__ &&
-  process.argv[1] &&
-  path.basename(process.argv[1]) === "validate-iac-security-baseline.mjs" &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isDirectCliInvocation("validate-iac-security-baseline.mjs", import.meta.url)) {
   runCli();
 }

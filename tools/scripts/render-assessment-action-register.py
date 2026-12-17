@@ -139,12 +139,22 @@ def abbreviated(value: object, limit: int = 800) -> object:
     return clean(value)[: limit - 55] + " … [full supplied content in Basis & Evidence]"
 
 
+def _strip_win_extended_prefix(p: Path | str) -> str:
+    s = str(p)
+    return s[4:] if s.startswith("\\\\?\\") else s
+
+
 def verified_payload(root: Path, input_file: Path, as_of: str, supplied: dict | None = None) -> dict:
     expected = safe_path(root, SOURCE)
-    if input_file.resolve() != expected or input_file.is_symlink():
+    lhs = _strip_win_extended_prefix(input_file.resolve())
+    rhs = _strip_win_extended_prefix(expected)
+    same_path = (lhs.lower() == rhs.lower()) if sys.platform == "win32" else (lhs == rhs)
+    if input_file.is_symlink() or not same_path:
         raise ValueError("Canonical input path required")
+    clean_root = _strip_win_extended_prefix(root.resolve(strict=True))
+    clean_expected = _strip_win_extended_prefix(expected)
     result = subprocess.run(
-        ["node", str(SCRIPT), "calculate", "--root", str(root), "--input", str(expected), "--as-of", as_of],
+        ["node", str(SCRIPT), "calculate", "--root", clean_root, "--input", clean_expected, "--as-of", as_of],
         capture_output=True,
         text=True,
         timeout=120,

@@ -151,6 +151,7 @@
         "receipt": { "$ref": "#/$defs/assessmentReceipt" },
         "action_register": { "type": "boolean" },
         "visual_charts": { "type": "boolean" },
+        "diagram_tool": { "enum": ["python", "mermaid"] },
         "expected_revision": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "review_links": {
           "type": "object",
@@ -270,6 +271,7 @@
         },
         "action_register": { "type": "boolean" },
         "visual_charts": { "type": "boolean" },
+        "diagram_tool": { "enum": ["python", "mermaid"] },
         "bundle_adoption_receipt": { "$ref": "#/$defs/assessmentReceipt" },
         "scenario": { "enum": ["evidence_only", "requirements_led"] },
         "source": { "enum": ["iac", "azure", "combined"] },

@@ -3,7 +3,7 @@ name: As-Built
 description: "Generate evidence-led as-built documentation, deployed SKU drift and cost estimates in VS Code Copilot. Query actual state; preserve planned decisions and report gaps without repairing infrastructure."
 user-invocable: false
 disable-model-invocation: false
-tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
+tools: [execute, read, agent, edit, search, web, "azure/*", "microsoft-learn/*", todo, ask_user, "apex-mcp/*"]
 
 ---
 
@@ -68,9 +68,8 @@ Prefer machine contracts over duplicate prose; legacy fallback requires explicit
 On resume re-query state and compare inventory/inputs before reusing output; checkpoints are not freshness.
 
 Load [artifacts](../../skills/apex-azure-artifacts/SKILL.md) and exact Step 7 templates as needed,
-[defaults](../../skills/apex-azure-defaults/SKILL.md), and
-[diagrams](../../skills/apex-python-diagrams/SKILL.md) before rendering.
-Use [reliability](../../skills/apex-azure-reliability/SKILL.md) only for relevant availability/DR analysis.
+and [defaults](../../skills/apex-azure-defaults/SKILL.md) before rendering (plus companion `apex-python-diagrams` when `companions.apexDiagrams.installed` is true, or [`apex-mermaid`](../../skills/apex-mermaid/SKILL.md) otherwise).
+Use official `azure-reliability` strictly for read-only availability/DR gap analysis — never execute its Configuration Workflow (Paths A or B), mutate live Azure resources, patch `infra/`, or run `azd up` / `terraform apply`.
 
 ## Workflow
 

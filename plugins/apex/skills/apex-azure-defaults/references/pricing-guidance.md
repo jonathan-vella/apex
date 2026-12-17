@@ -96,16 +96,16 @@ their controlled evidence readers validate and revision-watch the request, captu
 
 ## Connection
 
-The plugin registers the read-only Azure MCP server as `apex-azure-mcp` (pinned `@azure/mcp` release) in `mcp.json`.
-The agent declares `apex-azure-mcp/*` in frontmatter so the Copilot harness materializes the deferred pricing tool's
+The official `azure` plugin (`azure@awesome-copilot`) registers the `azure` MCP server (`@azure/mcp`).
+`cost-estimate-subagent` declares `azure/*` in frontmatter so the Copilot harness materializes the deferred pricing tool's
 callable schema across all model families after native discovery (`tool_search_tool`), while the worker's contract
-restricts usage strictly to the `pricing` capability (`apex-azure-mcp-pricing`, `command: "pricing_get"`, `learn: false`).
-Retail catalog data is public. The worker uses no other `apex-azure-mcp` tools, no Azure Resource Manager
+restricts usage strictly to the `pricing` / `pricing_get` capability (passing `command: "pricing_get"`, `learn: false` when router-wrapped).
+Retail catalog data is public. The worker uses no other `azure` MCP tools, no Azure Resource Manager
 MCP tools, cost-query, forecast or benefit tools, and no deployment or resource mutation tools.
 
 ## Query contract
 
-Invoke the discovered pricing tool (`azure-mcp-pricing`) directly with `command: "pricing_get"` and `learn: false`,
+Invoke the discovered `azure` pricing tool (`pricing_get`, or `pricing` with `command: "pricing_get"` and `learn: false` when router-wrapped),
 passing the inputs below under `parameters`; never spend a turn calling `learn: true`. `pricing_get` takes `sku`,
 `service`, `region`, `service-family`, `price-type`,
 `currency`, `include-savings-plan` and a raw OData `filter` (always use kebab-case `"price-type"`,

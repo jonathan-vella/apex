@@ -8,11 +8,16 @@ APEX brings a complete, gated Azure platform engineering workflow — requiremen
 
 ## Quick Install
 
-Install **once** via GitHub Copilot CLI. VS Code and GitHub Copilot App automatically discover plugins installed in `~/.copilot/installed-plugins/`:
+Install mandatory official prerequisites (`microsoft-docs` + `azure`) and the 4 focused APEX plugins via GitHub Copilot CLI (VS Code and GitHub Copilot App automatically discover `~/.copilot/installed-plugins/`):
 
 ```bash
+copilot plugin install microsoft-docs@awesome-copilot
+copilot plugin install azure@awesome-copilot
 copilot plugin marketplace add jonathan-vella/apex-plugins
 copilot plugin install apex@apex-plugins
+copilot plugin install apex-diagrams@apex-plugins
+copilot plugin install apex-rfi-rfp@apex-plugins
+copilot plugin install apex-ops@apex-plugins
 copilot plugin list
 ```
 
@@ -34,26 +39,27 @@ Or start a new Azure project:
 /apex-start
 ```
 
-## What's Included in `apex@apex-plugins`
+## What's Included in `apex-plugins`
 
 ```mermaid
 flowchart LR
     U[User in VS Code / CLI / App] --> A[APEX Entry-Point Agent]
     A --> S[12 Hidden Specialist Agents<br/>Requirements · Architect · Design · Governance<br/>IaC Planner · CodeGen · Deploy · As-Built + 4 Subagents]
     A --> R[Built-in rubber-duck<br/>Adversarial Reviews]
-    S --> SK[41 Portable Skills<br/>WAF · Bicep/Terraform · AI/Entra · Diagrams · RFI/RFP · /apex-*]
+    S --> SK[4 Modular Plugins · 18 Original Skills<br/>apex · apex-diagrams · apex-rfi-rfp · apex-ops]
     S --> M1[apex-mcp<br/>8 Offline Tools + Python 3.15 Recall]
-    S --> M2[apex-azure-mcp<br/>Read-Only @azure/mcp@3.0.0 · 44 Namespaces]
+    S --> M2[Official Prerequisites<br/>microsoft-docs + azure]
     U -. advisory preToolUse .-> H[pretool-guard.mjs<br/>Blocks unapproved cloud writes]
 ```
 
-| Component | Summary |
+| Package / Component | Summary |
 |---|---|
-| **Entry-point agent** | Single visible **`APEX`** agent in your agent picker — orchestrates 12 hidden specialist agents (`user-invocable: false`) and built-in `rubber-duck` reviews |
-| **41 portable skills** | End-to-end Azure architecture, governance, Bicep/Terraform AVM (incl. `.tftest.hcl` & brownfield import), APIM AI Gateway, Entra Agent ID, AI Runway on AKS, Python & Mermaid diagrams, RFI/RFP pursuits, standalone WAF assessments, plus clean `/apex-*` slash workflows (`/apex-onboard`, `/apex-start`, `/apex-resume`, `/apex-waf-assess`, `/apex-health`, `/apex-rfi-rfp`, `/apex-github-operations`, `/apex-adapt-archetype`) |
+| **`apex` (`plugins/apex`)** | Core `APEX` orchestrator + 12 internal specialist agents, offline `apex-mcp` server, `pretool-guard.mjs` hook, and **14** original skills (`/apex-health`, `/apex-onboard`, `/apex-start`, `/apex-resume`, `/apex-waf-assess`, plus governance, defaults, artifacts, Bicep/Terraform AVM, Mermaid fallback, and workflow engine) |
+| **`apex-diagrams` (`plugins/apex-diagrams`)** | Zero-pip 4K Azure Architecture Center SVG/PNG diagram renderer (`dlib.py` + `topology_render.py`) with 706 official Azure v23 vector icons |
+| **`apex-rfi-rfp` (`plugins/apex-rfi-rfp`)** | `/apex-rfi-rfp` commercial & technical pursuit engine (`xlsx_ast_cache.py`, `audit_pursuit_skus_and_rates.py`, OOXML `--compare-template`) |
+| **`apex-ops` (`plugins/apex-ops`)** | Companion `/apex-github-operations` and `/apex-adapt-archetype` operational workflows |
+| **Mandatory Prerequisites** | Official `microsoft-docs@awesome-copilot` (`microsoft-learn` MCP) and `azure@awesome-copilot` (`azure` MCP + 28 upstream Azure service skills) |
 | **Repo onboarding & Governance Action** | Interactive `/apex-onboard` + standalone `scripts/apex-onboard.mjs` CLI and reusable `actions/governance-baseline` composite GitHub Action (least-privilege 7-action custom RBAC + OIDC) |
-| **`apex-mcp` server** | Bundled offline MCP `2026-07-28` server with 8 action-routed tools (`apex_session`, `apex_review`, `apex_requirements`, `apex_cost`, `apex_iac`, `apex_catalog`, `apex_governance`, `apex_health`) and Python 3.15 session recall |
-| **`apex-azure-mcp` server** | Collision-free, read-only `@azure/mcp@3.0.0` across 44 allowlisted namespaces — safe alongside `microsoft/azure-skills` |
 | **Advisory safety guardrail** | Cross-OS `preToolUse` hook (`pretool-guard.mjs`) blocks mutating `az` / `azd` / `terraform` commands in APEX workspaces outside an approved Step 6 deployment |
 
 ## Host Prerequisites

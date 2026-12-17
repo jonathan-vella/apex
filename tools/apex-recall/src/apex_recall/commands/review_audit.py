@@ -349,11 +349,22 @@ def run(args) -> int:
             for key, value in (("step", step), ("kind", kind), ("input_digest", digest), ("retry_of", retry_of))
         ):
             raise ValueError("Attempt identity cannot be reused for different inputs, kind or step")
+        has_review_result = getattr(args, "review_result", None) is not None
+        if has_review_result and review_output in ("empty", "unknown"):
+            raise ValueError("--review-result cannot be combined with empty or unknown --review-output")
         if previous and previous[-1]["outcome"] == outcome:
-            if previous[-1].get("review_output") != review_output:
+            effective_output = (
+                review_output
+                if review_output is not None
+                else ("nonempty" if has_review_result and outcome == "completed" else None)
+            )
+            prior_output = previous[-1].get("review_output")
+            if prior_output != effective_output and not (prior_output is None and effective_output == "nonempty"):
                 raise ValueError("Terminal reviewer output cannot be rewritten; reconcile explicitly with the owner")
-            if getattr(args, "review_result", None) is not None:
+            if has_review_result:
                 select_cycle_result(project, data, args, prepared)
+                if prior_output is None and effective_output == "nonempty":
+                    previous[-1]["review_output"] = "nonempty"
                 write_state(project, data)
             else:
                 check_state_revision(data, path)
@@ -410,6 +421,8 @@ def run(args) -> int:
         elif retry_of is not None and not prepared:
             raise ValueError("retry-of is only valid for empty-output-retry or publication-retry attempts")
         select_cycle_result(project, data, args, prepared)
+        if review_output is None and has_review_result and outcome == "completed":
+            review_output = "nonempty"
         attempts.append(
             {
                 "schema_version": "review-attempt-v1",

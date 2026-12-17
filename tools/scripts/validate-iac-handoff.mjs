@@ -124,11 +124,16 @@ export function validationEvidenceErrors(data) {
   const gate = data.validation_summary?.validate_gate;
   if (gate?.exit_code !== 0) errors.push("validate_gate must record an executed successful command (exit_code=0)");
   const command = gate?.command ?? "";
-  if (data.iac_tool === "Bicep" && !/\baz\s+deployment\s+(sub|group|mg|tenant)\s+validate\b/.test(command)) {
-    errors.push("Bicep validate_gate requires Azure deployment validate, not parameter compilation");
+  if (data.iac_tool === "Bicep") {
+    const isDeployValidate = /\baz\s+deployment\s+(sub|group|mg|tenant)\s+validate\b/.test(command);
+    const isRgScopedBuild =
+      data.entrypoint?.scope === "resourceGroup" && /\b(?:az\s+)?bicep\s+build\b/.test(command);
+    if (!isDeployValidate && !isRgScopedBuild) {
+      errors.push("Bicep validate_gate requires Azure deployment validate (or bicep build when entrypoint.scope is resourceGroup)");
+    }
   }
-  if (data.iac_tool === "Terraform" && !/\bterraform\s+(?:-chdir=\S+\s+)?plan\b/.test(command)) {
-    errors.push("Terraform validate_gate requires the scoped plan command");
+  if (data.iac_tool === "Terraform" && !/\bterraform\s+(?:-chdir=\S+\s+)?(?:plan|validate)\b/.test(command)) {
+    errors.push("Terraform validate_gate requires the scoped plan or validate command");
   }
   if ((data.governance_attestation?.l2_summary?.mismatched ?? 0) !== 0) errors.push("L2 mismatches block handoff");
   return errors;
@@ -282,7 +287,9 @@ export function main(argv = process.argv.slice(2)) {
   result.reporter.exitOnError("IaC handoff validation passed");
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "validate-iac-handoff.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
+
+if (isDirectCliInvocation("validate-iac-handoff.mjs", import.meta.url)) {
   try {
     main();
   } catch (error) {

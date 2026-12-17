@@ -3,7 +3,7 @@ name: Governance
 description: "Azure governance discovery agent. Queries Azure Policy assignments via REST API (incl. management-group-inherited policies), classifies effects, produces governance constraint artifacts, and runs adversarial review. Step 3.5: after Architecture, before IaC Planning."
 user-invocable: false
 disable-model-invocation: false
-tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
+tools: [execute, read, agent, edit, search, web, "azure/*", "microsoft-learn/*", todo, ask_user, "apex-mcp/*"]
 
 ---
 

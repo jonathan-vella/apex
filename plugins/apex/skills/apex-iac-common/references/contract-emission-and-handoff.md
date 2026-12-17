@@ -195,12 +195,16 @@ cannot; partial nested expansion and successful validate are not proof of succes
 
 ### Bicep
 
+For `targetScope = 'subscription'`:
+
 ```bash
 az deployment sub validate \
   --location <primary-region> \
   --template-file infra/bicep/{project}/main.bicep \
   --parameters infra/bicep/{project}/main.<env>.bicepparam
 ```
+
+For `targetScope = 'resourceGroup'`: run `az deployment group validate --resource-group <rg> ...` when `<rg>` already exists in Azure; if `<rg>` has not yet been created (zero cloud writes prior to Step 6), run `az bicep build --file infra/bicep/{project}/main.bicep` (plus `az bicep build-params` for `.bicepparam` files) and record that executed command in `validate_gate`.
 
 ### Terraform
 
@@ -227,7 +231,7 @@ terraform plan -refresh=false -input=false \
 If init reports backend reconfiguration or migration is required, stop for the
 existing approval/recovery path; never silently add migration or upgrade flags.
 `-refresh=false` does not make a plan offline: providers/data sources may still
-require Azure access. No access means no successful plan evidence.
+require Azure access. When `data "azurerm_resource_group"` references a harness- or pipeline-owned target RG that has not yet been provisioned (zero cloud writes prior to Step 6), `terraform plan` will return `Resource Group ... was not found`; in that specific pre-provision case, record the executed `terraform validate` command (with `exit_code: 0` and its `stdout_sha256`) in `validate_gate` and note `binding_mode: "syntactic_fixture"`.
 
 Resolve environment-specific inputs through
 [identity resolution](../../apex-azure-defaults/references/identity-resolution.md#resolve-before-asking) before invoking.

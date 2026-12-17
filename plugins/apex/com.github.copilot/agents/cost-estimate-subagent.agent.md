@@ -3,7 +3,7 @@ name: cost-estimate-subagent
 description: Azure cost estimation subagent. Uses Azure MCP pricing (pricing_get) retail data only, then returns a structured cost breakdown through a file-based contract.
 user-invocable: false
 disable-model-invocation: false
-tools: [execute, read, edit, search, "apex-azure-mcp/*", "apex-mcp/*"]
+tools: [execute, read, edit, search, "azure/*", "apex-mcp/*"]
 
 ---
 
@@ -11,7 +11,7 @@ tools: [execute, read, edit, search, "apex-azure-mcp/*", "apex-mcp/*"]
 > 1. `apex_cost(workspace, action="fetch_catalog", requestPath, outputPath?, bypassCache?, cacheOnly?, queryOverrides?)` — runs `preflight`, reuses verified workspace `contracts/pricing-evidence/catalog-*.json` (zero HTTP calls on repaired `r2`/`r3` requests; pass `cacheOnly=true` during zero-network recovery to enforce zero outbound HTTP) before checking the 24h local cache or querying `prices.azure.com` with `Retry-After` pacing, preserves `tierMinimumUnits` natively, auto-matches unambiguous meters, and writes `catalog-session-<sha>.json` with a compact ~2 KB summary (`matched`, `needs_selection`, `unresolved`). Always run `fetch_catalog` (with `cacheOnly=true` when zero new queries are authorized) for each new/repaired request before `build_and_publish`.
 > 2. `apex_cost(workspace, action="build_and_publish", requestPath, outputPath?, manifestPath?, selections?, overwrite?, renderMarkdown?)` — pass ONLY a compact `selections[]` array for items in `needs_selection` (and optional `exclude_free_tier_grant: true` + `free_grant_exclusion_reason` for shared-grant meters like Log Analytics). Node.js deterministically computes every `row_sha256`, `request_line_sha256`, `tier_bands`, `unit_conversion`, and total, validates, writes `output_path`, and updates `sku-manifest.json` atomically.
 >
-> **NEVER** run `powershell`/Python scripts to compute SHA-256 hashes or hand-assemble 60 KB draft JSON files when `fetch_catalog` + `build_and_publish` is available. Fall back to the legacy `apex-azure-mcp/pricing` (`prepare_queries` / `capture_responses` / `fetch_fallback` / `publish`) workflow ONLY for `rate-quote` requests or when `fetch_catalog` reports `network_blocked: true` (corporate proxy/firewall blocking `prices.azure.com`). When an existing `FAILED` `output_path` blocks preflight with `overwrite=false`, do not move, delete, or overwrite the failed file or rewrite the parent's request; return `FAILED` requiring the parent to persist and supply a retry request authorizing a new versioned `output_path` (e.g. `02-cost-estimate-r2.json`).
+> **NEVER** run `powershell`/Python scripts to compute SHA-256 hashes or hand-assemble 60 KB draft JSON files when `fetch_catalog` + `build_and_publish` is available. Fall back to the `azure` MCP `pricing` (`prepare_queries` / `capture_responses` / `fetch_fallback` / `publish`) workflow ONLY for `rate-quote` requests or when `fetch_catalog` reports `network_blocked: true` (corporate proxy/firewall blocking `prices.azure.com`). When an existing `FAILED` `output_path` blocks preflight with `overwrite=false`, do not move, delete, or overwrite the failed file or rewrite the parent's request; return `FAILED` requiring the parent to persist and supply a retry request authorizing a new versioned `output_path` (e.g. `02-cost-estimate-r2.json`).
 
 # cost-estimate-subagent
 
@@ -54,8 +54,8 @@ Callers: Architect (planned estimates) | As-Built (deployed estimates).
   this leaf never invokes a reviewer or changes routing. Runtime model metadata is diagnostic only.
 - Return exactly `COMPLETE` or `FAILED`; `PARTIAL` is not valid.
 - Never invent a price or choose an ambiguous meter silently.
-- Although the frontmatter enables `apex-azure-mcp/*` so the Copilot harness exposes the deferred pricing schema across all
-  model families, invoke ONLY the `pricing` tool (`azure-mcp-pricing`, `command: "pricing_get"`, `learn: false`).
+- Although the frontmatter enables `azure/*` so the Copilot harness exposes the deferred pricing schema across all
+  model families, invoke ONLY the `pricing` / `pricing_get` tool (`azure-pricing` / `azure-pricing_get`; when router-wrapped, pass `command: "pricing_get"`, `learn: false`).
   Never call any other Azure MCP tool. If the pricing tool is unavailable after discovery, return `FAILED` with the
   exact observation and zero issued queries, never as an Azure service/authentication failure.
   Do not repeat unchanged discovery.
@@ -142,10 +142,10 @@ Markdown report templates (`03-des-cost-estimate.template.md`) — this worker e
    Use exact kebab-case parameter names in `parameters` (`"price-type"`, `"service-family"`,
    `"include-savings-plan"` — never snake_case `price_type` or `price`, which the MCP server rejects).
    Express meter filters through its OData `filter`; it has no `meterName` input and a bare `service` can be rejected.
-   **Query execution (serialize `pricing_get` calls to avoid `@azure/mcp@3.0.0` concurrency errors):**
-   - `@azure/mcp@3.0.0` uses a non-concurrent collection internally and can fail under parallel `pricing_get` fan-out.
+   **Query execution (serialize `pricing_get` calls to avoid `@azure/mcp` concurrency errors):**
+   - `@azure/mcp` can fail under parallel `pricing_get` fan-out.
      To prevent both concurrency failures and stranded ledger reservations on interruption, run small bounded cycles
-     (1–2 queries per `prepare_queries` call, dispatching `apex-azure-mcp/pricing(command="pricing_get", learn=false)`
+     (1–2 queries per `prepare_queries` call, dispatching the `azure` MCP `pricing_get` tool — or `pricing(command="pricing_get", learn=false)` in router mode —
      sequentially only for entries with `dispatch: true`, then immediately calling `capture_responses` with the exact
      `nativeCallId`).
    - Pass each prepared entry's returned `dispatch_parameters` **verbatim** as `parameters` to `pricing_get`

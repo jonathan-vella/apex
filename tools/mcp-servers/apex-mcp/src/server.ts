@@ -45,7 +45,6 @@ import { validateEnvironmentManifests } from "../../../scripts/validate-environm
 import { validatePlanAvmPins } from "../../../scripts/validate-plan-avm-pins.mjs";
 import { resolveDeploymentInputs } from "../../../scripts/resolve-deployment-inputs.mjs";
 
-import { PINNED_AZURE_MCP_VERSION, resolveAzureMcpLaunch } from "./launch-azure-mcp.js";
 import {
   assertWorkspacePath,
   assertWorkspaceRoot,
@@ -60,9 +59,99 @@ import {
 import { probePython, runApexRecall, runDiscoverPy } from "./python-bridge.js";
 import { validateQuestionPayload } from "./question-batching.js";
 
-function defaultCopilotSessionStateDir(): string {
+function resolveCopilotHome(): string {
   const copilotHome = process.env.COPILOT_HOME?.trim();
-  return copilotHome ? path.join(copilotHome, "session-state") : path.join(os.homedir(), ".copilot", "session-state");
+  return copilotHome ? path.resolve(copilotHome) : path.join(os.homedir(), ".copilot");
+}
+
+function defaultCopilotSessionStateDir(): string {
+  return path.join(resolveCopilotHome(), "session-state");
+}
+
+function isSiblingLivePluginDisabled(copilotHome: string, pluginRoot: string, pluginName: string): boolean {
+  const settingsPath = path.join(copilotHome, "settings.json");
+  if (!fs.existsSync(settingsPath)) return false;
+  try {
+    const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+    const enabled = settings?.enabledPlugins;
+    if (!enabled || typeof enabled !== "object") return false;
+    // Explicit false always disables
+    for (const [key, val] of Object.entries(enabled)) {
+      if (key.split("@")[0] === pluginName && val === false) return true;
+    }
+    // Check if pluginRoot belongs to a local directory marketplace registered in this COPILOT_HOME
+    const extraMkts = settings?.extraKnownMarketplaces;
+    if (!extraMkts || typeof extraMkts !== "object") return false;
+    const normRoot = path.resolve(pluginRoot).toLowerCase();
+    for (const [mktName, mktCfg] of Object.entries(extraMkts)) {
+      const mktPath = (mktCfg as Record<string, Record<string, unknown>>)?.source?.path;
+      if (typeof mktPath !== "string" || !mktPath.trim()) continue;
+      const normMkt = path.resolve(mktPath).toLowerCase();
+      if (normRoot === normMkt || normRoot.startsWith(normMkt + path.sep)) {
+        const qualified = `${pluginName}@${mktName}`;
+        return enabled[qualified] !== true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function findInstalledPluginDirs(copilotHome: string, pluginName: string): string[] {
+  const settingsPath = path.join(copilotHome, "settings.json");
+  if (fs.existsSync(settingsPath)) {
+    try {
+      const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+      const explicitFalse = Object.entries(settings?.enabledPlugins ?? {}).some(
+        ([k, v]) => k.split("@")[0] === pluginName && v === false,
+      );
+      if (explicitFalse) return [];
+    } catch {
+      // ignore
+    }
+  }
+  const installedRoot = path.join(copilotHome, "installed-plugins");
+  const matches: string[] = [];
+  if (!fs.existsSync(installedRoot)) return matches;
+  try {
+    for (const mkt of fs.readdirSync(installedRoot, { withFileTypes: true })) {
+      if (!mkt.isDirectory()) continue;
+      const cand = path.join(installedRoot, mkt.name, pluginName);
+      if (
+        fs.existsSync(path.join(cand, "plugin.json")) ||
+        fs.existsSync(path.join(cand, ".github", "plugin", "plugin.json")) ||
+        fs.existsSync(path.join(cand, ".plugin", "plugin.json"))
+      ) {
+        matches.push(cand);
+      }
+    }
+  } catch {
+    // best-effort filesystem diagnostic
+  }
+  return matches.sort();
+}
+
+function resolveDiagramScriptsDir(pluginRoot: string, copilotHome: string): string | null {
+  const envDiag = process.env.APEX_DIAGRAMS_ROOT?.trim();
+  const candidates: string[] = [];
+  if (envDiag) {
+    candidates.push(path.join(path.resolve(envDiag), "skills", "apex-python-diagrams", "scripts"));
+    candidates.push(path.resolve(envDiag));
+  }
+  if (!isSiblingLivePluginDisabled(copilotHome, pluginRoot, "apex-diagrams")) {
+    candidates.push(
+      path.join(pluginRoot, "skills", "apex-python-diagrams", "scripts"),
+      path.join(pluginRoot, "..", "apex-diagrams", "skills", "apex-python-diagrams", "scripts"),
+      path.join(pluginRoot, "plugins", "apex-diagrams", "skills", "apex-python-diagrams", "scripts"),
+      path.join(pluginRoot, "plugins", "apex", "skills", "apex-python-diagrams", "scripts"),
+    );
+  }
+  for (const inst of findInstalledPluginDirs(copilotHome, "apex-diagrams")) {
+    candidates.push(path.join(inst, "skills", "apex-python-diagrams", "scripts"));
+  }
+  const found = candidates.find((candidate) => fs.existsSync(path.join(candidate, "dlib.py")));
+  return found ? path.resolve(found) : null;
 }
 
 function jsonResult(payload: unknown, isError = false) {
@@ -1157,12 +1246,12 @@ export function createApexMcpServer(): McpServer {
     },
   );
 
-  // 8. apex_health — cross-OS/WSL2 environment & plugin health diagnostics
+  // 8. apex_health — cross-OS/WSL2 environment, mandatory prerequisites & companion plugin diagnostics
   server.registerTool(
     "apex_health",
     {
       description:
-        "Report OS, WSL2 detection, Node 26 LTS version, Python 3.15 + FTS5 availability, az CLI login status, pinned Azure MCP 3.0.0 strategy, and storage roots.",
+        "Report OS, WSL2 detection, Node 26 LTS version, Python 3.15 + FTS5 availability, az CLI login status, mandatory prerequisite plugins (azure, microsoft-docs), optional companion plugins (apex-diagrams, apex-rfi-rfp, apex-ops), and storage roots.",
       inputSchema: z.object({
         workspace: z.string().optional().describe("Optional absolute workspace path to verify containment and cache path."),
         checkAz: z.boolean().optional().describe("When true, probe local Azure CLI login status (default false for fast offline checks)."),
@@ -1173,19 +1262,38 @@ export function createApexMcpServer(): McpServer {
       const pluginRoot = getPluginRoot();
       const pluginData = getPluginDataDir();
       const privateStateRoot = getPrivateStateRoot();
+      const copilotHome = resolveCopilotHome();
       const cacheInfo = ensureRecallCacheVersion(pluginData);
       const python = probePython();
-      const azureMcp = resolveAzureMcpLaunch({ pluginDataDir: pluginData });
       const nodeParts = process.versions.node.split(".").map(Number);
       const nodeMeetsMin =
         nodeParts[0] > 26 ||
         (nodeParts[0] === 26 && (nodeParts[1] > 13 || (nodeParts[1] === 13 && nodeParts[2] >= 1)));
 
-      const diagramScriptsDir = [
-        path.join(pluginRoot, "skills", "apex-python-diagrams", "scripts"),
-        path.join(pluginRoot, "plugins", "apex", "skills", "apex-python-diagrams", "scripts"),
-      ].find((candidate) => fs.existsSync(path.join(candidate, "dlib.py")))
-        ?? path.join(pluginRoot, "skills", "apex-python-diagrams", "scripts");
+      const diagramScriptsDir = resolveDiagramScriptsDir(pluginRoot, copilotHome);
+      const azureDirs = findInstalledPluginDirs(copilotHome, "azure");
+      const msDocsDirs = findInstalledPluginDirs(copilotHome, "microsoft-docs");
+      const rfiDirs = [
+        ...findInstalledPluginDirs(copilotHome, "apex-rfi-rfp"),
+        ...(!isSiblingLivePluginDisabled(copilotHome, pluginRoot, "apex-rfi-rfp")
+          ? [
+              path.join(pluginRoot, "..", "apex-rfi-rfp"),
+              path.join(pluginRoot, "plugins", "apex-rfi-rfp"),
+            ].filter((p) => fs.existsSync(path.join(p, "plugin.json")))
+          : []),
+      ];
+      const opsDirs = [
+        ...findInstalledPluginDirs(copilotHome, "apex-ops"),
+        ...(!isSiblingLivePluginDisabled(copilotHome, pluginRoot, "apex-ops")
+          ? [
+              path.join(pluginRoot, "..", "apex-ops"),
+              path.join(pluginRoot, "plugins", "apex-ops"),
+            ].filter((p) => fs.existsSync(path.join(p, "plugin.json")))
+          : []),
+      ];
+
+      const rfiPluginRoot = rfiDirs[0] ? fs.realpathSync(rfiDirs[0]) : null;
+      const opsPluginRoot = opsDirs[0] ? fs.realpathSync(opsDirs[0]) : null;
 
       const payload: Record<string, unknown> = {
         ok: nodeMeetsMin && python.meetsMinimum && python.fts5Available,
@@ -1195,10 +1303,35 @@ export function createApexMcpServer(): McpServer {
         wsl2: isWsl2(),
         node: { version: process.versions.node, meetsMinimum: nodeMeetsMin, minimum: "26.13.1" },
         python,
-        azureMcp: {
-          pinnedVersion: PINNED_AZURE_MCP_VERSION,
-          strategy: azureMcp.strategy,
-          verifiedVersion: azureMcp.verifiedVersion,
+        prerequisites: {
+          microsoftDocs: {
+            required: true,
+            installed: msDocsDirs.length > 0,
+            installCommand: "copilot plugin install microsoft-docs@awesome-copilot",
+            capabilityNote: "Verify active microsoft-learn (microsoft_docs_search) MCP capability in host session.",
+          },
+          azure: {
+            required: true,
+            installed: azureDirs.length > 0,
+            installCommand: "copilot plugin install azure@awesome-copilot",
+            capabilityNote: "Verify active azure MCP capability in host session when live Azure or MCP pricing is needed.",
+          },
+        },
+        companions: {
+          apexDiagrams: {
+            installed: Boolean(diagramScriptsDir),
+            scriptsDir: diagramScriptsDir,
+            fallbackDiagramTool: diagramScriptsDir ? "python" : "mermaid",
+          },
+          apexRfiRfp: {
+            installed: Boolean(rfiPluginRoot),
+            pluginRoot: rfiPluginRoot,
+            scriptsDir: rfiPluginRoot ? path.join(rfiPluginRoot, "skills", "apex-rfi-rfp", "scripts") : null,
+          },
+          apexOps: {
+            installed: Boolean(opsPluginRoot),
+            pluginRoot: opsPluginRoot,
+          },
         },
         roots: {
           pluginRoot,

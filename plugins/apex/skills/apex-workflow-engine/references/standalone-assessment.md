@@ -197,17 +197,14 @@ not a second routing table. Use current `apex_session(action="show")` and `hando
    Generate its Excel/Markdown from one validated source, with proposed actions, relative windows and
    evidence-backed recurring changes; unavailable prices remain unknown.
    No deployment manifest or future SKU selection is required to describe existing resources.
-   For actual billing load `skills/apex-azure-cost-optimization/SKILL.md` and use its bounded
+   For actual billing load [`assessment-cost-contract.md`](../../apex-azure-artifacts/references/assessment-cost-contract.md) and use its bounded
    Query/Forecast contract in this existing main's execution context. The retail leaf is estimate-only.
    Neither source is an authorization to query a tenant.
-4. Design renders the required existing-state diagram from the validated analysis and evidence.
+4. Design renders the required existing-state diagram from the validated analysis and evidence, honoring the persisted `assessment_run.diagram_tool` selected at `scope` intake (`"python"` when `companions.apexDiagrams.installed` is `true`, `"mermaid"` when `apex-diagrams` is absent).
    There is no intermediate Architecture approval or optional-design scope question in this profile.
-   Use `skills/apex-python-diagrams/SKILL.md`; execute only owned generated code.
-   Bound output to `assets/03-des-diagram.{py,png,svg}` (plus at most one optional
-   `assets/03-des-inventory.{py,png,svg}` companion for `>80`-resource multi-subscription scopes, keeping
-   resource-family count pills inside secondary subscription cards on the primary diagram) and verify with
-   `python3 "$PLUGIN_ROOT/server/python/validate-assessment-diagram.py" --project-dir agent-output/<project>` rather than
-   writing custom per-project checker scripts.
+   - **`diagram_tool == "python"` (`apex-diagrams` installed):** Load `apex-python-diagrams` (via `companions.apexDiagrams.scriptsDir` from `apex_health`); execute only owned generated code. Bound output to `assets/03-des-diagram.{py,png,svg}` (plus at most one optional `assets/03-des-inventory.{py,png,svg}` companion for `>80`-resource multi-subscription scopes).
+   - **`diagram_tool == "mermaid"` (standalone `apex` fallback):** Load [`apex-mermaid`](../../apex-mermaid/SKILL.md) and write raw Mermaid topology syntax (no markdown fences, no secrets, no full 36-char GUIDs) to `assets/03-des-diagram.mmd` plus embed a fenced ` ```mermaid ` diagram in `02-architecture-assessment.md`.
+   Verify in both modes with `python3 "$PLUGIN_ROOT/server/python/validate-assessment-diagram.py" --project-dir agent-output/<project>` rather than writing custom per-project checker scripts.
    Distinguish observed, declared, inferred and unverified connections; do not adopt a redesigned topology.
    Inspect both PNG and SVG, embedded icons and legibility, not merely nonzero file size.
    When no topology is evidenced, render the explicit scope boundary and "Topology not assessed"
@@ -278,7 +275,7 @@ redacted sources. Status is `observed|declared|inferred|unknown|denied|not_appli
 Coverage and check results cannot be inferred merely from resource counts or a successful tool return.
 
 For billing planning/normalization load the
-[cost evidence contract](../../apex-azure-cost-optimization/references/assessment-cost-contract.md).
+[cost evidence contract](../../apex-azure-artifacts/references/assessment-cost-contract.md).
 `assessment-cost.mjs` is offline: it emits query plans or normalized supplied results, not network requests.
 The owner persists stdout through editing tools and validates `contracts/03-cost-management.json`.
 Pass the project directory as `--root`, captured authorized scopes as repeated `--scope`, and the actual

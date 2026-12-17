@@ -71,7 +71,7 @@ _ARTIFACT_PATTERNS: list[tuple[str, str]] = [
     (r"01-assessment-brief\.md$", "assessment-brief"),
     (r"03-cost-management-report\.md$", "cost-management"),
     (r"(assessment-evidence|03-cost-management)\.json$", "assessment-evidence"),
-    (r"03-des-diagram\.(py|png|svg)$", "diagram"),
+    (r"03-des-diagram\.(py|png|svg|mmd)$", "diagram"),
     (r"01-requirements\.md$", "requirements"),
     (r"02-architecture.*\.md$", "architecture"),
     (r"03-des-.*\.md$", "design"),

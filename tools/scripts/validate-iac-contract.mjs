@@ -486,6 +486,8 @@ function main(argv = process.argv.slice(2)) {
   result.reporter.exitOnError("IaC contract validation passed");
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "validate-iac-contract.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
+
+if (isDirectCliInvocation("validate-iac-contract.mjs", import.meta.url)) {
   main();
 }

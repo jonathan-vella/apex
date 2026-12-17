@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -178,7 +179,7 @@ export function main(args = process.argv.slice(2)) {
   return result.status === "RESOLVED" ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isDirectCliInvocation("resolve-deployment-inputs.mjs", import.meta.url)) {
   try {
     process.exitCode = main();
   } catch (error) {

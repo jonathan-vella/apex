@@ -33,7 +33,7 @@ test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprec
   t.after(() => fs.rmSync(tmpBase, { recursive: true, force: true }));
 
   // 1. Construct an isolated installed-plugin tree (no tools/scripts/ anywhere)
-  const isolatedPluginRoot = path.join(tmpBase, "installed-plugins", "apex-plugins", "apex");
+  const isolatedPluginRoot = path.join(tmpBase, "installed-plugins", "apex-plugins", "apex-rfi-rfp");
   const rfiScriptsDir = path.join(isolatedPluginRoot, "skills", "apex-rfi-rfp", "scripts");
   const serverScriptsDir = path.join(isolatedPluginRoot, "server", "scripts");
   const serverDataDir = path.join(isolatedPluginRoot, "server", "data");
@@ -43,7 +43,7 @@ test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprec
 
   for (const pyName of ["audit_pursuit_skus_and_rates.py", "_safe_io.py"]) {
     fs.copyFileSync(
-      path.join(REPO_ROOT, "plugins/apex/skills/apex-rfi-rfp/scripts", pyName),
+      path.join(REPO_ROOT, "plugins/apex-rfi-rfp/skills/apex-rfi-rfp/scripts", pyName),
       path.join(rfiScriptsDir, pyName),
     );
   }
@@ -206,7 +206,7 @@ test("topology_render.py builtin layout renders nested groups, non-overlapping t
   fs.writeFileSync(specPath, JSON.stringify(topologySpec, null, 2), "utf8");
 
   const pyBin = resolvePythonBin();
-  const scriptsDir = path.join(REPO_ROOT, "plugins/apex/skills/apex-python-diagrams/scripts");
+  const scriptsDir = path.join(REPO_ROOT, "plugins/apex-diagrams/skills/apex-python-diagrams/scripts");
   const inlinePy = [
     "import json, sys",
     "from pathlib import Path",
@@ -258,22 +258,39 @@ test("topology_render.py builtin layout renders nested groups, non-overlapping t
   assert.match(svgText, /data-apex-role="zone"/);
 });
 
-test("skill inventory count (41), retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
-  const skillsDir = path.join(REPO_ROOT, "plugins/apex/skills");
-  const skillNames = fs
-    .readdirSync(skillsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name);
-  assert.equal(skillNames.length, 41);
-  for (const expectedNew of [
-    "apex-adapt-archetype",
+test("4-plugin skill inventory (14 + 1 + 1 + 2 = 18), zero upstream skill copies, retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
+  const expectedCounts = {
+    "plugins/apex/skills": 14,
+    "plugins/apex-diagrams/skills": 1,
+    "plugins/apex-rfi-rfp/skills": 1,
+    "plugins/apex-ops/skills": 2,
+  };
+  let totalSkills = 0;
+  const allSkillNames = [];
+  for (const [relDir, expected] of Object.entries(expectedCounts)) {
+    const absDir = path.join(REPO_ROOT, relDir);
+    const names = fs
+      .readdirSync(absDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+    assert.equal(names.length, expected, `Expected ${expected} skills in ${relDir}, got ${names.length}: ${names.join(", ")}`);
+    totalSkills += names.length;
+    allSkillNames.push(...names);
+  }
+  assert.equal(totalSkills, 18);
+
+  for (const upstreamRemoved of [
     "apex-airunway-aks-setup",
     "apex-azure-aigateway",
     "apex-discover-skills",
     "apex-entra-agent-id",
     "apex-microsoft-foundry",
+    "apex-microsoft-docs",
+    "apex-azure-kubernetes",
+    "apex-azure-upgrade",
+    "apex-azure-storage",
   ]) {
-    assert.equal(skillNames.includes(expectedNew), true, `Missing expected skill: ${expectedNew}`);
+    assert.equal(allSkillNames.includes(upstreamRemoved), false, `Upstream-copied skill still present: ${upstreamRemoved}`);
   }
   for (const retired of [
     "apex-context-management",
@@ -284,7 +301,7 @@ test("skill inventory count (41), retired-agent regex precision, and SHA-pinned 
     "apex-terraform-search-import",
     "apex-terraform-test",
   ]) {
-    assert.equal(skillNames.includes(retired), false, `Retired skill still present: ${retired}`);
+    assert.equal(allSkillNames.includes(retired), false, `Retired skill still present: ${retired}`);
   }
 
   const RETIRED_SKILL_AGENT_RE =
@@ -376,7 +393,7 @@ test("validateBuiltPlugins enforces @microsoft/vally valid-refs, inline $PLUGIN_
   const failedRes = await validateBuiltPlugins({ builtDir: tmpBuilt });
   assert.equal(failedRes.ok, false);
   assert.ok(
-    failedRes.errors.some((e) => e.includes("@microsoft/vally failed for skill apex-health") && e.includes("outside-skill-dir")),
+    failedRes.errors.some((e) => e.includes("@microsoft/vally failed for") && e.includes("apex-health") && e.includes("outside-skill-dir")),
     `Expected @microsoft/vally outside-skill-dir failure, got: ${failedRes.errors.join("\n")}`,
   );
   assert.ok(
@@ -388,4 +405,152 @@ test("validateBuiltPlugins enforces @microsoft/vally valid-refs, inline $PLUGIN_
     `Expected pipe-to-shell guardrail failure, got: ${failedRes.errors.join("\n")}`,
   );
 });
+
+test("all 27 built CLI scripts execute their main entrypoints under multi-entry ESM code splitting and assessment-action-register enforces chunk tamper checks", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const tmpBuilt = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-split-cli-")));
+  t.after(() => fs.rmSync(tmpBuilt, { recursive: true, force: true }));
+
+  buildPlugins({ outputDir: tmpBuilt, skipMcpBuild: true });
+
+  const coreScriptsDir = path.join(tmpBuilt, "plugins/apex/server/scripts");
+  const coreScriptFiles = fs
+    .readdirSync(coreScriptsDir)
+    .filter((f) => f.endsWith(".mjs"))
+    .sort()
+    .map((f) => path.join(coreScriptsDir, f));
+  assert.equal(coreScriptFiles.length, 25);
+
+  const allCliPaths = [
+    ...coreScriptFiles,
+    path.join(tmpBuilt, "scripts/apex-onboard.mjs"),
+    path.join(tmpBuilt, "plugins/apex-rfi-rfp/server/scripts/cost-estimate.mjs"),
+  ];
+  assert.equal(allCliPaths.length, 27);
+
+  const tmpWs = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-cli-ws-")));
+  t.after(() => fs.rmSync(tmpWs, { recursive: true, force: true }));
+
+  for (const cliPath of allCliPaths) {
+    const base = path.basename(cliPath);
+    assert.equal(fs.existsSync(cliPath), true, `Expected built CLI entrypoint to exist: ${cliPath}`);
+    const args = base === "pretool-guard.mjs" ? [cliPath] : [cliPath, "--help"];
+    const res = spawnSync(process.execPath, args, {
+      cwd: tmpWs,
+      input: base === "pretool-guard.mjs" ? '{"toolName":"bash","toolArgs":{"command":"echo hi"}}' : "",
+      encoding: "utf8",
+      env: { ...process.env, APEX_PLUGIN_ROOT: path.join(tmpBuilt, "plugins/apex") },
+      windowsHide: true,
+    });
+    assert.equal(res.signal, null, `${base} crashed with signal ${res.signal}`);
+    const combined = `${res.stdout ?? ""}${res.stderr ?? ""}`.trim();
+    assert.doesNotMatch(
+      combined,
+      /ERR_MODULE_NOT_FOUND|Cannot find module|SyntaxError|ReferenceError|TypeError/,
+      `Code-split CLI ${cliPath} threw module/runtime error:\n${combined}`,
+    );
+    if (base !== "pretool-guard.mjs") {
+      assert.ok(
+        combined.length > 0 || res.status !== 0,
+        `Code-split CLI ${base} silently exited 0 with empty output (isDirectCliInvocation regression!)`,
+      );
+    }
+  }
+
+  // Verify assessment-action-register closure check + v1.6.0 historical receipt compatibility + chunk tamper fail-closed
+  const replaySrc = path.join(REPO_ROOT, "tools/tests/fixtures/waf-assessment-replay");
+  const replayWs = path.join(tmpWs, "replay-ws");
+  const projDir = path.join(replayWs, "agent-output", "waf-replay-sample");
+  fs.mkdirSync(path.dirname(projDir), { recursive: true });
+  fs.cpSync(replaySrc, projDir, { recursive: true });
+
+  const regJsonPath = path.join(projDir, "contracts", "assessment-action-register.json");
+  const builtRegisterCli = path.join(coreScriptsDir, "assessment-action-register.mjs");
+  const prefixedInput = process.platform === "win32" ? `\\\\?\\${regJsonPath}` : regJsonPath;
+  const renderRes = spawnSync(
+    process.execPath,
+    [
+      builtRegisterCli,
+      "render",
+      "--input",
+      prefixedInput,
+      "--root",
+      projDir,
+      "--as-of",
+      "2026-11-11T18:00:00.000Z",
+      "--overwrite",
+    ],
+    {
+      cwd: replayWs,
+      encoding: "utf8",
+      env: { ...process.env, APEX_PLUGIN_ROOT: path.join(tmpBuilt, "plugins/apex") },
+      windowsHide: true,
+    },
+  );
+  assert.equal(renderRes.status, 0, `render failed:\n${renderRes.stdout}\n${renderRes.stderr}`);
+
+  // Rewrite export receipt tool_hashes to historical v1.6.0-packaged-lf snapshot
+  const compatDoc = JSON.parse(
+    fs.readFileSync(path.join(tmpBuilt, "plugins/apex/server/data/register-tool-compatibility.json"), "utf8"),
+  );
+  const v160Snapshot = compatDoc.compatible_tool_snapshots.find((s) => s.id === "v1.6.0-packaged-lf");
+  assert.ok(v160Snapshot, "Missing v1.6.0-packaged-lf in register-tool-compatibility.json");
+  const receiptPath = path.join(projDir, "_meta", "action-register-export.json");
+  const receiptObj = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+  receiptObj.tool_hashes = v160Snapshot.tool_hashes;
+  fs.writeFileSync(receiptPath, `${JSON.stringify(receiptObj, null, 2)}\n`, "utf8");
+
+  const okValidate = spawnSync(
+    process.execPath,
+    [
+      builtRegisterCli,
+      "validate-export",
+      "--input",
+      regJsonPath,
+      "--root",
+      projDir,
+      "--as-of",
+      "2026-11-11T18:00:00.000Z",
+    ],
+    {
+      cwd: replayWs,
+      encoding: "utf8",
+      env: { ...process.env, APEX_PLUGIN_ROOT: path.join(tmpBuilt, "plugins/apex") },
+      windowsHide: true,
+    },
+  );
+  assert.equal(okValidate.status, 0, `Expected v1.6.0 historical receipt to pass when closure is intact:\n${okValidate.stdout}\n${okValidate.stderr}`);
+
+  // Tamper with a shared ESM chunk recorded in register-tool-closure.json and confirm even historical v1.6.0 receipts fail closed!
+  const closureManifest = JSON.parse(
+    fs.readFileSync(path.join(tmpBuilt, "plugins/apex/server/data/register-tool-closure.json"), "utf8"),
+  );
+  const closureChunkRel = Object.keys(closureManifest.files ?? closureManifest.tool_hashes ?? {}).find((k) => k.includes("chunks/"));
+  assert.ok(closureChunkRel, `Expected at least one ../chunks/*.mjs entry in register-tool-closure.json, got: ${JSON.stringify(closureManifest)}`);
+  const targetChunk = path.resolve(path.join(tmpBuilt, "plugins/apex/server"), closureChunkRel);
+  fs.appendFileSync(targetChunk, "\n// tampered chunk\n", "utf8");
+
+  const tamperedValidate = spawnSync(
+    process.execPath,
+    [
+      builtRegisterCli,
+      "validate-export",
+      "--input",
+      regJsonPath,
+      "--root",
+      projDir,
+      "--as-of",
+      "2026-11-11T18:00:00.000Z",
+    ],
+    {
+      cwd: replayWs,
+      encoding: "utf8",
+      env: { ...process.env, APEX_PLUGIN_ROOT: path.join(tmpBuilt, "plugins/apex") },
+      windowsHide: true,
+    },
+  );
+  assert.notEqual(tamperedValidate.status, 0, "Tampered server/chunks/*.mjs must fail closed even on v1.6.0 historical receipts");
+  assert.match(`${tamperedValidate.stdout}\n${tamperedValidate.stderr}`, /Packaged action-register tool dependency tampered/i);
+});
+
 

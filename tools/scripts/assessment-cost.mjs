@@ -4,6 +4,7 @@
  * No authentication, HTTP client, price calculation or resource discovery.
  */
 import { createHash } from "node:crypto";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1022,7 +1023,5 @@ export function runAssessmentCostCli(args = process.argv.slice(2)) {
   }
 }
 
-const invokedAsScript = !globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "assessment-cost.mjs" &&
-  fs.existsSync(process.argv[1]) &&
-  fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedAsScript = isDirectCliInvocation("assessment-cost.mjs", import.meta.url);
 if (invokedAsScript) process.exit(runAssessmentCostCli());

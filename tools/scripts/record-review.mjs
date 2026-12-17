@@ -4,6 +4,7 @@
  * Usage: record-review.mjs --events /absolute/events.jsonl --worker-id ID --parent-id root|ID --output PATH
  */
 import fs from "node:fs";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -274,6 +275,7 @@ function loadVerifiedReviewFileEnvelope(envelope, root) {
     "request_path",
     "request_sha256",
     "private_inputs",
+    "instructions",
   ]);
   for (const key of Object.keys(envelope)) {
     requireEvidence(allowedKeys.has(key), `Unsupported APEX_REVIEW_FILE field: ${key}`);
@@ -757,6 +759,7 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
     if (!external && !successful(toolFinish)) {
       const readPath = toolStart.data?.arguments?.path;
       const message = toolFinish.data?.error?.message ?? toolFinish.data?.result?.message;
+      const resultContent = typeof toolFinish.data?.result?.content === "string" ? toolFinish.data.result.content.trim() : "";
       const errorCode = toolFinish.data?.error?.code ?? toolFinish.data?.result?.code;
       const privateInput =
         nonempty(readPath) &&
@@ -768,33 +771,41 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
             isPrivatePolicyReference(entry.reference) &&
             nonempty(entry.read_path) &&
             path.isAbsolute(entry.read_path) &&
-            readPath === path.join(path.dirname(path.dirname(entry.read_path)), path.basename(entry.read_path)),
+            path.basename(readPath) === path.basename(entry.read_path),
         );
+      const notFoundMessages = new Set([
+        "File not found",
+        "Path does not exist",
+        `File not found: ${readPath}`,
+        `Path ${readPath} does not exist. Please provide a valid path.`,
+        `ENOENT: no such file or directory, open '${readPath}'`,
+      ]);
       const privateCorrection =
         privateInput &&
         (errorCode === undefined || ["failure", "ENOENT"].includes(errorCode)) &&
-        [
-          "File not found",
-          `File not found: ${readPath}`,
-          `Path ${readPath} does not exist. Please provide a valid path.`,
-          `ENOENT: no such file or directory, open '${readPath}'`,
-        ].includes(message) &&
+        (notFoundMessages.has(message) || notFoundMessages.has(resultContent)) &&
         (correctedPrivateRead === undefined || correctedPrivateRead === toolFinish.data.toolCallId);
       const retryPath = privateCorrection ? privateInput.read_path : readPath;
       const previewRetryPath =
-        Array.isArray(input.private_inputs) && nonempty(readPath)
-          ? input.private_inputs.find((entry) => object(entry) && entry.read_path === readPath)?.preview_read_path ?? null
-          : null;
+        privateCorrection && nonempty(privateInput?.preview_read_path)
+          ? privateInput.preview_read_path
+          : Array.isArray(input.private_inputs) && nonempty(readPath)
+            ? input.private_inputs.find((entry) => object(entry) && entry.read_path === readPath)?.preview_read_path ?? null
+            : null;
       const isSearchTool = ["rg", "grep"].includes(toolStart.data?.toolName);
       const searchScope = toolStart.data?.arguments?.paths ?? toolStart.data?.arguments?.path ?? null;
       const validSearchScope =
         searchScope === null ||
         nonempty(searchScope) ||
         (Array.isArray(searchScope) && searchScope.length > 0 && searchScope.every(nonempty));
+      const isViewRangeOrLargeError = (txt) =>
+        txt === "view_range out of bounds" ||
+        /^Invalid view_range\b/i.test(String(txt ?? "")) ||
+        /^File too large\b/i.test(String(txt ?? ""));
       const recoveredView =
         toolStart.data?.toolName === "view" &&
         nonempty(readPath) &&
-        (message === "view_range out of bounds" || /^File too large\b/i.test(String(message ?? "")) || privateCorrection) &&
+        (isViewRangeOrLargeError(message) || isViewRangeOrLargeError(resultContent) || privateCorrection) &&
         worker.some(
           (retry) =>
             retry.type === "tool.execution_start" &&
@@ -1307,6 +1318,6 @@ export function runRecorder(argv = process.argv.slice(2)) {
   }
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "record-review.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isDirectCliInvocation("record-review.mjs", import.meta.url)) {
   process.exitCode = runRecorder();
 }

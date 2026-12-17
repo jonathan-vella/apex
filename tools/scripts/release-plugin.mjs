@@ -24,6 +24,9 @@ export const VERSION_FILES = [
   "package.json",
   "package-lock.json",
   "plugins/apex/plugin.json",
+  "plugins/apex-diagrams/plugin.json",
+  "plugins/apex-rfi-rfp/plugin.json",
+  "plugins/apex-ops/plugin.json",
   ".github/plugin/marketplace.json",
   "tools/mcp-servers/apex-mcp/package.json",
   "tools/mcp-servers/apex-mcp/package-lock.json",
@@ -123,9 +126,19 @@ export function updateVersionFiles(repoRoot, nextVersion, dateStr) {
     d.version = nextVersion;
     if (d.packages?.[""]) d.packages[""].version = nextVersion;
   });
-  updateJsonFile(path.join(repoRoot, "plugins/apex/plugin.json"), (d) => {
-    d.version = nextVersion;
-  });
+  for (const pluginRel of [
+    "plugins/apex/plugin.json",
+    "plugins/apex-diagrams/plugin.json",
+    "plugins/apex-rfi-rfp/plugin.json",
+    "plugins/apex-ops/plugin.json",
+  ]) {
+    const pJson = path.join(repoRoot, pluginRel);
+    if (fs.existsSync(pJson)) {
+      updateJsonFile(pJson, (d) => {
+        d.version = nextVersion;
+      });
+    }
+  }
   updateJsonFile(path.join(repoRoot, ".github/plugin/marketplace.json"), (d) => {
     if (d.metadata) d.metadata.version = nextVersion;
     for (const p of d.plugins ?? []) p.version = nextVersion;

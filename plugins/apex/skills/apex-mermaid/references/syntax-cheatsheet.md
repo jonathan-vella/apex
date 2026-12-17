@@ -69,9 +69,8 @@ erDiagram
 
 ## Azure Resource Visualization
 
-For visualizing live Azure resource groups as Mermaid diagrams, use the
-`apex-azure-resources` skill (Mode B: Visualize). It runs Azure Resource Graph
-queries and outputs Mermaid resource relationship diagrams.
+For visualizing live Azure resource groups as Mermaid diagrams, run Azure Resource Graph
+queries (or use the official `azure-resource-visualizer` / `azure-resource-lookup` skills) and output Mermaid resource relationship diagrams.
 
 ### Resource Diagram Conventions
 

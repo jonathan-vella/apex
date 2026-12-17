@@ -101,6 +101,16 @@ function unitConversionForDimension(nativeUnit, dimension, usageUnit) {
   return null;
 }
 
+function isIncludedLogAnalyticsRetention(line, key, val) {
+  return (
+    key === "retention_days" &&
+    normalizeQueryGroupService(line?.service_name ?? "") === "Log Analytics" &&
+    typeof val === "number" &&
+    Number.isFinite(val) &&
+    val <= 31
+  );
+}
+
 function lineUsageSpecs(line) {
   const raw = Array.isArray(line.usage) ? line.usage : line.usage ? [line.usage] : [];
   const specs = [];
@@ -108,6 +118,7 @@ function lineUsageSpecs(line) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
     if (typeof entry.dimension === "string") {
+      if (isIncludedLogAnalyticsRetention(line, entry.dimension, entry.amount)) continue;
       specs.push({
         usage_index: i,
         dimension: entry.dimension,
@@ -119,7 +130,8 @@ function lineUsageSpecs(line) {
       });
     } else {
       for (const [key, val] of Object.entries(entry)) {
-        if (["scope", "unit", "meter_name", "zero_usage_confirmed"].includes(key)) continue;
+        if (["scope", "unit", "meter_name", "zero_usage_confirmed", "billable_days_per_month"].includes(key)) continue;
+        if (isIncludedLogAnalyticsRetention(line, key, val)) continue;
         if (typeof val === "number" && Number.isFinite(val)) {
           specs.push({
             usage_index: i,
@@ -746,6 +758,7 @@ export function buildAndPublishEstimate({
       sku: line.sku,
       region: line.region,
       quantity: line.quantity,
+      subscription: line.subscription ?? null,
       ...(line.decision_id !== undefined ? { decision_id: line.decision_id } : {}),
       ...(line.resource_id !== undefined ? { resource_id: line.resource_id } : {}),
       ...(line.charge_id !== undefined ? { charge_id: line.charge_id } : {}),
@@ -754,6 +767,14 @@ export function buildAndPublishEstimate({
       components: comps,
     };
   });
+
+  const derivedConfidence = resources.some(
+    (r) =>
+      (r.components?.length ?? 0) > 1 ||
+      r.components?.some((c) => c.confirmed_zero === true || Boolean(c.tier_bands) || Boolean(c.exclude_free_tier_grant)),
+  )
+    ? "Medium"
+    : "High";
 
   const draft = {
     schema_version: "cost-estimate-v2",
@@ -769,7 +790,7 @@ export function buildAndPublishEstimate({
     evidence: evidenceRefs,
     queried_at: evidenceRefs[0]?.queried_at ?? new Date().toISOString(),
     data_source: "Azure Retail Prices API",
-    confidence: "High",
+    confidence: derivedConfidence,
     savings_status: "NOT_APPLICABLE",
     savings_reason: "On-demand retail pricing estimate",
     eligible_strategies: [],

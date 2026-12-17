@@ -23,8 +23,9 @@ infra/{iac}/{project}/.azure/       ← azd state (git-ignored)
 
 ### Prohibited
 
-- **Never** place `azure.yaml` at the repository root — breaks multi-project isolation
+- **Never** place `azure.yaml` or `.azure/` at the repository root — breaks multi-project isolation
 - **Never** use absolute paths or `../` in `infra.path`
+- **Never** create `.azure/plan.md` or invoke upstream `azure-prepare`, `azure-validate`, or `azure-deploy` — APEX skills (`apex-iac-common`, `CodeGen`, `Deploy`) strictly overrule generic `azure@awesome-copilot` `azd` skills
 
 ## Environment Naming
 
@@ -38,8 +39,8 @@ Use `{project}-{env}` pattern to avoid collisions across projects:
 ## Running azd
 
 ```bash
-cd infra/{iac}/{project} && azd up        # preferred
-azd -C infra/{iac}/{project} up           # alternative from repo root
+cd infra/{iac}/{project} && azd provision        # preferred (infrastructure-only)
+azd -C infra/{iac}/{project} provision           # alternative from repo root
 ```
 
 ## Minimal Manifest

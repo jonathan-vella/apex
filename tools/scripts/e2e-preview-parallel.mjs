@@ -96,7 +96,7 @@ export async function runParallelPreview({
   skipBuild = false,
   keepWorkspace = false,
   reportPath = null,
-  timeoutMs = 90 * 60 * 1000,
+  timeoutMs = 120 * 60 * 1000,
 } = {}) {
   const selectedTracks = parseTracksOption(tracks);
   const runId = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;

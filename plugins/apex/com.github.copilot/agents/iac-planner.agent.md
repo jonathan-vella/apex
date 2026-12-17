@@ -3,7 +3,7 @@ name: IaC Planner
 description: "Expert Azure IaC planner that creates comprehensive machine-readable implementation plans. Consults Microsoft documentation, evaluates Azure Verified Modules (Bicep or Terraform), designs full infrastructure solutions with architecture diagrams. Routes by decisions.iac_tool."
 user-invocable: false
 disable-model-invocation: false
-tools: [execute, read, agent, edit, search, web, "apex-azure-mcp/*", todo, ask_user, "apex-mcp/*"]
+tools: [execute, read, agent, edit, search, web, "azure/*", "microsoft-learn/*", todo, ask_user, "apex-mcp/*"]
 
 ---
 
@@ -203,7 +203,8 @@ Record `phase_3_plan` for plan drafting; persisted phase names are compatibility
   `plan_ref.sha256` binds exact plan bytes; every Deny has a policy map entry.
   Terraform uses `azurePropertyPath`, not `bicepPropertyPath`.
   The environment manifest is always present; applicable identity/app/alert/budget fields use
-  its documented placeholder/binding rules, never invented principals.
+  its documented placeholder/binding rules (`"00000000-0000-0000-0000-000000000000"` for `subscription_id` and `tenant_id` with `redact_subscription_id: true` when `corp-policy-v1` private storage prohibits publishing live tenant/subscription UUIDs into workspace files), never invented principals.
+  Never plan NSG `Allow` rules targeting `AzurePlatformDNS`, `AzurePlatformIMDS`, or `AzurePlatformLKM` (Azure ARM rejects `Allow` on those platform service tags with `400 SecurityRuleInvalidAccessType`; use literal `'168.63.129.16'` for WireServer DNS above a custom `Deny` catch-all or omit redundant `Allow` rules).
 
 Read the full
 [pre-review feasibility gate](../../skills/apex-iac-common/references/contract-emission-and-handoff.md#step-4--pre-review-feasibility-gate).
@@ -217,12 +218,9 @@ Honor the [cost baseline](../../skills/apex-azure-defaults/references/cost-alert
 budget, cost Action Group and subscription anomaly unless valid minimal/deferred mode.
 Resolve scope, existing Action Group and Owner fallback with read-only checks.
 Mirror Architect subnet planning; live existing-VNet divergence is an explicit exception, not silent drift.
-Load [apex-python-diagrams](../../skills/apex-python-diagrams/SKILL.md) (resolve `dlib.py` via `roots.diagramScriptsDir`
-from `apex_health`); generate and execute `assets/04-dependency-diagram.{py,png,svg}` and
-`assets/04-runtime-diagram.{py,png,svg}` using `dlib.py` (`style="aac"`), with embedded official Azure SVG
-icons and legible 4K PNG renders. If local shell execution is unavailable or denied (e.g., shell-free preview
-sessions), author the `.py` diagram source scripts under `assets/`, note PNG/SVG rendering deferred, and
-continue through Step 4 validation and review without blocking.
+Check `apex_health` (`companions.apexDiagrams.installed`):
+- When `companions.apexDiagrams.installed` is `true`: load companion `apex-python-diagrams` (resolve `dlib.py` via `roots.diagramScriptsDir` from `apex_health`), and generate and execute `assets/04-dependency-diagram.{py,png,svg}` and `assets/04-runtime-diagram.{py,png,svg}` using `dlib.py` (`style="aac"`), with embedded official Azure SVG icons and legible 4K PNG renders. If local shell execution is unavailable or denied (e.g., shell-free preview sessions), author the `.py` diagram source scripts under `assets/`, note PNG/SVG rendering deferred, and continue through Step 4 validation and review without blocking.
+- When `companions.apexDiagrams.installed` is `false`: load [`apex-mermaid`](../../skills/apex-mermaid/SKILL.md) and write raw Mermaid diagrams (`assets/04-dependency-diagram.mmd` and `assets/04-runtime-diagram.mmd`, plus inline ` ```mermaid ` fences in `04-implementation-plan.md`).
 Checkpoint `phase_4_diagrams`.
 
 Before review and after each repair, run explicit-path validators from the feasibility reference:
@@ -237,7 +235,11 @@ Do not use a future full L0–L3 trace as a Step 4 gate; design-only trace ends 
 
 Load [one-shot review](../../skills/apex-azure-defaults/references/one-shot-review.md) and the
 [review lifecycle](../../skills/apex-azure-defaults/references/adversarial-review-protocol.md).
-Finalize and validate plan/contracts before capturing metadata and complete immutable supporting inputs.
+Finalize and validate plan/contracts before capturing metadata and complete immutable supporting inputs
+(keep `supporting_inputs` compact: `contracts/04-iac-contract.json`, `contracts/04-policy-property-map.json`,
+`contracts/04-environment-manifest.json`, `04-governance-constraints.md`, and required `assessment-step-4.json` +
+`apex-private-policy://` bindings — omit `_meta/04-*` scratch/attestation files and upstream Step 1/2 prose so
+`rubber-duck` reads every supporting file within a single pass).
 Do not freeze mutable manifest/recall/README/decisions as review inputs.
 Invoke native `rubber-duck` with `APEX_REVIEW`, bounded Inputs/Activities/Outputs,
 read-only direct raw-JSON instructions without shell/code execution and a unique request ID:

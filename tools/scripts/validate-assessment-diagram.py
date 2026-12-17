@@ -121,42 +121,96 @@ def validate_svg_file(
     return {"style": apex_style, "zones": zone_count, "tiles": len(tile_boxes)}
 
 
+def validate_mermaid_file(mmd_path: Path) -> dict[str, Any]:
+    content = mmd_path.read_text(encoding="utf-8")
+    if "```" in content:
+        raise ValueError(f"{mmd_path.name} must contain raw Mermaid syntax without markdown fences")
+    stripped = [
+        ln.strip()
+        for ln in content.splitlines()
+        if ln.strip() and not ln.strip().startswith("%%")
+    ]
+    if not stripped or not re.match(
+        r"^(?:flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|C4\w+|architecture(?:-beta)?)\b",
+        stripped[0],
+    ):
+        raise ValueError(f"{mmd_path.name} missing valid Mermaid diagram header")
+    if SECRET_RE.search(content):
+        raise ValueError(f"{mmd_path.name} contains secret-like text in Mermaid diagram")
+    if FULL_GUID_RE.search(content):
+        raise ValueError(f"{mmd_path.name} exposes a full 36-char GUID in visible text; use short prefixes")
+    subgraph_count = sum(1 for ln in stripped if ln.startswith("subgraph "))
+    return {"style": "mermaid", "subgraphs": subgraph_count, "lines": len(stripped)}
+
+
+def _detect_diagram_tool(resolved: Path, diagram_tool: str) -> str:
+    if diagram_tool in ("python", "mermaid"):
+        return diagram_tool
+    state_path = resolved / "_meta/00-session-state.json"
+    if state_path.is_file() and not state_path.is_symlink():
+        try:
+            state_doc = json.loads(state_path.read_text(encoding="utf-8"))
+            run_tool = state_doc.get("assessment_run", {}).get("diagram_tool")
+            if run_tool in ("python", "mermaid"):
+                return run_tool
+        except Exception:  # noqa: BLE001
+            pass
+    return "python"
+
+
 def validate_assessment_diagrams(
     project_dir: Path,
     *,
     max_diagrams: int = 2,
     require_aac: bool = False,
+    diagram_tool: str = "auto",
 ) -> dict[str, Any]:
     resolved = project_dir.resolve(strict=True)
     assets = resolved / "assets"
     if not assets.is_dir() or assets.is_symlink():
         raise ValueError("Missing or symlinked assets/ directory")
 
-    required_primary = ("03-des-diagram.py", "03-des-diagram.png", "03-des-diagram.svg")
-    for name in required_primary:
-        target = assets / name
-        if target.is_symlink() or not target.is_file() or target.stat().st_size == 0:
-            raise ValueError(f"Missing, empty, or symlinked required diagram file: assets/{name}")
-
-    png_files = sorted(p for p in assets.glob("03-des-*.png") if p.is_file() and not p.is_symlink())
-    if len(png_files) > max_diagrams:
-        names = ", ".join(p.name for p in png_files)
-        raise ValueError(
-            f"Found {len(png_files)} 03-des-*.png diagrams ({names}), exceeding bounded limit of {max_diagrams}"
-        )
-
+    effective_tool = _detect_diagram_tool(resolved, diagram_tool)
     checked_stems: list[dict[str, Any]] = []
-    for png_path in png_files:
-        svg_path = png_path.with_suffix(".svg")
-        if svg_path.is_symlink() or not svg_path.is_file() or svg_path.stat().st_size == 0:
-            raise ValueError(f"Missing paired SVG for {png_path.name}")
-        width, height = parse_png_dimensions(png_path.read_bytes())
-        svg_meta = validate_svg_file(
-            svg_path,
-            is_primary=(png_path.stem == "03-des-diagram"),
-            require_aac=require_aac,
-        )
-        checked_stems.append({"stem": png_path.stem, "width": width, "height": height, **svg_meta})
+
+    if effective_tool == "mermaid":
+        primary_mmd = assets / "03-des-diagram.mmd"
+        if primary_mmd.is_symlink() or not primary_mmd.is_file() or primary_mmd.stat().st_size == 0:
+            raise ValueError("Missing, empty, or symlinked required diagram file: assets/03-des-diagram.mmd")
+        mmd_files = sorted(p for p in assets.glob("03-des-*.mmd") if p.is_file() and not p.is_symlink())
+        if len(mmd_files) > max_diagrams:
+            names = ", ".join(p.name for p in mmd_files)
+            raise ValueError(
+                f"Found {len(mmd_files)} 03-des-*.mmd diagrams ({names}), exceeding bounded limit of {max_diagrams}"
+            )
+        for mmd_path in mmd_files:
+            mmd_meta = validate_mermaid_file(mmd_path)
+            checked_stems.append({"stem": mmd_path.stem, **mmd_meta})
+    else:
+        required_primary = ("03-des-diagram.py", "03-des-diagram.png", "03-des-diagram.svg")
+        for name in required_primary:
+            target = assets / name
+            if target.is_symlink() or not target.is_file() or target.stat().st_size == 0:
+                raise ValueError(f"Missing, empty, or symlinked required diagram file: assets/{name}")
+
+        png_files = sorted(p for p in assets.glob("03-des-*.png") if p.is_file() and not p.is_symlink())
+        if len(png_files) > max_diagrams:
+            names = ", ".join(p.name for p in png_files)
+            raise ValueError(
+                f"Found {len(png_files)} 03-des-*.png diagrams ({names}), exceeding bounded limit of {max_diagrams}"
+            )
+
+        for png_path in png_files:
+            svg_path = png_path.with_suffix(".svg")
+            if svg_path.is_symlink() or not svg_path.is_file() or svg_path.stat().st_size == 0:
+                raise ValueError(f"Missing paired SVG for {png_path.name}")
+            width, height = parse_png_dimensions(png_path.read_bytes())
+            svg_meta = validate_svg_file(
+                svg_path,
+                is_primary=(png_path.stem == "03-des-diagram"),
+                require_aac=require_aac,
+            )
+            checked_stems.append({"stem": png_path.stem, "width": width, "height": height, **svg_meta})
 
     inv_path = resolved / "_meta/live-inventory.json"
     cov_path = assets / "03-des-coverage.json"
@@ -197,12 +251,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Require all 03-des-*.svg diagrams to declare data-apex-style='aac'",
     )
+    parser.add_argument(
+        "--diagram-tool",
+        choices=("auto", "python", "mermaid"),
+        default="auto",
+        help="Diagram mode to validate (default: auto from _meta/00-session-state.json assessment_run.diagram_tool)",
+    )
     args = parser.parse_args(argv)
     try:
         result = validate_assessment_diagrams(
             args.project_dir,
             max_diagrams=args.max_diagrams,
             require_aac=args.require_aac,
+            diagram_tool=args.diagram_tool,
         )
         print(json.dumps(result))
         return 0

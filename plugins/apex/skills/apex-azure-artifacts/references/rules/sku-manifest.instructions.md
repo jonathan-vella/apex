@@ -162,11 +162,11 @@ tightened to enforce this; until then, missing flags trigger a WARN.
 
 When a pre-flight quota or SKU availability check fails (`RESTRICTED`,
 `NOT_OFFERED` or insufficient quota, per the
-[SKU availability](../../../apex-azure-quotas/references/sku-availability.md)
+[SKU availability](../sku-availability.md)
 status contract):
 
 1. Surface to human via the orchestrator. Include only substitutes that are
-   `AVAILABLE` with sufficient quota, from the `apex-azure-quotas` skill.
+   `AVAILABLE` with sufficient quota, verified via the official `azure-quotas` skill.
 2. Human responds with one of four `sku_conflict_resolution` enum
    values:
    - `revert_to_plan` — restart deploy with original SKU after quota fix

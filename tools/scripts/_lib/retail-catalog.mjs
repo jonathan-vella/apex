@@ -453,6 +453,17 @@ export async function fetchRetailCatalogQuery({
         });
         break;
       }
+      if (reservation.state === "error") {
+        attempts.push({
+          call_id: callId,
+          url: next.href,
+          state: "error",
+          ...(reservation.http_status ? { http_status: reservation.http_status } : {}),
+          ...(reservation.issued_at ? { issued_at: reservation.issued_at } : {}),
+          ...(reservation.evidence_path ? { evidence_path: reservation.evidence_path } : {}),
+        });
+        continue;
+      }
 
       const issuedAt = new Date().toISOString();
       updateAttempt(outputPath, callId, { state: "issued", issued_at: issuedAt });
@@ -461,17 +472,35 @@ export async function fetchRetailCatalogQuery({
 
       let response;
       try {
-        response = await fetcher(next, { redirect: "error", signal: AbortSignal.timeout(15000) });
+        response = await fetcher(next, { redirect: "error", signal: AbortSignal.timeout(25000) });
       } catch (fetchErr) {
         updateAttempt(outputPath, callId, {
           state: "error",
           issued_confirmed: true,
           failure_stage: "fetch",
         });
+        const netBlocked = isNetworkBlockedError(fetchErr);
+        const isTransientTimeout =
+          !netBlocked &&
+          (fetchErr?.name === "TimeoutError" ||
+            fetchErr?.name === "AbortError" ||
+            /timed?\s*out|aborted|ECONNRESET|ETIMEDOUT|socket hang up/i.test(String(fetchErr?.message ?? "")));
+        if (isTransientTimeout && retryPass < maxRetries) {
+          attempts.push({
+            call_id: callId,
+            url: next.href,
+            state: "error",
+            failure_stage: "fetch",
+            issued_at: issuedAt,
+          });
+          const backoffMs = fetcher === fetch ? Math.min(4000, 1000 * (retryPass + 1)) : 0;
+          if (backoffMs > 0) await new Promise((resolve) => setTimeout(resolve, backoffMs));
+          continue;
+        }
         const wrapped = new Error(
-          `Retail Prices API fetch failed (${fetchErr.message}). If outbound HTTPS to prices.azure.com is blocked by corporate proxy/firewall, fall back to apex-azure-mcp/pricing.`,
+          `Retail Prices API fetch failed (${fetchErr.message}). If outbound HTTPS to prices.azure.com is blocked by corporate proxy/firewall, fall back to the azure MCP pricing tool (pricing_get).`,
         );
-        wrapped.networkBlocked = isNetworkBlockedError(fetchErr);
+        wrapped.networkBlocked = netBlocked;
         wrapped.cause = fetchErr;
         throw wrapped;
       }

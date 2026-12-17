@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "apex-diagrams",
+  "version": "1.7.0",
+  "description": "Zero-pip 4K Azure Architecture Center SVG/PNG diagram renderer (dlib.py + topology_render.py) with embedded official Microsoft Azure v23 vector icons and quantitative WAF/cost matplotlib charts.",
+  "author": {
+    "name": "Jonathan Vella",
+    "url": "https://github.com/jonathan-vella"
+  },
+  "homepage": "https://github.com/jonathan-vella/apex",
+  "repository": "https://github.com/jonathan-vella/apex-plugins",
+  "license": "MIT",
+  "keywords": [
+    "azure",
+    "architecture",
+    "diagrams",
+    "svg",
+    "png",
+    "well-architected",
+    "apex"
+  ],
+  "extensions": {
+    "com.github.copilot": {}
+  }
+}

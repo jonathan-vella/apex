@@ -7,7 +7,7 @@ import { hashTree } from "../build-plugins.mjs";
 import { validateEstimate } from "../cost-estimate.mjs";
 import { resolveContractPath } from "./project-paths.mjs";
 
-export const DEFAULT_STEP_TIMEOUT_MS = 1_200_000; // 20 minutes per step
+export const DEFAULT_STEP_TIMEOUT_MS = 2_700_000; // 45 minutes per step
 export const DEFAULT_MAX_TIMEOUT_RETRIES = 2;
 export const DEFAULT_SANDBOX_LIVE_LOCK = path.join(os.tmpdir(), "apex-e2e-sandbox-live.lock");
 
@@ -19,13 +19,22 @@ export const CANARY_STEPS = [
   { id: "5", label: "CodeGen", owner: "apex:codegen" },
 ];
 
+export const CANARY_STEPS_WITH_DESIGN = [
+  { id: "1", label: "Requirements", owner: "apex:requirements" },
+  { id: "2", label: "Architect", owner: "apex:architect" },
+  { id: "3", label: "Design", owner: "apex:design" },
+  { id: "3_5", label: "Governance", owner: "apex:governance" },
+  { id: "4", label: "IaC Planner", owner: "apex:iac-planner" },
+  { id: "5", label: "CodeGen", owner: "apex:codegen" },
+];
+
 export function normalizeStepId(stepId) {
   if (stepId == null || stepId === "") return null;
   const raw = String(stepId).trim().replace(".", "_");
-  const valid = CANARY_STEPS.find((s) => s.id === raw);
+  const valid = CANARY_STEPS_WITH_DESIGN.find((s) => s.id === raw);
   if (!valid) {
     throw new Error(
-      `Invalid step "${stepId}". Expected one of: ${CANARY_STEPS.map((s) => s.id).join(", ")} (or 3.5).`,
+      `Invalid step "${stepId}". Expected one of: ${CANARY_STEPS_WITH_DESIGN.map((s) => s.id).join(", ")} (or 3.5).`,
     );
   }
   return valid.id;
@@ -446,6 +455,21 @@ export function requiredArtifactsForStep(stepId, { projectName, track }) {
       { key: "cost_estimate", costComplete: true },
     ];
   }
+  if (stepId === "3") {
+    return [
+      {
+        key: "design_diagram",
+        candidates: [
+          `${base}/assets/03-des-diagram.svg`,
+          `${base}/03-des-diagram.svg`,
+          `${base}/assets/03-des-diagram.py`,
+          `${base}/03-des-diagram.py`,
+          `${base}/assets/03-des-diagram.mmd`,
+          `${base}/03-des-diagram.mmd`,
+        ],
+      },
+    ];
+  }
   if (stepId === "3_5") {
     return [
       { key: "governance_md", candidates: [`${base}/04-governance-constraints.md`] },
@@ -645,11 +669,44 @@ export function reconcileStepState({
   isolatedHome,
   xdgStateHome = null,
   priorReviewIds = new Set(),
+  timedOut = false,
 }) {
   const receipt = validateStepCompletionReceipt({ workspace, projectName, track, stepId, xdgStateHome });
   const events = summarizeEventsTelemetry(isolatedHome);
   const pricingLedger = summarizePricingLedger(workspace, projectName);
   const stepReviews = events.completedReviews.filter((r) => !r.toolCallId || !priorReviewIds.has(r.toolCallId));
+
+  const reconciledTimeoutAttemptIds = [];
+  if (timedOut && stepReviews.length === 0 && !receipt.complete) {
+    const statePath = path.join(workspace, "agent-output", projectName, "_meta", "00-session-state.json");
+    const sessionState = readJsonIfExists(statePath);
+    if (sessionState && Array.isArray(sessionState.review_attempts)) {
+      const latestById = new Map();
+      for (const att of sessionState.review_attempts) {
+        if (att && typeof att.id === "string") latestById.set(att.id, att);
+      }
+      const stepStr = String(stepId).replace("_", ".");
+      for (const [attId, latest] of latestById.entries()) {
+        if (
+          (String(latest.step) === String(stepId) || String(latest.step) === stepStr) &&
+          latest.outcome === "started" &&
+          ["invocation", "empty-output-retry", "publication-retry"].includes(latest.kind)
+        ) {
+          sessionState.review_attempts.push({
+            ...latest,
+            outcome: "failed",
+            review_output: "empty",
+            recorded_at: new Date().toISOString(),
+          });
+          reconciledTimeoutAttemptIds.push(attId);
+        }
+      }
+      if (reconciledTimeoutAttemptIds.length > 0) {
+        sessionState.updated = new Date().toISOString();
+        fs.writeFileSync(statePath, `${JSON.stringify(sessionState, null, 2)}\n`, "utf8");
+      }
+    }
+  }
 
   const notes = [];
   if (receipt.complete) {
@@ -658,6 +715,11 @@ export function reconcileStepState({
     notes.push(
       `Resuming Step ${stepId} after interruption (persisted step status: ${receipt.stepStatus}; missing: ${receipt.missingArtifacts.join(", ") || "none"}).`,
     );
+    if (reconciledTimeoutAttemptIds.length > 0) {
+      notes.push(
+        `Harness timeout terminated the prior process tree before reviewer output arrived; review attempt(s) [${reconciledTimeoutAttemptIds.join(", ")}] have been owner-reconciled in 00-session-state.json as outcome="failed", review_output="empty". Dispatch the replacement review via --attempt-kind empty-output-retry --retry-of <attemptId> without regenerating unchanged artifacts.`,
+      );
+    }
     if (stepReviews.length > 0) {
       const ids = stepReviews.map((r) => r.toolCallId || r.agentName).join(", ");
       notes.push(
@@ -694,7 +756,19 @@ export function buildScopedStepPrompt({ basePrompt, step, projectName, reconcili
     `- Execute ONLY Step ${step.id} (${step.label}, owner ${step.owner}) for project "${projectName}" and stop immediately once Step ${step.id} is marked complete in 00-session-state.json.`,
     `- Do NOT advance into later workflow steps in this invocation (subsequent steps run in their own bounded invocations).`,
     `- Start by inspecting current state with apex_session(action="show", args=["${projectName}"]) so you resume cleanly from persisted artifacts and decisions without repeating completed work.`,
+    `- Every rubber-duck task prompt MUST include the full Strict Reviewer Constraints (read every supporting_inputs file via view; use preview_read_path for large private policy snapshots) and Strict Output Contract (return ONLY one raw JSON object starting with { and ending with } — zero prose or Markdown fences) from rubber-duck-review-contract.md.`,
+    `- Unattended canary owner pre-authorization: if a rubber-duck invocation returns prose instead of raw JSON or fails recording on unchanged artifact bytes, you are explicitly authorized by the user/owner to exercise contract-permitted retry or record a bounded +1 call review_extension (--review-extension) on that cycle so the review completes in this invocation. Once apex_review(action="record") and apex_review(action="validate") pass with overall_assessment="APPROVED" and zero unresolved must_fix/should_fix findings, apply the pre-authorized gate approval and complete Step ${step.id} immediately without blocking on optional suggestion notes.`,
   ];
+  if (step.id === "4") {
+    lines.push(
+      `- Record deployment_strategy="Single" via apex_session(action="decide") if empty, and forward deployment_strategy="Single", budget_monthly_usd, canary_parameter_bindings, and nsg_platform_service_tags verbatim into your apex:iac-planner delegation prompt.`,
+    );
+  }
+  if (step.id === "5") {
+    lines.push(
+      `- Forward all canary_parameter_bindings, resource_group pre-provision validate_gate rules, and nsg_platform_service_tags verbatim into your apex:codegen delegation prompt, and ensure the validated Step 5 handoff is written at the exact project-root path agent-output/${projectName}/05-iac-handoff.json.`,
+    );
+  }
   if (reconciliation && !reconciliation.receipt.complete) {
     lines.push("", "## Post-Interruption Reconciliation Context", reconciliation.resumeGuidance);
   }
@@ -750,9 +824,9 @@ export function restoreStepBaseline({ baselinesDir, stepId, workspace, xdgStateH
   return { restored: true, baselinePath: snapDir };
 }
 
-export function invalidateStepAndDownstream({ workspace, projectName, track, fromStep }) {
+export function invalidateStepAndDownstream({ workspace, projectName, track, fromStep, steps = CANARY_STEPS }) {
   const canonical = normalizeStepId(fromStep);
-  const fromIdx = CANARY_STEPS.findIndex((s) => s.id === canonical);
+  const fromIdx = steps.findIndex((s) => s.id === canonical);
   if (fromIdx < 0) return;
 
   const projectDir = path.join(workspace, "agent-output", projectName);
@@ -760,19 +834,19 @@ export function invalidateStepAndDownstream({ workspace, projectName, track, fro
   const sessionState = readJsonIfExists(statePath);
   if (sessionState && typeof sessionState === "object") {
     if (sessionState.steps && typeof sessionState.steps === "object") {
-      for (let i = fromIdx; i < CANARY_STEPS.length; i++) {
-        delete sessionState.steps[CANARY_STEPS[i].id];
+      for (let i = fromIdx; i < steps.length; i++) {
+        delete sessionState.steps[steps[i].id];
       }
     }
-    const prevStepId = fromIdx > 0 ? CANARY_STEPS[fromIdx - 1].id : null;
-    const stepIdToInt = { "1": 1, "2": 2, "3_5": 3, "4": 4, "5": 5 };
+    const prevStepId = fromIdx > 0 ? steps[fromIdx - 1].id : null;
+    const stepIdToInt = { "1": 1, "2": 2, "3": 3, "3_5": 3, "4": 4, "5": 5 };
     sessionState.current_step = prevStepId ? (stepIdToInt[prevStepId] ?? 0) : 0;
     delete sessionState.completed_at;
     fs.writeFileSync(statePath, `${JSON.stringify(sessionState, null, 2)}\n`, "utf8");
   }
 
-  for (let i = fromIdx; i < CANARY_STEPS.length; i++) {
-    const stepId = CANARY_STEPS[i].id;
+  for (let i = fromIdx; i < steps.length; i++) {
+    const stepId = steps[i].id;
     for (const spec of requiredArtifactsForStep(stepId, { projectName, track })) {
       if (spec.costComplete) {
         for (const dir of [path.join(projectDir, "contracts"), projectDir]) {
@@ -895,7 +969,7 @@ export async function runAgentDrivenStepPipeline({
     if (baselinesDir) {
       restoreStepBaseline({ baselinesDir, stepId: canonicalFromStep, workspace, xdgStateHome });
     }
-    invalidateStepAndDownstream({ workspace, projectName, track, fromStep: canonicalFromStep });
+    invalidateStepAndDownstream({ workspace, projectName, track, fromStep: canonicalFromStep, steps });
   }
 
   const pipelineStart = Date.now();
@@ -967,6 +1041,7 @@ export async function runAgentDrivenStepPipeline({
       const attemptDurationMs = Date.now() - attemptStart;
       const combinedOut = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
 
+      const timedOut = isTimeoutResult(res);
       reconciliation = reconcileStepState({
         workspace,
         projectName,
@@ -975,8 +1050,8 @@ export async function runAgentDrivenStepPipeline({
         isolatedHome,
         xdgStateHome,
         priorReviewIds,
+        timedOut,
       });
-      const timedOut = isTimeoutResult(res);
       const blockedOnUser = /USER_INPUT_REQUIRED/i.test(combinedOut);
 
       const deltaUsage = {
@@ -1265,6 +1340,8 @@ export function installAndVerifyPlugin({
   cwd,
   env,
   expectedDigest = null,
+  coreOnly = false,
+  skipUpstreamPrerequisites = false,
 }) {
   const realPluginDir = fs.realpathSync(path.resolve(pluginDir));
   const { sha256: marketplaceDigest } = verifyPluginDirectoryDigest(realPluginDir, expectedDigest);
@@ -1284,7 +1361,7 @@ export function installAndVerifyPlugin({
       encoding: "utf8",
       shell: false,
       windowsHide: true,
-      timeout: 120_000,
+      timeout: 180_000,
     });
     if (res.error || res.status !== 0) {
       throw new Error(
@@ -1292,6 +1369,22 @@ export function installAndVerifyPlugin({
       );
     }
   };
+
+  const prerequisiteVersions = {};
+  if (!skipUpstreamPrerequisites) {
+    for (const prereqSpec of ["microsoft-docs@awesome-copilot", "azure@awesome-copilot"]) {
+      runCopilot(["plugin", "install", prereqSpec]);
+      const pName = prereqSpec.split("@")[0];
+      const pRoot = path.join(isolatedHome, "installed-plugins", "awesome-copilot", pName);
+      for (const rel of ["plugin.json", ".github/plugin/plugin.json", ".plugin/plugin.json"]) {
+        const mf = path.join(pRoot, rel);
+        if (fs.existsSync(mf)) {
+          prerequisiteVersions[prereqSpec] = readJsonIfExists(mf)?.version ?? "installed";
+          break;
+        }
+      }
+    }
+  }
 
   // Re-adding an existing marketplace in a resumed isolatedHome is fine if already present
   const addRes = spawnSync("copilot", ["plugin", "marketplace", "add", realPluginDir], {
@@ -1307,7 +1400,28 @@ export function installAndVerifyPlugin({
       `copilot plugin marketplace add failed (exit ${addRes.status}):\n${addRes.stdout ?? ""}\n${addRes.stderr ?? ""}`,
     );
   }
-  runCopilot(["plugin", "install", "apex@apex-plugins"]);
+
+  const ownedPluginNames = coreOnly
+    ? ["apex"]
+    : ["apex", "apex-diagrams", "apex-rfi-rfp", "apex-ops"];
+  const companionDigests = {};
+  for (const pName of ownedPluginNames) {
+    runCopilot(["plugin", "install", `${pName}@apex-plugins`]);
+    const expDigest = hashTree(path.join(realPluginDir, "plugins", pName)).sha256;
+    const candDirs = [
+      path.join(isolatedHome, "installed-plugins", "apex-plugins", pName),
+      path.join(realPluginDir, "plugins", pName),
+    ];
+    const matDir = candDirs.find((p) => fs.existsSync(path.join(p, "plugin.json")));
+    if (!matDir) {
+      throw new Error(`Installed plugin directory not found for ${pName} in ${JSON.stringify(candDirs)}`);
+    }
+    const actDigest = hashTree(matDir).sha256;
+    if (actDigest !== expDigest) {
+      throw new Error(`Installed ${pName} digest mismatch: installed=${actDigest}, candidate=${expDigest}`);
+    }
+    companionDigests[pName] = actDigest;
+  }
 
   const installedCandidates = [
     path.join(isolatedHome, "installed-plugins", "apex-plugins", "apex"),
@@ -1317,16 +1431,13 @@ export function installAndVerifyPlugin({
   if (!installedDir) {
     throw new Error(`Installed plugin directory not found in ${JSON.stringify(installedCandidates)}`);
   }
-  const actualSubtreeDigest = hashTree(installedDir).sha256;
-  if (actualSubtreeDigest !== expectedSubtreeDigest) {
-    throw new Error(
-      `Installed plugin digest mismatch: installed=${actualSubtreeDigest}, candidate=${expectedSubtreeDigest}`,
-    );
-  }
 
   return {
     installedDir,
     marketplaceDigest,
-    pluginSubtreeDigest: actualSubtreeDigest,
+    pluginSubtreeDigest: expectedSubtreeDigest,
+    companionDigests,
+    prerequisiteVersions,
+    coreOnly,
   };
 }

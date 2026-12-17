@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "apex-rfi-rfp",
+  "version": "1.7.0",
+  "description": "Source-verified Azure RFI, RFP, and BAFO pursuit engine (/apex-rfi-rfp) with deterministic Excel formula AST caching, customer OOXML schedule preservation, and Azure SKU retirement/rate auditing.",
+  "author": {
+    "name": "Jonathan Vella",
+    "url": "https://github.com/jonathan-vella"
+  },
+  "homepage": "https://github.com/jonathan-vella/apex",
+  "repository": "https://github.com/jonathan-vella/apex-plugins",
+  "license": "MIT",
+  "keywords": [
+    "azure",
+    "rfi",
+    "rfp",
+    "bafo",
+    "excel",
+    "finops",
+    "apex"
+  ],
+  "extensions": {
+    "com.github.copilot": {}
+  }
+}

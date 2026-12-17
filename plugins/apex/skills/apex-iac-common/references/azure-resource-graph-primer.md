@@ -3,21 +3,12 @@
 # Azure Resource Graph — Shared Primer
 
 Azure Resource Graph (ARG) enables fast, cross-subscription resource
-querying using KQL via `az graph query`. This primer is the canonical
-shared head for all skill-specific `azure-resource-graph.md` references
-in `skills/{apex-azure-compliance,apex-azure-cost-optimization,apex-azure-diagnostics}/`.
+querying using KQL via `az graph query`. This primer summarizes the shared KQL
+and scope rules used across compliance, cost, inventory, and diagnostics queries.
 
 ## How to Query
 
-Use the `extension_cli_generate` MCP tool to generate `az graph query` commands:
-
-```yaml
-mcp_azure-mcp_extension_cli_generate
-  intent: "query Azure Resource Graph to <describe what you want to do>"
-  cli-type: "az"
-```
-
-Or construct directly:
+Use `az graph query` (or the `azure` MCP Resource Graph / CLI generator tools):
 
 ```bash
 az graph query -q "<KQL>" --query "data[].{name:name, type:type}" -o table
@@ -51,11 +42,11 @@ az graph query -q "<KQL>" --query "data[].{name:name, type:type}" -o table
 `az graph query` runs across **all subscriptions the principal can read**
 by default. Scope with `--subscriptions <id1> <id2>` or `--management-groups <name>`.
 
-## Skill-Specific Pattern Refs
+## Companion Azure Skills (`azure@awesome-copilot`)
 
-Workload-specific query libraries live in each skill:
+Domain-specific query libraries are provided by the official `azure` plugin:
 
-- Compliance audits, tag drift, expired Key Vault items → [`skills/apex-azure-compliance/references/azure-resource-graph.md`](../../apex-azure-compliance/references/azure-resource-graph.md)
-- Cost optimisation, rightsizing, orphaned resources → [`skills/apex-azure-cost-optimization/references/azure-resource-graph.md`](../../apex-azure-cost-optimization/references/azure-resource-graph.md)
-- Diagnostics, runtime health checks → [`skills/apex-azure-diagnostics/references/azure-resource-graph.md`](../../apex-azure-diagnostics/references/azure-resource-graph.md)
-- Inventory and visualisation → [`skills/apex-azure-resources/references/azure-resource-graph.md`](../../apex-azure-resources/references/azure-resource-graph.md)
+- Compliance audits, tag drift, expired Key Vault items → `azure-compliance`
+- Cost optimization, rightsizing, orphaned resources → `azure-cost` / `$PLUGIN_ROOT/skills/apex-azure-artifacts/references/assessment-cost-contract.md`
+- Diagnostics, runtime health checks → `azure-diagnostics`
+- Inventory and visualization → `azure-resource-lookup` / `azure-resource-visualizer`

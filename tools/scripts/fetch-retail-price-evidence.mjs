@@ -1,4 +1,5 @@
 import { lstatSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -220,7 +221,10 @@ export function validateFailure(request, options = {}) {
           throw new Error(`MCP evidence must target the same ${expectedPriceType} priceType and currency`);
         }
       }
-      const prices = attempt.response?.results?.prices;
+      const prices =
+        attempt.response?.results?.prices ??
+        (Array.isArray(attempt.response?.results) ? attempt.response.results : undefined) ??
+        (Array.isArray(attempt.response?.data) ? attempt.response.data : undefined);
       const matchingRows = Array.isArray(prices)
         ? prices.filter(
             (r) =>
@@ -287,10 +291,14 @@ export function validateFailure(request, options = {}) {
     const response = attempt.response?.result ?? attempt.response;
     if (failure.kind === "empty_result") {
       // Azure MCP pricing_get reports no paging metadata; status 200 with prices [] is its exhausted empty result.
+      const emptyRows =
+        attempt.response?.results?.prices ??
+        (Array.isArray(attempt.response?.results) ? attempt.response.results : undefined) ??
+        (Array.isArray(attempt.response?.data) ? attempt.response.data : undefined);
       const emptyPricingGet =
         attempt.response?.status === 200 &&
-        Array.isArray(attempt.response?.results?.prices) &&
-        attempt.response.results.prices.length === 0;
+        Array.isArray(emptyRows) &&
+        emptyRows.length === 0;
       const emptyRetailPage =
         Array.isArray(response?.Items) &&
         response.Items.length === 0 &&
@@ -850,4 +858,4 @@ export async function main(args = process.argv.slice(2)) {
   }
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "fetch-retail-price-evidence.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main());
+if (isDirectCliInvocation("fetch-retail-price-evidence.mjs", import.meta.url)) process.exit(await main());

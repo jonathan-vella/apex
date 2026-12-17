@@ -1,0 +1,37 @@
+{
+  "contract": "register-tool-compatibility-v1",
+  "compatible_tool_snapshots": [
+    {
+      "id": "v1.6.0-packaged-lf",
+      "readback_mode": "compact",
+      "rationale": "APEX v1.6.0 / v1.7.0 packaged plugin non-split esbuild snapshot prior to multi-entry ESM code-splitting.",
+      "tool_hashes": {
+        "assessment-action-register.mjs": "041322769e691ed9750eb31e53f703a598349f6844c9bb2b5c282b28be0c7292",
+        "render-assessment-action-register.py": "43862efeb9f6b8f1614380862257359c3dd1b77a9d087d8ad314d2e343a1b364",
+        "assessment-cost.mjs": "d2404e599469bfbffff8897d0cd6d49a4c19bbe5ba7ecb0d71aec78a3499815d",
+        "cost-estimate.mjs": "07d5a4046458fe4e01134ad176c5457dd324ffe20723d930190cde2fdae82757",
+        "../schemas/assessment-action-register.schema.json": "bd68963654324bc1aba9c88f66b03f2babcbaad3b4126f4efb60ef2d03d916d9",
+        "../schemas/assessment-cost.schema.json": "d0a4a97e6895292cdb36d7d811733ad48ebd3119c11fe9ab538e7a85ed85f332",
+        "../schemas/cost-estimate.schema.json": "fa8424203e2e54e483761550596cf087110171e27a6f17f042ad7a28f87d431a"
+      }
+    },
+    {
+      "id": "v1.6.0-repo-lf",
+      "readback_mode": "compact",
+      "rationale": "APEX v1.6.0 / v1.7.0 repository source snapshot (LF line endings) prior to multi-entry ESM code-splitting.",
+      "tool_hashes": {
+        "assessment-action-register.mjs": "27856dea6905aa92a879ebefe2835622eac9ff004c7122ba4f974488eb7987a8",
+        "render-assessment-action-register.py": "43862efeb9f6b8f1614380862257359c3dd1b77a9d087d8ad314d2e343a1b364",
+        "assessment-cost.mjs": "4a05cb4bfe1bb7e550842ae6e009763465e8c9ffded8a545817be658931d6266",
+        "cost-estimate.mjs": "d5aea406dc138a055a7f0a6a21428d02dac64759851b2726fad66708b80af2aa",
+        "_lib/ajv-validator.mjs": "94ebbbcd92987b566c08906073bcd1ffb0134994c6446939d52aa370f20b2398",
+        "_lib/json.mjs": "a92b44b6218df7fd925123a9656916b14b4133dcaef736a6068e4ec440c987cc",
+        "_lib/project-paths.mjs": "5ec989dfcc6730bb7ef01f3dd106aba4aa1c87a169c81e3c33844ab098fe7df3",
+        "_lib/pricing-evidence.mjs": "9366caa22c841320106c530b9041b148b2176f7f971eab467c5bcee5f4cc23da",
+        "../schemas/assessment-action-register.schema.json": "bd68963654324bc1aba9c88f66b03f2babcbaad3b4126f4efb60ef2d03d916d9",
+        "../schemas/assessment-cost.schema.json": "d0a4a97e6895292cdb36d7d811733ad48ebd3119c11fe9ab538e7a85ed85f332",
+        "../schemas/cost-estimate.schema.json": "fa8424203e2e54e483761550596cf087110171e27a6f17f042ad7a28f87d431a"
+      }
+    }
+  ]
+}

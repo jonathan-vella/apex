@@ -88,7 +88,7 @@ SKU manifest authority, required templates, bounded retries, and approval gates.
 | bicep-deploy | `apex:deploy` | Validated Bicep, target/authentication, preview and explicit apply approval | Preview evidence, deployed-state verification, `06-deployment-summary.md` |
 | terraform-deploy | `apex:deploy` | Validated Terraform/backend, target/authentication, saved plan and explicit apply approval | Applied plan evidence, deployed-state verification, `06-deployment-summary.md` |
 | as-built | `As-Built` | Deployment summary and required predecessor artifacts; observed deployment state | Full `07-*.md` suite and project README |
-| diagnose | `apex-azure-diagnostics` | Confirmed target, symptom, subscription, per-command approval | `08-resource-health-report.md`, severity-tagged findings and proposed remediation |
+| diagnose | `azure-diagnostics` | Confirmed target, symptom, subscription, per-command approval | `08-resource-health-report.md`, severity-tagged findings and proposed remediation |
 | challenge | `rubber-duck` | Existing artifact path, explicit/detected type, current review context | Canonically resolved `findings_path`, `decisions_path`, user-authorized accepted fixes, and apply summary |
 
 Artifacts without another prefix are under `agent-output/{project}/`. Use the

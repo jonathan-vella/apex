@@ -278,8 +278,11 @@ def pending_questions(data: dict, step: str, candidates: list[dict]) -> list[dic
 
 
 def _private_assessment_scope(project: str, data: dict, step: str) -> tuple[str | None, Path | None]:
-    """Return ``(scope_ref, private_dir)`` when Step 3.5 must keep assessment views in private storage."""
-    if step != "3_5":
+    """Return ``(scope_ref, private_dir)`` when a step's phase scope consumes private policy scope."""
+    phase_inputs = set(data.get("decisions", {}).get("phase_scopes", {}).get(step, {}).get("input_ids", []))
+    if step != "3_5" and "azure_read_scope" not in phase_inputs:
+        return None, None
+    if material_inputs(data).get("policy_source", {}).get("value", {}).get("kind") == "assumed-corp":
         return None, None
     scope_val = material_inputs(data).get("azure_read_scope", {}).get("value", {})
     if isinstance(scope_val, dict) and isinstance(scope_val.get("scope_ref"), str):
@@ -356,6 +359,13 @@ def sync_views(project: str, data: dict, step: str) -> dict:
         scratch.replace(file)
         data.input_revisions[file] = file_revision(file)
     if private_ref is not None:
+        # Remove any stale project-local assessment exports when transitioning a non-completed step to private storage
+        for stale_local in (
+            resolve_meta_path(directory, f"assessment-step-{step}.json"),
+            resolve_meta_path(directory, f"assessment-step-{step}.md"),
+        ):
+            if stale_local.is_file() and not stale_local.is_symlink():
+                stale_local.unlink(missing_ok=True)
         binding = {
             "projection_sha256": digest(view),
             "path": f"apex-private-policy://{project}/{private_ref}/{target.name}",
@@ -403,7 +413,8 @@ def check_views(project: str, data: dict, step: str) -> None:
         or str(binding.get("markdown", "")).startswith("apex-private-policy://")
     )
     directory = project_dir(project)
-    if private_ref is not None:
+    step_completed = data.get("steps", {}).get(step, {}).get("status") == "complete"
+    if private_ref is not None and (uses_private or step == "3_5" or not step_completed):
         if not uses_private:
             raise ValueError("Private policy scope requires private assessment projection paths")
         from .policy_source import resolve_private_reference
@@ -869,7 +880,15 @@ def _has_completed_cycle_attempt(history: list[dict], cycle_id: str, request_id:
             and item.get("cycle_id") == cycle_id
             and item.get("kind") in ("invocation", "empty-output-retry", "publication-retry")
             and item.get("outcome") == "completed"
-            and item.get("review_output") == "nonempty"
+            and (
+                item.get("review_output") == "nonempty"
+                or (
+                    "review_output" not in item
+                    and bool(item.get("output_path"))
+                    and request_id is not None
+                    and item.get("id") == request_id
+                )
+            )
             and (request_id is None or item.get("id") == request_id)
         ):
             return True

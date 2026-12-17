@@ -62,6 +62,26 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     check(mcpPkg.version === expectedVersion, `tools/mcp-servers/apex-mcp/package.json version ${mcpPkg.version} != ${expectedVersion}`);
   }
 
+  const EXPECTED_MARKETPLACE_PLUGINS = {
+    apex: {
+      expectedSkillCount: 14,
+      userInvocable: new Set(["apex-health", "apex-onboard", "apex-resume", "apex-start", "apex-waf-assess"]),
+    },
+    "apex-diagrams": {
+      expectedSkillCount: 1,
+      userInvocable: new Set(),
+    },
+    "apex-rfi-rfp": {
+      expectedSkillCount: 1,
+      userInvocable: new Set(["apex-rfi-rfp"]),
+    },
+    "apex-ops": {
+      expectedSkillCount: 2,
+      userInvocable: new Set(["apex-adapt-archetype", "apex-github-operations"]),
+    },
+  };
+  const MAX_CORE_PLUGIN_BYTES = 6_500_000;
+
   // 1. marketplace.json
   const mktPath = path.join(root, ".github/plugin/marketplace.json");
   check(fs.existsSync(mktPath), "Missing .github/plugin/marketplace.json in built payload");
@@ -69,17 +89,20 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     const mkt = readJson(mktPath);
     check(mkt.name === "apex-plugins", `Expected marketplace name "apex-plugins", got ${JSON.stringify(mkt.name)}`);
     check(mkt.metadata?.version === expectedVersion, `marketplace.json version ${mkt.metadata?.version} != ${expectedVersion}`);
-    check(Array.isArray(mkt.plugins) && mkt.plugins.length === 1, "marketplace.json must expose exactly 1 consolidated plugin (apex)");
+    const actualNames = (mkt.plugins ?? []).map((p) => p.name);
+    check(
+      JSON.stringify(actualNames) === JSON.stringify(Object.keys(EXPECTED_MARKETPLACE_PLUGINS)),
+      `marketplace.json must expose exact plugins ${JSON.stringify(Object.keys(EXPECTED_MARKETPLACE_PLUGINS))}, got ${JSON.stringify(actualNames)}`,
+    );
     for (const entry of mkt.plugins ?? []) {
-      check(entry.name === "apex", `Expected marketplace plugin name "apex", got ${JSON.stringify(entry.name)}`);
       check(entry.version === expectedVersion, `marketplace plugin ${entry.name} version ${entry.version} != ${expectedVersion}`);
       const pDir = path.join(root, entry.source);
       check(fs.existsSync(path.join(pDir, "plugin.json")), `Missing plugin.json for ${entry.name} at ${entry.source}`);
     }
   }
 
-  // 2. Validate plugins/apex/plugin.json against closed Agent Plugins 1.0.0 schema
-  for (const pluginName of ["apex"]) {
+  // 2. Validate all 4 plugins/*/plugin.json manifests & skill trees against closed Agent Plugins 1.0.0 schema
+  for (const [pluginName, spec] of Object.entries(EXPECTED_MARKETPLACE_PLUGINS)) {
     const pDir = path.join(root, "plugins", pluginName);
     const pJsonPath = path.join(pDir, "plugin.json");
     if (!fs.existsSync(pJsonPath)) {
@@ -95,22 +118,14 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
     check(!fs.existsSync(path.join(pDir, "com.github.copilot/rules")), `${pluginName} must not ship com.github.copilot/rules/ (Step 0 adjustment)`);
 
-    // Validate skills/*/SKILL.md (41 consolidated portable skills: 33 auto-loaded domain/engine + 8 slash workflows)
-    const ALLOWED_USER_INVOCABLE_SKILLS = new Set([
-      "apex-adapt-archetype",
-      "apex-github-operations",
-      "apex-health",
-      "apex-onboard",
-      "apex-resume",
-      "apex-rfi-rfp",
-      "apex-start",
-      "apex-waf-assess",
-    ]);
     const skillsDir = path.join(pDir, "skills");
     check(fs.existsSync(skillsDir), `${pluginName} missing skills/ directory`);
     if (fs.existsSync(skillsDir)) {
       const skillDirs = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory());
-      check(skillDirs.length === 41, `Expected 41 portable skills in ${pluginName}/skills/, found ${skillDirs.length}`);
+      check(
+        skillDirs.length === spec.expectedSkillCount,
+        `Expected ${spec.expectedSkillCount} portable skills in ${pluginName}/skills/, found ${skillDirs.length}`,
+      );
       for (const retiredSkill of [
         "apex-context-management",
         "apex-debug-log-export",
@@ -119,8 +134,11 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
         "apex-unslop",
         "apex-terraform-search-import",
         "apex-terraform-test",
+        "apex-microsoft-docs",
+        "apex-microsoft-foundry",
+        "apex-discover-skills",
       ]) {
-        check(!skillDirs.some((d) => d.name === retiredSkill), `Retired/consolidated skill ${retiredSkill} must not be shipped`);
+        check(!skillDirs.some((d) => d.name === retiredSkill), `Retired/upstream skill ${retiredSkill} must not be shipped in ${pluginName}`);
       }
       for (const sd of skillDirs) {
         const skillMd = path.join(skillsDir, sd.name, "SKILL.md");
@@ -130,6 +148,10 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
           const fmBlock = /^---\n([\s\S]*?)\n---/m.exec(text)?.[1] ?? "";
           const m = /^name:\s*["']?([a-z0-9-]+)["']?\s*$/m.exec(fmBlock);
           check(Boolean(m && m[1] === sd.name), `${pluginName}/skills/${sd.name}/SKILL.md frontmatter name must match directory "${sd.name}"`);
+          check(
+            !/^\s*author:\s*["']?(?:microsoft|microsoftdocs)["']?\s*$/im.test(fmBlock),
+            `${pluginName}/skills/${sd.name}/SKILL.md must not ship upstream Microsoft/microsoftdocs copied skill metadata`,
+          );
           const invMatch = /^user-invocable:\s*(true|false)\s*$/m.exec(fmBlock);
           check(
             Boolean(invMatch),
@@ -138,8 +160,8 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
           if (invMatch) {
             const isInvocable = invMatch[1] === "true";
             check(
-              isInvocable === ALLOWED_USER_INVOCABLE_SKILLS.has(sd.name),
-              `${pluginName}/skills/${sd.name}/SKILL.md user-invocable must be ${ALLOWED_USER_INVOCABLE_SKILLS.has(sd.name)}`,
+              isInvocable === spec.userInvocable.has(sd.name),
+              `${pluginName}/skills/${sd.name}/SKILL.md user-invocable must be ${spec.userInvocable.has(sd.name)}`,
             );
             if (!isInvocable) {
               check(
@@ -153,16 +175,31 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 3. Validate apex/mcp.json
+  // 3. Validate apex/mcp.json (offline apex-mcp ONLY; zero apex-azure-mcp) & core size budget
   const coreDir = path.join(root, "plugins/apex");
+  let coreBytes = 0;
+  const walkSize = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walkSize(p);
+      else if (e.isFile()) coreBytes += fs.statSync(p).size;
+    }
+  };
+  if (fs.existsSync(coreDir)) {
+    walkSize(coreDir);
+    check(
+      coreBytes <= MAX_CORE_PLUGIN_BYTES,
+      `plugins/apex exceeds ${MAX_CORE_PLUGIN_BYTES} bytes (${coreBytes} bytes)`,
+    );
+  }
   const mcpPath = path.join(coreDir, "mcp.json");
   check(fs.existsSync(mcpPath), "Missing apex/mcp.json");
   if (fs.existsSync(mcpPath)) {
     const mcp = readJson(mcpPath);
     check(mcp.$schema === MCP_SCHEMA_URL, `apex/mcp.json $schema must be ${MCP_SCHEMA_URL}`);
     check(
-      JSON.stringify(Object.keys(mcp.mcpServers ?? {}).sort()) === JSON.stringify(["apex-azure-mcp", "apex-mcp"]),
-      "apex/mcp.json must declare exactly apex-mcp and apex-azure-mcp",
+      JSON.stringify(Object.keys(mcp.mcpServers ?? {}).sort()) === JSON.stringify(["apex-mcp"]),
+      "apex/mcp.json must declare strictly apex-mcp (zero background npx Azure MCP launcher)",
     );
     for (const [name, cfg] of Object.entries(mcp.mcpServers ?? {})) {
       check(cfg.type === "stdio", `mcp.json server ${name} must use stdio transport`);
@@ -237,6 +274,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
           check(!/^disable-model-invocation:\s*true\s*$/m.test(fm), `Internal agent ${f} must not set both user-invocable: false and disable-model-invocation: true (unreachable deadlock)`);
         }
         check(!/^(?:agents|handoffs|infer|argument-hint)\s*:/m.test(fm), `Agent ${f} still contains deprecated frontmatter`);
+        check(!raw.includes("apex-azure-mcp"), `Agent ${f} still references retired apex-azure-mcp server`);
         check(!/(?<!apex-)azure-mcp\//.test(raw), `Agent ${f} still contains unprefixed azure-mcp/ reference`);
         check(!raw.includes("com.github.copilot/skills/"), `Agent ${f} still contains broken com.github.copilot/skills/ reference`);
         check(!/\(\.\.\/instructions\//.test(fmMatch[2]), `Agent ${f} still contains broken ../instructions/ relative link`);
@@ -267,7 +305,6 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/README.md",
     "plugins/apex/LICENSE",
     "plugins/apex/server/dist/index.mjs",
-    "plugins/apex/server/dist/launch-azure-mcp.mjs",
     "plugins/apex/server/scripts/cost-estimate.mjs",
     "plugins/apex/server/scripts/record-review.mjs",
     "plugins/apex/server/scripts/validate-challenger-findings.mjs",
@@ -295,17 +332,21 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/skills/apex-health/SKILL.md",
     "plugins/apex/skills/apex-onboard/SKILL.md",
     "plugins/apex/skills/apex-waf-assess/SKILL.md",
+    "plugins/apex/skills/apex-mermaid/SKILL.md",
     "plugins/apex/server/data/avm-module-index.json",
     "plugins/apex/server/data/azure-deprecations.json",
     "plugins/apex/server/data/alz-corp-policy-baseline.json.gz",
     "plugins/apex/server/data/workflow-graph.json",
+    "plugins/apex/server/data/register-tool-closure.json",
+    "plugins/apex/server/data/register-tool-compatibility.json",
     "plugins/apex/server/python/apex_recall/__main__.py",
-    "plugins/apex/server/python/discover.py",
-    "plugins/apex/server/python/collect_mg_baseline.py",
+    "plugins/apex/server/python/diagram_io.py",
     "plugins/apex/server/python/collect-assessment-evidence.py",
     "plugins/apex/server/python/render-assessment-charts.py",
     "plugins/apex/server/python/render-assessment-action-register.py",
     "plugins/apex/server/python/validate-assessment-diagram.py",
+    "plugins/apex/skills/apex-azure-governance-discovery/scripts/discover.py",
+    "plugins/apex/skills/apex-azure-governance-discovery/scripts/collect_mg_baseline.py",
     "actions/governance-baseline/action.yml",
     "actions/governance-baseline/scripts/collect_mg_baseline.py",
     "actions/governance-baseline/scripts/discover.py",
@@ -313,9 +354,21 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "actions/governance-baseline/scripts/governance_baseline.py",
     "actions/governance-baseline/schemas/governance-baseline.schema.json",
     "actions/governance-baseline/schemas/governance-constraints.schema.json",
-    "plugins/apex/skills/apex-python-diagrams/SKILL.md",
-    "plugins/apex/skills/apex-rfi-rfp/SKILL.md",
-    "plugins/apex/skills/apex-azure-deploy/scripts/run-sql.ps1",
+    "plugins/apex-diagrams/README.md",
+    "plugins/apex-diagrams/LICENSE",
+    "plugins/apex-diagrams/skills/apex-python-diagrams/SKILL.md",
+    "plugins/apex-rfi-rfp/README.md",
+    "plugins/apex-rfi-rfp/LICENSE",
+    "plugins/apex-rfi-rfp/skills/apex-rfi-rfp/SKILL.md",
+    "plugins/apex-rfi-rfp/server/scripts/cost-estimate.mjs",
+    "plugins/apex-rfi-rfp/server/data/azure-deprecations.json",
+    "plugins/apex-ops/README.md",
+    "plugins/apex-ops/LICENSE",
+    "plugins/apex-ops/skills/apex-github-operations/SKILL.md",
+    "plugins/apex-ops/skills/apex-adapt-archetype/SKILL.md",
+    "plugins/apex/skills/apex-azure-artifacts/references/assessment-cost-contract.md",
+    "plugins/apex/skills/apex-azure-artifacts/references/sku-availability.md",
+    "plugins/apex/skills/apex-iac-common/references/infraops-preflight.md",
     "plugins/apex/skills/apex-azure-artifacts/references/rules/azure-artifacts.instructions.md",
     "plugins/apex/skills/apex-azure-artifacts/references/rules/sku-manifest.instructions.md",
     "plugins/apex/skills/apex-azure-governance-discovery/references/rules/governance-discovery.instructions.md",
@@ -336,6 +389,17 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
       (rel.endsWith(".mjs") || rel.endsWith(".json") || rel.endsWith(".md") || path.basename(rel) === "LICENSE")
     ) {
       check(!fs.readFileSync(full, "utf8").includes("\r\n"), `Built file must use LF line endings: ${rel}`);
+    }
+  }
+
+  // 5b. Ensure published marketplace docs contain zero stale references to the 23 retired upstream skill folders
+  const retiredUpstreamSkillRe =
+    /\bapex-(?:azure-(?:aigateway|cloud-migrate|compliance|compute|cost-optimization|deploy|diagnostics|kubernetes|kusto|prepare|quotas|rbac|reliability|resources|storage|upgrade|validate)|entra-(?:agent-id|app-registration)|microsoft-(?:docs|foundry)|discover-skills|airunway-aks-setup)\b/;
+  for (const docRel of ["README.md", "docs/USER-GUIDE.md", "plugins/apex/README.md"]) {
+    const docFull = path.join(root, docRel);
+    if (fs.existsSync(docFull)) {
+      const m = retiredUpstreamSkillRe.exec(fs.readFileSync(docFull, "utf8"));
+      check(!m, `Published doc ${docRel} still references retired upstream skill '${m?.[0] ?? ""}'`);
     }
   }
 
@@ -487,59 +551,66 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  const apexSkillsDir = path.join(coreDir, "skills");
-  if (fs.existsSync(apexSkillsDir)) {
-    const walkSkillsMd = (dir, out = []) => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) walkSkillsMd(p, out);
-        else if (e.name.endsWith(".md")) out.push(p);
-      }
-      return out;
-    };
-    // The 3 hashed review-contract files are pinned by validate-challenger-findings.mjs SHA checks.
-    const HASHED_REVIEW_CONTRACTS = new Set([
-      "skills/apex-azure-defaults/references/one-shot-review.md",
-      "skills/apex-azure-defaults/references/adversarial-checklists.md",
-      "skills/apex-azure-defaults/references/adversarial-review-protocol.md",
-    ]);
-    const RETIRED_SKILL_AGENT_RE =
-      /\b(?:01-Orchestrator|02-Requirements|03-Architect|04-Design|04g-Governance|05-IaC Planner|06b-Bicep CodeGen|06t-Terraform CodeGen|07b-Bicep Deploy|07t-Terraform Deploy|08-As-Built|09-Diagnose|10-Challenger|11-Context Optimizer|challenger-review-subagent|(?:bicep|terraform)-(?:validate|whatif|plan)-subagent|0[1-9][bgst]?-[a-z-]+\.agent\.md)\b/i;
-    const BARE_APEX_RECALL_RE =
-      /\bapex-recall\s+(?:init|status|show|handoff|decide|decisions|finding|checkpoint|transition|start-step|complete-step|review-audit|policy-source|check-gate|recover-state|sync-readme|import-legacy)\b/;
-    const HYBRID_MCP_BASH_RE =
-      /(?:apex_session\([^)\n]*\)[ \t]+(?:[<a-zA-Z0-9_{]|--)|\b\|[ \t]*apex_session\b|\bapex_session\([^)\n]*\)[ \t]*\|)/;
-    const PIPE_TO_SHELL_RE =
-      /\b(?:curl|wget)\b[^\n|]*\|[ \t]*(?:sudo[ \t]+)?(?:ba)?sh\b|\biwr\b[^\n|]*\|[ \t]*iex\b/i;
-    const INLINE_SKILL_PATH_RE =
-      /`(?:\$\{?PLUGIN_ROOT\}?\/)?(skills\/apex-[a-z0-9-]+\/[A-Za-z0-9._/-]+)`/g;
-    for (const f of walkSkillsMd(apexSkillsDir)) {
-      const rel = path.relative(coreDir, f).replaceAll("\\", "/");
+  // 8b. Validate skills across ALL 4 plugins, enforce zero apex-azure-mcp in active files, and run @microsoft/vally on all 4 plugins
+  const walkSkillsMd = (dir, out = []) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walkSkillsMd(p, out);
+      else if (e.name.endsWith(".md")) out.push(p);
+    }
+    return out;
+  };
+  const HASHED_REVIEW_CONTRACTS = new Set([
+    "skills/apex-azure-defaults/references/one-shot-review.md",
+    "skills/apex-azure-defaults/references/adversarial-checklists.md",
+    "skills/apex-azure-defaults/references/adversarial-review-protocol.md",
+  ]);
+  const RETIRED_SKILL_AGENT_RE =
+    /\b(?:01-Orchestrator|02-Requirements|03-Architect|04-Design|04g-Governance|05-IaC Planner|06b-Bicep CodeGen|06t-Terraform CodeGen|07b-Bicep Deploy|07t-Terraform Deploy|08-As-Built|09-Diagnose|10-Challenger|11-Context Optimizer|challenger-review-subagent|(?:bicep|terraform)-(?:validate|whatif|plan)-subagent|0[1-9][bgst]?-[a-z-]+\.agent\.md)\b/i;
+  const BARE_APEX_RECALL_RE =
+    /\bapex-recall\s+(?:init|status|show|handoff|decide|decisions|finding|checkpoint|transition|start-step|complete-step|review-audit|policy-source|check-gate|recover-state|sync-readme|import-legacy)\b/;
+  const HYBRID_MCP_BASH_RE =
+    /(?:apex_session\([^)\n]*\)[ \t]+(?:[<a-zA-Z0-9_{]|--)|\b\|[ \t]*apex_session\b|\bapex_session\([^)\n]*\)[ \t]*\|)/;
+  const PIPE_TO_SHELL_RE =
+    /\b(?:curl|wget)\b[^\n|]*\|[ \t]*(?:sudo[ \t]+)?(?:ba)?sh\b|\biwr\b[^\n|]*\|[ \t]*iex\b/i;
+  const INLINE_SKILL_PATH_RE =
+    /`(?:\$\{?PLUGIN_ROOT\}?\/)?(skills\/apex-[a-z0-9-]+\/[A-Za-z0-9._/-]+)`/g;
+
+  for (const [pluginName, spec] of Object.entries(EXPECTED_MARKETPLACE_PLUGINS)) {
+    const pDir = path.join(root, "plugins", pluginName);
+    const pSkillsDir = path.join(pDir, "skills");
+    if (!fs.existsSync(pSkillsDir)) continue;
+
+    for (const f of walkSkillsMd(pSkillsDir)) {
+      const rel = path.relative(pDir, f).replaceAll("\\", "/");
+      const label = `${pluginName}/${rel}`;
       const raw = fs.readFileSync(f, "utf8");
-      check(!/(?<!apex-)azure-mcp\/[a-z0-9_*-]+|\bmcp_azure_mcp_[a-z0-9_-]+\b/.test(raw), `Skill file ${rel} still contains unprefixed azure-mcp/ or mcp_azure_mcp_ reference`);
-      if (!HASHED_REVIEW_CONTRACTS.has(rel)) {
-        check(!/\b(?:python3?|node|bash|sh)\s+\.github\/skills\//i.test(raw), `Skill file ${rel} invokes repo-local .github/skills/ script (use apex-mcp tool or $PLUGIN_ROOT/skills/...)`);
-        check(!/\b(?:python3?|node|bash|sh)\s+tools\/scripts\//i.test(raw), `Skill file ${rel} invokes repo-local tools/scripts/ command (use apex-mcp tool or $PLUGIN_ROOT/server/...)`);
-        check(!RETIRED_SKILL_AGENT_RE.test(raw), `Skill file ${rel} still references retired numbered/track agent ID`);
-        check(!BARE_APEX_RECALL_RE.test(raw), `Skill file ${rel} still invokes bare apex-recall CLI (use apex_session)`);
-        check(!HYBRID_MCP_BASH_RE.test(raw), `Skill file ${rel} mixes apex_session(...) with trailing CLI tokens or shell pipes (use native JSON MCP arguments)`);
-        check(!PIPE_TO_SHELL_RE.test(raw), `Skill file ${rel} contains pipe-to-shell install command (curl/wget | sh or iwr | iex)`);
+      check(!raw.includes("apex-azure-mcp"), `Skill file ${label} still references retired apex-azure-mcp`);
+      check(
+        !/(?<!apex-)azure-mcp\/[a-z0-9_*-]+|\bmcp_azure[-_]mcp_[a-z0-9_-]+\b/.test(raw),
+        `Skill file ${label} still contains azure-mcp/ or mcp_azure_mcp_ reference`,
+      );
+      if (!(pluginName === "apex" && HASHED_REVIEW_CONTRACTS.has(rel))) {
+        check(!/\b(?:python3?|node|bash|sh)\s+\.github\/skills\//i.test(raw), `Skill file ${label} invokes repo-local .github/skills/ script`);
+        check(!/\b(?:python3?|node|bash|sh)\s+tools\/scripts\//i.test(raw), `Skill file ${label} invokes repo-local tools/scripts/ command`);
+        check(!RETIRED_SKILL_AGENT_RE.test(raw), `Skill file ${label} still references retired numbered/track agent ID`);
+        check(!BARE_APEX_RECALL_RE.test(raw), `Skill file ${label} still invokes bare apex-recall CLI (use apex_session)`);
+        check(!HYBRID_MCP_BASH_RE.test(raw), `Skill file ${label} mixes apex_session(...) with trailing CLI tokens or shell pipes`);
+        check(!PIPE_TO_SHELL_RE.test(raw), `Skill file ${label} contains pipe-to-shell install command`);
         if (path.basename(f) === "SKILL.md") {
           for (const im of raw.matchAll(INLINE_SKILL_PATH_RE)) {
             const subRel = im[1].replace(/\/+$/, "");
             check(
-              fs.existsSync(path.join(coreDir, subRel)),
-              `Broken inline plugin skill path in ${rel} -> ${im[0]}`,
+              fs.existsSync(path.join(pDir, subRel)),
+              `Broken inline plugin skill path in ${label} -> ${im[0]}`,
             );
           }
         }
         if (!rel.startsWith("skills/apex-python-diagrams/")) {
-          check(!/\.github\/(?:skills|instructions|agents)\//.test(raw), `Skill file ${rel} still references repo-local .github/(skills|instructions|agents)/ path`);
+          check(!/\.github\/(?:skills|instructions|agents)\//.test(raw), `Skill file ${label} still references repo-local .github/(skills|instructions|agents)/ path`);
         }
         const isOutputTemplate = /^skills\/[^/]+\/templates\/(?!README\.md$).+\.md$/i.test(rel);
         if (isOutputTemplate) {
-          // Validate output-template links against a representative consumer layout (`<workspace>/agent-output/<project>/<file>.md`).
-          // Generated project outputs live at depth 2 inside the consumer workspace; plugin-internal relative links are dead there.
           const lines = raw.split(/\r?\n/);
           let inFence = false;
           const virtualWorkspace = path.resolve(root, "__consumer_workspace__");
@@ -558,7 +629,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
               const normalizedTarget = clean.replace(/\{[^}]+\}/g, "sample-slug").replace(/<[^>]+>/g, "sample-slug");
               check(
                 !normalizedTarget.startsWith("/"),
-                `Output template ${rel}:${i + 1} uses root-relative link ${target} (invalid in consumer agent-output/<project>/)`,
+                `Output template ${label}:${i + 1} uses root-relative link ${target}`,
               );
               const resolvedConsumer = path.resolve(virtualOutputDir, normalizedTarget);
               const relFromWorkspace = path.relative(virtualWorkspace, resolvedConsumer).replaceAll("\\", "/");
@@ -570,56 +641,38 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
                 relFromWorkspace.startsWith("infra/");
               check(
                 staysInWorkspace && targetsConsumerPath,
-                `Output template ${rel}:${i + 1} contains plugin-internal or escaping relative link -> ${target}`,
+                `Output template ${label}:${i + 1} contains plugin-internal or escaping relative link -> ${target}`,
               );
             }
           }
         } else {
-          checkRelativeLinks(f, rel);
+          checkRelativeLinks(f, label);
         }
       }
     }
 
-    // Ensure zero unit test files or Python bytecode caches leaked into built payload
-    const walkPayloadAll = (dir, out = []) => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) {
-          check(e.name !== "__pycache__", `Built payload contains __pycache__ directory: ${path.relative(root, p)}`);
-          walkPayloadAll(p, out);
-        } else {
-          out.push(p);
-        }
-      }
-      return out;
-    };
-    for (const p of walkPayloadAll(root)) {
-      const base = path.basename(p);
-      check(!/\.(?:pyc|pyo)$/i.test(base), `Built payload contains Python bytecode file: ${path.relative(root, p)}`);
-      check(!/^test_.*\.py$/i.test(base), `Built payload contains Python unit test file: ${path.relative(root, p)}`);
-    }
     // Every folded A-class rule in references/rules/*.instructions.md must be referenced by its owning SKILL.md
-    for (const sd of fs.readdirSync(apexSkillsDir, { withFileTypes: true }).filter((e) => e.isDirectory())) {
-      const rulesDir = path.join(apexSkillsDir, sd.name, "references", "rules");
+    for (const sd of fs.readdirSync(pSkillsDir, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+      const rulesDir = path.join(pSkillsDir, sd.name, "references", "rules");
       if (!fs.existsSync(rulesDir)) continue;
-      const skillText = fs.readFileSync(path.join(apexSkillsDir, sd.name, "SKILL.md"), "utf8");
+      const skillText = fs.readFileSync(path.join(pSkillsDir, sd.name, "SKILL.md"), "utf8");
       for (const rf of fs.readdirSync(rulesDir).filter((x) => x.endsWith(".instructions.md"))) {
         check(
           skillText.includes(rf),
-          `Owning skill skills/${sd.name}/SKILL.md must reference folded rule references/rules/${rf}`,
+          `Owning skill ${pluginName}/skills/${sd.name}/SKILL.md must reference folded rule references/rules/${rf}`,
         );
       }
     }
 
-    // 9. Run @microsoft/vally Agent Skills spec-compliance & valid-refs gate (matches github/awesome-copilot CI)
-    const vallyRes = await runLint({ rootPath: coreDir });
+    // 9. Run @microsoft/vally Agent Skills spec-compliance & valid-refs gate on each built plugin
+    const vallyRes = await runLint({ rootPath: pDir });
     check(
       Array.isArray(vallyRes.discoveryErrors) && vallyRes.discoveryErrors.length === 0,
-      `@microsoft/vally reported discovery errors: ${JSON.stringify(vallyRes.discoveryErrors)}`,
+      `@microsoft/vally reported discovery errors for ${pluginName}: ${JSON.stringify(vallyRes.discoveryErrors)}`,
     );
     check(
-      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === 41,
-      `Expected @microsoft/vally to evaluate 41 skills in plugins/apex, got ${vallyRes.skillResults?.length ?? 0}`,
+      Array.isArray(vallyRes.skillResults) && vallyRes.skillResults.length === spec.expectedSkillCount,
+      `Expected @microsoft/vally to evaluate ${spec.expectedSkillCount} skills in plugins/${pluginName}, got ${vallyRes.skillResults?.length ?? 0}`,
     );
     for (const sr of vallyRes.skillResults ?? []) {
       if (!sr.passed) {
@@ -627,13 +680,42 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
           .filter((g) => !g.passed)
           .map((g) => `${g.name}: ${g.details?.[0]?.evidence ?? g.evidence}`)
           .join("; ");
-        errors.push(`@microsoft/vally failed for skill ${sr.skill?.name ?? "<unknown>"}: ${failing}`);
+        errors.push(`@microsoft/vally failed for ${pluginName} skill ${sr.skill?.name ?? "<unknown>"}: ${failing}`);
       }
     }
     for (const rf of vallyRes.referenceFindings ?? []) {
-      errors.push(`@microsoft/vally reference finding: ${JSON.stringify(rf)}`);
+      errors.push(`@microsoft/vally reference finding in ${pluginName}: ${JSON.stringify(rf)}`);
     }
-    check(vallyRes.passed === true, "@microsoft/vally runLint did not pass cleanly on built plugins/apex");
+    check(vallyRes.passed === true, `@microsoft/vally runLint did not pass cleanly on built plugins/${pluginName}`);
+  }
+
+  // Ensure zero unit test files, Python bytecode caches, or active apex-azure-mcp strings leaked into built payload
+  const walkPayloadAll = (dir, out = []) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        check(e.name !== "__pycache__", `Built payload contains __pycache__ directory: ${path.relative(root, p)}`);
+        walkPayloadAll(p, out);
+      } else {
+        out.push(p);
+      }
+    }
+    return out;
+  };
+  for (const p of walkPayloadAll(root)) {
+    const relRoot = path.relative(root, p).replaceAll("\\", "/");
+    const base = path.basename(p);
+    check(!/\.(?:pyc|pyo)$/i.test(base), `Built payload contains Python bytecode file: ${relRoot}`);
+    check(!/^test_.*\.py$/i.test(base), `Built payload contains Python unit test file: ${relRoot}`);
+    if (
+      relRoot !== "CHANGELOG.md" &&
+      /\.(?:md|json|mjs|js|ts|py|sh|ps1|yml|yaml)$/i.test(base)
+    ) {
+      check(
+        !fs.readFileSync(p, "utf8").includes("apex-azure-mcp"),
+        `Built payload file still contains retired apex-azure-mcp reference: ${relRoot}`,
+      );
+    }
   }
 
   return { ok: errors.length === 0, errors };

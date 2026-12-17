@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = path.resolve(PKG_ROOT, "../../..");
 const DIST_INDEX = path.join(PKG_ROOT, "dist", "index.mjs");
-const DIST_LAUNCHER = path.join(PKG_ROOT, "dist", "launch-azure-mcp.mjs");
 const PROTOCOL_VERSION = "2026-07-28";
 
 const MODERN_META = {
@@ -111,7 +110,10 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.equal(health.structuredContent.node.meetsMinimum, true);
   assert.equal(health.structuredContent.python.meetsMinimum, true);
   assert.equal(health.structuredContent.python.fts5Available, true);
-  assert.equal(health.structuredContent.azureMcp.pinnedVersion, "3.0.0");
+  assert.equal("azureMcp" in health.structuredContent, false);
+  assert.equal(health.structuredContent.companions.apexDiagrams.installed, true);
+  assert.equal(health.structuredContent.companions.apexRfiRfp.installed, true);
+  assert.equal(health.structuredContent.companions.apexOps.installed, true);
   assert.ok(health.structuredContent.roots.diagramScriptsDir);
   assert.equal(fs.existsSync(path.join(health.structuredContent.roots.diagramScriptsDir, "dlib.py")), true);
 
@@ -647,47 +649,62 @@ test("PLUGIN_DATA recall cache auto-rebuilds on schema-version bump", async (t) 
   assert.equal(fs.readFileSync(path.join(pluginData, "recall", ".schema-version"), "utf8").trim(), "2");
 });
 
-test("launch-azure-mcp enforces exact @azure/mcp@3.0.0 pin, read-only namespace allowlist, and Windows shell", async () => {
-  const mod = await import(`file:///${DIST_LAUNCHER.replace(/\\/g, "/")}`);
-  const { PINNED_AZURE_MCP_VERSION, AZURE_MCP_READ_ONLY_NAMESPACES, resolveAzureMcpLaunch } = mod;
+test("apex_health detects mandatory prerequisites and companion plugins in an isolated COPILOT_HOME", async (t) => {
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "apex-mcp-prereqs-"));
+  const copilotHome = path.join(tmpBase, "copilot-home");
+  const installedApexPlugins = path.join(copilotHome, "installed-plugins", "apex-plugins");
+  const installedAwesome = path.join(copilotHome, "installed-plugins", "awesome-copilot");
+  const workspace = path.join(tmpBase, "ws");
+  const pluginData = path.join(tmpBase, "plugin-data");
+  const xdgState = path.join(tmpBase, "xdg-state");
+  fs.mkdirSync(workspace, { recursive: true });
+  fs.mkdirSync(pluginData, { recursive: true });
+  fs.mkdirSync(xdgState, { recursive: true });
 
-  assert.equal(PINNED_AZURE_MCP_VERSION, "3.0.0");
-  assert.ok(AZURE_MCP_READ_ONLY_NAMESPACES.length >= 40);
-
-  // 1. Cached binary with exact version 3.0.0 is preferred
-  const cachedPlan = resolveAzureMcpLaunch({
-    pluginDataDir: "/tmp/plugin-data",
-    platform: "linux",
-    existsSync: () => true,
-    probeVersion: () => "3.0.0",
+  // Simulate installed core apex plugin (without repo companion directories nearby)
+  const fakeCorePlugin = path.join(installedApexPlugins, "apex");
+  fs.cpSync(path.join(REPO_ROOT, "plugins", "apex", "skills"), path.join(fakeCorePlugin, "skills"), { recursive: true });
+  fs.mkdirSync(path.join(fakeCorePlugin, "server", "python"), { recursive: true });
+  fs.cpSync(path.join(REPO_ROOT, "tools", "apex-recall", "src", "apex_recall"), path.join(fakeCorePlugin, "server", "python", "apex_recall"), {
+    recursive: true,
   });
-  assert.equal(cachedPlan.strategy, "cached-binary");
-  assert.equal(cachedPlan.shell, false);
-  assert.ok(cachedPlan.args.includes("--read-only"));
-  assert.ok(cachedPlan.args.includes("--mode"));
-  assert.ok(cachedPlan.args.includes("namespace"));
 
-  // 2. Unpinned / wrong version on PATH (e.g. 4.0.0-beta.1 or 2.9.0) MUST NOT be reused; falls back to pinned npx
-  const winFallback = resolveAzureMcpLaunch({
-    pluginDataDir: "",
-    platform: "win32",
-    existsSync: () => false,
-    probeVersion: () => "4.0.0-beta.1",
+  const serverMissing = startApexMcp({
+    APEX_PLUGIN_ROOT: fakeCorePlugin,
+    COPILOT_HOME: copilotHome,
+    PLUGIN_DATA: pluginData,
+    XDG_STATE_HOME: xdgState,
   });
-  assert.equal(winFallback.strategy, "npx");
-  assert.equal(winFallback.command, "npx");
-  assert.equal(winFallback.shell, true);
-  assert.equal(winFallback.args[0], "-y");
-  assert.equal(winFallback.args[1], "@azure/mcp@3.0.0");
-  assert.ok(winFallback.args.includes("--read-only"));
+  t.after(() => {
+    serverMissing.close();
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  });
 
-  // 3. Linux npx uses shell: false
-  const linuxFallback = resolveAzureMcpLaunch({
-    pluginDataDir: "",
-    platform: "linux",
-    existsSync: () => false,
-    probeVersion: () => null,
+  const missingHealth = await serverMissing.request("tools/call", {
+    name: "apex_health",
+    arguments: { workspace, checkAz: false },
+    _meta: MODERN_META,
   });
-  assert.equal(linuxFallback.strategy, "npx");
-  assert.equal(linuxFallback.shell, false);
+  assert.equal(missingHealth.structuredContent.prerequisites.microsoftDocs.installed, false);
+  assert.equal(missingHealth.structuredContent.prerequisites.azure.installed, false);
+  assert.equal(missingHealth.structuredContent.companions.apexDiagrams.installed, false);
+  assert.equal(missingHealth.structuredContent.roots.diagramScriptsDir, null);
+
+  // Now populate mandatory microsoft-docs + azure prerequisites and companion apex-diagrams
+  fs.mkdirSync(path.join(installedAwesome, "microsoft-docs"), { recursive: true });
+  fs.writeFileSync(path.join(installedAwesome, "microsoft-docs", "plugin.json"), '{"name":"microsoft-docs","version":"0.3.1"}\n', "utf8");
+  fs.mkdirSync(path.join(installedAwesome, "azure"), { recursive: true });
+  fs.writeFileSync(path.join(installedAwesome, "azure", "plugin.json"), '{"name":"azure","version":"1.2.149"}\n', "utf8");
+  fs.cpSync(path.join(REPO_ROOT, "plugins", "apex-diagrams"), path.join(installedApexPlugins, "apex-diagrams"), { recursive: true });
+
+  const populatedHealth = await serverMissing.request("tools/call", {
+    name: "apex_health",
+    arguments: { workspace, checkAz: false },
+    _meta: MODERN_META,
+  });
+  assert.equal(populatedHealth.structuredContent.prerequisites.microsoftDocs.installed, true);
+  assert.equal(populatedHealth.structuredContent.prerequisites.azure.installed, true);
+  assert.equal(populatedHealth.structuredContent.companions.apexDiagrams.installed, true);
+  assert.ok(populatedHealth.structuredContent.roots.diagramScriptsDir);
+  assert.equal(fs.existsSync(path.join(populatedHealth.structuredContent.roots.diagramScriptsDir, "dlib.py")), true);
 });
