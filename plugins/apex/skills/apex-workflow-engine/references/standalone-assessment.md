@@ -22,8 +22,14 @@ inform findings without starting the formal Governance phase.
 
 ## Upfront scope
 
-The interactive parent captures the actual source, discovery scenario, workload boundary and owner permission
-before reads. Reuse supplied scope instead of reconfirming it. Only missing material inputs become questions.
+The interactive parent captures the actual source, discovery scenario, workload boundary, optional
+`workload_context` (`environment_tier`, `lifecycle`, `expected_lifespan_months`, `criticality`,
+`operating_schedule`, `data_sensitivity`, `accepted_tradeoffs`, `notes`), and owner permission before reads.
+Reuse supplied scope and workload context instead of reconfirming it; `unknown` or omitted context fields are
+valid and never block intake. Persist `workload_context` in `_meta/assessment-scope.json` as the single
+authoritative source for both `evidence_only` and `requirements_led` modes so `apex-recall`,
+`collect-assessment-evidence.py`, and `Architect` correlate findings against the same owner-approved context.
+Only missing material inputs become questions.
 Use one field per independent input and retain the complete captured-answer ledger and actual response receipt.
 Do not treat default options, local IDs, task output or Autopilot responses as independent human authorization.
 
@@ -66,7 +72,7 @@ The assessment lifecycle requires initialized state. Save the exact scope reques
 project's `_meta/` with editing tools. Its schema is
 `server/schemas/session-state.schema.json#/$defs/assessmentRequest`.
 It contains `scenario`, `source`, actual `receipt:{owner,request_id,approved}`, allowed
-`scope:{categories,iac_paths,azure_scopes}` and explicit `reporting` settings.
+`scope:{categories,iac_paths,azure_scopes}`, explicit `reporting` settings, and optional `workload_context`.
 The receipt describes a real returned approval, never a suggested default.
 
 ```json

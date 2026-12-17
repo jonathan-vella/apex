@@ -4,7 +4,7 @@
     {
       "id": "v1.6.0-packaged-lf",
       "readback_mode": "compact",
-      "rationale": "APEX v1.6.0 packaged plugin non-split esbuild snapshot prior to multi-entry ESM code-splitting.",
+      "rationale": "APEX v1.6.0 / v1.7.0 packaged plugin non-split esbuild snapshot prior to multi-entry ESM code-splitting.",
       "tool_hashes": {
         "assessment-action-register.mjs": "041322769e691ed9750eb31e53f703a598349f6844c9bb2b5c282b28be0c7292",
         "render-assessment-action-register.py": "43862efeb9f6b8f1614380862257359c3dd1b77a9d087d8ad314d2e343a1b364",
@@ -18,7 +18,7 @@
     {
       "id": "v1.6.0-repo-lf",
       "readback_mode": "compact",
-      "rationale": "APEX v1.6.0 repository source snapshot (LF line endings) prior to multi-entry ESM code-splitting.",
+      "rationale": "APEX v1.6.0 / v1.7.0 repository source snapshot (LF line endings) prior to multi-entry ESM code-splitting.",
       "tool_hashes": {
         "assessment-action-register.mjs": "27856dea6905aa92a879ebefe2835622eac9ff004c7122ba4f974488eb7987a8",
         "render-assessment-action-register.py": "43862efeb9f6b8f1614380862257359c3dd1b77a9d087d8ad314d2e343a1b364",

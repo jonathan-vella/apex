@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
+### Added
+
+- Added optional `workload_context` and finding correlation across standalone WAF assessment scope, `apex-recall`, quick-win derivation (`collect-assessment-evidence.py`), WAF checks (`context_basis`), CSV export, and report templates (#885).
+
+### Changed
+
+- Updated macOS setup documentation and scripts to require Apple Silicon + Homebrew and added a CI smoke check (#884).
+
 ## [1.6.0] - 2026-12-14
 
 ### Added

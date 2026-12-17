@@ -48,8 +48,9 @@ Standalone assessment handoff remains governed by its existing profile and termi
 ### Standalone assessment state
 
 Explicit `decisions.workflow_mode=assessment` selects the optional graph profile.
-`session.assessment_run` records the authorized scenario/source, scope, reporting settings, current phase,
-output references, frozen bundle and final acceptance. Numeric `steps`/`current_step` retain delivery
+`session.assessment_run` records the authorized scenario/source, scope, reporting settings, optional
+`workload_context` (environment tier, lifecycle, criticality, operating schedule, data sensitivity, and
+accepted trade-offs), current phase, output references, frozen bundle and final acceptance. Numeric `steps`/`current_step` retain delivery
 history; do not infer assessment progress or the next owner from those fields.
 `session.assessment_readiness` reports selected-profile readiness and explicit errors, never permission.
 `session.assessment_cost_plan` derives the billing plan from captured scope/reporting settings;

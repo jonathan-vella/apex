@@ -968,6 +968,96 @@ def test_configured_cost_plan_binds_kinds_metric_currency_and_view(assessment_pr
     assert session["assessment_readiness"]["status"] == "ready"
 
 
+def test_workload_context_persists_validates_digests_and_gates_adoption(assessment_project, capsys):
+    directory, writer, module, cli = assessment_project
+    ctx = {
+        "environment_tier": "lab_poc",
+        "lifecycle": "ephemeral",
+        "expected_lifespan_months": 3,
+        "criticality": "low",
+        "operating_schedule": "business_hours",
+        "data_sensitivity": "internal",
+        "accepted_tradeoffs": ["single-instance compute", "LRS storage"],
+        "notes": "Temporary lab environment for partner demo",
+    }
+    req = request("iac", "evidence_only")
+    req["workload_context"] = ctx
+    assert invoke(cli, "start", req) == 0
+
+    data = state(writer)
+    assert data["assessment_run"]["workload_context"] == ctx
+    module.validate_state(data)
+
+    capsys.readouterr()
+    assert cli.main(["show", "synthetic", "--json"]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["session"]["assessment_run"]["workload_context"] == ctx
+
+    handoff_out = module.handoff("synthetic", data)
+    assert handoff_out["assessment_run"]["workload_context"] == ctx
+
+    # Tampering with persisted workload_context must break scope_digest validation.
+    tampered = json.loads(json.dumps(data))
+    tampered["assessment_run"]["workload_context"]["environment_tier"] = "production"
+    with pytest.raises(ValueError, match="scope digest"):
+        module.validate_state(tampered)
+
+    # Bundle adoption with mismatched workload_context must be rejected.
+    adopt_bad = {
+        **req,
+        "action_register": True,
+        "receipt": {"owner": "fixture-owner", "request_id": "actual-adopt-bad", "approved": True},
+        "workload_context": {**ctx, "environment_tier": "production"},
+    }
+    assert invoke(cli, "adopt", adopt_bad) != 0
+
+    # Bundle adoption with matching workload_context succeeds and preserves context.
+    adopt_ok = {
+        **req,
+        "action_register": True,
+        "receipt": {"owner": "fixture-owner", "request_id": "actual-adopt-ok", "approved": True},
+    }
+    assert invoke(cli, "adopt", adopt_ok) == 0
+    assert state(writer)["assessment_run"]["workload_context"] == ctx
+
+    # Revise must reject attempts to mutate workload_context.
+    with pytest.raises(ValueError, match="Revise cannot change"):
+        module.mutate(
+            "synthetic",
+            state(writer),
+            "revise",
+            {
+                "receipt": {"owner": "fixture-owner", "request_id": "revise-ctx", "approved": True},
+                "workload_context": {**ctx, "lifecycle": "long_lived"},
+            },
+        )
+
+
+@pytest.mark.parametrize(
+    "bad_ctx",
+    [
+        {"unknown_key": "x"},
+        {"environment_tier": "prod"},
+        {"environment_tier": []},
+        {"criticality": {}},
+        {"lifecycle": "forever"},
+        {"expected_lifespan_months": -1},
+        {"expected_lifespan_months": True},
+        {"expected_lifespan_months": 601},
+        {"accepted_tradeoffs": ["dup", "dup"]},
+        {"accepted_tradeoffs": [""]},
+        {"notes": "x" * 1001},
+    ],
+)
+def test_workload_context_rejects_malformed_values(assessment_project, bad_ctx):
+    _, writer, _, cli = assessment_project
+    req = request("iac", "evidence_only")
+    req["workload_context"] = bad_ctx
+    before = writer.session_state_path("synthetic").read_bytes()
+    assert invoke(cli, "start", req) != 0
+    assert writer.session_state_path("synthetic").read_bytes() == before
+
+
 @pytest.mark.parametrize(
     "field,value",
     [

@@ -38,8 +38,13 @@ implementation-planning SKU, VNet, or budget confirmation gates.
     workflow; neither authorizes deployment.
 - **WAF Scoring Discipline:**
   - Score Security, Reliability, Performance Efficiency, Cost Optimization, and Operational Excellence from
-    0–10 whenever `>= 2` pillar-relevant workload-control checks are observed (excluding unknowns from
-    numerator/denominator, paired with `High (>=70%) | Medium (35-69%) | Low (<35%)` coverage).
+    0–10 whenever `>= 2` pillar-relevant workload-control checks are observed (excluding unknowns and
+    `not_applicable` checks from numerator/denominator, paired with `High (>=70%) | Medium (35-69%) | Low (<35%)`
+    coverage). Correlate checks against authorized `workload_context` (`_meta/assessment-scope.json`) and cite
+    `context_basis` on any `not_applicable` or `intentional_tradeoff` check (`not_applicable` for controls
+    inapplicable to declared context such as 1–3yr reservations on ephemeral/lab workloads; `intentional_tradeoff`
+    at `0.5` weight for conscious non-prod/lab trade-offs; `risk` at `0` weight for baseline security hygiene or
+    orphaned-resource waste regardless of tier). Never convert incomplete/unknown probes into `not_applicable`.
   - Reserve `Not assessed` strictly for `< 2` observed workload controls. Never count assessment data-collection
     availability (CPU/metric queries, policy-header listing, billing/forecast views) or uncorroborated
     human-attested practice answers (`dr_testing_cadence`, `security_sdlc_practices`,

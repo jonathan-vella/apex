@@ -1227,6 +1227,9 @@ function collectSignals(projectDir, answers) {
   } else if (wafChecks?.data?.checks) {
     for (const chk of wafChecks.data.checks.filter((c) => c.state === "risk")) {
       const meta = PILLAR_WAF_URLS[chk.pillar] ?? PILLAR_WAF_URLS["Operational Excellence"];
+      const noteParts = [`[APEX ${wafChecks.relPath}#sha256=${wafChecks.sha}]`];
+      if (chk.context_basis) noteParts.push(`Context basis: ${chk.context_basis}`);
+      if (chk.notes) noteParts.push(chk.notes);
       recommendations.push([
         sanitizeSpreadsheetText(chk.pillar),
         sanitizeSpreadsheetText(`${chk.id} - ${chk.check}`),
@@ -1237,7 +1240,7 @@ function collectSignals(projectDir, answers) {
         "80",
         sanitizeSpreadsheetText(chk.evidence),
         "N",
-        sanitizeSpreadsheetText(`[APEX ${wafChecks.relPath}#sha256=${wafChecks.sha}] ${chk.notes ?? ""}`.trim()),
+        sanitizeSpreadsheetText(noteParts.join(" ").trim()),
       ]);
     }
   }

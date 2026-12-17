@@ -351,3 +351,251 @@ def test_action_register_renderer_populated_explicit_and_derived_quick_wins(tmp_
     assert views[0][1][0][-2:] == ["Yes", "Requires client/traffic test"]
     assert views[0][1][1][-2:] == ["Yes", "Not specified"]
 
+
+def _base_context_inputs(sub: str):
+    rg = f"{sub}/resourcegroups/rg-workload"
+    return {
+        "collected_at": "2026-12-15T10:00:00Z",
+        "inventories": [
+            {
+                "scope": sub,
+                "complete": True,
+                "resources": [
+                    {"id": f"{rg}/providers/microsoft.keyvault/vaults/kv1", "type": "microsoft.keyvault/vaults"},
+                    {"id": f"{rg}/providers/microsoft.compute/virtualmachines/vm1", "type": "microsoft.compute/virtualmachines"},
+                ],
+            }
+        ],
+        "topology_obs": [
+            {
+                "scope": sub,
+                "error": None,
+                "subnets": [],
+                "nsg_rules": [
+                    {"nsgId": f"{rg}/providers/microsoft.network/networksecuritygroups/nsg1", "direction": "Inbound", "access": "Allow", "sourcePrefix": "*", "destPort": "3389", "priority": 100},
+                ],
+            }
+        ],
+        "config_obs": [{"scope": sub, "error": None, "items": []}],
+        "extended_obs": [
+            {
+                "scope": sub,
+                "waf_compute_error": None,
+                "waf_compute_items": [
+                    {"id": f"{rg}/providers/microsoft.compute/disks/disk-orphan", "type": "microsoft.compute/disks", "diskState": "Unattached", "skuName": "Premium_LRS"},
+                    {"id": f"{rg}/providers/microsoft.compute/virtualmachines/vm1", "type": "microsoft.compute/virtualmachines", "vmSize": "Standard_D2s_v5", "vmOsType": "Linux", "vmPowerState": "PowerState/running"},
+                ],
+                "defender_pricings": [],
+                "defender_pricings_error": None,
+                "locks": [],
+                "locks_error": None,
+                "budgets": [],
+                "budgets_error": None,
+            }
+        ],
+        "advisor_obs": [
+            {
+                "scope": sub,
+                "error": None,
+                "items": [
+                    {"id": "adv-1", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm1", "category": "Cost", "problem": "Buy Virtual Machine Reserved Instance to save money", "solution": "Purchase 1-year reservation", "annualSavingsAmount": 1200, "savingsCurrency": "USD"},
+                    {"id": "adv-2", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm1", "category": "Cost", "problem": "Consider Azure Savings Plan for compute", "annualSavingsAmount": 900, "savingsCurrency": "USD"},
+                    {"id": "adv-3", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm1", "category": "Cost", "problem": "Right-size or shutdown underutilized virtual machine", "annualSavingsAmount": 500, "savingsCurrency": "USD"},
+                    {"id": "adv-4", "targetResourceId": f"{rg}/providers/microsoft.storage/storageaccounts/st1", "category": "Cost", "problem": "Optimize storage lifecycle tiering", "annualSavingsAmount": 150, "savingsCurrency": "USD"},
+                ],
+            }
+        ],
+        "defender_obs": [{"scope": sub, "error": None, "items": []}],
+        "operations_obs": [{"scope": sub, "error": None, "monitoring_resources": [], "diagnostic_settings": []}],
+        "recovery_obs": [
+            {
+                "scope": sub,
+                "error": None,
+                "items": [
+                    {"id": f"{rg}/providers/microsoft.sql/servers/srv1/databases/db1", "type": "microsoft.sql/servers/databases", "currentBackupStorageRedundancy": "Local"},
+                    {"id": f"{rg}/providers/microsoft.recoveryservices/vaults/rsv1", "type": "microsoft.recoveryservices/vaults", "rsvSoftDelete": "Enabled", "rsvImmutability": "Disabled"},
+                ],
+                "protected_items": [],
+            }
+        ],
+        "metrics_obs": [{"scope": sub, "errors": [], "items": []}],
+        "static_iac_summary": None,
+    }
+
+
+def test_workload_context_lab_poc_gates_locks_sql_lrs_and_commitments_but_keeps_security_and_waste():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000010"
+    inputs = _base_context_inputs(sub)
+    doc = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "lab_poc",
+                "lifecycle": "ephemeral",
+                "expected_lifespan_months": 2,
+            },
+        },
+    )
+    rules = _rules_by_id(doc)
+    assert doc["workload_context"]["environment_tier"] == "lab_poc"
+
+    # Locks and SQL LRS are context-gated when evidence is complete
+    assert rules["RE-MISSING-LOCKS"]["status"] == "not_applicable"
+    assert rules["RE-MISSING-LOCKS"]["affected_count"] == 0
+    assert rules["RE-MISSING-LOCKS"]["context_excluded_count"] == 1
+    assert "lab_poc" in rules["RE-MISSING-LOCKS"]["context_reason"]
+
+    assert rules["RE-SQL-BACKUP-LRS"]["status"] == "not_applicable"
+    assert rules["RE-SQL-BACKUP-LRS"]["affected_count"] == 0
+    assert rules["RE-SQL-BACKUP-LRS"]["context_excluded_count"] == 1
+    assert "lab_poc" in rules["RE-SQL-BACKUP-LRS"]["context_reason"]
+
+    # Other RE:09 rules are NOT auto-suppressed
+    assert rules["RE-VM-UNPROTECTED-BACKUP"]["status"] == "observed"
+    assert rules["RE-VM-UNPROTECTED-BACKUP"]["affected_count"] == 1
+    assert rules["RE-RSV-IMMUTABILITY"]["status"] == "observed"
+    assert rules["RE-RSV-IMMUTABILITY"]["affected_count"] == 1
+
+    # Advisor commitments (2 items) excluded, right-size + unclassified (2 items) preserved
+    assert rules["CO-ADVISOR-SAVINGS"]["status"] == "observed"
+    assert rules["CO-ADVISOR-SAVINGS"]["context_excluded_count"] == 2
+    assert rules["CO-ADVISOR-SAVINGS"]["affected_count"] == 2
+    assert len(rules["CO-ADVISOR-SAVINGS"]["advisory_savings"]) == 2
+    assert "commitment/reservation" in rules["CO-ADVISOR-SAVINGS"]["context_reason"]
+
+    # Security baseline and orphan waste remain active in lab_poc
+    assert rules["SE-NSG-OPEN-PORTS"]["status"] == "observed"
+    assert rules["SE-NSG-OPEN-PORTS"]["affected_count"] == 1
+    assert rules["CO-ORPHANED-RESOURCES"]["status"] == "observed"
+    assert rules["CO-ORPHANED-RESOURCES"]["affected_count"] == 1
+
+
+def test_workload_context_time_boxed_production_does_not_suppress_locks_or_sql_lrs():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000011"
+    inputs = _base_context_inputs(sub)
+    doc = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "production",
+                "lifecycle": "time_boxed",
+                "expected_lifespan_months": 6,
+            },
+        },
+    )
+    rules = _rules_by_id(doc)
+    # Time-boxed production STILL requires locks and resilient SQL backups
+    assert rules["RE-MISSING-LOCKS"]["status"] == "observed"
+    assert rules["RE-MISSING-LOCKS"]["affected_count"] == 1
+    assert "context_reason" not in rules["RE-MISSING-LOCKS"]
+    assert rules["RE-SQL-BACKUP-LRS"]["status"] == "observed"
+    assert rules["RE-SQL-BACKUP-LRS"]["affected_count"] == 1
+    # But 1-3yr commitments ARE excluded for a 6-month time-boxed workload
+    assert rules["CO-ADVISOR-SAVINGS"]["context_excluded_count"] == 2
+    assert rules["CO-ADVISOR-SAVINGS"]["affected_count"] == 2
+
+
+def test_workload_context_preserves_unknown_when_probes_fail_even_in_lab():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000012"
+    inputs = _base_context_inputs(sub)
+    inputs["extended_obs"][0]["locks_error"] = "AuthorizationFailed"
+    inputs["recovery_obs"][0]["error"] = "AuthorizationFailed"
+    inputs["advisor_obs"][0]["error"] = "AuthorizationFailed"
+    doc = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {"environment_tier": "lab_poc", "lifecycle": "ephemeral"},
+        },
+    )
+    rules = _rules_by_id(doc)
+    assert rules["RE-MISSING-LOCKS"]["status"] == "unknown"
+    assert rules["RE-SQL-BACKUP-LRS"]["status"] == "unknown"
+    assert rules["CO-ADVISOR-SAVINGS"]["status"] == "unknown"
+
+
+def test_workload_context_all_commitment_advisor_items_marks_rule_not_applicable():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000013"
+    inputs = _base_context_inputs(sub)
+    inputs["advisor_obs"][0]["items"] = inputs["advisor_obs"][0]["items"][:2]  # commitments only
+    doc = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {"environment_tier": "sandbox", "lifecycle": "ephemeral"},
+        },
+    )
+    rules = _rules_by_id(doc)
+    assert rules["CO-ADVISOR-SAVINGS"]["status"] == "not_applicable"
+    assert rules["CO-ADVISOR-SAVINGS"]["affected_count"] == 0
+    assert rules["CO-ADVISOR-SAVINGS"]["context_excluded_count"] == 2
+
+
+def test_workload_context_high_risk_lab_does_not_suppress_locks_or_sql_lrs():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000014"
+    inputs = _base_context_inputs(sub)
+    doc = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "lab_poc",
+                "criticality": "mission_critical",
+                "data_sensitivity": "regulated",
+            },
+        },
+    )
+    rules = _rules_by_id(doc)
+    assert rules["RE-MISSING-LOCKS"]["status"] == "observed"
+    assert rules["RE-MISSING-LOCKS"]["affected_count"] == 1
+    assert "context_reason" not in rules["RE-MISSING-LOCKS"]
+    assert rules["RE-SQL-BACKUP-LRS"]["status"] == "observed"
+    assert rules["RE-SQL-BACKUP-LRS"]["affected_count"] == 1
+
+
+def test_workload_context_time_boxed_lifespan_respects_commitment_term():
+    sub = "/subscriptions/00000000-0000-0000-0000-000000000015"
+    rg = f"{sub}/resourcegroups/rg-workload"
+    inputs = _base_context_inputs(sub)
+    inputs["advisor_obs"][0]["items"] = [
+        {"id": "adv-1y", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm1", "category": "Cost", "problem": "Buy 1-year Virtual Machine Reserved Instance", "solution": "Purchase 1-year reservation", "annualSavingsAmount": 1200, "savingsCurrency": "USD"},
+        {"id": "adv-3y", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm2", "category": "Cost", "problem": "Buy 3-year Virtual Machine Reserved Instance", "solution": "Purchase 3-year reservation", "annualSavingsAmount": 2400, "savingsCurrency": "USD"},
+        {"id": "adv-rs", "targetResourceId": f"{rg}/providers/microsoft.compute/virtualmachines/vm3", "category": "Cost", "problem": "Right-size underutilized virtual machine", "annualSavingsAmount": 500, "savingsCurrency": "USD"},
+    ]
+    # 36-month time-boxed production keeps both 1-year and 3-year reservations
+    doc_36 = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "production",
+                "lifecycle": "time_boxed",
+                "expected_lifespan_months": 36,
+            },
+        },
+    )
+    rules_36 = _rules_by_id(doc_36)
+    assert rules_36["CO-ADVISOR-SAVINGS"]["affected_count"] == 3
+    assert "context_excluded_count" not in rules_36["CO-ADVISOR-SAVINGS"]
+
+    # 24-month time-boxed production excludes only 3-year reservation, keeps 1-year + right-size
+    doc_24 = collector.derive_quick_wins(
+        **inputs,
+        scope_request={
+            "reporting": {},
+            "workload_context": {
+                "environment_tier": "production",
+                "lifecycle": "time_boxed",
+                "expected_lifespan_months": 24,
+            },
+        },
+    )
+    rules_24 = _rules_by_id(doc_24)
+    assert rules_24["CO-ADVISOR-SAVINGS"]["context_excluded_count"] == 1
+    assert rules_24["CO-ADVISOR-SAVINGS"]["affected_count"] == 2
+    assert f"{rg}/providers/microsoft.compute/virtualmachines/vm2" not in rules_24["CO-ADVISOR-SAVINGS"]["sample_resource_ids"]
+
+
+
