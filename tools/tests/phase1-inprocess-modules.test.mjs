@@ -268,15 +268,15 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
   assert.ok(badRes.violations.some((v) => v.file.endsWith("network.tf") && /SecurityRuleInvalidAccessType/i.test(v.message)));
   assert.ok(badRes.violations.some((v) => v.file.endsWith("network.bicep") && /SecurityRuleInvalidAccessType/i.test(v.message)));
 
-  // 3. Literal 168.63.129.16 Allow and explicit AzurePlatformIMDS Deny MUST pass
+  // 3. Multi-rule NSGs with adjacent Allow rules, explicit AzurePlatformIMDS Deny, and comments mentioning 'AzurePlatformDNS' MUST pass
   fs.writeFileSync(
     path.join(tfDir, "network.tf"),
-    `resource "azurerm_network_security_group" "x" {\n  security_rule {\n    access = "Allow"\n    destination_address_prefix = "168.63.129.16"\n  }\n}\n`,
+    `# Do not use 'AzurePlatformDNS' with Allow; use literal '168.63.129.16'\nresource "azurerm_network_security_group" "x" {\n  security_rule {\n    name = "allow-wireserver-dns"\n    access = "Allow"\n    destination_address_prefix = "168.63.129.16"\n  }\n  security_rule {\n    name = "deny-imds"\n    access = "Deny"\n    destination_address_prefix = "AzurePlatformIMDS"\n  }\n}\n`,
     "utf8",
   );
   fs.writeFileSync(
     path.join(bicepDir, "network.bicep"),
-    `resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'deny-imds', properties: { access: 'Deny', destinationAddressPrefix: 'AzurePlatformIMDS' } }\n    ]\n  }\n}\n`,
+    `// Avoid 'AzurePlatformDNS' with Allow; use '168.63.129.16'\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'allow-https', properties: { access: 'Allow', destinationAddressPrefix: 'VirtualNetwork' } }\n      { name: 'deny-imds', properties: { access: 'Deny', destinationAddressPrefix: 'AzurePlatformIMDS' } }\n    ]\n  }\n}\n`,
     "utf8",
   );
   const okRes = validateIacSecurityBaseline({ root: tmpWs });

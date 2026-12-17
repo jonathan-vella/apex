@@ -34,11 +34,19 @@ while [[ $# -gt 0 ]]; do
     --uninstall)        DO_UNINSTALL=true; shift ;;
     --include-prerequisites) INCLUDE_PREREQS=true; shift ;;
     --local-marketplace)
-      LOCAL_MARKETPLACE="${2:-}"
+      if [[ $# -lt 2 || -z "${2:-}" || "${2:-}" == -* ]]; then
+        echo "--local-marketplace requires a directory path" >&2
+        exit 1
+      fi
+      LOCAL_MARKETPLACE="$2"
       shift 2
       ;;
     --local-marketplace=*)
       LOCAL_MARKETPLACE="${1#*=}"
+      if [[ -z "$LOCAL_MARKETPLACE" ]]; then
+        echo "--local-marketplace requires a directory path" >&2
+        exit 1
+      fi
       shift
       ;;
     -h|--help)
@@ -131,11 +139,14 @@ ensure_tool() {
 
 ensure_marketplace_target() {
   local target="$1" output
+  if [[ -n "$LOCAL_MARKETPLACE" && "$target" == "$MARKETPLACE" ]]; then
+    copilot plugin marketplace remove apex-plugins >/dev/null 2>&1 || true
+  fi
   if output="$(copilot plugin marketplace add "$target" 2>&1)"; then
     echo "$output"
     return 0
   fi
-  if grep -Eiq "already (registered|exists)" <<<"$output"; then
+  if grep -Eiq "already (registered|exists|available)|is a default marketplace" <<<"$output"; then
     echo "[OK]   Copilot plugin marketplace $target is already registered"
     return 0
   fi
@@ -143,23 +154,34 @@ ensure_marketplace_target() {
   return 1
 }
 
+update_or_install_plugin() {
+  local p="$1"
+  if copilot plugin update "$p" 2>/dev/null; then
+    return 0
+  fi
+  copilot plugin install "$p"
+}
+
 if $DO_UNINSTALL; then
   for p in "${PLUGINS[@]}"; do
-    copilot plugin uninstall "$p"
-    echo "Uninstalled $p."
+    copilot plugin uninstall "$p" || echo "Skipped $p (not installed)."
   done
   if $INCLUDE_PREREQS; then
     for rp in "${REQUIRED_PLUGINS[@]}"; do
-      copilot plugin uninstall "$rp"
-      echo "Uninstalled prerequisite $rp."
+      copilot plugin uninstall "$rp" || echo "Skipped prerequisite $rp (not installed)."
     done
   fi
   exit 0
 fi
 
 if $DO_UPDATE; then
+  ensure_marketplace_target "$REQUIRED_MARKETPLACE"
+  for rp in "${REQUIRED_PLUGINS[@]}"; do
+    update_or_install_plugin "$rp"
+  done
+  ensure_marketplace_target "$MARKETPLACE"
   for p in "${PLUGINS[@]}"; do
-    copilot plugin update "$p"
+    update_or_install_plugin "$p"
   done
   copilot plugin list
   exit 0

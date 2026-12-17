@@ -15,9 +15,10 @@ from pathlib import Path
 
 import os
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),
@@ -53,9 +54,10 @@ from pathlib import Path
 
 import os
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),
@@ -163,9 +165,10 @@ from pathlib import Path
 
 import os
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),
@@ -254,9 +257,10 @@ from pathlib import Path
 
 import os
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),
@@ -319,9 +323,10 @@ from pathlib import Path
 
 import os
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),
@@ -371,9 +376,10 @@ from pathlib import Path
 
 import os
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),
@@ -445,9 +451,10 @@ import sys
 from pathlib import Path
 
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),
@@ -533,9 +540,10 @@ from pathlib import Path
 
 import os
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 _SCRIPTS = next(p for p in [
     *( [Path(_ROOT) / "skills/apex-python-diagrams/scripts", Path(_ROOT) / "plugins/apex-diagrams/skills/apex-python-diagrams/scripts", Path(_ROOT).parent / "apex-diagrams/skills/apex-python-diagrams/scripts"] if _ROOT else [] ),
-    Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+    *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
     Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
     Path("plugins/apex/skills/apex-python-diagrams/scripts"),

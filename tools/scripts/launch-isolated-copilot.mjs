@@ -75,6 +75,7 @@ export function main(argv = process.argv.slice(2)) {
   fs.mkdirSync(xdgState, { recursive: true });
   fs.mkdirSync(workspace, { recursive: true });
 
+  const realBuiltDir = fs.realpathSync(BUILT_DIR);
   const env = {
     ...process.env,
     COPILOT_HOME: copilotHome,
@@ -82,6 +83,12 @@ export function main(argv = process.argv.slice(2)) {
     PLUGIN_DATA: pluginData,
     APEX_PLUGIN_DATA: pluginData,
     XDG_STATE_HOME: xdgState,
+    ...(!values["core-only"]
+      ? {
+          APEX_DIAGRAMS_ROOT: path.join(realBuiltDir, "plugins", "apex-diagrams"),
+          APEX_RFI_PLUGIN_ROOT: path.join(realBuiltDir, "plugins", "apex-rfi-rfp"),
+        }
+      : {}),
   };
 
   try {

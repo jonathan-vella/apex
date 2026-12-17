@@ -1244,6 +1244,9 @@ export function createApexMcpServer(): McpServer {
         ].filter((p) => fs.existsSync(path.join(p, "plugin.json"))),
       ];
 
+      const rfiPluginRoot = rfiDirs[0] ? fs.realpathSync(rfiDirs[0]) : null;
+      const opsPluginRoot = opsDirs[0] ? fs.realpathSync(opsDirs[0]) : null;
+
       const payload: Record<string, unknown> = {
         ok: nodeMeetsMin && python.meetsMinimum && python.fts5Available,
         pluginVersion: SERVER_VERSION,
@@ -1273,10 +1276,13 @@ export function createApexMcpServer(): McpServer {
             fallbackDiagramTool: diagramScriptsDir ? "python" : "mermaid",
           },
           apexRfiRfp: {
-            installed: rfiDirs.length > 0,
+            installed: Boolean(rfiPluginRoot),
+            pluginRoot: rfiPluginRoot,
+            scriptsDir: rfiPluginRoot ? path.join(rfiPluginRoot, "skills", "apex-rfi-rfp", "scripts") : null,
           },
           apexOps: {
-            installed: opsDirs.length > 0,
+            installed: Boolean(opsPluginRoot),
+            pluginRoot: opsPluginRoot,
           },
         },
         roots: {

@@ -34,7 +34,7 @@ Deliver source-verified, commercially guarded Azure RFI, RFP, and Best and Final
 
 ## Step-by-Step Workflows
 
-Resolve this plugin's root (`APEX_RFI_PLUGIN_ROOT` — sibling `apex-rfi-rfp` under `installed-plugins/<marketplace>/apex-rfi-rfp`, or `plugins/apex-rfi-rfp` in source) before invoking bundled helper scripts below. Replace `$PLUGIN_ROOT` in the snippets below with that `apex-rfi-rfp` plugin root.
+Resolve this plugin's root (`APEX_RFI_PLUGIN_ROOT` — call `apex_health` and read `companions.apexRfiRfp.pluginRoot`, or `plugins/apex-rfi-rfp` in source) before invoking bundled helper scripts below. Replace `$PLUGIN_ROOT` in the snippets below with `companions.apexRfiRfp.pluginRoot` (never core `apex`'s `roots.pluginRoot`).
 
 1. **Archive & Extract Read-Only Inputs** — Hash customer files into `_meta/source-manifest.json` before analysis and never mutate originals:
 

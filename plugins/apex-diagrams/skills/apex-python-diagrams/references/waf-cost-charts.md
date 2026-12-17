@@ -18,6 +18,7 @@ from pathlib import Path
 
 # Resolve apex-python-diagrams/scripts across installed plugin and repo layouts (or use roots.diagramScriptsDir from apex_health).
 _ROOT = os.environ.get("APEX_DIAGRAMS_ROOT") or os.environ.get("APEX_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT")
+_CHOME = Path(os.environ["COPILOT_HOME"]) if os.environ.get("COPILOT_HOME") else (Path.home() / ".copilot")
 SCRIPTS = next(
     p
     for p in [
@@ -31,7 +32,7 @@ SCRIPTS = next(
             if _ROOT
             else []
         ),
-        Path.home() / ".copilot/installed-plugins/apex-plugins/apex-diagrams/skills/apex-python-diagrams/scripts",
+        *sorted((_CHOME / "installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
         *sorted((Path.home() / ".copilot/installed-plugins").glob("*/apex-diagrams/skills/apex-python-diagrams/scripts")),
         Path("plugins/apex-diagrams/skills/apex-python-diagrams/scripts"),
         Path("plugins/apex/skills/apex-python-diagrams/scripts"),

@@ -423,7 +423,7 @@ test("all 27 built CLI scripts execute their main entrypoints under multi-entry 
 
   const allCliPaths = [
     ...coreScriptFiles,
-    path.join(tmpBuilt, "plugins/apex/scripts/apex-onboard.mjs"),
+    path.join(tmpBuilt, "scripts/apex-onboard.mjs"),
     path.join(tmpBuilt, "plugins/apex-rfi-rfp/server/scripts/cost-estimate.mjs"),
   ];
   assert.equal(allCliPaths.length, 27);
@@ -433,6 +433,7 @@ test("all 27 built CLI scripts execute their main entrypoints under multi-entry 
 
   for (const cliPath of allCliPaths) {
     const base = path.basename(cliPath);
+    assert.equal(fs.existsSync(cliPath), true, `Expected built CLI entrypoint to exist: ${cliPath}`);
     const args = base === "pretool-guard.mjs" ? [cliPath] : [cliPath, "--help"];
     const res = spawnSync(process.execPath, args, {
       cwd: tmpWs,
@@ -442,8 +443,13 @@ test("all 27 built CLI scripts execute their main entrypoints under multi-entry 
       windowsHide: true,
     });
     assert.equal(res.signal, null, `${base} crashed with signal ${res.signal}`);
+    const combined = `${res.stdout ?? ""}${res.stderr ?? ""}`.trim();
+    assert.doesNotMatch(
+      combined,
+      /ERR_MODULE_NOT_FOUND|Cannot find module|SyntaxError|ReferenceError|TypeError/,
+      `Code-split CLI ${cliPath} threw module/runtime error:\n${combined}`,
+    );
     if (base !== "pretool-guard.mjs") {
-      const combined = `${res.stdout ?? ""}${res.stderr ?? ""}`.trim();
       assert.ok(
         combined.length > 0 || res.status !== 0,
         `Code-split CLI ${base} silently exited 0 with empty output (isDirectCliInvocation regression!)`,

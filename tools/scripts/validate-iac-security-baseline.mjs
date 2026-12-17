@@ -238,16 +238,100 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
 
     // Azure ARM rejects NSG security rules with access='Allow' targeting platform service tags
     // AzurePlatformDNS, AzurePlatformIMDS, or AzurePlatformLKM (400 SecurityRuleInvalidAccessType; only Deny is allowed).
+    const strippedContent = (() => {
+      let out = "";
+      let idx = 0;
+      let quote = null;
+      while (idx < content.length) {
+        const ch = content[idx];
+        const next = content[idx + 1];
+        if (quote) {
+          out += ch;
+          if (ch === "\\" && idx + 1 < content.length) {
+            out += content[idx + 1];
+            idx += 2;
+            continue;
+          }
+          if (ch === quote) quote = null;
+          idx += 1;
+          continue;
+        }
+        if (ch === "'" || ch === '"') {
+          quote = ch;
+          out += ch;
+          idx += 1;
+          continue;
+        }
+        if (ch === "/" && next === "*") {
+          idx += 2;
+          out += "  ";
+          while (idx < content.length && !(content[idx] === "*" && content[idx + 1] === "/")) {
+            out += content[idx] === "\n" || content[idx] === "\r" ? content[idx] : " ";
+            idx += 1;
+          }
+          if (idx < content.length) {
+            out += "  ";
+            idx += 2;
+          }
+          continue;
+        }
+        if ((ch === "/" && next === "/") || ch === "#") {
+          while (idx < content.length && content[idx] !== "\n" && content[idx] !== "\r") {
+            out += " ";
+            idx += 1;
+          }
+          continue;
+        }
+        out += ch;
+        idx += 1;
+      }
+      return out;
+    })();
+    const findRuleBlock = (text, pos) => {
+      let searchStart = pos;
+      while (searchStart >= 0) {
+        let depth = 0;
+        let openIdx = -1;
+        for (let k = searchStart; k >= 0; k -= 1) {
+          if (text[k] === "}") depth += 1;
+          else if (text[k] === "{") {
+            if (depth === 0) {
+              openIdx = k;
+              break;
+            }
+            depth -= 1;
+          }
+        }
+        if (openIdx === -1) return null;
+        depth = 1;
+        let closeIdx = -1;
+        for (let m = openIdx + 1; m < text.length; m += 1) {
+          if (text[m] === "{") depth += 1;
+          else if (text[m] === "}") {
+            depth -= 1;
+            if (depth === 0) {
+              closeIdx = m;
+              break;
+            }
+          }
+        }
+        if (closeIdx === -1) return null;
+        const block = text.slice(openIdx, closeIdx + 1);
+        if (/\baccess\s*[:=]\s*['"](?:Allow|Deny)['"]/i.test(block)) return block;
+        searchStart = openIdx - 1;
+      }
+      return null;
+    };
     const platformDenyOnlyTagRe = /['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gi;
-    for (const match of content.matchAll(platformDenyOnlyTagRe)) {
+    for (const match of strippedContent.matchAll(platformDenyOnlyTagRe)) {
       const tagName = match[1];
       const matchIdx = match.index ?? 0;
-      const lineNum = content.slice(0, matchIdx).split(/\r?\n/).length;
-      const windowStart = Math.max(0, matchIdx - 450);
-      const windowEnd = Math.min(content.length, matchIdx + 450);
-      const nearby = content.slice(windowStart, windowEnd);
+      const lineNum = strippedContent.slice(0, matchIdx).split(/\r?\n/).length;
+      const ruleBlock = findRuleBlock(strippedContent, matchIdx);
       const hasExplicitDenyOnly =
-        /\baccess\s*[:=]\s*['"]Deny['"]/i.test(nearby) && !/\baccess\s*[:=]\s*['"]Allow['"]/i.test(nearby);
+        Boolean(ruleBlock) &&
+        /\baccess\s*[:=]\s*['"]Deny['"]/i.test(ruleBlock) &&
+        !/\baccess\s*[:=]\s*['"]Allow['"]/i.test(ruleBlock);
       if (!hasExplicitDenyOnly) {
         violations.push({
           file: relPath,

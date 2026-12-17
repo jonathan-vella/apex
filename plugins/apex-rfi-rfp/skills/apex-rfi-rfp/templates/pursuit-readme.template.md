@@ -98,7 +98,7 @@ delivery or standalone WAF assessment run; no numbered workflow step completion 
 
 ### Offline Deterministic Verification Commands
 
-Resolve `PLUGIN_ROOT` via `apex_health` (`roots.pluginRoot`) before running:
+Resolve `PLUGIN_ROOT` via `apex_health` (`companions.apexRfiRfp.pluginRoot`) before running:
 
 ```bash
 # 1. Verify read-only source SHA-256 manifest without mutating customer originals
