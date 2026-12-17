@@ -66,8 +66,10 @@ Required request fields: `request_id`, `step`, `review_depth`, `artifact_path`, 
 - **`should_fix`**: Material operational, reliability, or WAF risk addressable in the current artifact.
 - **`suggestion`**: Optional improvement or later-step content (including future as-built/runbook details).
 - **Anti-inflation rule:** Do not silently turn `should_fix` into `must_fix`. Unknown evidence is an explicit gap, not a guessed violation.
-- **Closure-pass rule:** When `prior_findings` is non-empty, verify closure of every `prior_findings` item and check
-  only for regressions introduced by the repair. **Do not invent new `should_fix` findings on unchanged sections.**
+- **Closure-pass rule:** When `prior_findings` is non-empty, verify closure of every `prior_findings` item by reading
+  the repaired `artifact_path` and any modified `supporting_inputs` files (`apex_review(action="record")` already
+  cryptographically verifies SHA-256 digests of unchanged `supporting_inputs`, so do not burn read turns re-reading
+  unchanged baseline files or disclaiming them). **Do not invent new `should_fix` findings on unchanged sections.**
   Return `overall_assessment: "APPROVED"` when all `prior_findings` are closed and `must_fix_count == 0`.
 - **Evidence anchors:** Every finding MUST cite concrete evidence and enumerate ALL affected locations in
   `verification_anchors` (not just the first occurrence).

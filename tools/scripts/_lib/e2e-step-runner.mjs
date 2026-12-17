@@ -7,7 +7,7 @@ import { hashTree } from "../build-plugins.mjs";
 import { validateEstimate } from "../cost-estimate.mjs";
 import { resolveContractPath } from "./project-paths.mjs";
 
-export const DEFAULT_STEP_TIMEOUT_MS = 1_800_000; // 30 minutes per step
+export const DEFAULT_STEP_TIMEOUT_MS = 2_700_000; // 45 minutes per step
 export const DEFAULT_MAX_TIMEOUT_RETRIES = 2;
 export const DEFAULT_SANDBOX_LIVE_LOCK = path.join(os.tmpdir(), "apex-e2e-sandbox-live.lock");
 
@@ -669,11 +669,44 @@ export function reconcileStepState({
   isolatedHome,
   xdgStateHome = null,
   priorReviewIds = new Set(),
+  timedOut = false,
 }) {
   const receipt = validateStepCompletionReceipt({ workspace, projectName, track, stepId, xdgStateHome });
   const events = summarizeEventsTelemetry(isolatedHome);
   const pricingLedger = summarizePricingLedger(workspace, projectName);
   const stepReviews = events.completedReviews.filter((r) => !r.toolCallId || !priorReviewIds.has(r.toolCallId));
+
+  const reconciledTimeoutAttemptIds = [];
+  if (timedOut && stepReviews.length === 0 && !receipt.complete) {
+    const statePath = path.join(workspace, "agent-output", projectName, "_meta", "00-session-state.json");
+    const sessionState = readJsonIfExists(statePath);
+    if (sessionState && Array.isArray(sessionState.review_attempts)) {
+      const latestById = new Map();
+      for (const att of sessionState.review_attempts) {
+        if (att && typeof att.id === "string") latestById.set(att.id, att);
+      }
+      const stepStr = String(stepId).replace("_", ".");
+      for (const [attId, latest] of latestById.entries()) {
+        if (
+          (String(latest.step) === String(stepId) || String(latest.step) === stepStr) &&
+          latest.outcome === "started" &&
+          ["invocation", "empty-output-retry", "publication-retry"].includes(latest.kind)
+        ) {
+          sessionState.review_attempts.push({
+            ...latest,
+            outcome: "failed",
+            review_output: "empty",
+            recorded_at: new Date().toISOString(),
+          });
+          reconciledTimeoutAttemptIds.push(attId);
+        }
+      }
+      if (reconciledTimeoutAttemptIds.length > 0) {
+        sessionState.updated = new Date().toISOString();
+        fs.writeFileSync(statePath, `${JSON.stringify(sessionState, null, 2)}\n`, "utf8");
+      }
+    }
+  }
 
   const notes = [];
   if (receipt.complete) {
@@ -682,6 +715,11 @@ export function reconcileStepState({
     notes.push(
       `Resuming Step ${stepId} after interruption (persisted step status: ${receipt.stepStatus}; missing: ${receipt.missingArtifacts.join(", ") || "none"}).`,
     );
+    if (reconciledTimeoutAttemptIds.length > 0) {
+      notes.push(
+        `Harness timeout terminated the prior process tree before reviewer output arrived; review attempt(s) [${reconciledTimeoutAttemptIds.join(", ")}] have been owner-reconciled in 00-session-state.json as outcome="failed", review_output="empty". Dispatch the replacement review via --attempt-kind empty-output-retry --retry-of <attemptId> without regenerating unchanged artifacts.`,
+      );
+    }
     if (stepReviews.length > 0) {
       const ids = stepReviews.map((r) => r.toolCallId || r.agentName).join(", ");
       notes.push(
@@ -719,7 +757,7 @@ export function buildScopedStepPrompt({ basePrompt, step, projectName, reconcili
     `- Do NOT advance into later workflow steps in this invocation (subsequent steps run in their own bounded invocations).`,
     `- Start by inspecting current state with apex_session(action="show", args=["${projectName}"]) so you resume cleanly from persisted artifacts and decisions without repeating completed work.`,
     `- Every rubber-duck task prompt MUST include the full Strict Reviewer Constraints (read every supporting_inputs file via view; use preview_read_path for large private policy snapshots) and Strict Output Contract (return ONLY one raw JSON object starting with { and ending with } — zero prose or Markdown fences) from rubber-duck-review-contract.md.`,
-    `- Unattended canary owner pre-authorization: if a rubber-duck invocation returns prose instead of raw JSON or fails recording on unchanged artifact bytes, you are explicitly authorized by the user/owner to exercise contract-permitted retry or record a bounded +1 call review_extension (--review-extension) on that cycle so the review completes in this invocation.`,
+    `- Unattended canary owner pre-authorization: if a rubber-duck invocation returns prose instead of raw JSON or fails recording on unchanged artifact bytes, you are explicitly authorized by the user/owner to exercise contract-permitted retry or record a bounded +1 call review_extension (--review-extension) on that cycle so the review completes in this invocation. Once apex_review(action="record") and apex_review(action="validate") pass with overall_assessment="APPROVED" and zero unresolved must_fix/should_fix findings, apply the pre-authorized gate approval and complete Step ${step.id} immediately without blocking on optional suggestion notes.`,
   ];
   if (step.id === "4") {
     lines.push(
@@ -728,7 +766,7 @@ export function buildScopedStepPrompt({ basePrompt, step, projectName, reconcili
   }
   if (step.id === "5") {
     lines.push(
-      `- Forward all canary_parameter_bindings, resource_group pre-provision validate_gate rules, and nsg_platform_service_tags verbatim into your apex:codegen delegation prompt.`,
+      `- Forward all canary_parameter_bindings, resource_group pre-provision validate_gate rules, and nsg_platform_service_tags verbatim into your apex:codegen delegation prompt, and ensure the validated Step 5 handoff is written at the exact project-root path agent-output/${projectName}/05-iac-handoff.json.`,
     );
   }
   if (reconciliation && !reconciliation.receipt.complete) {
@@ -1003,6 +1041,7 @@ export async function runAgentDrivenStepPipeline({
       const attemptDurationMs = Date.now() - attemptStart;
       const combinedOut = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
 
+      const timedOut = isTimeoutResult(res);
       reconciliation = reconcileStepState({
         workspace,
         projectName,
@@ -1011,8 +1050,8 @@ export async function runAgentDrivenStepPipeline({
         isolatedHome,
         xdgStateHome,
         priorReviewIds,
+        timedOut,
       });
-      const timedOut = isTimeoutResult(res);
       const blockedOnUser = /USER_INPUT_REQUIRED/i.test(combinedOut);
 
       const deltaUsage = {

@@ -1240,6 +1240,41 @@ test("step-scoped canary runner reconciles step-scoped reviews, pricing ledger, 
     assert.equal(step5Valid.complete, true);
     const recon = reconcileStepState({ workspace: ws, projectName: project, track: "bicep", stepId: "5", isolatedHome });
     assert.equal(recon.receipt.complete, true);
+
+    // Timeout-interrupted 'started' review attempt (with zero completed rubber-duck events) is owner-reconciled as failed/empty
+    fs.writeFileSync(
+      path.join(metaDir, "00-session-state.json"),
+      JSON.stringify({
+        current_step: 4,
+        steps: { "4": { status: "in_progress" } },
+        review_attempts: [
+          {
+            schema_version: "review-attempt-v1",
+            id: "plan-pass1",
+            step: "4",
+            kind: "invocation",
+            input_digest: "a".repeat(64),
+            outcome: "started",
+            retry_of: null,
+            recorded_at: "2026-12-17T09:00:00Z",
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const timeoutRecon = reconcileStepState({
+      workspace: ws,
+      projectName: project,
+      track: "terraform",
+      stepId: "4",
+      isolatedHome,
+      priorReviewIds: new Set(["rd-step1-old", "rd-step2-new"]),
+      timedOut: true,
+    });
+    assert.match(timeoutRecon.resumeGuidance, /plan-pass1.*owner-reconciled.*empty-output-retry/i);
+    const updatedState = JSON.parse(fs.readFileSync(path.join(metaDir, "00-session-state.json"), "utf8"));
+    assert.equal(updatedState.review_attempts.at(-1).outcome, "failed");
+    assert.equal(updatedState.review_attempts.at(-1).review_output, "empty");
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }

@@ -275,6 +275,7 @@ function loadVerifiedReviewFileEnvelope(envelope, root) {
     "request_path",
     "request_sha256",
     "private_inputs",
+    "instructions",
   ]);
   for (const key of Object.keys(envelope)) {
     requireEvidence(allowedKeys.has(key), `Unsupported APEX_REVIEW_FILE field: ${key}`);

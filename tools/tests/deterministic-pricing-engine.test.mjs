@@ -1572,4 +1572,141 @@ test("validateEstimate allows Step 3.5/4/7 non-billing manifest revisions while 
   );
 });
 
+test("Stage 2 regressions: timeout retries without Query-already-issued, Log Analytics retention_days<=31, PE aggregate hours guard, subscription:null, and Medium confidence", async (t) => {
+  const { dir, cacheDir, metaDir } = makeTempWorkspace(t);
+  const { validateCostRequest } = await import("../scripts/cost-estimate.mjs");
+
+  // 1. Mixed single-object { hours: 730, ingress_gb: 1, scope: 'aggregate' } with quantity=2 fails preflight cleanly
+  const badPe = validateCostRequest(
+    {
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-pe-bad.json",
+      resource_list: [
+        {
+          name: "dev-two-private-endpoints",
+          service_name: "Private Endpoint",
+          sku: "Standard",
+          region: "swedencentral",
+          billing_region: "Global",
+          quantity: 2,
+          usage: { hours: 730, ingress_gb: 1, egress_gb: 1, scope: "aggregate" },
+        },
+      ],
+    },
+    { cwd: dir },
+  );
+  assert.equal(badPe.ok, false);
+  assert.ok(badPe.unresolved_items.some((m) => /1 instance-month instead of 1460 aggregate hours/i.test(m)));
+
+  // 2. Log Analytics retention_days > 31 fails preflight with actionable guidance
+  const badLa = validateCostRequest(
+    {
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-la-bad.json",
+      resource_list: [
+        {
+          name: "la",
+          service_name: "Log Analytics",
+          sku: "PerGB2018",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { ingested_gb: 1, retention_days: 90, scope: "aggregate" },
+        },
+      ],
+    },
+    { cwd: dir },
+  );
+  assert.equal(badLa.ok, false);
+  assert.ok(badLa.unresolved_items.some((m) => /beyond 31 included days/i.test(m)));
+
+  // 3. Transient timeout on fetch_catalog retries cleanly (both in-call and across second fetch_catalog invocation)
+  // without 'Query already issued', handles Log Analytics retention_days: 30, preserves subscription: null, and emits Medium confidence
+  const reqPath = path.join(metaDir, "stage2-reg.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-stage2.json",
+      resource_list: [
+        {
+          name: "la",
+          service_name: "Log Analytics",
+          sku: "PerGB2018",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { ingested_gb: 1, retention_days: 30, scope: "aggregate" },
+        },
+        {
+          name: "pe",
+          service_name: "Private Link",
+          sku: "Standard",
+          region: "swedencentral",
+          billing_region: "Global",
+          quantity: 2,
+          subscription: "sub-hub",
+          usage: [
+            { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+            { dimension: "ingress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+            { dimension: "egress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+
+  // First call: exhaust all 5 attempts with non-retryable fetch failure so ledger has error state on cat-...-p0,
+  // then second call succeeds without throwing 'Query already issued'!
+  let mode = "hard_fail_once";
+  let callCount = 0;
+  const mockItems = [
+    ...fulcrumCatalogItems(),
+    makeItem({
+      serviceName: "Virtual Network",
+      armRegionName: "Global",
+      productName: "Virtual Network Private Link",
+      skuName: "Standard",
+      meterId: "m-pe-egress",
+      meterName: "Standard Data Processed - Egress",
+      unitOfMeasure: "1 GB",
+      retailPrice: 0.01,
+    }),
+  ];
+  const customFetcher = async (url) => {
+    callCount += 1;
+    if (mode === "hard_fail_once") {
+      throw new Error("Upstream gateway reset");
+    }
+    if (mode === "transient_timeout_once" && callCount === 1) {
+      const err = new Error("The operation was aborted due to timeout");
+      err.name = "TimeoutError";
+      throw err;
+    }
+    return makeMockFetcher(mockItems)(url);
+  };
+
+  const firstCat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, bypassCache: true, fetcher: customFetcher, cwd: dir });
+  assert.equal(firstCat.ok, false);
+
+  mode = "transient_timeout_once";
+  callCount = 0;
+  const secondCat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, bypassCache: true, fetcher: customFetcher, cwd: dir });
+  assert.equal(secondCat.ok, true, JSON.stringify(secondCat));
+  assert.equal(secondCat.unresolved.length, 0);
+
+  const pub = buildAndPublishEstimate({ requestPath: reqPath, cwd: dir });
+  assert.equal(pub.estimate.status, "COMPLETE");
+  assert.equal(pub.estimate.confidence, "Medium");
+  const laOut = pub.estimate.resources.find((r) => r.name === "la");
+  const peOut = pub.estimate.resources.find((r) => r.name === "pe");
+  assert.equal(laOut.subscription, null);
+  assert.equal(peOut.subscription, "sub-hub");
+});
+
 

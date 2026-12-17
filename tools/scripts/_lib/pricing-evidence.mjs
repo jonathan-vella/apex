@@ -338,9 +338,13 @@ export function reserveQuery({
       const retryableError =
         previous.state === "error" &&
         ([408, 429, 500, 502, 503, 504].includes(previous.http_status) ||
+          previous.failure_stage === "fetch" ||
           isFailedOffloadNoticeAttempt(previous, cwd));
       const maxRetriesForSource =
-        source === "direct" && [429, 503].includes(previous.http_status) ? 2 : 1;
+        source === "direct" &&
+        ([408, 429, 500, 502, 503, 504].includes(previous.http_status) || previous.failure_stage === "fetch")
+          ? 2
+          : 1;
       if (!retry_of || previous.call_id !== retry_of || prior.length > maxRetriesForSource || !retryableError)
         throw new Error("Unchanged query already reserved; replay evidence or resolve its existing reservation");
     }

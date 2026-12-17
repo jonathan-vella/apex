@@ -605,3 +605,27 @@ def test_step_3_5_private_scope_keeps_assessment_projections_private(tmp_path: P
     with pytest.raises(ValueError, match="private assessment projection paths"):
         module.check_views("synthetic", tampered, "3_5")
 
+    # Step 4 (and Step 5) consuming azure_read_scope ALSO exports privately to apex-private-policy://.../assessment-step-4.{json,md}
+    snapshot = private_dir / "subscription-1.json"
+    _feasibility_snapshot(tmp_path, snapshot, SUBSCRIPTION)
+    snapshot.chmod(0o600)
+    step4_state = writer.read_state(writer.session_state_path("synthetic"))
+    module.bind_feasibility("synthetic", step4_state, Path(output["evidence_path"]))
+    module.grant_phase(
+        step4_state,
+        "4",
+        {
+            "request_id": "req-step4",
+            "input_ids": ["requirements_discovery", "policy_source", "azure_read_scope"],
+            "environments": ["dev"],
+        },
+    )
+    binding4 = module.sync_views("synthetic", step4_state, "4")
+    writer.write_state("synthetic", step4_state)
+    assert binding4["private"] is True
+    assert binding4["path"] == f"apex-private-policy://synthetic/{output['scope_ref']}/assessment-step-4.json"
+    assert binding4["markdown"] == f"apex-private-policy://synthetic/{output['scope_ref']}/assessment-step-4.md"
+    assert (private_dir / "assessment-step-4.json").is_file()
+    assert not (project / "_meta" / "assessment-step-4.json").exists()
+    module.check_views("synthetic", writer.read_state(writer.session_state_path("synthetic")), "4")
+

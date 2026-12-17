@@ -68,7 +68,49 @@ function defaultCopilotSessionStateDir(): string {
   return path.join(resolveCopilotHome(), "session-state");
 }
 
+function isSiblingLivePluginDisabled(copilotHome: string, pluginRoot: string, pluginName: string): boolean {
+  const settingsPath = path.join(copilotHome, "settings.json");
+  if (!fs.existsSync(settingsPath)) return false;
+  try {
+    const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+    const enabled = settings?.enabledPlugins;
+    if (!enabled || typeof enabled !== "object") return false;
+    // Explicit false always disables
+    for (const [key, val] of Object.entries(enabled)) {
+      if (key.split("@")[0] === pluginName && val === false) return true;
+    }
+    // Check if pluginRoot belongs to a local directory marketplace registered in this COPILOT_HOME
+    const extraMkts = settings?.extraKnownMarketplaces;
+    if (!extraMkts || typeof extraMkts !== "object") return false;
+    const normRoot = path.resolve(pluginRoot).toLowerCase();
+    for (const [mktName, mktCfg] of Object.entries(extraMkts)) {
+      const mktPath = (mktCfg as Record<string, Record<string, unknown>>)?.source?.path;
+      if (typeof mktPath !== "string" || !mktPath.trim()) continue;
+      const normMkt = path.resolve(mktPath).toLowerCase();
+      if (normRoot === normMkt || normRoot.startsWith(normMkt + path.sep)) {
+        const qualified = `${pluginName}@${mktName}`;
+        return enabled[qualified] !== true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function findInstalledPluginDirs(copilotHome: string, pluginName: string): string[] {
+  const settingsPath = path.join(copilotHome, "settings.json");
+  if (fs.existsSync(settingsPath)) {
+    try {
+      const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+      const explicitFalse = Object.entries(settings?.enabledPlugins ?? {}).some(
+        ([k, v]) => k.split("@")[0] === pluginName && v === false,
+      );
+      if (explicitFalse) return [];
+    } catch {
+      // ignore
+    }
+  }
   const installedRoot = path.join(copilotHome, "installed-plugins");
   const matches: string[] = [];
   if (!fs.existsSync(installedRoot)) return matches;
@@ -97,12 +139,14 @@ function resolveDiagramScriptsDir(pluginRoot: string, copilotHome: string): stri
     candidates.push(path.join(path.resolve(envDiag), "skills", "apex-python-diagrams", "scripts"));
     candidates.push(path.resolve(envDiag));
   }
-  candidates.push(
-    path.join(pluginRoot, "skills", "apex-python-diagrams", "scripts"),
-    path.join(pluginRoot, "..", "apex-diagrams", "skills", "apex-python-diagrams", "scripts"),
-    path.join(pluginRoot, "plugins", "apex-diagrams", "skills", "apex-python-diagrams", "scripts"),
-    path.join(pluginRoot, "plugins", "apex", "skills", "apex-python-diagrams", "scripts"),
-  );
+  if (!isSiblingLivePluginDisabled(copilotHome, pluginRoot, "apex-diagrams")) {
+    candidates.push(
+      path.join(pluginRoot, "skills", "apex-python-diagrams", "scripts"),
+      path.join(pluginRoot, "..", "apex-diagrams", "skills", "apex-python-diagrams", "scripts"),
+      path.join(pluginRoot, "plugins", "apex-diagrams", "skills", "apex-python-diagrams", "scripts"),
+      path.join(pluginRoot, "plugins", "apex", "skills", "apex-python-diagrams", "scripts"),
+    );
+  }
   for (const inst of findInstalledPluginDirs(copilotHome, "apex-diagrams")) {
     candidates.push(path.join(inst, "skills", "apex-python-diagrams", "scripts"));
   }
@@ -1231,17 +1275,21 @@ export function createApexMcpServer(): McpServer {
       const msDocsDirs = findInstalledPluginDirs(copilotHome, "microsoft-docs");
       const rfiDirs = [
         ...findInstalledPluginDirs(copilotHome, "apex-rfi-rfp"),
-        ...[
-          path.join(pluginRoot, "..", "apex-rfi-rfp"),
-          path.join(pluginRoot, "plugins", "apex-rfi-rfp"),
-        ].filter((p) => fs.existsSync(path.join(p, "plugin.json"))),
+        ...(!isSiblingLivePluginDisabled(copilotHome, pluginRoot, "apex-rfi-rfp")
+          ? [
+              path.join(pluginRoot, "..", "apex-rfi-rfp"),
+              path.join(pluginRoot, "plugins", "apex-rfi-rfp"),
+            ].filter((p) => fs.existsSync(path.join(p, "plugin.json")))
+          : []),
       ];
       const opsDirs = [
         ...findInstalledPluginDirs(copilotHome, "apex-ops"),
-        ...[
-          path.join(pluginRoot, "..", "apex-ops"),
-          path.join(pluginRoot, "plugins", "apex-ops"),
-        ].filter((p) => fs.existsSync(path.join(p, "plugin.json"))),
+        ...(!isSiblingLivePluginDisabled(copilotHome, pluginRoot, "apex-ops")
+          ? [
+              path.join(pluginRoot, "..", "apex-ops"),
+              path.join(pluginRoot, "plugins", "apex-ops"),
+            ].filter((p) => fs.existsSync(path.join(p, "plugin.json")))
+          : []),
       ];
 
       const rfiPluginRoot = rfiDirs[0] ? fs.realpathSync(rfiDirs[0]) : null;

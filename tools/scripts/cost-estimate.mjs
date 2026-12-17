@@ -192,7 +192,7 @@ function validateBillableDimensions(line, purpose) {
   }
   const recipe = serviceRecipe(line);
   if (recipe === undefined) return [`${line.name}: unsupported service recipe; explicit billing-input gap`];
-  const errors = validateUsageEntry(line.name, line.service_name, line.sku, line.usage);
+  const errors = validateUsageEntry(line.name, line.service_name, line.sku, line.usage, line.quantity, line.hours_per_month);
   if (Object.hasOwn(line, "pricing_context")) {
     errors.push(
       `${line.name}: pricing_context is unverifiable from native retail evidence; remove 'pricing_context' and put freeform context in 'notes'`,
@@ -572,7 +572,7 @@ function expandManifestServices(manifest, manifestUsage = {}) {
   return expanded;
 }
 
-function validateUsageEntry(lineName, serviceName, sku, usage) {
+function validateUsageEntry(lineName, serviceName, sku, usage, quantity = 1, hoursPerMonth = HOURS_PER_MONTH) {
   const problems = [];
   const items = Array.isArray(usage) ? usage : usage && typeof usage === "object" ? [usage] : [];
   if (items.length === 0) {
@@ -647,6 +647,43 @@ function validateUsageEntry(lineName, serviceName, sku, usage) {
     }
     if (item.scope !== "per-instance" && item.scope !== "aggregate") {
       problems.push(`${label}: usage scope must be 'per-instance' or 'aggregate'`);
+    }
+    const normSvc = normalizeQueryGroupService(serviceName);
+    if (normSvc === "Log Analytics") {
+      const retVal = item.dimension === "retention_days" ? item.amount : item.retention_days;
+      if (retVal !== undefined && typeof retVal === "number" && retVal > 31) {
+        problems.push(
+          `${label}: Log Analytics retention beyond 31 included days is billed per retained GB-month ('Data Retention' meter) — specify retained GB via 'capacity_gb' rather than raw 'retention_days'`,
+        );
+      }
+    }
+    if (
+      items.length === 1 &&
+      !Object.hasOwn(item, "amount") &&
+      item.scope === "aggregate" &&
+      Number(quantity) > 1 &&
+      typeof item.hours === "number" &&
+      item.hours === Number(hoursPerMonth ?? HOURS_PER_MONTH)
+    ) {
+      const otherKeys = Object.keys(item).filter(
+        (k) =>
+          ![
+            "hours",
+            "scope",
+            "unit",
+            "dimension",
+            "evaluation_frequency",
+            "billable_days_per_month",
+            "zero_usage_confirmed",
+            "meter_name",
+            "upper_bound_ok",
+          ].includes(k),
+      );
+      if (otherKeys.length > 0) {
+        problems.push(
+          `${label}: single-object usage with scope='aggregate' and quantity=${quantity} sets hours=${item.hours} (1 instance-month instead of ${Number(quantity) * item.hours} aggregate hours) alongside aggregate metrics (${otherKeys.join(", ")}) — pass an array [{\"dimension\":\"hours\",\"amount\":${item.hours},\"unit\":\"hours\",\"scope\":\"per-instance\"}, ...] or set aggregate hours=${Number(quantity) * item.hours}`,
+        );
+      }
     }
     if (serviceName === "Azure Monitor" && /alert/i.test(`${sku} ${lineName}`)) {
       if (typeof item.evaluation_frequency !== "string" || !item.evaluation_frequency.trim()) {
@@ -1700,20 +1737,27 @@ function loadExactEvidence(entries, options, errors) {
           }
           for (const directAttempt of evidence.attempts) {
             const ledgerAttempt = ledger.attempts?.find((item) => item.call_id === directAttempt?.call_id);
+            const isPreResponseFetchError =
+              directAttempt?.state === "error" &&
+              ledgerAttempt?.state === "error" &&
+              ledgerAttempt?.failure_stage === "fetch" &&
+              !ledgerAttempt?.evidence_path;
             if (
               !ledgerAttempt ||
               ledgerAttempt.source !== "direct" ||
               !ledgerAttempt.issued_confirmed ||
               ledgerAttempt.state !== directAttempt.state ||
-              !ledgerAttempt.evidence_path
+              (!ledgerAttempt.evidence_path && !isPreResponseFetchError)
             ) {
               throw new Error("Direct catalog attempt lacks durable ledger provenance");
             }
-            const attemptSnapshot = read(ledgerAttempt.evidence_path);
-            snapshots.push(attemptSnapshot);
-            const durableAttempt = JSON.parse(attemptSnapshot.bytes);
-            if (sha256(rawPageBytes(durableAttempt)) !== durableAttempt.response_sha256) {
-              throw new Error("Durable catalog attempt page SHA-256 mismatch");
+            if (!isPreResponseFetchError) {
+              const attemptSnapshot = read(ledgerAttempt.evidence_path);
+              snapshots.push(attemptSnapshot);
+              const durableAttempt = JSON.parse(attemptSnapshot.bytes);
+              if (sha256(rawPageBytes(durableAttempt)) !== durableAttempt.response_sha256) {
+                throw new Error("Durable catalog attempt page SHA-256 mismatch");
+              }
             }
           }
         } else {
@@ -2254,12 +2298,26 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         )
           errors.push(`${resource.name}: missing calculation for ${dimension}`);
       }
+      const isLogAnalyticsLine = normalizeQueryGroupService(input.service_name) === "Log Analytics";
       const requestedUsage = Array.isArray(input.usage) ? input.usage : input.usage ? [input.usage] : [];
       for (const [index, entry] of requestedUsage.entries()) {
+        if (
+          isLogAnalyticsLine &&
+          entry.dimension === "retention_days" &&
+          typeof entry.amount === "number" &&
+          entry.amount <= 31
+        ) {
+          continue;
+        }
         const dimensions = Object.hasOwn(entry, "amount")
           ? ["amount"]
           : Object.entries(entry)
-              .filter(([key, value]) => typeof value === "number" && key !== "billable_days_per_month")
+              .filter(
+                ([key, value]) =>
+                  typeof value === "number" &&
+                  key !== "billable_days_per_month" &&
+                  !(isLogAnalyticsLine && key === "retention_days" && value <= 31),
+              )
               .map(([key]) => key);
         for (const dimension of dimensions)
           if (!covered.has(`${index}:${dimension}`))

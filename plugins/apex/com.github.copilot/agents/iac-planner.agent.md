@@ -235,7 +235,11 @@ Do not use a future full L0–L3 trace as a Step 4 gate; design-only trace ends 
 
 Load [one-shot review](../../skills/apex-azure-defaults/references/one-shot-review.md) and the
 [review lifecycle](../../skills/apex-azure-defaults/references/adversarial-review-protocol.md).
-Finalize and validate plan/contracts before capturing metadata and complete immutable supporting inputs.
+Finalize and validate plan/contracts before capturing metadata and complete immutable supporting inputs
+(keep `supporting_inputs` compact: `contracts/04-iac-contract.json`, `contracts/04-policy-property-map.json`,
+`contracts/04-environment-manifest.json`, `04-governance-constraints.md`, and required `assessment-step-4.json` +
+`apex-private-policy://` bindings — omit `_meta/04-*` scratch/attestation files and upstream Step 1/2 prose so
+`rubber-duck` reads every supporting file within a single pass).
 Do not freeze mutable manifest/recall/README/decisions as review inputs.
 Invoke native `rubber-duck` with `APEX_REVIEW`, bounded Inputs/Activities/Outputs,
 read-only direct raw-JSON instructions without shell/code execution and a unique request ID:
