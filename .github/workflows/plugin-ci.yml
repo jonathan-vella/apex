@@ -14,7 +14,7 @@ on:
         default: false
 
 concurrency:
-  group: plugin-ci-${{ github.workflow }}-${{ github.ref }}
+  group: plugin-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ !inputs.is_release }}
 
 permissions:

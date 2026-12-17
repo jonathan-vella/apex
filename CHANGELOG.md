@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Refactored `jonathan-vella/apex-plugins` from a single 41-skill monolith into **4 focused packages (`18` original skills total)** paired with **2 mandatory official upstream prerequisites** (`microsoft-docs@awesome-copilot` and `azure@awesome-copilot`), retiring all 23 upstream-copied skills after relocating native `assessment-cost-contract.md`, `sku-availability.md`, and `infraops-preflight.md` references (#889).
 - Removed `apex-azure-mcp` (`launch-azure-mcp.ts`) from `plugins/apex/mcp.json` so core `apex` starts strictly its SHA-frozen offline `apex-mcp` stdio server (#889).
-- Updated `setup-windows.ps1`, `setup-macos.sh`, and `setup-linux.sh` to install mandatory `awesome-copilot` prerequisites plus all 4 `apex-plugins` packages, treat default/already-available marketplaces as idempotent, and migrate pre-split installs on `--update` / `-Update` (#889).
+- Updated `setup-windows.ps1`, `setup-macos.sh`, and `setup-linux.sh` to install mandatory `awesome-copilot` prerequisites plus all 4 `apex-plugins` packages, treat default/already-available marketplaces as idempotent, and migrate pre-split `v1.7.0` installs on `--update` / `-Update` (**Migration note:** download and run the updated `v1.8.0+` setup script rather than re-running a previously downloaded `v1.7.0` copy, or run `copilot plugin install microsoft-docs@awesome-copilot` and `copilot plugin install azure@awesome-copilot` alongside the companion plugins) (#889).
 - Gated `macos-latest` CI jobs in `plugin-ci.yml` to manual `workflow_dispatch` runs so PR, `main` push, and `publish-plugin.yml` release workflows never stall on GitHub `arm64` runner queues (#888).
 
 ### Fixed
