@@ -13,6 +13,7 @@
  */
 
 import fs from "node:fs";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -234,6 +235,27 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
       }
       if (!seen.has(lower)) seen.set(lower, key);
     }
+
+    // Azure ARM rejects NSG security rules with access='Allow' targeting platform service tags
+    // AzurePlatformDNS, AzurePlatformIMDS, or AzurePlatformLKM (400 SecurityRuleInvalidAccessType; only Deny is allowed).
+    const platformDenyOnlyTagRe = /['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gi;
+    for (const match of content.matchAll(platformDenyOnlyTagRe)) {
+      const tagName = match[1];
+      const matchIdx = match.index ?? 0;
+      const lineNum = content.slice(0, matchIdx).split(/\r?\n/).length;
+      const windowStart = Math.max(0, matchIdx - 450);
+      const windowEnd = Math.min(content.length, matchIdx + 450);
+      const nearby = content.slice(windowStart, windowEnd);
+      const hasExplicitDenyOnly =
+        /\baccess\s*[:=]\s*['"]Deny['"]/i.test(nearby) && !/\baccess\s*[:=]\s*['"]Allow['"]/i.test(nearby);
+      if (!hasExplicitDenyOnly) {
+        violations.push({
+          file: relPath,
+          line: lineNum,
+          message: `Azure service tag '${tagName}' only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
+        });
+      }
+    }
   }
 
   if (projectDir) {
@@ -320,11 +342,6 @@ function runCli(argv = process.argv.slice(2)) {
   );
 }
 
-if (
-  !globalThis.__APEX_MCP_BUNDLED__ &&
-  process.argv[1] &&
-  path.basename(process.argv[1]) === "validate-iac-security-baseline.mjs" &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isDirectCliInvocation("validate-iac-security-baseline.mjs", import.meta.url)) {
   runCli();
 }

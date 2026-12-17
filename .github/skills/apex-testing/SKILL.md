@@ -73,9 +73,17 @@ Safety invariants:
 Stage 3 executes real Azure deployments in the immutable approved sandbox subscription and **requires explicit human authorization** (`--sandbox-auto-approve`). Run Bicep and Terraform **sequentially** (enforced by the atomic cross-track sandbox live lock):
 
 ```bash
-node tools/scripts/e2e-bicep-canary.mjs --mode live --agent-driven --sandbox-auto-approve
+node tools/scripts/e2e-bicep-canary.mjs --mode live --agent-driven --include-design --live-waf --sandbox-auto-approve
 node tools/scripts/e2e-terraform-canary.mjs --mode live --agent-driven --sandbox-auto-approve
+npm run e2e:waf -- --core-only
+npm run e2e:rfi
 ```
+
+Additional human-equivalent E2E flags:
+- `--include-design` exercises optional Step 3 (`apex:design`, `apex-python-diagrams` SVG + ADRs).
+- `--live-waf` runs a live `source=combined` standalone WAF assessment against the deployed sandbox resource group before blocking teardown, plus Step 7 `apex:as-built` documentation.
+- `npm run e2e:waf -- --core-only` installs only core `apex` + mandatory `microsoft-docs@awesome-copilot` & `azure@awesome-copilot` (without companion plugins) to verify Mermaid fallback (`diagram_tool: "mermaid"`) and core `diagram_io.py` WAF/cost charts.
+- `npm run e2e:rfi` exercises `/apex-rfi-rfp` end-to-end across `apex` + `apex-rfi-rfp` + `apex-diagrams` (`pursuit-cost-estimate.json`, `audit_pursuit_skus_and_rates.py --validate-bundle`, `02-pursuit-response.md`, and filled Excel `.xlsx` matrix).
 
 Safety contracts enforced before any cloud write:
 - Immutable sandbox subscription and tenant allowlist.

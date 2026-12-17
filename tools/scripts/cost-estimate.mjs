@@ -9,6 +9,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1341,16 +1342,43 @@ function validateOriginalRequest(estimate, catalogs, options, errors) {
     const snapshot = readSource(source.path);
     snapshots.push(snapshot);
     if (snapshot.sha256 !== source.sha256) {
-      const stripWriteback = (manifest) => ({
-        ...manifest,
-        services: manifest.services.map((service) => {
-          const copy = { ...service };
-          delete copy.cost_estimate_monthly_usd;
-          delete copy.cost_estimated_at;
-          return copy;
-        }),
-      });
-      if (stableJson(stripWriteback(JSON.parse(bytes))) !== stableJson(stripWriteback(JSON.parse(snapshot.bytes))))
+      const stripNonBillingMetadata = (manifest) => {
+        const copy = { ...manifest };
+        delete copy.updated_at;
+        delete copy.current_revision;
+        delete copy.revisions;
+        delete copy.sku_allowlist_snapshot;
+        copy.services = Array.isArray(manifest.services)
+          ? manifest.services.map((service) => {
+              const svc = { ...service };
+              delete svc.cost_estimate_monthly_usd;
+              delete svc.cost_estimated_at;
+              delete svc.iac_logical_names;
+              delete svc.last_modified_rev;
+              delete svc.notes;
+              delete svc.actual_sku;
+              if (svc.environment_overrides && typeof svc.environment_overrides === "object") {
+                const envOut = {};
+                for (const [envKey, ov] of Object.entries(svc.environment_overrides)) {
+                  if (ov && typeof ov === "object") {
+                    const ovCopy = { ...ov };
+                    delete ovCopy.notes;
+                    envOut[envKey] = ovCopy;
+                  } else {
+                    envOut[envKey] = ov;
+                  }
+                }
+                svc.environment_overrides = envOut;
+              }
+              return svc;
+            })
+          : manifest.services;
+        return copy;
+      };
+      if (
+        stableJson(stripNonBillingMetadata(JSON.parse(bytes))) !==
+        stableJson(stripNonBillingMetadata(JSON.parse(snapshot.bytes)))
+      )
         throw new Error("Original manifest billing inputs changed after preflight");
     }
   }
@@ -3465,6 +3493,6 @@ export {
   prepareQueriesBatch,
 };
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "cost-estimate.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isDirectCliInvocation("cost-estimate.mjs", import.meta.url)) {
   process.exit(await main());
 }

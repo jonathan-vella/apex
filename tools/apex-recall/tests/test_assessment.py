@@ -1007,3 +1007,55 @@ def test_adoption_preview_does_not_require_or_fabricate_approval(assessment_proj
     assert writer.session_state_path("synthetic").read_bytes() == before
     assert invoke(cli, "adopt", req) != 0
     assert writer.session_state_path("synthetic").read_bytes() == before
+
+
+def test_mermaid_diagram_tool_resolves_produces_and_completes_lifecycle(assessment_project, monkeypatch):
+    directory, writer, module, cli = assessment_project
+    practical = importlib.import_module("apex_recall.practical")
+    base_req = request("iac", "evidence_only")
+    legacy_digest = practical.digest(module.scope_projection(base_req))
+    mermaid_req = {**base_req, "diagram_tool": "mermaid"}
+    mermaid_digest = practical.digest(module.scope_projection(mermaid_req))
+    assert mermaid_digest != legacy_digest
+    # Omitting diagram_tool preserves exact legacy scope digest
+    assert practical.digest(module.scope_projection({k: v for k, v in mermaid_req.items() if k != "diagram_tool"})) == legacy_digest
+
+    assert invoke(cli, "start", mermaid_req) == 0
+    assert state(writer)["assessment_run"]["diagram_tool"] == "mermaid"
+    evidence(directory, mermaid_req)
+    assert invoke(cli, "advance", phase="evidence") == 0
+    analysis(directory, mermaid_req)
+    assert invoke(cli, "advance", phase="analysis") == 0
+
+    # Python SVG alone must NOT satisfy diagram phase when diagram_tool="mermaid"
+    diagram(directory)
+    (directory / "assets" / "03-des-diagram.mmd").unlink(missing_ok=True)
+    assert invoke(cli, "advance", phase="diagram") != 0
+
+    # Valid raw Mermaid diagram satisfies diagram phase without 03-des-diagram.svg/.png/.py
+    for ext in ("py", "svg", "png"):
+        (directory / "assets" / f"03-des-diagram.{ext}").unlink(missing_ok=True)
+        (directory / f"03-des-diagram.{ext}").unlink(missing_ok=True)
+    (directory / "assets").mkdir(exist_ok=True)
+    (directory / "assets" / "03-des-diagram.mmd").write_text(
+        "flowchart LR\n  vnet[Spoke VNet] --> app[App Service]\n  app --> kv[Key Vault]\n",
+        encoding="utf-8",
+    )
+    assert invoke(cli, "advance", phase="diagram") == 0
+    assert state(writer)["assessment_run"]["phase"] == "review"
+    assert "assets/03-des-diagram.mmd" in state(writer)["assessment_run"]["frozen_inputs"]
+
+    seed_reviews(assessment_project)
+    assert invoke(cli, "advance", phase="review") == 0
+    assert (
+        invoke(
+            cli,
+            "accept",
+            {
+                "receipt": {"owner": "fixture-owner", "request_id": "actual-mermaid-final-accept", "approved": True},
+            },
+        )
+        == 0
+    )
+    assert state(writer)["assessment_run"]["phase"] == "terminal"
+

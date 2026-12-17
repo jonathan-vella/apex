@@ -10,7 +10,7 @@ implementation-planning SKU, VNet, or budget confirmation gates.
   [standalone assessment](standalone-assessment.md) and use its authorized brief/evidence and optional business
   context instead of numeric delivery steps (no formal Governance, SKU/VNet confirmation, budget cap, or
   intermediate Architecture approval). Use `collect-assessment-evidence.py` and `collect-assessment-cost.mjs`
-  (plus `apex-azure-cost-optimization`) for scoped evidence/billing; `cost-estimate-subagent` remains retail-only.
+  (under [assessment cost contract](../../apex-azure-artifacts/references/assessment-cost-contract.md)) for scoped evidence/billing; `cost-estimate-subagent` remains retail-only.
   For `assessment-bundle-v3`, write `_meta/waf-checks.json`, compute `_meta/waf-scores.json` with
   `assessment-waf-scores.mjs`, and run `render-assessment-charts.py` in `analysis` (use
   `export-waf-review-csv.mjs` only when Microsoft WAF portal CSV export is requested). For register-capable runs,

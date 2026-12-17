@@ -1,7 +1,7 @@
 {
   "name": "@apex/apex-mcp",
   "version": "1.6.0",
-  "description": "Bundled APEX MCP 2026-07-28 server and collision-free Azure MCP 3.0.0 launcher.",
+  "description": "Bundled offline APEX MCP 2026-07-28 server.",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node26 --define:globalThis.__APEX_MCP_BUNDLED__=true --outfile=dist/index.mjs && esbuild src/launch-azure-mcp.ts --bundle --platform=node --format=esm --target=node26 --outfile=dist/launch-azure-mcp.mjs",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node26 --define:globalThis.__APEX_MCP_BUNDLED__=true --outfile=dist/index.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

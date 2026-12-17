@@ -211,3 +211,75 @@ test("record-review parseReviewJson resolves self-corrected malformed draft but 
   );
 });
 
+test("checkH2Order accepts untemplated Step 2 companion Markdown artifacts while rejecting unknown or missing files", async (t) => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { checkH2Order } = await import("../scripts/check-h2-order.mjs");
+
+  const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-h2-untemplated-"));
+  t.after(() => fs.rmSync(tmpWs, { recursive: true, force: true }));
+  const projDir = path.join(tmpWs, "agent-output", "demo");
+  fs.mkdirSync(projDir, { recursive: true });
+  fs.writeFileSync(path.join(projDir, "03-des-sku-comparison.md"), "# SKU Comparison\n\n## Compute Options\n\n| SKU | Notes |\n", "utf8");
+
+  const okRes = checkH2Order({ project: "demo", artifact: "03-des-sku-comparison.md", root: tmpWs });
+  assert.equal(okRes.status, "OK");
+  assert.equal(okRes.exitCode, 0);
+  assert.equal(okRes.requiredCount, 0);
+  assert.equal(okRes.totalCount, 1);
+
+  const missingRes = checkH2Order({ project: "demo", artifact: "02-evidence-summary.md", root: tmpWs });
+  assert.equal(missingRes.status, "ERROR");
+  assert.equal(missingRes.exitCode, 2);
+
+  const unknownRes = checkH2Order({ project: "demo", artifact: "99-unknown.md", root: tmpWs });
+  assert.equal(unknownRes.status, "ERROR");
+  assert.equal(unknownRes.exitCode, 2);
+});
+
+test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatformDNS/IMDS/LKM and permits Deny or literal 168.63.129.16", async (t) => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { validateIacSecurityBaseline } = await import("../scripts/validate-iac-security-baseline.mjs");
+
+  const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-nsg-plat-tag-"));
+  t.after(() => fs.rmSync(tmpWs, { recursive: true, force: true }));
+  const tfDir = path.join(tmpWs, "infra", "terraform", "demo");
+  const bicepDir = path.join(tmpWs, "infra", "bicep", "demo");
+  fs.mkdirSync(tfDir, { recursive: true });
+  fs.mkdirSync(bicepDir, { recursive: true });
+
+  // 1. Terraform dynamic map with AzurePlatformDNS -> Allow MUST fail
+  fs.writeFileSync(
+    path.join(tfDir, "network.tf"),
+    `locals {\n  nsg_rules = {\n    dns = { priority = 110, destination = "AzurePlatformDNS" }\n  }\n}\nresource "azurerm_network_security_group" "x" {\n  security_rule {\n    access = "Allow"\n    destination_address_prefix = "AzurePlatformDNS"\n  }\n}\n`,
+    "utf8",
+  );
+  // 2. Bicep securityRule with AzurePlatformDNS -> Allow MUST fail
+  fs.writeFileSync(
+    path.join(bicepDir, "network.bicep"),
+    `resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'dns', properties: { access: 'Allow', destinationAddressPrefix: 'AzurePlatformDNS' } }\n    ]\n  }\n}\n`,
+    "utf8",
+  );
+  const badRes = validateIacSecurityBaseline({ root: tmpWs });
+  assert.equal(badRes.ok, false);
+  assert.ok(badRes.violations.some((v) => v.file.endsWith("network.tf") && /SecurityRuleInvalidAccessType/i.test(v.message)));
+  assert.ok(badRes.violations.some((v) => v.file.endsWith("network.bicep") && /SecurityRuleInvalidAccessType/i.test(v.message)));
+
+  // 3. Literal 168.63.129.16 Allow and explicit AzurePlatformIMDS Deny MUST pass
+  fs.writeFileSync(
+    path.join(tfDir, "network.tf"),
+    `resource "azurerm_network_security_group" "x" {\n  security_rule {\n    access = "Allow"\n    destination_address_prefix = "168.63.129.16"\n  }\n}\n`,
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(bicepDir, "network.bicep"),
+    `resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'deny-imds', properties: { access: 'Deny', destinationAddressPrefix: 'AzurePlatformIMDS' } }\n    ]\n  }\n}\n`,
+    "utf8",
+  );
+  const okRes = validateIacSecurityBaseline({ root: tmpWs });
+  assert.equal(okRes.ok, true, JSON.stringify(okRes.violations));
+});
+

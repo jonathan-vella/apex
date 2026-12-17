@@ -27,6 +27,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
+  CANARY_STEPS,
+  CANARY_STEPS_WITH_DESIGN,
   DEFAULT_SANDBOX_LIVE_LOCK,
   acquireSandboxLock,
   installAndVerifyPlugin,
@@ -59,11 +61,13 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- system_description: Internal API / integration service`,
     `- business_objective: Build and test applications faster`,
     `- scenario: Greenfield — new workload`,
+    `- deployment_strategy: Single`,
     `- target_environments: ["dev"]`,
     `- timeline: Within 2 weeks`,
     `- daily_users: Up to 50`,
     `- peak_concurrent_users: Fewer than 10`,
     `- monthly_budget: 100–500/month`,
+    `- budget_monthly_usd: 250`,
     `- budget_classification: Planning target (not a hard spending cap)`,
     `- budget_currency: USD`,
     `- cost_monitoring_mode: Alerts only (Azure Budget notifications, no automated shutdown)`,
@@ -85,10 +89,11 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- vnet_address_space: 10.10.0.0/22`,
     `- subnet_plan: [{"name":"snet-app-integration","address_prefix":"10.10.0.0/26","purpose":"app-service-integration","delegation":"Microsoft.Web/serverFarms","nsg":"auto","route_table":"none","service_endpoints":[],"private_endpoint_network_policies":"Enabled"},{"name":"snet-private-endpoints","address_prefix":"10.10.1.0/27","purpose":"private-endpoint","delegation":"none","nsg":"auto","route_table":"none","service_endpoints":[],"private_endpoint_network_policies":"Disabled"}]`,
     `- vnet_plan_decision: confirmed`,
+    `- nsg_platform_service_tags: NEVER use AzurePlatformDNS, AzurePlatformIMDS, or AzurePlatformLKM in NSG Allow rules (Azure ARM rejects Allow on those platform service tags with 400 SecurityRuleInvalidAccessType; use literal '168.63.129.16' if explicit WireServer DNS allow is needed above a custom Deny-All outbound rule, or rely on Azure's default platform rule)`,
     `- monitoring_network_requirement: Authenticated public monitoring permitted if policy allows`,
     `- monitoring_access_scope: Include suitable monitoring access in this project`,
     `- authentication_requirement: Applications/services only`,
-    `- authentication_owner: Platform Engineering team (Microsoft Entra ID managed-identity and app-registration caller authorization)`,
+    `- authentication_owner: Platform Engineering team (Microsoft Entra ID managed-identity and app-registration caller authorization; application-layer OAuth/OIDC validation runs inside the application code — do NOT add App Service EasyAuth authsettingsV2 in Bicep)`,
     `- operator_access: Platform Engineering team via Microsoft Entra ID Azure RBAC (no local keys or anonymous access)`,
     `- app_publishing_origin: Infrastructure-only canary — application code publishing and CI/CD runner infrastructure are out of scope and externally owned by Platform Engineering; do NOT add, design, or price a build/deployment runner or artifact upload compute`,
     `- app_service_worker_capacity: 1 fixed non-zonal P0v4 Linux worker (autoscale disabled)`,
@@ -98,6 +103,7 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- tenant_id: ${APPROVED_SANDBOX_TENANT_ID}`,
     `- region: ${region}`,
     `- resource_group: ${rgName}`,
+    `- canary_parameter_bindings: For Step 5 validation / .bicepparam fixtures (never hardcoded as GUIDs in main.bicep), use approved non-secret canary bindings: projectName="${projectName}", environment="dev", location="${region}", resourceGroupName="${rgName}", blobContainerName="canarydata", budgetAmountUsd=250, budgetStartDate="${new Date().toISOString().slice(0, 7)}-01T00:00:00Z", apiAppClientId="11111111-1111-4111-8111-111111111111", existingApiAppObjectId="22222222-2222-4222-8222-222222222222", apiAllowedAudiences=["api://11111111-1111-4111-8111-111111111111"], allowedCallerClientIds=["33333333-3333-4333-8333-333333333333"], tags={"environment":"dev","owner":"apex-e2e","costcenter":"apex-e2e","application":"${projectName}","workload":"api","sla":"dev","backup-policy":"none","maint-window":"anytime","technical-contact":"apex-canary@example.invalid"}.`,
     `- workload: Linux App Service Plan P0v4 (zoneRedundant: false) + Linux Web App (publicNetworkAccess: 'Disabled') + Storage Account Standard_LRS (publicNetworkAccess: 'Disabled') + Log Analytics Workspace (standard ingestion) + User-Assigned Managed Identity + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones for Storage Blob (privatelink.blob.core.windows.net) and App Service (privatelink.azurewebsites.net).`,
     `- Strictly non-zonal everywhere (no zones, zoneRedundant: false).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
@@ -107,7 +113,7 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
         ]
       : []),
     `- Produce agent-output/${projectName}/_meta/00-session-state.json, agent-output/${projectName}/01-requirements.md, agent-output/${projectName}/02-architecture-assessment.md, agent-output/${projectName}/04-implementation-plan.md, infra/bicep/${projectName}/main.bicep, and agent-output/${projectName}/05-iac-handoff.json.`,
-    `- Ensure agent-output/${projectName}/05-iac-handoff.json conforms strictly to tools/schemas/iac-handoff.schema.json (schema_version="iac-handoff-v1", project="${projectName}", iac_tool="Bicep", entrypoint={"path":"infra/bicep/${projectName}/main.bicep","kind":"bicep-main","scope":"resourceGroup"}, tree_hash, validation_summary, governance_attestation, required_inputs; no extra top-level properties).`,
+    `- Ensure agent-output/${projectName}/05-iac-handoff.json conforms strictly to tools/schemas/iac-handoff.schema.json (schema_version="iac-handoff-v1", project="${projectName}", iac_tool="Bicep", entrypoint={"path":"infra/bicep/${projectName}/main.bicep","kind":"bicep-main","scope":"<subscription|resourceGroup matching main.bicep targetScope>"}, tree_hash, validation_summary, governance_attestation, required_inputs; no extra top-level properties).`,
     `- Do NOT execute live Azure deployment writes (stop after Step 5 CodeGen and validation).`,
   ].join("\n");
 }
@@ -241,7 +247,9 @@ export function assertCanaryBicepConstraints(sourceBundle) {
   if (!/Microsoft\.Network\/privateDnsZones/i.test(combined)) {
     errors.push("Missing Private DNS Zones (Microsoft.Network/privateDnsZones)");
   }
-  const disabledMatches = combined.match(/publicNetworkAccess\s*['"]?\s*:\s*['"]Disabled['"]/gi) || [];
+  const disabledMatches =
+    combined.match(/publicNetworkAccess['"]?\s*:\s*(?:['"]Disabled['"]|\{\s*['"]value['"]\s*:\s*['"]Disabled['"]\s*\})/gi) ||
+    [];
   if (disabledMatches.length < 2) {
     errors.push(
       `Expected publicNetworkAccess: 'Disabled' on both Storage Account and App Service (found ${disabledMatches.length})`,
@@ -261,10 +269,11 @@ export function assertWhatIfNonDestructive(
   const forbiddenResourceIds = [];
   const errors = [];
 
-  const requiredPrefix =
+  const requiredRgId =
     expectedSubscription && expectedRg
-      ? `/subscriptions/${String(expectedSubscription).toLowerCase()}/resourcegroups/${String(expectedRg).toLowerCase()}/`
+      ? `/subscriptions/${String(expectedSubscription).toLowerCase()}/resourcegroups/${String(expectedRg).toLowerCase()}`
       : null;
+  const requiredPrefix = requiredRgId ? `${requiredRgId}/` : null;
 
   for (const c of changes) {
     const id = String(c?.resourceId || c?.id || "");
@@ -281,7 +290,9 @@ export function assertWhatIfNonDestructive(
       forbiddenResourceIds.push(id || resourceType);
     }
     if (requiredPrefix) {
-      if (!id || !lowerId.startsWith(requiredPrefix)) {
+      const extMatch = /^\[extensionresourceid\(\s*'([^']+)'/i.exec(lowerId);
+      const effectiveTargetId = extMatch ? extMatch[1] : lowerId;
+      if (!id || (effectiveTargetId !== requiredRgId && !effectiveTargetId.startsWith(requiredPrefix))) {
         outOfScopeIds.push(id || "<missing resourceId>");
       }
     }
@@ -974,6 +985,8 @@ export async function runBicepCanary({
   mode = "preview",
   sandboxAutoApprove = false,
   agentDriven = false,
+  includeDesign = false,
+  liveWaf = false,
   region = DEFAULT_REGION,
   requestedDriver = "auto",
   requestedSubscription = null,
@@ -996,7 +1009,11 @@ export async function runBicepCanary({
   const canonicalFromStep = normalizeStepId(fromStep);
 
   // 1. Immutable sandbox subscription + tenant fuse
-  const accountRes = runCmd(azBin(), ["account", "show", "-o", "json"], { timeoutMs: 30_000 });
+  const accountRes = runCmd(
+    azBin(),
+    ["account", "show", "--subscription", requestedSubscription || APPROVED_SANDBOX_SUBSCRIPTION_ID, "-o", "json"],
+    { timeoutMs: 30_000 },
+  );
   const account = JSON.parse(accountRes.stdout);
   assertApprovedSandboxScope(account, requestedSubscription);
 
@@ -1115,6 +1132,8 @@ export async function runBicepCanary({
       }
       agentEnv.COPILOT_HOME = isolatedHome;
       agentEnv.COPILOT_AUTO_UPDATE = "false";
+      agentEnv.PYTHONDONTWRITEBYTECODE = "1";
+      agentEnv.ARM_SUBSCRIPTION_ID = APPROVED_SANDBOX_SUBSCRIPTION_ID;
       agentEnv.XDG_STATE_HOME = isolatedXdgState;
       agentEnv.APEX_PLUGIN_DATA = isolatedPluginData;
       agentEnv.PLUGIN_DATA = isolatedPluginData;
@@ -1150,14 +1169,21 @@ export async function runBicepCanary({
           isolatedPricingCache,
           "--trust-folder",
           "--no-ask-user",
-          "--allow-tool",
-          "read",
-          "--allow-tool",
-          "write",
-          "--allow-tool",
-          "apex-mcp",
-          "--allow-tool",
-          "apex-azure-mcp",
+          "--allow-all-tools",
+          "--deny-tool",
+          "shell(az group create:*)",
+          "--deny-tool",
+          "shell(az group delete:*)",
+          "--deny-tool",
+          "shell(az deployment group create:*)",
+          "--deny-tool",
+          "shell(az deployment sub create:*)",
+          "--deny-tool",
+          "shell(azd:*)",
+          "--deny-tool",
+          "shell(terraform apply:*)",
+          "--deny-tool",
+          "shell(terraform destroy:*)",
         ];
         return runProcessTreeSafe("copilot", copilotArgs, {
           cwd: workspace,
@@ -1175,6 +1201,7 @@ export async function runBicepCanary({
         baselinesDir,
         fromStep: canonicalFromStep,
         basePrompt,
+        steps: includeDesign ? CANARY_STEPS_WITH_DESIGN : CANARY_STEPS,
         invokeStep,
         onStepUpdate: (stepReports) => {
           state.steps.agentDriven = {
@@ -1302,7 +1329,6 @@ export async function runBicepCanary({
     assertLiveDeployBudget(state);
     state.rgCreated = true;
     rgCreatedInThisRun = true;
-    state.liveDeploysUsed += 1;
     saveRunState(stateFile, state);
 
     const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
@@ -1326,19 +1352,94 @@ export async function runBicepCanary({
       { timeoutMs: 60_000 },
     );
 
+    const isSubscriptionScope =
+      handoff?.entrypoint?.scope === "subscription" ||
+      /targetScope\s*=\s*['"]subscription['"]/.test(fs.readFileSync(mainPath, "utf8"));
+
+    // Build ARM parameters JSON (merging any .bicepparam with approved canary bindings for required params)
+    let armParamArgs = [];
+    const builtParamJson = path.join(runDir, "compiled-bicep-params.json");
+    let paramDoc = { $schema: "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: {} };
+    const bicepParamCandidates = fs.existsSync(bicepDir)
+      ? fs
+          .readdirSync(bicepDir)
+          .filter((f) => f.endsWith(".bicepparam"))
+          .sort((a, b) => (a.includes("dev") ? -1 : b.includes("dev") ? 1 : a.localeCompare(b)))
+      : [];
+    if (bicepParamCandidates.length > 0) {
+      const srcParamFile = path.join(bicepDir, bicepParamCandidates[0]);
+      const buildParamRes = runCmd(
+        azBin(),
+        ["bicep", "build-params", "--file", srcParamFile, "--outfile", builtParamJson],
+        { cwd: workspace, timeoutMs: 60_000, allowFail: true },
+      );
+      if (buildParamRes.ok && fs.existsSync(builtParamJson)) {
+        try {
+          paramDoc = JSON.parse(fs.readFileSync(builtParamJson, "utf8"));
+        } catch {
+          // keep empty paramDoc fallback
+        }
+      }
+    }
+    const compiledArmObj = JSON.parse(compiledArmText);
+    const declaredParams = compiledArmObj?.parameters && typeof compiledArmObj.parameters === "object" ? compiledArmObj.parameters : {};
+    const canaryFallbackBindings = {
+      projectName: CANARY_PROJECT_NAME,
+      project: CANARY_PROJECT_NAME,
+      environment: "dev",
+      location: region,
+      resourceGroupName: rgName,
+      blobContainerName: "canarydata",
+      budgetAmountUsd: 250,
+      budgetStartDate: `${new Date().toISOString().slice(0, 7)}-01T00:00:00Z`,
+      apiAppClientId: "11111111-1111-4111-8111-111111111111",
+      existingApiAppObjectId: "22222222-2222-4222-8222-222222222222",
+      apiAllowedAudiences: ["api://11111111-1111-4111-8111-111111111111"],
+      allowedCallerClientIds: ["33333333-3333-4333-8333-333333333333"],
+      tags: {
+        environment: "dev",
+        owner,
+        costcenter: "apex-e2e",
+        application: CANARY_PROJECT_NAME,
+        workload: "api",
+        sla: "dev",
+        "backup-policy": "none",
+        "maint-window": "anytime",
+        "technical-contact": "apex-canary@example.invalid",
+      },
+    };
+    paramDoc.parameters = paramDoc.parameters || {};
+    for (const [pName, pDef] of Object.entries(declaredParams)) {
+      const existingVal = paramDoc.parameters[pName]?.value;
+      const isPlaceholder =
+        existingVal === undefined ||
+        existingVal === "" ||
+        existingVal === "00000000-0000-0000-0000-000000000000" ||
+        (typeof existingVal === "string" && /placeholder|redacted|changeme|<.*>/i.test(existingVal));
+      if (pName === "resourceGroupName") {
+        paramDoc.parameters[pName] = { value: rgName };
+      } else if (pName === "budgetStartDate") {
+        paramDoc.parameters[pName] = { value: canaryFallbackBindings.budgetStartDate };
+      } else if (isPlaceholder && pDef?.defaultValue === undefined && pName in canaryFallbackBindings) {
+        paramDoc.parameters[pName] = { value: canaryFallbackBindings[pName] };
+      }
+    }
+    if (Object.keys(paramDoc.parameters).length > 0) {
+      fs.writeFileSync(builtParamJson, `${JSON.stringify(paramDoc, null, 2)}\n`, "utf8");
+      armParamArgs = ["--parameters", `@${builtParamJson}`];
+    }
+
     // Run ARM what-if and assert zero destructive ops
+    const whatIfScopeArgs = isSubscriptionScope
+      ? ["deployment", "sub", "what-if", "--subscription", APPROVED_SANDBOX_SUBSCRIPTION_ID, "--location", region]
+      : ["deployment", "group", "what-if", "--subscription", APPROVED_SANDBOX_SUBSCRIPTION_ID, "--resource-group", rgName];
     const whatIfRes = runCmd(
       azBin(),
       [
-        "deployment",
-        "group",
-        "what-if",
-        "--subscription",
-        APPROVED_SANDBOX_SUBSCRIPTION_ID,
-        "--resource-group",
-        rgName,
+        ...whatIfScopeArgs,
         "--template-file",
         mainPath,
+        ...armParamArgs,
         "--no-pretty-print",
         "-o",
         "json",
@@ -1353,10 +1454,12 @@ export async function runBicepCanary({
     if (!whatIfCheck.ok) {
       throw new Error(`what-if gate rejected deployment: ${whatIfCheck.errors.join("; ")}`);
     }
-    state.steps.preview = { ok: true, totalChanges: whatIfCheck.totalChanges };
+    state.steps.preview = { ok: true, totalChanges: whatIfCheck.totalChanges, scope: isSubscriptionScope ? "subscription" : "resourceGroup" };
     saveRunState(stateFile, state);
 
     // Execute scoped Bicep deployment through the resolved driver
+    state.liveDeploysUsed += 1;
+    saveRunState(stateFile, state);
     let outputs = {};
     if (driverInfo.driver === "azd") {
       runCmd("azd", ["provision", "--no-prompt"], {
@@ -1370,20 +1473,18 @@ export async function runBicepCanary({
         timeoutMs: 600_000,
       });
     } else {
+      const deployScopeArgs = isSubscriptionScope
+        ? ["deployment", "sub", "create", "--subscription", APPROVED_SANDBOX_SUBSCRIPTION_ID, "--location", region]
+        : ["deployment", "group", "create", "--subscription", APPROVED_SANDBOX_SUBSCRIPTION_ID, "--resource-group", rgName];
       const deployRes = runCmd(
         azBin(),
         [
-          "deployment",
-          "group",
-          "create",
-          "--subscription",
-          APPROVED_SANDBOX_SUBSCRIPTION_ID,
-          "--resource-group",
-          rgName,
+          ...deployScopeArgs,
           "--name",
           `apex-canary-${suffix}`,
           "--template-file",
           mainPath,
+          ...armParamArgs,
           "-o",
           "json",
         ],
@@ -1439,11 +1540,112 @@ export async function runBicepCanary({
       throw new Error(`Live Azure control-plane verification failed:\n- ${verify.errors.join("\n- ")}`);
     }
 
-    // Write deployment summary & as-built evidence
+    // Write deployment summary & run real agent-driven Step 7 As-Built (+ optional live WAF) BEFORE RG teardown
     const summaryMd = `# Deployment Summary — ${CANARY_PROJECT_NAME}\n\n- Status: success\n- Subscription: ${APPROVED_SANDBOX_SUBSCRIPTION_ID}\n- Resource Group: ${rgName}\n- Region: ${region}\n- Driver: ${driverInfo.driver}\n- Verified Resources: ${resources.length}\n- Private Endpoints: ${privateEndpoints.length}\n- Private DNS Zones: ${privateDnsZones.length}\n`;
     fs.writeFileSync(path.join(projectDir, "06-deployment-summary.md"), summaryMd, "utf8");
-    const asBuiltMd = `# As-Built Documentation — ${CANARY_PROJECT_NAME}\n\n## Observed Inventory\n\n${resources.map((r) => `- ${r.type}: ${r.name} (${r.location})`).join("\n")}\n`;
-    fs.writeFileSync(path.join(projectDir, "07-as-built.md"), asBuiltMd, "utf8");
+
+    if (agentDriven) {
+      const isolatedHome = path.join(runDir, `isolated-copilot-home-step7-${Date.now().toString(36)}`);
+      const isolatedXdgState = path.join(runDir, "xdg-state");
+      const isolatedPluginData = path.join(runDir, "plugin-data");
+      const isolatedPricingCache = path.join(runDir, "pricing-cache");
+      fs.mkdirSync(isolatedHome, { recursive: true });
+      const builtPluginsReal = fs.realpathSync(effectivePluginDir);
+      const liveAgentEnv = {
+        ...process.env,
+        COPILOT_HOME: isolatedHome,
+        COPILOT_AUTO_UPDATE: "false",
+        PYTHONDONTWRITEBYTECODE: "1",
+        XDG_STATE_HOME: isolatedXdgState,
+        APEX_PLUGIN_DATA: isolatedPluginData,
+        PLUGIN_DATA: isolatedPluginData,
+        APEX_PRICING_CACHE_DIR: isolatedPricingCache,
+      };
+      installAndVerifyPlugin({
+        pluginDir: builtPluginsReal,
+        isolatedHome,
+        cwd: workspace,
+        env: liveAgentEnv,
+        expectedDigest: verifiedPlugin.sha256,
+      });
+      const asBuiltCandidates = [
+        "07-operations-runbook.md",
+        "07-resource-inventory.md",
+        "07-design-document.md",
+        "07-ab-operations-manual.md",
+        "07-as-built.md",
+      ];
+      const hasNonEmptyAsBuilt = () =>
+        asBuiltCandidates.some((name) => {
+          const p = path.join(projectDir, name);
+          return fs.existsSync(p) && fs.statSync(p).size > 100;
+        });
+
+      if (!hasNonEmptyAsBuilt()) {
+        const asBuiltPrompt = [
+          `Execute Step 7 (As-Built documentation via apex:as-built) for project "${CANARY_PROJECT_NAME}" in workspace ${workspace}.`,
+          `Step 6 deployment succeeded in subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}, resource group "${rgName}" (${region}).`,
+          `Query the live deployed resources in resource group "${rgName}" (subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}) read-only (zero cloud mutations), compare against agent-output/${CANARY_PROJECT_NAME}/contracts/sku-manifest.json and infra/bicep/${CANARY_PROJECT_NAME}/main.bicep, generate or verify the canonical Step 7 deliverables under agent-output/${CANARY_PROJECT_NAME}/ (07-design-document.md, 07-operations-runbook.md, and 07-resource-inventory.md, plus updating README.md), record Step 7 complete via apex_session, and stop immediately.`,
+          `Do NOT ask follow-up questions and do NOT modify or delete any Azure resources.`,
+        ].join("\n");
+        const asBuiltRes = await runProcessTreeSafe(
+          "copilot",
+          [
+            "-p",
+            asBuiltPrompt,
+            "--agent",
+            "apex:apex",
+            "--add-dir",
+            builtPluginsReal,
+            "--add-dir",
+            isolatedHome,
+            "--add-dir",
+            isolatedXdgState,
+            "--add-dir",
+            isolatedPluginData,
+            "--add-dir",
+            isolatedPricingCache,
+            "--trust-folder",
+            "--no-ask-user",
+            "--allow-all-tools",
+            "--deny-tool",
+            "shell(az group delete:*)",
+            "--deny-tool",
+            "shell(azd down:*)",
+          ],
+          { cwd: workspace, env: liveAgentEnv, timeoutMs: 1_500_000 },
+        );
+        if (!asBuiltRes.ok && !(asBuiltRes.timedOut && hasNonEmptyAsBuilt())) {
+          throw new Error(`Agent-driven Step 7 As-Built failed (exit ${asBuiltRes.status}): ${(asBuiltRes.stderr || asBuiltRes.stdout || "").slice(-2000)}`);
+        }
+      }
+      if (!hasNonEmptyAsBuilt()) {
+        throw new Error(`Agent-driven Step 7 As-Built did not produce any canonical 07-* deliverable (${asBuiltCandidates.join(", ")})`);
+      }
+
+      if (liveWaf) {
+        const { runWafCanary } = await import("./e2e-waf-canary.mjs");
+        const liveWafSummary = await runWafCanary({
+          pluginDir: builtPluginsReal,
+          skipBuild: true,
+          liveAzureScope: {
+            subscriptionId: APPROVED_SANDBOX_SUBSCRIPTION_ID,
+            tenantId: APPROVED_SANDBOX_TENANT_ID,
+            resourceGroup: rgName,
+            iacSourceDir: bicepDir,
+          },
+          keepWorkspace,
+        });
+        state.steps.liveWaf = {
+          ok: liveWafSummary.ok,
+          runId: liveWafSummary.runId,
+          bundleCheck: liveWafSummary.bundleCheck,
+        };
+      }
+    } else {
+      const asBuiltMd = `# As-Built Documentation — ${CANARY_PROJECT_NAME}\n\n## Observed Inventory\n\n${resources.map((r) => `- ${r.type}: ${r.name} (${r.location})`).join("\n")}\n`;
+      fs.writeFileSync(path.join(projectDir, "07-as-built.md"), asBuiltMd, "utf8");
+    }
 
     deploySucceeded = true;
     state.steps.deploy = {
@@ -1453,7 +1655,7 @@ export async function runBicepCanary({
       privateDnsZoneCount: privateDnsZones.length,
       privateDnsARecordCount: privateDnsARecords.length,
     };
-    state.steps.asBuilt = { ok: true };
+    state.steps.asBuilt = { ok: true, agentDriven };
     saveRunState(stateFile, state);
   } catch (err) {
     failureError = err;
@@ -1557,6 +1759,8 @@ if (
       mode: { type: "string" },
       "sandbox-auto-approve": { type: "boolean", default: false },
       "agent-driven": { type: "boolean", default: false },
+      "include-design": { type: "boolean", default: false },
+      "live-waf": { type: "boolean", default: false },
       region: { type: "string", default: DEFAULT_REGION },
       driver: { type: "string", default: "auto" },
       subscription: { type: "string" },
@@ -1597,6 +1801,8 @@ if (
       mode: values.mode ?? "preview",
       sandboxAutoApprove: values["sandbox-auto-approve"],
       agentDriven: values["agent-driven"],
+      includeDesign: values["include-design"],
+      liveWaf: values["live-waf"],
       region: values.region,
       requestedDriver: values.driver,
       requestedSubscription: values.subscription ?? null,

@@ -19,7 +19,7 @@ Complete guide to installing, configuring, and running **APEX** (`apex@apex-plug
 
 | Tool | Minimum Version | Required For | Verification |
 |---|---|---|---|
-| **Node.js** | 26 LTS (`>=26.13.1`) | `apex-mcp`, `apex-azure-mcp`, `pretool-guard` | `node --version` |
+| **Node.js** | 26 LTS (`>=26.13.1`) | `apex-mcp`, `pretool-guard` | `node --version` |
 | **Python** | 3.15 (`>=3.15.0`) with `sqlite3` FTS5 | `apex-recall` session state & governance discovery | `python --version` |
 | **GitHub Copilot CLI** | `1.0.115+` | Single-store plugin install & CLI usage | `copilot --version` |
 | **Azure CLI** | `>=2.55.0` | Live governance discovery (Step 3.5), previews, deploys | `az version` |
@@ -241,7 +241,7 @@ flowchart TD
 
 - **Gated transitions:** `apex_session` (backed by bundled Python 3.15 `apex-recall`) records every step transition, decision, and checkpoint in `agent-output/<project>/_meta/00-session-state.json`.
 - **Adversarial reviews:** Key deliverables are reviewed by the built-in read-only `rubber-duck` reviewer and recorded via `apex_review`. Unresolved `must_fix` findings block forward transitions until resolved or explicitly risk-authorized.
-- **No unapproved cloud writes:** `apex-azure-mcp` runs strictly `--read-only`. Live deployments happen only in Step 6 (`deploy`) after preview and explicit human confirmation, reinforced by the advisory `preToolUse` guardrail (`pretool-guard.mjs`).
+- **No unapproved cloud writes:** Live deployments happen only in Step 6 (`deploy`) after preview, L3 policy precheck, and explicit human confirmation, reinforced by the advisory `preToolUse` guardrail (`pretool-guard.mjs`).
 
 ---
 
@@ -255,7 +255,7 @@ flowchart TD
 | `/apex-start` | Start a new APEX project (runs project-name checks, initializes session state, enters Step 1) |
 | `/apex-resume` | Resume an existing project from its latest verified checkpoint (`apex_session(action="handoff")`) |
 | `/apex-waf-assess` | Run a standalone Well-Architected Framework assessment on an existing workload (`azure`, `iac`, or `combined`) |
-| `/apex-health` | Check plugin version, Node 26 LTS, Python 3.15 + FTS5, `apex-mcp`, `apex-azure-mcp`, and optional `az` login |
+| `/apex-health` | Check plugin version, Node 26 LTS, Python 3.15 + FTS5, `apex-mcp`, mandatory `microsoft-docs` + `azure` prerequisites, companions, and optional `az` login |
 | `/apex-rfi-rfp` | Draft and audit customer RFI/RFP/BAFO pursuit packages, Excel financial models, and SKU deprecations |
 | `/apex-github-operations` | Create branches, conventional commits, pushes, and PRs following target-repository conventions |
 | `/apex-adapt-archetype` | Adapt and preview the CoE Contoso University archetype into a vended workload spoke (never deploys) |
@@ -365,12 +365,10 @@ For regulated or team repositories, pin the marketplace to an immutable peeled c
 }
 ```
 
-### Read-Only Azure MCP & Coexistence
+### Offline `apex-mcp` & Official Prerequisite Plugins
 
-- `apex-azure-mcp` launches `@azure/mcp@3.0.0` with `--mode namespace --read-only` scoped to **44 allowlisted namespaces**.
-- Because it registers under the dedicated server name `apex-azure-mcp`, it **never collides** with `microsoft/azure-skills` or a workspace's own `azure-mcp` server.
-- Before reusing any `azmcp` binary on `PATH` or `${PLUGIN_DATA}/bin/`, the launcher verifies exact version `3.0.0`; otherwise it invokes `npx -y @azure/mcp@3.0.0` inheriting `NPM_CONFIG_REGISTRY` and `.npmrc` for corporate proxies / private registries.
-- `apex-mcp` runs **100% offline** with zero network calls.
+- `apex` starts **only** its offline `apex-mcp` stdio server (`node ${PLUGIN_ROOT}/server/dist/index.mjs`), frozen to the installed commit SHA.
+- Live Azure MCP and Microsoft Learn documentation capabilities are provided by the mandatory official **`azure@awesome-copilot`** (`microsoft/azure-skills`) and **`microsoft-docs@awesome-copilot`** (`MicrosoftDocs/mcp`) plugins.
 
 ### Three-Store Storage Contract
 
@@ -407,10 +405,9 @@ On Windows, VS Code's Local Agent Host can hold open file handles inside `~/.cop
 
 Copilot CLI `--sandbox` works out of the box with `apex-mcp` stdio transport and workspace reads/writes — **keep sandboxing enabled by default**. Only live Azure deployment commands (`azd` / `terraform apply` in Step 6) require host network and Azure credential access after human preview approval.
 
-### `apex-azure-mcp` Fails Behind a Corporate Proxy
+### Corporate Proxy & Pricing Fallback
 
-- Ensure `NPM_CONFIG_REGISTRY` or your user `.npmrc` points to your internal npm mirror.
-- Alternatively, pre-install `@azure/mcp@3.0.0` so `azmcp --version` returns `3.0.0` on `PATH` (or under `${PLUGIN_DATA}/bin/`); `launch-azure-mcp.mjs` will verify the exact version and reuse it without calling `npx`.
+- Default `apex_cost` (`fetch_catalog`) queries `https://prices.azure.com/api/retail/prices` directly. If outbound HTTPS is blocked by a corporate proxy, configure `HTTPS_PROXY` / `NPM_CONFIG_REGISTRY` so the official `azure@awesome-copilot` MCP `pricing` tool can service fallback queries.
 
 ### Python FTS5 Missing or Wrong Python Version
 
@@ -427,5 +424,5 @@ By design. `APEX` (`user-invocable: true`) is the single entry point that orches
 **Q: Can I use Git worktrees with APEX?**
 Yes. Each worktree gets its own canonical `agent-output/<project>/_meta/00-session-state.json` and its own isolated `${PLUGIN_DATA}/recall/<worktree-hash>.db` cache.
 
-**Q: Does APEX work with `microsoft/azure-skills` installed?**
-Yes. APEX binds exclusively to `apex-azure-mcp/*` so both plugins coexist with zero tool-name or server-name collisions.
+**Q: Does APEX work with `microsoft/azure-skills` and `microsoft-docs`?**
+Yes — both `azure@awesome-copilot` and `microsoft-docs@awesome-copilot` are mandatory prerequisites that APEX composes with directly, with zero duplicated skills or MCP server collisions.

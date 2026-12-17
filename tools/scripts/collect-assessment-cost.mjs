@@ -4,6 +4,7 @@
  * sequential pacing, and HTTP 429 Retry-After / ratelimit backoff.
  */
 import { spawnSync } from "node:child_process";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -509,5 +510,5 @@ export function runCollectCostCli(argv = process.argv.slice(2), runtimeOpts = {}
   }
 }
 
-const invokedAsScript = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedAsScript = isDirectCliInvocation("collect-assessment-cost.mjs", import.meta.url);
 if (invokedAsScript) process.exit(runCollectCostCli());

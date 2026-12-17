@@ -599,10 +599,64 @@ test("terraform handoff validation enforces iac-handoff-v1 schema, verdict, and 
     );
     assert.throws(() => validateTerraformHandoff(ws, handoffPath), /iac-handoff-v1/);
 
-    // Valid canonical handoff must pass
-    fs.writeFileSync(handoffPath, JSON.stringify(validHandoff, null, 2), "utf8");
+    // Valid canonical handoff with not-applicable row omitting iac_ref must pass
+    const handoffWithNa = {
+      ...validHandoff,
+      governance_attestation: {
+        ...validHandoff.governance_attestation,
+        rows: [
+          {
+            policy_id: "/providers/Microsoft.Authorization/policyDefinitions/vm-sku",
+            resource_logical_name: "none",
+            status: "not-applicable",
+          },
+        ],
+      },
+    };
+    fs.writeFileSync(handoffPath, JSON.stringify(handoffWithNa, null, 2), "utf8");
     const parsed = validateTerraformHandoff(ws, handoffPath);
     assert.equal(parsed.iac_tool, "Terraform");
+    assert.equal(parsed.governance_attestation.rows[0].status, "not-applicable");
+
+    // ResourceGroup-scoped Bicep handoff accepts az bicep build validate_gate pre-deploy
+    const { validationEvidenceErrors } = await import("../scripts/validate-iac-handoff.mjs");
+    assert.deepEqual(
+      validationEvidenceErrors({
+        iac_tool: "Bicep",
+        entrypoint: { path: "infra/bicep/bicep-canary/main.bicep", kind: "bicep-main", scope: "resourceGroup" },
+        validation_summary: {
+          verdict: "APPROVED",
+          validate_gate: { command: "az bicep build --file infra/bicep/bicep-canary/main.bicep", exit_code: 0, stdout_sha256: "0".repeat(64) },
+        },
+        governance_attestation: { l2_summary: { mismatched: 0, verified_at: new Date().toISOString() } },
+      }),
+      [],
+    );
+    // Pre-provision Terraform handoff accepts terraform validate when data azurerm_resource_group does not exist yet
+    assert.deepEqual(
+      validationEvidenceErrors({
+        iac_tool: "Terraform",
+        entrypoint: { path: "infra/terraform/terraform-canary", kind: "terraform-root" },
+        validation_summary: {
+          verdict: "APPROVED",
+          validate_gate: { command: "terraform validate", exit_code: 0, stdout_sha256: "0".repeat(64) },
+        },
+        governance_attestation: { l2_summary: { mismatched: 0, verified_at: new Date().toISOString() } },
+      }),
+      [],
+    );
+    // Subscription-scoped Bicep handoff still rejects bicep build without az deployment sub validate
+    assert.equal(
+      validationEvidenceErrors({
+        iac_tool: "Bicep",
+        entrypoint: { path: "infra/bicep/bicep-canary/main.bicep", kind: "bicep-main", scope: "subscription" },
+        validation_summary: {
+          verdict: "APPROVED",
+          validate_gate: { command: "az bicep build --file infra/bicep/bicep-canary/main.bicep", exit_code: 0, stdout_sha256: "0".repeat(64) },
+        },
+      }).length,
+      1,
+    );
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
@@ -1227,19 +1281,26 @@ test("atomic cross-track sandbox live lock enforces ownership and handles concur
 test("Bicep assertWhatIfNonDestructive enforces effective RG scope and rejects deploymentScripts", () => {
   const rg = "rg-apex-e2e-test";
   const inScopeId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Storage/storageAccounts/st1`;
+  const extInScopeId = `[extensionResourceId('${inScopeId}/blobServices/default/containers/canarydata', 'Microsoft.Authorization/roleAssignments', guid('${inScopeId}'))]`;
   const okRes = assertWhatIfNonDestructive(
-    { changes: [{ changeType: "Create", resourceId: inScopeId, after: { type: "Microsoft.Storage/storageAccounts" } }] },
+    {
+      changes: [
+        { changeType: "Create", resourceId: inScopeId, after: { type: "Microsoft.Storage/storageAccounts" } },
+        { changeType: "Create", resourceId: extInScopeId },
+      ],
+    },
     { expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID, expectedRg: rg },
   );
-  assert.equal(okRes.ok, true);
+  assert.equal(okRes.ok, true, JSON.stringify(okRes.errors));
 
   const outOfScopeId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/rg-other/providers/Microsoft.Storage/storageAccounts/st1`;
+  const extOutOfScopeId = `[extensionResourceId('${outOfScopeId}/blobServices/default/containers/canarydata', 'Microsoft.Authorization/roleAssignments', guid('x'))]`;
   const badScope = assertWhatIfNonDestructive(
-    { changes: [{ changeType: "Create", resourceId: outOfScopeId }] },
+    { changes: [{ changeType: "Create", resourceId: outOfScopeId }, { changeType: "Create", resourceId: extOutOfScopeId }] },
     { expectedSubscription: APPROVED_SANDBOX_SUBSCRIPTION_ID, expectedRg: rg },
   );
   assert.equal(badScope.ok, false);
-  assert.equal(badScope.outOfScopeIds.length, 1);
+  assert.equal(badScope.outOfScopeIds.length, 2);
 
   const scriptId = `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Resources/deploymentScripts/runme`;
   const badScript = assertWhatIfNonDestructive(
@@ -1714,11 +1775,14 @@ test("invalidateStepAndDownstream writes integer current_step compatible with ap
   }
 });
 
-test("canary prompts declare app_publishing_origin out of scope so Step 2 does not block on private SCM runner", () => {
+test("canary prompts declare app_publishing_origin out of scope, deployment_strategy: Single, and canary parameter bindings", () => {
   const bicepPrompt = buildAgentDrivenPrompt({ rgName: "rg-bicep-test" });
   const tfPrompt = buildTerraformAgentDrivenPrompt({ rgName: "rg-tf-test", statePath: "terraform.tfstate" });
   assert.match(bicepPrompt, /app_publishing_origin:.*out of scope/i);
   assert.match(tfPrompt, /app_publishing_origin:.*out of scope/i);
+  assert.match(bicepPrompt, /- deployment_strategy: Single\b/);
+  assert.match(tfPrompt, /- deployment_strategy: Single\b/);
+  assert.match(bicepPrompt, /canary_parameter_bindings:/);
 });
 
 function makeValidPngBuffer(width = 800, height = 400) {
@@ -1993,10 +2057,10 @@ test("WAF canary seeds brownfield Bicep and Terraform workspaces and enforces ze
       if (args[i] === "--deny-tool") deniedTools.push(args[i + 1]);
       if (args[i] === "--allow-tool") allowedTools.push(args[i + 1]);
     }
-    assert.ok(deniedTools.includes("apex-azure-mcp"));
+    assert.ok(deniedTools.includes("azure"));
     assert.ok(deniedTools.includes("shell(az:*)"));
     assert.ok(deniedTools.includes("shell(azd:*)"));
-    assert.equal(allowedTools.includes("apex-azure-mcp"), false);
+    assert.equal(allowedTools.includes("azure"), false);
   } finally {
     fs.rmSync(wsBicep, { recursive: true, force: true });
     fs.rmSync(wsTf, { recursive: true, force: true });

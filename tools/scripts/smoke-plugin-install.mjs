@@ -68,10 +68,20 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR, skipCli = fa
   try {
     if (!skipCli) {
       runCmd("copilot", ["plugin", "marketplace", "add", mktRoot], cliEnv);
-      const installOut = runCmd("copilot", ["plugin", "install", "apex@apex-plugins"], cliEnv);
-      assert.match(installOut, /Installed 41 skills|installed successfully/i, `Unexpected install output:\n${installOut}`);
+      const allPlugins = [
+        "apex@apex-plugins",
+        "apex-diagrams@apex-plugins",
+        "apex-rfi-rfp@apex-plugins",
+        "apex-ops@apex-plugins",
+      ];
+      for (const pSpec of allPlugins) {
+        const installOut = runCmd("copilot", ["plugin", "install", pSpec], cliEnv);
+        assert.match(installOut, /Installed \d+ skills?|installed successfully/i, `Unexpected install output for ${pSpec}:\n${installOut}`);
+      }
       const listOut = runCmd("copilot", ["plugin", "list"], cliEnv);
-      assert.ok(listOut.includes("apex@apex-plugins"), `apex missing from plugin list:\n${listOut}`);
+      for (const pSpec of allPlugins) {
+        assert.ok(listOut.includes(pSpec), `${pSpec} missing from plugin list:\n${listOut}`);
+      }
     }
 
     // Resolve installed subtree (copied into COPILOT_HOME for remote marketplaces, or loaded live from
@@ -149,11 +159,12 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR, skipCli = fa
         _meta: MODERN_META,
       });
       assert.equal(health.structuredContent.ok, true);
-      const diagDir = fs.realpathSync(health.structuredContent.roots.diagramScriptsDir);
-      assert.ok(
-        diagDir.startsWith(realCoreRoot + path.sep),
-        `Expected roots.diagramScriptsDir (${diagDir}) inside isolated plugin root (${realCoreRoot})`,
-      );
+      // In isolated awesome-copilot/apex layout (zero companion plugins installed), diagramScriptsDir is null and fallback is mermaid
+      assert.equal(health.structuredContent.roots.diagramScriptsDir, null);
+      assert.equal(health.structuredContent.companions.apexDiagrams.installed, false);
+      assert.equal(health.structuredContent.companions.apexDiagrams.fallbackDiagramTool, "mermaid");
+      assert.equal(health.structuredContent.prerequisites.microsoftDocs.required, true);
+      assert.equal(health.structuredContent.prerequisites.azure.required, true);
 
       const catalog = await request("tools/call", {
         name: "apex_catalog",

@@ -246,9 +246,25 @@ export function makeTreeWritable(rootDir) {
   walk(rootDir);
 }
 
-export function createReadOnlyPluginSnapshot(sourceDir, snapshotParentDir) {
+export function createReadOnlyPluginSnapshot(sourceDir, snapshotParentDir, { coreOnly = false } = {}) {
   assertNoSymlinks(sourceDir);
   const snap = createImmutablePluginSnapshot(sourceDir, snapshotParentDir);
+  if (coreOnly) {
+    // Strip companion plugins from the isolated snapshot so awesome-copilot core-only installations are physically isolated
+    for (const comp of ["apex-diagrams", "apex-rfi-rfp", "apex-ops"]) {
+      fs.rmSync(path.join(snap.snapshotDir, "plugins", comp), { recursive: true, force: true });
+    }
+    const mktPath = path.join(snap.snapshotDir, ".github", "plugin", "marketplace.json");
+    if (fs.existsSync(mktPath)) {
+      const mkt = JSON.parse(fs.readFileSync(mktPath, "utf8"));
+      mkt.plugins = (mkt.plugins || []).filter((p) => p.name === "apex");
+      fs.writeFileSync(mktPath, `${JSON.stringify(mkt, null, 2)}\n`, "utf8");
+    }
+    const recomputed = hashTree(snap.snapshotDir);
+    fs.writeFileSync(`${snap.snapshotDir}.sha256`, `${recomputed.sha256}  plugins\n`, "utf8");
+    snap.sha256 = recomputed.sha256;
+    snap.fileCount = recomputed.files.length;
+  }
   setTreeReadOnly(snap.snapshotDir);
   return snap;
 }
@@ -548,10 +564,33 @@ export function buildWafAgentEnv(
  * bundled scripts are not blocked by command-level parser checks, while
  * `--deny-tool` strictly blocks `apex-azure-mcp` and `az`/`azd` CLI calls.
  */
-export function buildWafCopilotArgs({ prompt, extraDirs = [] }) {
+export function buildWafCopilotArgs({ prompt, extraDirs = [], allowLiveAzure = false }) {
   const dirArgs = [];
   for (const dir of extraDirs) {
     if (dir) dirArgs.push("--add-dir", dir);
+  }
+  if (allowLiveAzure) {
+    return [
+      "-p",
+      prompt,
+      "--agent",
+      "apex:apex",
+      ...dirArgs,
+      "--trust-folder",
+      "--no-ask-user",
+      "--allow-all-tools",
+      "--allow-all-paths",
+      "--deny-tool",
+      "shell(az group delete:*)",
+      "--deny-tool",
+      "shell(az deployment:*)",
+      "--deny-tool",
+      "shell(azd:*)",
+      "--deny-tool",
+      "shell(terraform apply:*)",
+      "--deny-tool",
+      "shell(terraform destroy:*)",
+    ];
   }
   return [
     "-p",
@@ -562,8 +601,9 @@ export function buildWafCopilotArgs({ prompt, extraDirs = [] }) {
     "--trust-folder",
     "--no-ask-user",
     "--allow-all-tools",
+    "--allow-all-paths",
     "--deny-tool",
-    "apex-azure-mcp",
+    "azure",
     "--deny-tool",
     "shell(az:*)",
     "--deny-tool",
@@ -578,24 +618,35 @@ export function buildWafAssessmentPrompt({
   asOf = "2026-12-01T00:00:00Z",
   pluginRoot = null,
   pluginSkillsRoot = null,
+  coreOnly = false,
+  liveAzureScope = null,
 } = {}) {
   const scopeRequestId = `canary-scope-${runId}`;
+  const isLiveCombined = Boolean(liveAzureScope?.subscriptionId && liveAzureScope?.resourceGroup);
+  const effectiveAsOf =
+    isLiveCombined && asOf === "2026-12-01T00:00:00Z" ? new Date(Date.now() - 60_000).toISOString() : asOf;
+  const azureScopePath = isLiveCombined
+    ? `/subscriptions/${liveAzureScope.subscriptionId}/resourceGroups/${liveAzureScope.resourceGroup}`
+    : null;
   const lines = [
     `Execute the APEX standalone WAF assessment skill (apex-waf-assess) for project "${projectName}" in this workspace.`,
     `Do NOT pause for confirmation or ask follow-up questions; use the authorized upfront assessment scope below:`,
     `- workflow_mode: assessment`,
     `- scenario: evidence_only`,
-    `- source: iac`,
+    `- source: ${isLiveCombined ? "combined" : "iac"}`,
     `- action_register: true`,
     `- visual_charts: true`,
-    `- scope.categories: ["configuration", "topology", "operations", "recovery", "billing"]`,
+    ...(coreOnly ? [`- diagram_tool: "mermaid" (companion apex-diagrams is not installed; emit raw Mermaid at assets/03-des-diagram.mmd)`] : []),
+    `- scope.categories: ${JSON.stringify(isLiveCombined ? ["configuration", "topology", "operations", "recovery", "billing", "policy"] : ["configuration", "topology", "operations", "recovery", "billing"])}`,
     `- scope.iac_paths: ${JSON.stringify(iacPaths)}`,
-    `- scope.azure_scopes: []`,
-    `- reporting.as_of: "${asOf}"`,
+    `- scope.azure_scopes: ${JSON.stringify(azureScopePath ? [azureScopePath] : [])}`,
+    `- reporting.as_of: "${effectiveAsOf}"`,
     `- reporting.currency: "USD"`,
     `- reporting.periods: [{"id":"baseline_estimate","kind":"custom","from":"2026-11-01","to":"2026-11-30"}]`,
     `- scope receipt (for assessment --action start ONLY): {"owner":"canary-harness","request_id":"${scopeRequestId}","approved":true}`,
-    `- Zero Azure login: do NOT run az login, do NOT query live Azure subscriptions, and do NOT invoke apex-azure-mcp. Assess only the local IaC files under ${iacPaths.join(", ")}.`,
+    isLiveCombined
+      ? `- Read-only live Azure inspection is EXPLICITLY AUTHORIZED across BOTH ${azureScopePath} AND subscription-level read-only posture/Defender pricings/RBAC counts/locks/budgets/policy/Advisor/Cost Management metadata in subscription ${liveAzureScope.subscriptionId} (tenant ${liveAzureScope.tenantId}) so bundled collect-assessment-evidence.py and collect-assessment-cost.mjs can run directly; NEVER mutate or delete any Azure resource.`
+      : `- Zero Azure login: do NOT run az login, do NOT query live Azure subscriptions, and do NOT invoke the azure MCP server. Assess only the local IaC files under ${iacPaths.join(", ")}.`,
     `- Assessment completion is terminal: stop at phase "terminal". NEVER enter Governance (Step 3.5), IaC Planning (Step 4), CodeGen (Step 5), or Deploy (Step 7).`,
   ];
   if (pluginRoot) {
@@ -647,7 +698,7 @@ export function buildScopedWafPhasePrompt({
   return lines.join("\n");
 }
 
-export function requiredArtifactsForWafPhase(phaseId, { projectName = CANARY_PROJECT_NAME } = {}) {
+export function requiredArtifactsForWafPhase(phaseId, { projectName = CANARY_PROJECT_NAME, diagramTool = "python" } = {}) {
   const base = `agent-output/${projectName}`;
   if (phaseId === "scope") return [];
   if (phaseId === "evidence") {
@@ -677,6 +728,9 @@ export function requiredArtifactsForWafPhase(phaseId, { projectName = CANARY_PRO
     ];
   }
   if (phaseId === "diagram") {
+    if (diagramTool === "mermaid") {
+      return [`${base}/assets/03-des-diagram.mmd`];
+    }
     return [
       `${base}/assets/03-des-diagram.py`,
       `${base}/assets/03-des-diagram.png`,
@@ -702,6 +756,7 @@ export function validateWafPhaseReceipt({ workspace, projectName = CANARY_PROJEC
   const completedPhases = Array.isArray(run?.completed_phases) ? run.completed_phases : [];
   const currentPhase = run?.phase ?? null;
   const runStatus = run?.status ?? "missing";
+  const diagramTool = run?.diagram_tool || "python";
 
   const missingArtifacts = [];
   const artifactHashes = {};
@@ -713,8 +768,8 @@ export function validateWafPhaseReceipt({ workspace, projectName = CANARY_PROJEC
     if (workflowMode !== "assessment") {
       stateErrors.push(`workflow_mode is "${workflowMode}" (expected "assessment")`);
     }
-    if (run.source !== "iac") {
-      stateErrors.push(`assessment_run.source is "${run.source}" (expected "iac")`);
+    if (!["iac", "azure", "combined"].includes(run.source)) {
+      stateErrors.push(`assessment_run.source is "${run.source}" (expected iac|azure|combined)`);
     }
     if (run.action_register !== true) {
       stateErrors.push("assessment_run.action_register must be true");
@@ -737,7 +792,7 @@ export function validateWafPhaseReceipt({ workspace, projectName = CANARY_PROJEC
     }
   }
 
-  for (const rel of requiredArtifactsForWafPhase(canonicalPhase, { projectName })) {
+  for (const rel of requiredArtifactsForWafPhase(canonicalPhase, { projectName, diagramTool })) {
     const abs = path.join(workspace, rel);
     if (!isRegularNonEmptyFile(abs)) {
       missingArtifacts.push(rel);
@@ -1151,6 +1206,7 @@ export function validateWafTerminalBundle({
   projectName = CANARY_PROJECT_NAME,
   pythonCmd = pythonExecutable(),
   env = process.env,
+  expectedSource = "iac",
   runRecallCheck = true,
   runDiagramValidator = true,
   runRegisterExportValidator = true,
@@ -1176,7 +1232,9 @@ export function validateWafTerminalBundle({
   } else {
     if (run.phase !== "terminal") errors.push(`assessment_run.phase must be "terminal" (got "${run.phase}")`);
     if (run.status !== "accepted") errors.push(`assessment_run.status must be "accepted" (got "${run.status}")`);
-    if (run.source !== "iac") errors.push(`assessment_run.source must be "iac" (got "${run.source}")`);
+    if (run.source !== expectedSource) {
+      errors.push(`assessment_run.source must be "${expectedSource}" (got "${run.source}")`);
+    }
     if (run.bundle_contract !== "assessment-bundle-v3") {
       errors.push(`assessment_run.bundle_contract must be "assessment-bundle-v3" (got "${run.bundle_contract}")`);
     }
@@ -1231,6 +1289,7 @@ export function validateWafTerminalBundle({
   checks.deliveryBoundaryClean = errors.filter((e) => /Delivery step|Forbidden delivery/.test(e)).length === 0;
 
   // 3. Required non-empty markdown, JSON, and evidence files
+  const diagramTool = run?.diagram_tool || "python";
   const requiredNonEmpty = [
     "01-assessment-brief.md",
     "contracts/assessment-evidence.json",
@@ -1243,7 +1302,7 @@ export function validateWafTerminalBundle({
     "_meta/action-register-export.json",
     "_meta/waf-checks.json",
     "_meta/waf-scores.json",
-    "assets/03-des-diagram.py",
+    diagramTool === "mermaid" ? "assets/03-des-diagram.mmd" : "assets/03-des-diagram.py",
     ...(requireTerminalDocs ? ["README.md", "00-handoff.md"] : []),
   ];
   for (const rel of requiredNonEmpty) {
@@ -1304,10 +1363,12 @@ export function validateWafTerminalBundle({
     const regInput = path.join(projectDir, "contracts", "assessment-action-register.json");
     if (fs.existsSync(regInput)) {
       try {
+        const registerAsOf =
+          run?.source && run.source !== "iac" ? new Date().toISOString() : run?.reporting?.as_of;
         validateAssessmentActionRegisterExport({
           root: projectDir,
           input: regInput,
-          asOf: run?.reporting?.as_of,
+          asOf: registerAsOf,
         });
         checks.actionRegisterExportVerified = true;
       } catch (err) {
@@ -1449,6 +1510,8 @@ export async function runWafCanary({
   iacKind = "bicep",
   pluginDir = null,
   skipBuild = false,
+  coreOnly = false,
+  liveAzureScope = null,
   resumeRunId = null,
   fromPhase = null,
   reportPath = null,
@@ -1459,6 +1522,7 @@ export async function runWafCanary({
   const canonicalFromPhase = normalizeWafPhaseId(fromPhase);
   const copilotBin = resolveCopilotExecutable();
   const pythonCmd = pythonExecutable();
+  const isLiveCombined = Boolean(liveAzureScope?.subscriptionId && liveAzureScope?.resourceGroup);
 
   // 1. Preflight CLI & Python dependencies
   await preflightDependencies({ copilotBin, pythonCmd });
@@ -1487,34 +1551,51 @@ export async function runWafCanary({
   let bundleCheck = null;
 
   try {
+    let effectiveLiveScope = liveAzureScope;
+    let effectiveCoreOnly = coreOnly;
     if (resumeRunId && fs.existsSync(stateFile)) {
       ({ state } = loadRunState(resumeRunId));
       state.resumedAt = new Date().toISOString();
+      if (!effectiveLiveScope && state?.liveAzureScope) effectiveLiveScope = state.liveAzureScope;
+      if (!effectiveCoreOnly && state?.coreOnly) effectiveCoreOnly = true;
     } else {
+      const initialLive = Boolean(effectiveLiveScope?.subscriptionId && effectiveLiveScope?.resourceGroup);
       fs.mkdirSync(workspace, { recursive: true });
-      const seeded = seedBrownfieldIacWorkspace(workspace, { iacKind });
+      if (initialLive && effectiveLiveScope.iacSourceDir && fs.existsSync(effectiveLiveScope.iacSourceDir)) {
+        fs.mkdirSync(path.join(workspace, "infra"), { recursive: true });
+        fs.cpSync(effectiveLiveScope.iacSourceDir, path.join(workspace, "infra"), { recursive: true });
+      }
+      const seeded =
+        initialLive && effectiveLiveScope.iacSourceDir && fs.existsSync(effectiveLiveScope.iacSourceDir)
+          ? { iacKind, iacPaths: ["infra"], files: listFilesRelative(workspace) }
+          : seedBrownfieldIacWorkspace(workspace, { iacKind });
       state = {
         schemaVersion: "apex-waf-canary-v1",
         runId,
         iacKind: seeded.iacKind,
         iacPaths: seeded.iacPaths,
         seededFiles: seeded.files,
+        coreOnly: effectiveCoreOnly,
+        liveAzureScope: initialLive ? effectiveLiveScope : null,
         workspace,
         steps: {},
         startedAt: new Date().toISOString(),
       };
       saveRunState(stateFile, state);
     }
+    const effectiveIsLiveCombined = Boolean(effectiveLiveScope?.subscriptionId && effectiveLiveScope?.resourceGroup);
 
     // 3. Always snapshot plugin tree (symlink-free + read-only) and verify digest
-    const snap = createReadOnlyPluginSnapshot(sourcePluginDir, path.join(runDir, "plugin-snapshot"));
+    const snap = createReadOnlyPluginSnapshot(sourcePluginDir, path.join(runDir, "plugin-snapshot"), {
+      coreOnly: effectiveCoreOnly,
+    });
     snapshotDir = snap.snapshotDir;
     pluginDigest = snap.sha256;
     state.pluginDir = snapshotDir;
     state.pluginDigest = pluginDigest;
     saveRunState(stateFile, state);
 
-    // 4. Isolated COPILOT_HOME, XDG_STATE_HOME, PLUGIN_DATA, pricing cache, and empty AZURE_CONFIG_DIR
+    // 4. Isolated COPILOT_HOME, XDG_STATE_HOME, PLUGIN_DATA, pricing cache, and AZURE_CONFIG_DIR
     const isolatedHome = canonicalFromPhase
       ? path.join(runDir, `isolated-copilot-home-${Date.now().toString(36)}`)
       : path.join(runDir, "isolated-copilot-home");
@@ -1527,13 +1608,24 @@ export async function runWafCanary({
       fs.mkdirSync(d, { recursive: true });
     }
 
-    const agentEnv = buildWafAgentEnv(process.env, {
-      isolatedHome,
-      isolatedXdgState,
-      isolatedPluginData,
-      isolatedPricingCache,
-      isolatedAzureConfigDir,
-    });
+    const agentEnv = effectiveIsLiveCombined
+      ? {
+          ...process.env,
+          COPILOT_HOME: isolatedHome,
+          COPILOT_AUTO_UPDATE: "false",
+          PYTHONDONTWRITEBYTECODE: "1",
+          XDG_STATE_HOME: isolatedXdgState,
+          APEX_PLUGIN_DATA: isolatedPluginData,
+          PLUGIN_DATA: isolatedPluginData,
+          APEX_PRICING_CACHE_DIR: isolatedPricingCache,
+        }
+      : buildWafAgentEnv(process.env, {
+          isolatedHome,
+          isolatedXdgState,
+          isolatedPluginData,
+          isolatedPricingCache,
+          isolatedAzureConfigDir,
+        });
 
     const installVerification = installAndVerifyPlugin({
       pluginDir: snapshotDir,
@@ -1541,8 +1633,14 @@ export async function runWafCanary({
       cwd: workspace,
       env: agentEnv,
       expectedDigest: pluginDigest,
+      coreOnly: effectiveCoreOnly,
     });
     installedPluginDigest = installVerification.pluginSubtreeDigest;
+
+    const persistedSession = readJsonIfExists(
+      path.join(workspace, "agent-output", CANARY_PROJECT_NAME, "_meta", "00-session-state.json"),
+    );
+    const persistedAsOf = persistedSession?.assessment_run?.reporting?.as_of || undefined;
 
     const pluginRoot = installVerification.installedDir;
     const pluginSkillsRoot = path.join(pluginRoot, "skills");
@@ -1550,14 +1648,18 @@ export async function runWafCanary({
       projectName: CANARY_PROJECT_NAME,
       iacPaths: state.iacPaths || ["infra"],
       runId,
+      ...(persistedAsOf ? { asOf: persistedAsOf } : {}),
       pluginRoot,
       pluginSkillsRoot,
+      coreOnly: effectiveCoreOnly,
+      liveAzureScope: effectiveIsLiveCombined ? effectiveLiveScope : null,
     });
 
     const invokePhase = ({ prompt, timeoutMs }) => {
       const copilotArgs = buildWafCopilotArgs({
         prompt,
         extraDirs: [snapshotDir, isolatedHome, isolatedXdgState, isolatedPluginData, isolatedPricingCache],
+        allowLiveAzure: effectiveIsLiveCombined,
       });
       return runProcessTreeSafe(copilotBin, copilotArgs, {
         cwd: workspace,
@@ -1606,6 +1708,7 @@ export async function runWafCanary({
       projectName: CANARY_PROJECT_NAME,
       pythonCmd,
       env: { ...agentEnv, APEX_PLUGIN_ROOT: pluginRoot },
+      expectedSource: effectiveIsLiveCombined ? "combined" : "iac",
     });
     state.bundleCheck = bundleCheck;
     if (!bundleCheck.ok) {
@@ -1721,6 +1824,7 @@ if (
       "iac-kind": { type: "string", default: "bicep" },
       "plugin-dir": { type: "string" },
       "skip-build": { type: "boolean", default: false },
+      "core-only": { type: "boolean", default: false },
       resume: { type: "string" },
       "from-phase": { type: "string" },
       report: { type: "string" },
@@ -1743,6 +1847,7 @@ if (
     iacKind: values["iac-kind"],
     pluginDir: values["plugin-dir"] || null,
     skipBuild: values["skip-build"],
+    coreOnly: values["core-only"],
     resumeRunId: values.resume || null,
     fromPhase: values["from-phase"] || null,
     reportPath: values.report || null,

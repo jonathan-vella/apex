@@ -299,11 +299,11 @@ Record `apex_session(workspace="<abs-workspace>", action="decide", args=["<proje
 Routing rules after the gate:
 
 - `design_scope == "adrs"` → skip diagram generation and run ADRs only.
-- `design_scope == "diagrams"` → generate the Python diagram only.
-- `design_scope == "both"` → generate the Python diagram and ADRs.
+- `design_scope == "diagrams"` → generate the architecture diagram (`python` via `apex-diagrams` when `companions.apexDiagrams.installed` is `true`, otherwise `mermaid` via `apex-mermaid`).
+- `design_scope == "both"` → generate the architecture diagram and ADRs.
 
-When diagrams are in scope, record
-`apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--key","diagram_tool","--value","python","--step","3","--json"])`.
+When diagrams are in scope, check `apex_health` (`companions.apexDiagrams.installed`) and record
+`apex_session(workspace="<abs-workspace>", action="decide", args=["<project>","--key","diagram_tool","--value","<python|mermaid>","--step","3","--json"])` (`python` when `apex-diagrams` is installed, `mermaid` when absent).
 
 ## Governance (Step 3.5) — Phase 2.7: Inline Resolution Gate
 

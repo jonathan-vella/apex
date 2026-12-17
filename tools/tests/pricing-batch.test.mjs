@@ -989,6 +989,118 @@ test("NAT Gateway rejects non-NAT Virtual Network meters and versioned retry reu
   assert.equal(pub.estimate.monthly_total, 32.85);
 });
 
+test("pricing-evidence decodes both @azure/mcp 3.x results.prices and 4.x results/data array envelopes", (t) => {
+  const { dir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const { reqPath, outPath } = writeRequest(metaDir, contractsDir);
+  const qP0 = {
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    armSkuName: "P0v4",
+    currencyCode: "USD",
+    priceType: "Consumption",
+  };
+  const qP1 = {
+    serviceName: "Azure App Service",
+    armRegionName: "swedencentral",
+    armSkuName: "P1v4",
+    currencyCode: "USD",
+    priceType: "Consumption",
+  };
+  executePricingQueryBatch({
+    requestPath: reqPath,
+    outputPath: outPath,
+    items: [
+      { callId: "v4-results-arr", query: qP0 },
+      { callId: "v4-data-arr", query: qP1 },
+    ],
+    cwd: dir,
+  });
+
+  const rowP0 = {
+    meterId: "meter-P0v4",
+    meterName: "P0 v4 App",
+    serviceName: "Azure App Service",
+    productName: "Azure App Service Premium v4 Plan - Linux",
+    skuName: "P0v4",
+    armSkuName: "P0v4",
+    armRegionName: "swedencentral",
+    currencyCode: "USD",
+    type: "Consumption",
+    unitOfMeasure: "1 Hour",
+    tierMinimumUnits: 0,
+    effectiveStartDate: "2025-01-01T00:00:00Z",
+    retailPrice: 0.1,
+  };
+  const rowP1 = {
+    ...rowP0,
+    meterId: "meter-P1v4",
+    meterName: "P1 v4 App",
+    skuName: "P1v4",
+    armSkuName: "P1v4",
+    retailPrice: 0.2,
+  };
+  const now = new Date().toISOString();
+  const eventsDir = path.join(dir, "session-events-v4");
+  writeEventsJsonl(eventsDir, [
+    {
+      type: "tool.execution_start",
+      timestamp: now,
+      data: {
+        toolCallId: "nat-v4-results",
+        toolName: "azure-pricing",
+        arguments: {
+          command: "pricing_get",
+          parameters: {
+            filter: "serviceName eq 'Azure App Service' and armRegionName eq 'swedencentral' and armSkuName eq 'P0v4'",
+            currency: "USD",
+            "price-type": "Consumption",
+          },
+        },
+      },
+    },
+    {
+      type: "tool.execution_complete",
+      timestamp: now,
+      data: { toolCallId: "nat-v4-results", result: { content: JSON.stringify({ status: 200, results: [rowP0] }) } },
+    },
+    {
+      type: "tool.execution_start",
+      timestamp: now,
+      data: {
+        toolCallId: "nat-v4-data",
+        toolName: "azure-pricing",
+        arguments: {
+          command: "pricing_get",
+          parameters: {
+            filter: "serviceName eq 'Azure App Service' and armRegionName eq 'swedencentral' and armSkuName eq 'P1v4'",
+            currency: "USD",
+            "price-type": "Consumption",
+          },
+        },
+      },
+    },
+    {
+      type: "tool.execution_complete",
+      timestamp: now,
+      data: { toolCallId: "nat-v4-data", result: { content: JSON.stringify({ status: 200, data: [rowP1] }) } },
+    },
+  ]);
+
+  const captured = captureMcpResponsesBatch({
+    output: outPath,
+    events_dir: eventsDir,
+    items: [
+      { call_id: "v4-results-arr", native_call_id: "nat-v4-results", query: qP0 },
+      { call_id: "v4-data-arr", native_call_id: "nat-v4-data", query: qP1 },
+    ],
+    cwd: dir,
+  });
+  assert.equal(captured.ok, true, JSON.stringify(captured));
+  assert.equal(captured.captured.length, 2);
+  assert.equal(captured.captured[0].evidence.normalized_rows[0].armSkuName, "P0v4");
+  assert.equal(captured.captured[1].evidence.normalized_rows[0].armSkuName, "P1v4");
+});
+
 test("prepare_queries emits canonical dispatch_parameters (Consumption & Reservation) and rejects contradictory filter", () => {
   const c = buildCanonicalDispatchParameters({
     serviceName: "Azure App Service",

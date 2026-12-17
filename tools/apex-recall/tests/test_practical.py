@@ -1127,3 +1127,156 @@ def test_legacy_hashed_cycle_is_reused_by_pass2_preserving_retry_budget(tmp_path
         != 0
     )
 
+
+def test_completed_review_result_defaults_review_output_nonempty_and_rejects_contradiction(tmp_path: Path, monkeypatch):
+    project, writer, cli, module, _ = practical_project(tmp_path)
+    state = writer.read_state(project / "00-session-state.json")
+    module.record_input(
+        state,
+        {
+            "input_id": "step1_requirements_discovery",
+            "value": "iac_tool=bicep; region=swedencentral",
+            "environments": ["dev"],
+            "owner": "project-owner",
+            "request_id": "req-step1",
+        },
+    )
+    module.grant_phase(
+        state,
+        "1",
+        {"request_id": "req-step1", "input_ids": ["step1_requirements_discovery"], "environments": ["dev"]},
+    )
+    module.sync_views("synthetic", state, "1")
+    writer.write_state("synthetic", state)
+
+    (project / "01-requirements.md").write_text("# Requirements\n")
+    reviews_dir = project / "reviews"
+    reviews_dir.mkdir(parents=True, exist_ok=True)
+    sidecar_p1 = reviews_dir / "challenge-findings-requirements.json"
+    sidecar_p2 = reviews_dir / "challenge-findings-requirements-closure.json"
+    assessment_file = project / "_meta" / "assessment-step-1.json"
+    if not assessment_file.exists():
+        assessment_file = project / "assessment-step-1.json"
+    supporting_rel = str(assessment_file.relative_to(tmp_path)).replace("\\", "/")
+
+    monkeypatch.setattr(
+        module.subprocess, "run", Mock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
+    )
+
+    def run_audit(attempt_id: str, outcome: str, request: dict, *extra: str) -> int:
+        req_file = tmp_path / f"{attempt_id}.json"
+        req_file.write_text(json.dumps(request))
+        return cli.main(
+            [
+                "review-audit",
+                "synthetic",
+                "1",
+                "--attempt-id",
+                attempt_id,
+                "--attempt-kind",
+                "invocation",
+                "--attempt-outcome",
+                outcome,
+                "--review-request",
+                str(req_file),
+                *extra,
+            ]
+        )
+
+    pass1_req = {
+        "request_id": "req-pass1",
+        "step": "1",
+        "project_name": "synthetic",
+        "artifact_path": "agent-output/synthetic/01-requirements.md",
+        "review_focus": "comprehensive",
+        "pass_number": 1,
+        "output_path": "agent-output/synthetic/reviews/challenge-findings-requirements.json",
+        "prior_findings": None,
+        "supporting_inputs": [{"path": supporting_rel, "sha256": writer.file_revision(assessment_file)}],
+    }
+    sidecar_p1.write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "challenged_artifact": "agent-output/synthetic/01-requirements.md",
+                "artifact_type": "requirements",
+                "review_focus": "comprehensive",
+                "pass_number": 1,
+                "overall_assessment": "APPROVED",
+                "risk_level": "low",
+                "must_fix_count": 0,
+                "findings": [{"id": "S-01", "severity": "should_fix"}],
+                "review_execution": {"request_id": "req-pass1"},
+            }
+        )
+    )
+    assert run_audit("req-pass1", "started", pass1_req) == 0
+    assert run_audit("req-pass1", "completed", pass1_req, "--review-output", "nonempty", "--review-result", str(sidecar_p1)) == 0
+
+    pass2_req = {
+        **pass1_req,
+        "request_id": "req-pass2-implicit-nonempty",
+        "pass_number": 2,
+        "output_path": "agent-output/synthetic/reviews/challenge-findings-requirements-closure.json",
+        "prior_findings": [{"id": "S-01", "severity": "should_fix"}],
+    }
+    sidecar_p2.write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "challenged_artifact": "agent-output/synthetic/01-requirements.md",
+                "artifact_type": "requirements",
+                "review_focus": "comprehensive",
+                "pass_number": 2,
+                "overall_assessment": "APPROVED",
+                "risk_level": "low",
+                "must_fix_count": 0,
+                "findings": [],
+                "review_execution": {"request_id": "req-pass2-implicit-nonempty"},
+            }
+        )
+    )
+    assert run_audit("req-pass2-implicit-nonempty", "started", pass2_req, "--closure-of", "req-pass1") == 0
+
+    # Contradictory --review-output empty with --review-result must fail closed
+    assert (
+        run_audit(
+            "req-pass2-implicit-nonempty",
+            "completed",
+            pass2_req,
+            "--closure-of",
+            "req-pass1",
+            "--review-output",
+            "empty",
+            "--review-result",
+            str(sidecar_p2),
+        )
+        != 0
+    )
+
+    # Omitting --review-output while providing validated --review-result defaults review_output="nonempty"
+    assert (
+        run_audit(
+            "req-pass2-implicit-nonempty",
+            "completed",
+            pass2_req,
+            "--closure-of",
+            "req-pass1",
+            "--review-result",
+            str(sidecar_p2),
+        )
+        == 0
+    )
+    updated = writer.read_state(project / "00-session-state.json")
+    assert updated["review_attempts"][-1]["review_output"] == "nonempty"
+
+    completion = importlib.import_module("apex_recall.commands.complete_step")
+    validator_stub = tmp_path / "tools" / "scripts" / "validate-challenger-findings.mjs"
+    validator_stub.parent.mkdir(parents=True, exist_ok=True)
+    validator_stub.write_text("// stub\n")
+    monkeypatch.setattr(
+        completion.subprocess, "run", Mock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
+    )
+    assert completion._challenger_findings_invalid("synthetic", "1") is None
+
+

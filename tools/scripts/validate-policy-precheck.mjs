@@ -34,6 +34,7 @@
  */
 
 import fs from "node:fs";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Reporter } from "./_lib/reporter.mjs";
@@ -348,11 +349,6 @@ function runCli() {
   process.exit(0);
 }
 
-if (
-  !globalThis.__APEX_MCP_BUNDLED__ &&
-  process.argv[1] &&
-  path.basename(process.argv[1]) === "validate-policy-precheck.mjs" &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isDirectCliInvocation("validate-policy-precheck.mjs", import.meta.url)) {
   runCli();
 }

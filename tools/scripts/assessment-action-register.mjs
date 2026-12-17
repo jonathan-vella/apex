@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Offline, evidence-bound projections. This tool never authorizes or executes actions. */
 import { spawnSync } from "node:child_process";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -179,7 +180,47 @@ function resolvePythonRenderer() {
   return adjacent;
 }
 
+function resolveServerDir() {
+  if (path.basename(HERE) === "scripts" || path.basename(HERE) === "chunks" || path.basename(HERE) === "dist") {
+    const parent = path.resolve(HERE, "..");
+    if (fs.existsSync(path.join(parent, "schemas"))) return parent;
+  }
+  return null;
+}
+
+function verifyAndLoadBundledClosure() {
+  const serverDir = resolveServerDir();
+  if (!serverDir) return null;
+  const closurePath = path.join(serverDir, "data", "register-tool-closure.json");
+  if (!fs.existsSync(closurePath)) return null;
+  const doc = readJson(closurePath);
+  requireValue(
+    doc?.contract === "register-tool-closure-v1" &&
+      doc.files &&
+      typeof doc.files === "object" &&
+      !Array.isArray(doc.files),
+    "Invalid register-tool-closure.json contract",
+  );
+  const actual = {};
+  for (const [rel, expectedSha] of Object.entries(doc.files)) {
+    const target = path.resolve(serverDir, rel);
+    requireValue(
+      target.startsWith(serverDir + path.sep) && fs.existsSync(target) && fs.statSync(target).isFile(),
+      `Missing packaged action-register tool dependency: ${rel}`,
+    );
+    const actualSha = digest(fs.readFileSync(target));
+    requireValue(
+      actualSha === expectedSha,
+      `Packaged action-register tool dependency tampered: ${rel}`,
+    );
+    actual[rel] = actualSha;
+  }
+  return actual;
+}
+
 function toolHashes() {
+  const bundledClosure = verifyAndLoadBundledClosure();
+  if (bundledClosure) return bundledClosure;
   const isBundled = !fs.existsSync(path.resolve(HERE, "_lib/ajv-validator.mjs"));
   const entries = [];
   for (const file of TOOL_FILES) {
@@ -191,11 +232,17 @@ function toolHashes() {
 }
 
 function resolveToolSnapshotPolicy(recorded) {
-  if (isDeepStrictEqual(recorded, toolHashes())) {
+  const currentHashes = toolHashes();
+  if (isDeepStrictEqual(recorded, currentHashes)) {
     return { compatible: true, readbackMode: "compact" };
   }
-  const registryPath = path.resolve(HERE, "../registry/register-tool-compatibility.json");
-  if (!fs.existsSync(registryPath)) return { compatible: false, readbackMode: null };
+  const serverDir = resolveServerDir();
+  const registryCandidates = [
+    ...(serverDir ? [path.join(serverDir, "data", "register-tool-compatibility.json")] : []),
+    path.resolve(HERE, "../registry/register-tool-compatibility.json"),
+  ];
+  const registryPath = registryCandidates.find((p) => fs.existsSync(p));
+  if (!registryPath) return { compatible: false, readbackMode: null };
   const policy = readJson(registryPath);
   if (policy?.contract !== "register-tool-compatibility-v1" || !Array.isArray(policy.compatible_tool_snapshots)) {
     return { compatible: false, readbackMode: null };
@@ -1035,5 +1082,5 @@ export function runAssessmentActionRegisterCli(args = process.argv.slice(2)) {
   }
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "assessment-action-register.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (isDirectCliInvocation("assessment-action-register.mjs", import.meta.url))
   process.exit(runAssessmentActionRegisterCli());

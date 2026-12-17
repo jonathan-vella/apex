@@ -125,7 +125,7 @@ Only when a PR actually exists and the user authorizes GitHub writes:
 1. Check actual CI status via `gh pr checks` when requested.
 2. Comment or edit labels only when that specific write is authorized.
 3. Merge only with separate explicit user authorization; deployment success is not merge approval.
-4. Follow [issues and PRs](../../apex-github-operations/references/issues-and-prs.md).
+4. Use `gh pr` commands directly (or invoke `/apex-github-operations` when the companion `apex-ops` plugin is installed).
    There is no automatic label/watchdog/merge workflow.
 
 ## Stopping Rules

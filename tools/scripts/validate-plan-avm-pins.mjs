@@ -34,6 +34,7 @@
  */
 
 import fs from "node:fs";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Reporter } from "./_lib/reporter.mjs";
@@ -247,12 +248,7 @@ async function main() {
   r.exitOnError("Plan AVM pins all match latest stable.", "Plan AVM pin validation failed.");
 }
 
-if (
-  !globalThis.__APEX_MCP_BUNDLED__ &&
-  process.argv[1] &&
-  path.basename(process.argv[1]) === "validate-plan-avm-pins.mjs" &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isDirectCliInvocation("validate-plan-avm-pins.mjs", import.meta.url)) {
   main().catch((err) => {
     console.error(err.stack ?? err);
     process.exit(2);

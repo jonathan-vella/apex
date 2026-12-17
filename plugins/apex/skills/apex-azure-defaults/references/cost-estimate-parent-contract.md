@@ -94,7 +94,7 @@ come from `cost-estimate-subagent` (Azure MCP `pricing_get` primary; constrained
 Never write a retail price that did not originate from a subagent response.
 Standalone assessments may report actual spend and forecast returned by the authorized official
 Cost Management Query/Forecast APIs under
-`skills/apex-azure-cost-optimization/SKILL.md`; preserve that source's scope, period, metric
+`$PLUGIN_ROOT/skills/apex-azure-artifacts/references/assessment-cost-contract.md`; preserve that source's scope, period, metric
 and currency. This is actual billing evidence, not parent-authored retail pricing. Do not send those
 queries to the retail leaf or substitute a retail estimate for an unavailable bill.
 

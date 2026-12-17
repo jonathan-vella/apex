@@ -8,10 +8,9 @@
 > phased deployment workflows that previously relied on `deploy.ps1 -Phase`.
 
 Consolidated reference for choosing and using deployment strategies in this repo.
-Both deploy agents (07b-Bicep, 07t-Terraform) load this guide on demand.
+Deploy agents (`apex:deploy`) load this guide on demand.
 
-> **See also**: [recipe-selection.md](../../apex-azure-prepare/references/recipe-selection.md)
-> for choosing the IaC recipe (AZD vs Bicep vs Terraform vs AZCLI).
+> **See also**: Official `azure-prepare` (`azure@awesome-copilot`) for generic application `azure.yaml` preparation outside APEX.
 
 ---
 
@@ -22,8 +21,8 @@ Both deploy agents (07b-Bicep, 07t-Terraform) load this guide on demand.
 | New Bicep project                     | **azd**                       | Default, cross-platform, built-in env management          |
 | New Terraform project                 | **azd**                       | `infra.provider: terraform` gives TF + azd simplicity     |
 | Existing project with `azure.yaml`    | **azd**                       | Already configured                                        |
-| Generic app without `azure.yaml` | **azd** after approved preparation | Generic apex-azure-prepare owns manifest generation |
-| APEX project missing expected `azure.yaml` | Return to `06b` / `06t` CodeGen | Do not restart generic preparation; retain approved legacy methods |
+| Generic app without `azure.yaml`      | **azd** after approved preparation | Official `azure-prepare` skill owns generic manifest generation |
+| APEX project missing expected `azure.yaml` | Return to `apex:codegen` | Do not restart generic preparation; retain approved legacy methods |
 | Need fine-grained phased deployment   | **azd** with hooks            | Use `preprovision`/`postprovision` hooks for phased logic |
 | CI/CD pipeline (non-interactive)      | **azd**                       | `azd provision --no-prompt` with env vars                 |
 | Legacy project with deploy.ps1 only   | deploy.ps1 _(deprecated)_     | Migrate to azd when possible                              |
@@ -87,14 +86,14 @@ APEX follows [its shared deploy workflow](deploy-shared-workflow.md#slim-deploy-
 with approved handoff/environment evidence, live L3, preview and user approval instead of a generic plan.
 Validation-only and preview-only stop at their requested boundary; do not continue into deployment.
 
-### 1. Prepare (apex-azure-prepare skill)
+### 1. Prepare (official `azure-prepare` skill)
 
 ```bash
 # Recipe selection → plan → generate infrastructure
 # Creates: azure.yaml, main.bicep/main.tf, modules/, .azure/plan.md
 ```
 
-### 2. Validate (apex-azure-validate skill)
+### 2. Validate (official `azure-validate` skill)
 
 ```bash
 cd infra/{iac}/{project}
@@ -106,7 +105,7 @@ azd provision --preview
 azd provision --preview    # or: terraform validate + terraform plan
 ```
 
-### 3. Deploy (apex-azure-deploy skill)
+### 3. Deploy (official `azure-deploy` skill)
 
 ```bash
 cd infra/{iac}/{project}
@@ -326,8 +325,7 @@ fi
 | RBAC "already exists" in hooks               | Idempotent runs          | Add `\|\| true` to role assignment commands                                                          |
 | `Logged in to Azure as...` but preview fails | az vs azd auth mismatch  | Both `az` and `azd` need separate auth — run `az account show` and `azd auth login --check-status` |
 
-> **Deep troubleshooting**: See recipe-specific error guides at
-> `apex-azure-deploy/references/recipes/{recipe}/errors.md`.
+> **Deep troubleshooting**: Use the official `azure-deploy` and `azure-diagnostics` skills from `azure@awesome-copilot`.
 
 ---
 
@@ -335,12 +333,8 @@ fi
 
 | Topic                                 | Location                                                                         |
 | ------------------------------------- | -------------------------------------------------------------------------------- |
-| Recipe selection (AZD vs Bicep vs TF) | [recipe-selection.md](../../apex-azure-prepare/references/recipe-selection.md)        |
-| azd SDK quick reference               | [azd-deployment.md](../../apex-azure-deploy/references/sdk/azd-deployment.md)         |
 | Per-project convention                | [azure-yaml.instructions.md](rules/azure-yaml.instructions.md)                   |
-| Bicep best practices                  | [iac-bicep-best-practices.instructions.md](../../apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md) |
-| Terraform best practices              | [iac-terraform-best-practices.instructions.md](../../apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md) |
-| Pre-deploy checklist                  | [pre-deploy-checklist.md](../../apex-azure-deploy/references/pre-deploy-checklist.md) |
+| Bicep best practices                  | `$PLUGIN_ROOT/skills/apex-azure-bicep-patterns/references/rules/iac-bicep-best-practices.instructions.md` |
+| Terraform best practices              | `$PLUGIN_ROOT/skills/apex-terraform-patterns/references/rules/iac-terraform-best-practices.instructions.md` |
+| InfraOps preflight validation         | [infraops-preflight.md](infraops-preflight.md)                                   |
 | Circuit breaker                       | [circuit-breaker.md](circuit-breaker.md)                                         |
-| azure.yaml creation guide             | [azure-yaml.md](../../apex-azure-prepare/references/recipes/azd/azure-yaml.md)        |
-| azd + Terraform guide                 | [terraform.md](../../apex-azure-prepare/references/recipes/azd/terraform.md)          |

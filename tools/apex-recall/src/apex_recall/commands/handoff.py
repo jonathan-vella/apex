@@ -49,6 +49,7 @@ CANONICAL_STEP_ARTIFACTS = {
     "3": [
         "03-des-diagram.py",
         "03-des-diagram.png",
+        "03-des-diagram.mmd",
     ],
     "3_5": [
         "04-policy-feasibility.json",

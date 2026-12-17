@@ -7,7 +7,7 @@ import { hashTree } from "../build-plugins.mjs";
 import { validateEstimate } from "../cost-estimate.mjs";
 import { resolveContractPath } from "./project-paths.mjs";
 
-export const DEFAULT_STEP_TIMEOUT_MS = 1_200_000; // 20 minutes per step
+export const DEFAULT_STEP_TIMEOUT_MS = 1_800_000; // 30 minutes per step
 export const DEFAULT_MAX_TIMEOUT_RETRIES = 2;
 export const DEFAULT_SANDBOX_LIVE_LOCK = path.join(os.tmpdir(), "apex-e2e-sandbox-live.lock");
 
@@ -19,13 +19,22 @@ export const CANARY_STEPS = [
   { id: "5", label: "CodeGen", owner: "apex:codegen" },
 ];
 
+export const CANARY_STEPS_WITH_DESIGN = [
+  { id: "1", label: "Requirements", owner: "apex:requirements" },
+  { id: "2", label: "Architect", owner: "apex:architect" },
+  { id: "3", label: "Design", owner: "apex:design" },
+  { id: "3_5", label: "Governance", owner: "apex:governance" },
+  { id: "4", label: "IaC Planner", owner: "apex:iac-planner" },
+  { id: "5", label: "CodeGen", owner: "apex:codegen" },
+];
+
 export function normalizeStepId(stepId) {
   if (stepId == null || stepId === "") return null;
   const raw = String(stepId).trim().replace(".", "_");
-  const valid = CANARY_STEPS.find((s) => s.id === raw);
+  const valid = CANARY_STEPS_WITH_DESIGN.find((s) => s.id === raw);
   if (!valid) {
     throw new Error(
-      `Invalid step "${stepId}". Expected one of: ${CANARY_STEPS.map((s) => s.id).join(", ")} (or 3.5).`,
+      `Invalid step "${stepId}". Expected one of: ${CANARY_STEPS_WITH_DESIGN.map((s) => s.id).join(", ")} (or 3.5).`,
     );
   }
   return valid.id;
@@ -446,6 +455,21 @@ export function requiredArtifactsForStep(stepId, { projectName, track }) {
       { key: "cost_estimate", costComplete: true },
     ];
   }
+  if (stepId === "3") {
+    return [
+      {
+        key: "design_diagram",
+        candidates: [
+          `${base}/assets/03-des-diagram.svg`,
+          `${base}/03-des-diagram.svg`,
+          `${base}/assets/03-des-diagram.py`,
+          `${base}/03-des-diagram.py`,
+          `${base}/assets/03-des-diagram.mmd`,
+          `${base}/03-des-diagram.mmd`,
+        ],
+      },
+    ];
+  }
   if (stepId === "3_5") {
     return [
       { key: "governance_md", candidates: [`${base}/04-governance-constraints.md`] },
@@ -694,7 +718,19 @@ export function buildScopedStepPrompt({ basePrompt, step, projectName, reconcili
     `- Execute ONLY Step ${step.id} (${step.label}, owner ${step.owner}) for project "${projectName}" and stop immediately once Step ${step.id} is marked complete in 00-session-state.json.`,
     `- Do NOT advance into later workflow steps in this invocation (subsequent steps run in their own bounded invocations).`,
     `- Start by inspecting current state with apex_session(action="show", args=["${projectName}"]) so you resume cleanly from persisted artifacts and decisions without repeating completed work.`,
+    `- Every rubber-duck task prompt MUST include the full Strict Reviewer Constraints (read every supporting_inputs file via view; use preview_read_path for large private policy snapshots) and Strict Output Contract (return ONLY one raw JSON object starting with { and ending with } — zero prose or Markdown fences) from rubber-duck-review-contract.md.`,
+    `- Unattended canary owner pre-authorization: if a rubber-duck invocation returns prose instead of raw JSON or fails recording on unchanged artifact bytes, you are explicitly authorized by the user/owner to exercise contract-permitted retry or record a bounded +1 call review_extension (--review-extension) on that cycle so the review completes in this invocation.`,
   ];
+  if (step.id === "4") {
+    lines.push(
+      `- Record deployment_strategy="Single" via apex_session(action="decide") if empty, and forward deployment_strategy="Single", budget_monthly_usd, canary_parameter_bindings, and nsg_platform_service_tags verbatim into your apex:iac-planner delegation prompt.`,
+    );
+  }
+  if (step.id === "5") {
+    lines.push(
+      `- Forward all canary_parameter_bindings, resource_group pre-provision validate_gate rules, and nsg_platform_service_tags verbatim into your apex:codegen delegation prompt.`,
+    );
+  }
   if (reconciliation && !reconciliation.receipt.complete) {
     lines.push("", "## Post-Interruption Reconciliation Context", reconciliation.resumeGuidance);
   }
@@ -750,9 +786,9 @@ export function restoreStepBaseline({ baselinesDir, stepId, workspace, xdgStateH
   return { restored: true, baselinePath: snapDir };
 }
 
-export function invalidateStepAndDownstream({ workspace, projectName, track, fromStep }) {
+export function invalidateStepAndDownstream({ workspace, projectName, track, fromStep, steps = CANARY_STEPS }) {
   const canonical = normalizeStepId(fromStep);
-  const fromIdx = CANARY_STEPS.findIndex((s) => s.id === canonical);
+  const fromIdx = steps.findIndex((s) => s.id === canonical);
   if (fromIdx < 0) return;
 
   const projectDir = path.join(workspace, "agent-output", projectName);
@@ -760,19 +796,19 @@ export function invalidateStepAndDownstream({ workspace, projectName, track, fro
   const sessionState = readJsonIfExists(statePath);
   if (sessionState && typeof sessionState === "object") {
     if (sessionState.steps && typeof sessionState.steps === "object") {
-      for (let i = fromIdx; i < CANARY_STEPS.length; i++) {
-        delete sessionState.steps[CANARY_STEPS[i].id];
+      for (let i = fromIdx; i < steps.length; i++) {
+        delete sessionState.steps[steps[i].id];
       }
     }
-    const prevStepId = fromIdx > 0 ? CANARY_STEPS[fromIdx - 1].id : null;
-    const stepIdToInt = { "1": 1, "2": 2, "3_5": 3, "4": 4, "5": 5 };
+    const prevStepId = fromIdx > 0 ? steps[fromIdx - 1].id : null;
+    const stepIdToInt = { "1": 1, "2": 2, "3": 3, "3_5": 3, "4": 4, "5": 5 };
     sessionState.current_step = prevStepId ? (stepIdToInt[prevStepId] ?? 0) : 0;
     delete sessionState.completed_at;
     fs.writeFileSync(statePath, `${JSON.stringify(sessionState, null, 2)}\n`, "utf8");
   }
 
-  for (let i = fromIdx; i < CANARY_STEPS.length; i++) {
-    const stepId = CANARY_STEPS[i].id;
+  for (let i = fromIdx; i < steps.length; i++) {
+    const stepId = steps[i].id;
     for (const spec of requiredArtifactsForStep(stepId, { projectName, track })) {
       if (spec.costComplete) {
         for (const dir of [path.join(projectDir, "contracts"), projectDir]) {
@@ -895,7 +931,7 @@ export async function runAgentDrivenStepPipeline({
     if (baselinesDir) {
       restoreStepBaseline({ baselinesDir, stepId: canonicalFromStep, workspace, xdgStateHome });
     }
-    invalidateStepAndDownstream({ workspace, projectName, track, fromStep: canonicalFromStep });
+    invalidateStepAndDownstream({ workspace, projectName, track, fromStep: canonicalFromStep, steps });
   }
 
   const pipelineStart = Date.now();
@@ -1265,6 +1301,8 @@ export function installAndVerifyPlugin({
   cwd,
   env,
   expectedDigest = null,
+  coreOnly = false,
+  skipUpstreamPrerequisites = false,
 }) {
   const realPluginDir = fs.realpathSync(path.resolve(pluginDir));
   const { sha256: marketplaceDigest } = verifyPluginDirectoryDigest(realPluginDir, expectedDigest);
@@ -1284,7 +1322,7 @@ export function installAndVerifyPlugin({
       encoding: "utf8",
       shell: false,
       windowsHide: true,
-      timeout: 120_000,
+      timeout: 180_000,
     });
     if (res.error || res.status !== 0) {
       throw new Error(
@@ -1292,6 +1330,22 @@ export function installAndVerifyPlugin({
       );
     }
   };
+
+  const prerequisiteVersions = {};
+  if (!skipUpstreamPrerequisites) {
+    for (const prereqSpec of ["microsoft-docs@awesome-copilot", "azure@awesome-copilot"]) {
+      runCopilot(["plugin", "install", prereqSpec]);
+      const pName = prereqSpec.split("@")[0];
+      const pRoot = path.join(isolatedHome, "installed-plugins", "awesome-copilot", pName);
+      for (const rel of ["plugin.json", ".github/plugin/plugin.json", ".plugin/plugin.json"]) {
+        const mf = path.join(pRoot, rel);
+        if (fs.existsSync(mf)) {
+          prerequisiteVersions[prereqSpec] = readJsonIfExists(mf)?.version ?? "installed";
+          break;
+        }
+      }
+    }
+  }
 
   // Re-adding an existing marketplace in a resumed isolatedHome is fine if already present
   const addRes = spawnSync("copilot", ["plugin", "marketplace", "add", realPluginDir], {
@@ -1307,7 +1361,28 @@ export function installAndVerifyPlugin({
       `copilot plugin marketplace add failed (exit ${addRes.status}):\n${addRes.stdout ?? ""}\n${addRes.stderr ?? ""}`,
     );
   }
-  runCopilot(["plugin", "install", "apex@apex-plugins"]);
+
+  const ownedPluginNames = coreOnly
+    ? ["apex"]
+    : ["apex", "apex-diagrams", "apex-rfi-rfp", "apex-ops"];
+  const companionDigests = {};
+  for (const pName of ownedPluginNames) {
+    runCopilot(["plugin", "install", `${pName}@apex-plugins`]);
+    const expDigest = hashTree(path.join(realPluginDir, "plugins", pName)).sha256;
+    const candDirs = [
+      path.join(isolatedHome, "installed-plugins", "apex-plugins", pName),
+      path.join(realPluginDir, "plugins", pName),
+    ];
+    const matDir = candDirs.find((p) => fs.existsSync(path.join(p, "plugin.json")));
+    if (!matDir) {
+      throw new Error(`Installed plugin directory not found for ${pName} in ${JSON.stringify(candDirs)}`);
+    }
+    const actDigest = hashTree(matDir).sha256;
+    if (actDigest !== expDigest) {
+      throw new Error(`Installed ${pName} digest mismatch: installed=${actDigest}, candidate=${expDigest}`);
+    }
+    companionDigests[pName] = actDigest;
+  }
 
   const installedCandidates = [
     path.join(isolatedHome, "installed-plugins", "apex-plugins", "apex"),
@@ -1317,16 +1392,13 @@ export function installAndVerifyPlugin({
   if (!installedDir) {
     throw new Error(`Installed plugin directory not found in ${JSON.stringify(installedCandidates)}`);
   }
-  const actualSubtreeDigest = hashTree(installedDir).sha256;
-  if (actualSubtreeDigest !== expectedSubtreeDigest) {
-    throw new Error(
-      `Installed plugin digest mismatch: installed=${actualSubtreeDigest}, candidate=${expectedSubtreeDigest}`,
-    );
-  }
 
   return {
     installedDir,
     marketplaceDigest,
-    pluginSubtreeDigest: actualSubtreeDigest,
+    pluginSubtreeDigest: expectedSubtreeDigest,
+    companionDigests,
+    prerequisiteVersions,
+    coreOnly,
   };
 }

@@ -71,20 +71,13 @@ always overrides repository defaults.
 - **Lifecycle is verified live**: selectable engine and runtime versions require
   current support-policy evidence.
 
-## Azure MCP tool names
+## Azure & Microsoft Learn MCP tool names
 
-Skills and agents write Azure MCP tools as `apex-azure-mcp-<tool>` (for example `apex-azure-mcp-documentation`). Match on `<tool>` and call whichever tool name the active client lists.
+APEX relies on the mandatory official **`microsoft-docs`** (`microsoft-learn/*`) and **`azure`** (`azure/*`) plugins rather than starting its own Azure MCP server. Match on the capability name in the active host (`tool_search_tool`):
 
-Always pass the explicit `command` and `learn: false` when calling known Azure MCP router tools — calling an `apex-azure-mcp`
-router tool with `learn: true` (or without `command`) causes `@azure/mcp` to emit a reverse MCP `sampling/createMessage`
-request that fails in the Copilot runtime (`Sampling for azure-mcp did not complete`):
-
-- `apex-azure-mcp-documentation`: `command: "microsoft_docs_search"` (`parameters: { "query": "<terms>" }`),
-  `command: "microsoft_docs_fetch"` (`parameters: { "url": "<https-url>" }`), or
-  `command: "microsoft_code_sample_search"` (`parameters: { "query": "<terms>", "language": "<lang>" }`), with `learn: false`.
-- `apex-azure-mcp-wellarchitectedframework`: `command: "wellarchitectedframework_serviceguide_get"` (`parameters: {}` or
-  `parameters: { "service": "<name>" }`), with `learn: false`.
-- `apex-azure-mcp-pricing`: `command: "pricing_get"`, with `learn: false` (`apex:cost-estimate-subagent` only).
+- **Microsoft Learn documentation** (`microsoft-learn` MCP server or `azure` `documentation` router): `microsoft_docs_search` (`query`), `microsoft_docs_fetch` (`url`), and `microsoft_code_sample_search` (`query`, `language`). When calling `@azure/mcp` router-wrapped tools (`azure-documentation`, `azure-wellarchitectedframework`, `azure-pricing`), always pass the explicit `command` and `learn: false` — calling an `@azure/mcp` router tool with `learn: true` (or without `command`) triggers a failing reverse MCP `sampling/createMessage` call in Copilot.
+- **Well-Architected service guides** (`azure` MCP `wellarchitectedframework`): `wellarchitectedframework_serviceguide_get` (with `learn: false` when router-wrapped).
+- **Retail pricing fallback / rate quotes** (`azure` MCP `pricing`): `pricing_get` (`apex:cost-estimate-subagent` only; default `monthly-estimate` and `candidate_sets` use `apex-mcp` `apex_cost` `fetch_catalog` + `build_and_publish`).
 
 ## Validation
 

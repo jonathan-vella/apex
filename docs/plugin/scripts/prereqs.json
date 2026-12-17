@@ -6,6 +6,17 @@
   "bicep": "0.21.0",
   "terraform": "1.11.0",
   "lefthook": "2.2.4",
+  "requiredMarketplace": "github/awesome-copilot",
+  "requiredPlugins": [
+    "microsoft-docs@awesome-copilot",
+    "azure@awesome-copilot"
+  ],
   "marketplace": "jonathan-vella/apex-plugins",
-  "plugin": "apex@apex-plugins"
+  "plugin": "apex@apex-plugins",
+  "plugins": [
+    "apex@apex-plugins",
+    "apex-diagrams@apex-plugins",
+    "apex-rfi-rfp@apex-plugins",
+    "apex-ops@apex-plugins"
+  ]
 }

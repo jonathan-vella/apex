@@ -23,12 +23,12 @@ Before `apex_session(workspace="<abs-workspace>", action="complete_step", args=[
 | `04-policy-property-map.json`     | Phase 4       | Re-run L1m emission                                                      |
 | `04-governance-constraints.json`  | Step 3.5      | Traverse `▶ Refresh Governance` handoff to `Governance`              |
 | `04-governance-constraints.md`    | Step 3.5      | Traverse `▶ Refresh Governance` handoff to `Governance`              |
-| `04-dependency-diagram.png`       | Phase 4       | `python3 agent-output/<project>/04-dependency-diagram.py` (renders PNG)  |
-| `04-runtime-diagram.png`          | Phase 4       | `python3 agent-output/<project>/04-runtime-diagram.py` (renders PNG)     |
+| `04-dependency-diagram.png` (or `.mmd` when `diagram_tool == "mermaid"`) | Phase 4 | `python3 agent-output/<project>/04-dependency-diagram.py` (when `apex-diagrams` is installed; otherwise emit `04-dependency-diagram.mmd` via `apex-mermaid`) |
+| `04-runtime-diagram.png` (or `.mmd` when `diagram_tool == "mermaid"`)    | Phase 4 | `python3 agent-output/<project>/04-runtime-diagram.py` (when `apex-diagrams` is installed; otherwise emit `04-runtime-diagram.mmd` via `apex-mermaid`)    |
 
 ## Diagram-rendering rule
 
-If a `.py` diagram source exists but its `.png` sibling does not, render it **before** completing the step. Do not defer to Step 5 — the plan references the PNG and `validate-artifacts.mjs` will hard-fail on the dangling reference.
+When `companions.apexDiagrams.installed` is `true` (`diagram_tool == "python"`), if a `.py` diagram source exists without its `.png` sibling, render it **before** completing the step. When `companions.apexDiagrams.installed` is `false` (`diagram_tool == "mermaid"`), verify non-empty `04-dependency-diagram.mmd` and `04-runtime-diagram.mmd` (and inline fenced Mermaid in `04-implementation-plan.md`).
 
 ```bash
 for py in agent-output/<project>/04-*-diagram.py agent-output/<project>/assets/04-*-diagram.py; do
@@ -48,8 +48,10 @@ done
 for c in 04-iac-contract.json 04-policy-property-map.json 04-governance-constraints.json; do
   [ -f "agent-output/$project/contracts/$c" ] || [ -f "agent-output/$project/$c" ] || { echo "MISSING: $c"; missing=1; }
 done
-for d in 04-dependency-diagram.png 04-runtime-diagram.png; do
-  [ -f "agent-output/$project/assets/$d" ] || [ -f "agent-output/$project/$d" ] || { echo "MISSING: $d"; missing=1; }
+for stem in 04-dependency-diagram 04-runtime-diagram; do
+  [ -f "agent-output/$project/assets/$stem.png" ] || [ -f "agent-output/$project/$stem.png" ] || \
+  [ -f "agent-output/$project/assets/$stem.mmd" ] || [ -f "agent-output/$project/$stem.mmd" ] || \
+  { echo "MISSING: $stem (.png or .mmd)"; missing=1; }
 done
 [ $missing -eq 0 ] && echo "all required Step 4 artifacts present"
 ```

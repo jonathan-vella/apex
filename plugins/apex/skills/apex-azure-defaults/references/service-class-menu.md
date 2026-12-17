@@ -85,7 +85,7 @@ descriptions:
 
 Recommend the option that matches the inferred workload pattern. Avoid
 recommending AKS for a small MVP team unless the user explicitly asks for
-Kubernetes. When AKS is chosen, `apex-azure-kubernetes` covers the Day-0
+Kubernetes. When AKS is chosen, the official `azure-kubernetes` skill covers Day-0
 cluster decisions.
 
 ## 3d. Relational data store

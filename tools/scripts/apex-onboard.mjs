@@ -16,6 +16,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1285,12 +1286,7 @@ function parseCliArgs(argv) {
   return opts;
 }
 
-if (
-  !globalThis.__APEX_MCP_BUNDLED__ &&
-  process.argv[1] &&
-  path.basename(process.argv[1]) === "apex-onboard.mjs" &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isDirectCliInvocation("apex-onboard.mjs", import.meta.url)) {
   const opts = parseCliArgs(process.argv.slice(2));
   if (opts.help) {
     console.log(`Usage: node apex-onboard.mjs [options]

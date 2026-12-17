@@ -469,7 +469,7 @@ export async function fetchRetailCatalogQuery({
           failure_stage: "fetch",
         });
         const wrapped = new Error(
-          `Retail Prices API fetch failed (${fetchErr.message}). If outbound HTTPS to prices.azure.com is blocked by corporate proxy/firewall, fall back to apex-azure-mcp/pricing.`,
+          `Retail Prices API fetch failed (${fetchErr.message}). If outbound HTTPS to prices.azure.com is blocked by corporate proxy/firewall, fall back to the azure MCP pricing tool (pricing_get).`,
         );
         wrapped.networkBlocked = isNetworkBlockedError(fetchErr);
         wrapped.cause = fetchErr;

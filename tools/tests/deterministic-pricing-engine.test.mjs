@@ -1466,3 +1466,110 @@ test("confirmed-zero egress skips Bandwidth ambiguity, StorageV2 resolves to Blo
   );
 });
 
+test("validateEstimate allows Step 3.5/4/7 non-billing manifest revisions while still rejecting billing-input drift", async (t) => {
+  const { dir, cacheDir, contractsDir, metaDir } = makeTempWorkspace(t);
+  const { validateEstimate } = await import("../scripts/cost-estimate.mjs");
+
+  const manifestRel = "agent-output/fulcrum/contracts/sku-manifest.json";
+  const manifestAbs = path.join(dir, manifestRel);
+  const baseManifest = {
+    schema_version: "sku-manifest-v1",
+    project: "fulcrum",
+    default_region: "swedencentral",
+    created_at: "2026-12-16T19:00:00Z",
+    updated_at: "2026-12-16T19:00:00Z",
+    current_revision: 2,
+    environments: ["dev"],
+    revisions: [
+      { rev: 1, created_at: "2026-12-16T19:00:00Z", agent: "Requirements", step: "1", summary: "Initial pins" },
+      { rev: 2, created_at: "2026-12-16T19:10:00Z", agent: "Architect", step: "2", summary: "Reviewed SKUs" },
+    ],
+    services: [
+      {
+        id: "app-plan",
+        service: "App Service Plan",
+        size: "P0v3",
+        source: "user-pin",
+        source_step: "1",
+        last_modified_rev: 2,
+        iac_logical_names: { bicep: "appPlan", terraform: "azurerm_service_plan.app" },
+        capacity: { mode: "fixed", default: 1 },
+        zonal: false,
+        regions: ["swedencentral"],
+        sla_target: "99.95%",
+        commitment: { type: "on-demand" },
+      },
+    ],
+  };
+  fs.writeFileSync(manifestAbs, `${JSON.stringify(baseManifest, null, 2)}\n`, "utf8");
+
+  const reqPath = path.join(metaDir, "manifest-cost-req.json");
+  const outRel = "agent-output/fulcrum/contracts/02-cost-estimate.json";
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      manifest_path: manifestRel,
+      manifest_usage: {
+        "app-plan": [{ dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" }],
+      },
+      output_path: outRel,
+    }),
+    "utf8",
+  );
+
+  const cat = await fetchCatalogForRequest({
+    requestPath: reqPath,
+    cacheDir,
+    fetcher: makeMockFetcher(fulcrumCatalogItems()),
+    cwd: dir,
+  });
+  assert.equal(cat.ok, true, JSON.stringify(cat));
+  const selections = cat.needs_selection.map((ns) => ({
+    request_line_sha256: ns.request_line_sha256,
+    dimension: ns.dimension,
+    meter_id: "m-asp-linux",
+  }));
+  const pub = buildAndPublishEstimate({ requestPath: reqPath, selections, cwd: dir });
+  assert.equal(pub.estimate.status, "COMPLETE");
+
+  // 1. Append Step 3.5 / Step 4 revision, allowlist snapshot, iac_logical_names, and notes -> MUST PASS
+  const step4Manifest = structuredClone(JSON.parse(fs.readFileSync(manifestAbs, "utf8")));
+  step4Manifest.updated_at = "2026-12-16T20:00:00Z";
+  step4Manifest.current_revision = 3;
+  step4Manifest.revisions.push({
+    rev: 3,
+    created_at: "2026-12-16T20:00:00Z",
+    agent: "IaC Planner",
+    step: "4",
+    summary: "Locked Terraform module addresses",
+  });
+  step4Manifest.sku_allowlist_snapshot = {
+    discovered_at: "2026-12-16T19:45:00Z",
+    source: "04-governance-constraints.json",
+    allowed_skus: {},
+  };
+  step4Manifest.services[0].iac_logical_names.terraform = "azurerm_service_plan.main";
+  step4Manifest.services[0].last_modified_rev = 3;
+  step4Manifest.services[0].notes = "Step 4 logical name bound";
+  fs.writeFileSync(manifestAbs, `${JSON.stringify(step4Manifest, null, 2)}\n`, "utf8");
+
+  const estDoc = JSON.parse(fs.readFileSync(path.join(contractsDir, "02-cost-estimate.json"), "utf8"));
+  const okVal = validateEstimate(estDoc, { cwd: dir, requestPath: reqPath });
+  assert.equal(okVal.ok, true, `Expected Step 4 manifest revision append to pass: ${JSON.stringify(okVal.errors)}`);
+
+  // 2. Mutating an actual billing input (size P0v3 -> P1v3) -> MUST FAIL CLOSED
+  const driftedManifest = structuredClone(step4Manifest);
+  driftedManifest.services[0].size = "P1v3";
+  fs.writeFileSync(manifestAbs, `${JSON.stringify(driftedManifest, null, 2)}\n`, "utf8");
+  const badVal = validateEstimate(estDoc, { cwd: dir, requestPath: reqPath });
+  assert.equal(badVal.ok, false);
+  assert.ok(
+    badVal.errors.some((e) => /Original manifest billing inputs changed after preflight/i.test(e)),
+    JSON.stringify(badVal.errors),
+  );
+});
+
+

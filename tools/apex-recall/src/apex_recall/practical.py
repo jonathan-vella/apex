@@ -869,7 +869,15 @@ def _has_completed_cycle_attempt(history: list[dict], cycle_id: str, request_id:
             and item.get("cycle_id") == cycle_id
             and item.get("kind") in ("invocation", "empty-output-retry", "publication-retry")
             and item.get("outcome") == "completed"
-            and item.get("review_output") == "nonempty"
+            and (
+                item.get("review_output") == "nonempty"
+                or (
+                    "review_output" not in item
+                    and bool(item.get("output_path"))
+                    and request_id is not None
+                    and item.get("id") == request_id
+                )
+            )
             and (request_id is None or item.get("id") == request_id)
         ):
             return True

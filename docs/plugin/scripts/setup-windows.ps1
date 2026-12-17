@@ -25,7 +25,9 @@ param(
   [switch]$WithAzureTools,
   [switch]$VerifyOnly,
   [switch]$Update,
-  [switch]$Uninstall
+  [switch]$Uninstall,
+  [switch]$IncludePrerequisites,
+  [string]$LocalMarketplacePath = ""
 )
 
 Set-StrictMode -Version Latest
@@ -39,8 +41,11 @@ $MinAzureCli   = "2.55.0"
 $MinBicep      = "0.21.0"
 $MinTerraform  = "1.11.0"
 $MinLefthook   = "2.2.4"
+$RequiredMarketplace = "github/awesome-copilot"
+$RequiredPlugins = @("microsoft-docs@awesome-copilot", "azure@awesome-copilot")
 $Marketplace   = "jonathan-vella/apex-plugins"
 $Plugin        = "apex@apex-plugins"
+$Plugins       = @("apex@apex-plugins", "apex-diagrams@apex-plugins", "apex-rfi-rfp@apex-plugins", "apex-ops@apex-plugins")
 
 # Override from local prereqs.json when run from a checkout
 $PrereqsPath = if ($PSScriptRoot) { Join-Path $PSScriptRoot "prereqs.json" } else { "" }
@@ -53,8 +58,14 @@ if ($PrereqsPath -and (Test-Path $PrereqsPath)) {
   if ($cfg.bicep)       { $MinBicep      = $cfg.bicep }
   if ($cfg.terraform)   { $MinTerraform  = $cfg.terraform }
   if ($cfg.lefthook)    { $MinLefthook   = $cfg.lefthook }
+  if ($cfg.PSObject.Properties["requiredMarketplace"] -and $cfg.requiredMarketplace) { $RequiredMarketplace = $cfg.requiredMarketplace }
+  if ($cfg.PSObject.Properties["requiredPlugins"] -and $cfg.requiredPlugins) { $RequiredPlugins = @($cfg.requiredPlugins) }
   if ($cfg.marketplace) { $Marketplace   = $cfg.marketplace }
   if ($cfg.plugin)      { $Plugin        = $cfg.plugin }
+  if ($cfg.PSObject.Properties["plugins"] -and $cfg.plugins) { $Plugins = @($cfg.plugins) }
+}
+if ($LocalMarketplacePath) {
+  $Marketplace = (Resolve-Path $LocalMarketplacePath).Path
 }
 
 function Parse-Semver([string]$Text) {
@@ -128,18 +139,37 @@ function Ensure-Tool([string]$Label, [string]$Cmd, [string[]]$VersionArgs, [stri
   return $false
 }
 
+function Ensure-CopilotMarketplace([string]$Target) {
+  $out = (& copilot plugin marketplace add $Target 2>&1 | Out-String)
+  if ($LASTEXITCODE -eq 0 -or $out -match "already (registered|exists)") {
+    Write-Host "[OK]   Copilot plugin marketplace $Target ready" -ForegroundColor Green
+    return
+  }
+  throw "Failed to register Copilot plugin marketplace '$Target':`n$out"
+}
+
 if ($Uninstall) {
   Assert-NoRunningHosts
-  Write-Host "Uninstalling $Plugin..." -ForegroundColor Cyan
-  copilot plugin uninstall $Plugin
+  foreach ($p in $Plugins) {
+    Write-Host "Uninstalling $p..." -ForegroundColor Cyan
+    & copilot plugin uninstall $p
+  }
+  if ($IncludePrerequisites) {
+    foreach ($rp in $RequiredPlugins) {
+      Write-Host "Uninstalling prerequisite $rp..." -ForegroundColor Cyan
+      & copilot plugin uninstall $rp
+    }
+  }
   Write-Host "Done. Reopen VS Code and run 'Developer: Restart Local Agent Host' if needed." -ForegroundColor Green
   exit 0
 }
 
 if ($Update) {
   Assert-NoRunningHosts
-  Write-Host "Updating $Plugin..." -ForegroundColor Cyan
-  copilot plugin update $Plugin
+  foreach ($p in $Plugins) {
+    Write-Host "Updating $p..." -ForegroundColor Cyan
+    & copilot plugin update $p
+  }
   copilot plugin list
   Write-Host "Done. Reopen VS Code and run 'Developer: Restart Local Agent Host' if needed." -ForegroundColor Green
   exit 0
@@ -182,9 +212,17 @@ if ($VerifyOnly) {
   exit 1
 }
 
-Write-Host "`nInstalling $Plugin from $Marketplace..." -ForegroundColor Cyan
-copilot plugin marketplace add $Marketplace
-copilot plugin install $Plugin
+Write-Host "`nInstalling mandatory prerequisite plugins ($($RequiredPlugins -join ', '))..." -ForegroundColor Cyan
+Ensure-CopilotMarketplace $RequiredMarketplace
+foreach ($rp in $RequiredPlugins) {
+  copilot plugin install $rp
+}
+
+Write-Host "`nInstalling APEX plugins ($($Plugins -join ', ')) from $Marketplace..." -ForegroundColor Cyan
+Ensure-CopilotMarketplace $Marketplace
+foreach ($p in $Plugins) {
+  copilot plugin install $p
+}
 copilot plugin list
 
 Write-Host "`nAPEX is ready. Open VS Code, Copilot CLI, or Copilot App and run /apex-health or /apex-start." -ForegroundColor Green

@@ -31,6 +31,13 @@ import { extractH2Headings } from "./_lib/h2-parser.mjs";
 
 const REPO_ROOT = path.resolve(fileURLToPath(import.meta.url), "..", "..", "..");
 
+// Companion Markdown deliverables produced by workflow steps that intentionally have no fixed H2 template sequence.
+const UNTEMPLATED_MARKDOWN_ARTIFACTS = new Set([
+  "02-evidence-summary.md",
+  "03-des-sku-comparison.md",
+  "sku-manifest.md",
+]);
+
 function resolveArtifact(arg1, arg2, root = REPO_ROOT) {
   if (!arg1) throw new Error("missing argument");
 
@@ -55,7 +62,7 @@ export function checkH2Order({ project = null, artifact = null, filePath: explic
     : resolveArtifact(project, artifact, workspaceRoot);
 
   const expected = ARTIFACT_HEADINGS[filename];
-  if (!expected) {
+  if (!expected && !UNTEMPLATED_MARKDOWN_ARTIFACTS.has(filename)) {
     return {
       status: "ERROR",
       exitCode: 2,
@@ -72,6 +79,19 @@ export function checkH2Order({ project = null, artifact = null, filePath: explic
   const text = fs.readFileSync(filePath, "utf8");
   const got = extractH2Headings(text).map((h) => `## ${h}`);
   const relativeArtifact = path.relative(workspaceRoot, filePath).split(path.sep).join("/");
+
+  if (!expected && UNTEMPLATED_MARKDOWN_ARTIFACTS.has(filename)) {
+    if (!text.trim()) {
+      return { status: "ERROR", exitCode: 2, error: `artifact is empty at ${filePath}` };
+    }
+    return {
+      status: "OK",
+      exitCode: 0,
+      artifact: relativeArtifact,
+      requiredCount: 0,
+      totalCount: got.length,
+    };
+  }
 
   for (let i = 0; i < expected.length; i++) {
     if (got[i] !== expected[i]) {
@@ -129,6 +149,8 @@ function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (!globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "check-h2-order.mjs" && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
+
+if (isDirectCliInvocation("check-h2-order.mjs", import.meta.url)) {
   process.exit(main());
 }

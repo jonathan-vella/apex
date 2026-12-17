@@ -645,6 +645,8 @@ export function decodePricingResponse(bytes) {
       throw new Error("Incomplete pricing response");
     if (Array.isArray(value.Items)) return value.Items;
     if (Array.isArray(value.prices)) return value.prices;
+    if (Array.isArray(value.results)) return value.results;
+    if (Array.isArray(value.data)) return value.data;
     if (value.results) {
       value = value.results;
       continue;
@@ -681,7 +683,7 @@ export function capturedPricingEnvelope(bytes) {
       value = value.result;
       continue;
     }
-    if (value.status !== undefined || value.results || Array.isArray(value.Items) || Array.isArray(value.prices))
+    if (value.status !== undefined || value.results || Array.isArray(value.Items) || Array.isArray(value.prices) || Array.isArray(value.data))
       return value;
     throw new Error("Unsupported native pricing failure envelope");
   }
@@ -845,7 +847,12 @@ function matchesPricingQuery(content, toolArgs, query, { requireArgs = false } =
 
   try {
     const parsed = JSON.parse(content);
-    const rows = parsed?.results?.prices ?? parsed?.prices ?? parsed?.Items;
+    const rows =
+      parsed?.results?.prices ??
+      (Array.isArray(parsed?.results) ? parsed.results : undefined) ??
+      parsed?.prices ??
+      parsed?.data ??
+      parsed?.Items;
     if (Array.isArray(rows) && rows.length > 0) {
       const rowMatches = (row) => {
         if (query.serviceName && row.serviceName && row.serviceName !== query.serviceName) return false;

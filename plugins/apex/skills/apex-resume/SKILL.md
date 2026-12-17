@@ -16,7 +16,8 @@ Direct Requirements, Architect, Design, and Governance ask missing material ques
 
 ## Procedure
 
-1. **Resolve project & handoff state**:
+1. **Verify mandatory prerequisites & resolve project handoff state**:
+   - Call `apex_health(workspace=<absWorkspace>)` and verify active host capability for mandatory `microsoft-docs` (`microsoft-learn/*`) and `azure` (`azure/*`), stopping with their exact `copilot plugin install` commands if unavailable.
    - Run `apex_session(action="handoff", args=[<project>?, "--json"], workspace=<absWorkspace>)` first to auto-resolve the unambiguous active project, `active_step`, `next_owner`, `checkpoint`, `frozen_artifacts`, and `settled_material_input_ids` without requiring a multi-line user prompt.
    - Supplied explicit values need no repeated confirmation; if `AMBIGUOUS_PROJECT` or operation ambiguity occurs, ask via native `ask_user`. Never guess or initialize a new project on an empty recall result.
    - Recover full state via `apex_session(action="show", args=[<project>, "--json"], workspace=<absWorkspace>)` alongside existing handoff/artifacts and verified review/approval evidence. Never read/write `_meta/00-session-state.json` directly or infer completion from numbered files.

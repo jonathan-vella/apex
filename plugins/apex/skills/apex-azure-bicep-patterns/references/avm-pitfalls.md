@@ -726,7 +726,7 @@ then `az automation job-schedule create`). Record both as post-deploy tasks.
 
 | Topic                | How to Find                                                                                          |
 | -------------------- | ---------------------------------------------------------------------------------------------------- |
-| AVM module catalog   | `mcp_azure-mcp_documentation` — `command: "microsoft_docs_search"`, `query: "Azure Verified Modules registry Bicep"`    |
-| Resource type schema | `mcp_azure-mcp_documentation` — `command: "microsoft_docs_search"`, `query: "{resource-type} Bicep template reference"` |
-| Networking patterns  | `mcp_azure-mcp_documentation` — `command: "microsoft_docs_search"`, `query: "Azure hub-spoke network topology Bicep"`   |
-| Security baseline    | `mcp_azure-mcp_documentation` — `command: "microsoft_docs_search"`, `query: "{service} security baseline"`              |
+| AVM module catalog   | `microsoft_docs_search` (`microsoft-learn`) — `query: "Azure Verified Modules registry Bicep"`    |
+| Resource type schema | `microsoft_docs_search` (`microsoft-learn`) — `query: "{resource-type} Bicep template reference"` |
+| Networking patterns  | `microsoft_docs_search` (`microsoft-learn`) — `query: "Azure hub-spoke network topology Bicep"`   |
+| Security baseline    | `microsoft_docs_search` (`microsoft-learn`) — `query: "{service} security baseline"`              |

@@ -16,7 +16,8 @@ Direct Requirements, Architect, Design, and Governance ask missing material ques
 
 ## Procedure
 
-1. **Check existing session & project disambiguation**:
+1. **Verify mandatory prerequisites & check existing session**:
+   - Call `apex_health(workspace=<absWorkspace>)` and verify active host capability for mandatory `microsoft-docs` (`microsoft-learn/*` `microsoft_docs_search`) and `azure` (`azure/*`). If an active prerequisite capability is missing, stop and report `copilot plugin install microsoft-docs@awesome-copilot` and `copilot plugin install azure@awesome-copilot`.
    - Inspect `apex_session(action="handoff", args=[<project>?, "--json"], workspace=<absWorkspace>)` and, when a project slug is supplied or discovered, `apex_session(action="show", args=[<project>, "--json"], workspace=<absWorkspace>)`.
    - Never read/write `_meta/00-session-state.json` directly or infer completion from numbered files.
    - If the requested project already exists with pending or active work, **resume** it via `/apex-resume` semantics rather than reinitializing or overwriting prior state. If the project name or intent is ambiguous, ask via native `ask_user`.

@@ -115,7 +115,9 @@ function main(argv = process.argv.slice(2)) {
 // Export internals for fixture-based unit tests.
 export { loadValidator, validateFile };
 
-const invokedAsScript = !globalThis.__APEX_MCP_BUNDLED__ && process.argv[1] && path.basename(process.argv[1]) === "validate-challenge-findings-decisions.mjs" && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
+
+const invokedAsScript = isDirectCliInvocation("validate-challenge-findings-decisions.mjs", import.meta.url);
 if (invokedAsScript) {
   process.exit(main());
 }

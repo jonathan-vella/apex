@@ -113,6 +113,7 @@ as recommendations, not gates.
 
 - Storage shared-key access disabled; SQL Entra-only authentication; Cosmos DB local auth disabled.
 - Container Registry admin user disabled; App Service HTTP/2; FTPS not `AllAllowed`; no remote debugging.
+- **Azure NSG platform service-tag trap (`SecurityRuleInvalidAccessType`):** Azure ARM rejects custom NSG `Allow` rules targeting `AzurePlatformDNS`, `AzurePlatformIMDS`, or `AzurePlatformLKM` with HTTP 400 (`Allowed values: Deny`). When an NSG includes a custom `Deny` catch-all outbound rule and needs explicit Azure WireServer DNS egress, target literal `'168.63.129.16'` (TCP/UDP 53) rather than `'AzurePlatformDNS'`, or rely on Azure's default platform rule when no custom `Deny` catch-all overrides it.
 - Redis non-TLS port blocked and MySQL/PostgreSQL SSL enforcement required.
 - TLS 1.2 minimum on every service, not only the types ALZ lists.
 - Diagnostic settings wired in IaC on every supported resource; ALZ remediates them only after deployment.
