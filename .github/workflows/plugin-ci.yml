@@ -32,8 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Gate macos-latest to non-release push/main & manual dispatch to avoid GitHub arm64 runner-acquisition timeouts on PRs and release publishes
-        os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.is_release) && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        # Gate macos-latest to manual workflow_dispatch (!inputs.is_release) to avoid GitHub arm64 runner-acquisition queue stalls
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' && !inputs.is_release) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - uses: actions/checkout@v7
@@ -211,7 +211,7 @@ jobs:
 
   verify-recall-macos:
     name: Verify Recall (macos-latest)
-    if: "${{ !inputs.is_release && github.event_name != 'pull_request' && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v')) }}"
+    if: "${{ github.event_name == 'workflow_dispatch' && !inputs.is_release }}"
     runs-on: macos-latest
 
     steps:
