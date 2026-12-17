@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-17
+
+### Added
+
+- Extracted 3 companion Agent Plugins 1.0.0 packages (`apex-diagrams`, `apex-rfi-rfp`, and `apex-ops`) in `.github/plugin/marketplace.json` alongside core `apex`, with `apex_health` prerequisite/companion discovery (`prerequisites.{microsoftDocs,azure}` and `companions.{apexDiagrams,apexRfiRfp,apexOps}`) and automatic `diagram_tool: "mermaid"` fallback when `apex-diagrams` is absent (#889).
+- Added multi-entry ESM code splitting (`splitting: true`, unminified) in `build-plugins.mjs` with `isDirectCliInvocation` across all 27 built CLI scripts and transitive `register-tool-closure.json` SHA-256 tamper verification (#889).
+- Added end-to-end RFI/RFP pursuit canary (`e2e-rfi-canary.mjs`), isolated CLI sandbox launcher (`launch-isolated-copilot.mjs`), and `--core-only` WAF canary verification (#889).
+
+### Changed
+
+- Refactored `jonathan-vella/apex-plugins` from a single 41-skill monolith into **4 focused packages (`18` original skills total)** paired with **2 mandatory official upstream prerequisites** (`microsoft-docs@awesome-copilot` and `azure@awesome-copilot`), retiring all 23 upstream-copied skills after relocating native `assessment-cost-contract.md`, `sku-availability.md`, and `infraops-preflight.md` references (#889).
+- Removed `apex-azure-mcp` (`launch-azure-mcp.ts`) from `plugins/apex/mcp.json` so core `apex` starts strictly its SHA-frozen offline `apex-mcp` stdio server (#889).
+- Updated `setup-windows.ps1`, `setup-macos.sh`, and `setup-linux.sh` to install mandatory `awesome-copilot` prerequisites plus all 4 `apex-plugins` packages, treat default/already-available marketplaces as idempotent, and migrate pre-split `v1.7.0` installs on `--update` / `-Update` (**Migration note:** download and run the updated `v1.8.0+` setup script rather than re-running a previously downloaded `v1.7.0` copy, or run `copilot plugin install microsoft-docs@awesome-copilot` and `copilot plugin install azure@awesome-copilot` alongside the companion plugins) (#889).
+- Gated `macos-latest` CI jobs in `plugin-ci.yml` to manual `workflow_dispatch` runs so PR, `main` push, and `publish-plugin.yml` release workflows never stall on GitHub `arm64` runner queues (#888).
+
+### Fixed
+
+- Fixed `retail-catalog.mjs`, `pricing-evidence.mjs`, `deterministic-pricer.mjs`, and `cost-estimate.mjs` to retry transient fetch timeouts without `"Query already issued"`, treat Log Analytics `retention_days <= 31` as included retention, guard multi-instance `hours`+`aggregate` mixes at preflight, preserve `subscription: null`, derive `Medium` vs `High` confidence, and tolerate non-billing `sku-manifest.json` revisions across Steps 3.5/4/7 (#889).
+- Fixed `practical.py` to keep Step 4 and Step 5 consumed-decision assessment projections in `apex-private-policy://` private storage when `azure_read_scope` is active (#889).
+- Fixed `record-review.mjs` private-input path recovery, `review_audit.py` default `review_output="nonempty"` with `--review-result`, `check-h2-order.mjs` Step 2 companion Markdown handling, `validate-iac-handoff.mjs` `not-applicable` governance rows, and Windows `\\?\` / cross-drive path normalization in `assessment-action-register.mjs` (#889).
+
+### Security
+
+- Hardened `pretool-guard.mjs` and `validate-iac-security-baseline.mjs` to enforce APEX `azd` co-location (`infra/{bicep|terraform}/{project}/azure.yaml` with `infra.path: .`) and workflow precedence over upstream `azure-prepare`/`azure-validate`/`azure-deploy`/`azure-enterprise-infra-planner`/`azure-app-onboard`, unwrap `KEY=VAL`/`env`/`timeout` and `bash -c`/`pwsh -Command` prefixes, block `apply_patch` `*** Move to:` writes to repo-root `azure.yaml`/`.azure/plan.md`, validate every populated ARM ID on Terraform multi-ID associations, and block NSG `Allow` rules targeting `AzurePlatformDNS`/`AzurePlatformIMDS`/`AzurePlatformLKM` including `var`/`param`/`locals` indirection (#889).
+
 ## [1.7.0] - 2026-12-15
 
 ### Added

@@ -102,19 +102,27 @@ On Linux, runtime versions that are newer than the distribution repositories pro
 
 | Option (macOS / Linux) | Option (Windows) | Behavior |
 |---|---|---|
-| *(default)* | *(default)* | Checks/installs core prerequisites (Node 26 LTS, Python 3.15 + FTS5, Copilot CLI) and installs `apex@apex-plugins` |
+| *(default)* | *(default)* | Checks/installs core prerequisites (Node 26 LTS, Python 3.15 + FTS5, Copilot CLI), installs mandatory `microsoft-docs@awesome-copilot` + `azure@awesome-copilot`, and installs all 4 `apex-plugins` packages (`apex`, `apex-diagrams`, `apex-rfi-rfp`, `apex-ops`) |
 | `--with-azure-tools` | `-WithAzureTools` | Also installs Azure CLI, Bicep, Terraform, and Azure Developer CLI (`azd`) |
 | `--verify-only` | `-VerifyOnly` | Read-only check of installed versions and Python FTS5 (makes no changes; exits non-zero if anything is missing) |
-| `--update` | `-Update` | Runs `copilot plugin update apex@apex-plugins` (on Windows, guards against open VS Code / Copilot App file locks) |
-| `--uninstall` | `-Uninstall` | Runs `copilot plugin uninstall apex@apex-plugins` (on Windows, guards against open VS Code / Copilot App file locks) |
+| `--update` | `-Update` | Ensures mandatory `awesome-copilot` prerequisites and updates/installs all 4 `apex-plugins` packages (use the latest `v1.8.0+` setup script when migrating from `v1.7.0`; on Windows, guards against open VS Code / Copilot App file locks) |
+| `--uninstall` | `-Uninstall` | Uninstalls the 4 `apex-plugins` packages (pass `--include-prerequisites` / `-IncludePrerequisites` to also uninstall `microsoft-docs` and `azure`) |
 
 ### Single-Store Installation (Manual)
 
 Install **once** via Copilot CLI so all three hosts share `~/.copilot/installed-plugins/`:
 
 ```bash
+# 1. Mandatory official prerequisites
+copilot plugin install microsoft-docs@awesome-copilot
+copilot plugin install azure@awesome-copilot
+
+# 2. Core APEX + optional companion plugins
 copilot plugin marketplace add jonathan-vella/apex-plugins
 copilot plugin install apex@apex-plugins
+copilot plugin install apex-diagrams@apex-plugins
+copilot plugin install apex-rfi-rfp@apex-plugins
+copilot plugin install apex-ops@apex-plugins
 copilot plugin list
 ```
 
@@ -349,7 +357,7 @@ Azure read scope:
 
 ### Immutable Version Pinning
 
-For regulated or team repositories, pin the marketplace to an immutable peeled commit SHA (resolve via `git ls-remote https://github.com/jonathan-vella/apex-plugins 'refs/tags/v1.7.0^{}'`) or release tag in `.github/copilot/settings.json`:
+For regulated or team repositories, pin the marketplace to an immutable peeled commit SHA (resolve via `git ls-remote https://github.com/jonathan-vella/apex-plugins 'refs/tags/v1.8.0^{}'`) or release tag in `.github/copilot/settings.json`:
 
 ```json
 {
@@ -361,7 +369,12 @@ For regulated or team repositories, pin the marketplace to an immutable peeled c
     }
   },
   "enabledPlugins": {
-    "apex@apex-plugins": true
+    "microsoft-docs@awesome-copilot": true,
+    "azure@awesome-copilot": true,
+    "apex@apex-plugins": true,
+    "apex-diagrams@apex-plugins": true,
+    "apex-rfi-rfp@apex-plugins": true,
+    "apex-ops@apex-plugins": true
   }
 }
 ```
@@ -389,16 +402,28 @@ APEX never writes inside `${PLUGIN_ROOT}`. State is cleanly separated across thr
 
 ## 6. Troubleshooting & FAQ
 
-### Windows: Updating or Uninstalling the Plugin
+### Windows: Updating or Uninstalling the Plugins
 
-On Windows, VS Code's Local Agent Host can hold open file handles inside `~/.copilot/installed-plugins/`:
+On Windows, VS Code's Local Agent Host and Copilot App can hold open file handles inside `~/.copilot/installed-plugins/`:
 
 1. Close **all** VS Code and GitHub Copilot App windows.
-2. Run the update or uninstall in PowerShell:
+2. Run the latest `v1.8.0+` setup script in PowerShell (which also migrates pre-split `v1.7.0` installs by installing mandatory `microsoft-docs@awesome-copilot` + `azure@awesome-copilot` and all 4 `apex-plugins` packages):
    ```powershell
+   $s = Join-Path $env:TEMP "apex-setup.ps1"
+   Invoke-RestMethod -Uri "https://raw.githubusercontent.com/jonathan-vella/apex-plugins/main/scripts/setup-windows.ps1" -OutFile $s
+   & $s -Update
+   # Or to uninstall all 4 APEX plugins (add -IncludePrerequisites to also remove microsoft-docs & azure):
+   & $s -Uninstall
+   Remove-Item $s -Force
+   ```
+   Or manually via Copilot CLI:
+   ```powershell
+   copilot plugin install microsoft-docs@awesome-copilot
+   copilot plugin install azure@awesome-copilot
    copilot plugin update apex@apex-plugins
-   # Or to uninstall:
-   copilot plugin uninstall apex@apex-plugins
+   copilot plugin install apex-diagrams@apex-plugins
+   copilot plugin install apex-rfi-rfp@apex-plugins
+   copilot plugin install apex-ops@apex-plugins
    ```
 3. Reopen VS Code. If updated agents or MCP tools do not appear right away, open the Command Palette and run **Developer: Restart Local Agent Host**.
 
