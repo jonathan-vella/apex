@@ -390,8 +390,16 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
     });
     assert.equal(allowed, null);
 
-    // Precedence fence: blocks upstream azure-prepare/azure-validate/azure-deploy, repo-root azure.yaml/.azure, and repo-root azd
-    for (const upstreamSkill of ["azure-prepare", "azure-validate", "azure-deploy"]) {
+    // Precedence fence: blocks upstream azure-prepare/azure-validate/azure-deploy/azure-enterprise-infra-planner/azure-app-onboard,
+    // repo-root azure.yaml/.azure across create/apply_patch/multi_replace/shell redirects, and non-co-located azd
+    for (const upstreamSkill of [
+      "azure-prepare",
+      "azure-validate",
+      "azure-deploy",
+      "azure-enterprise-infra-planner",
+      "azure-app-onboard",
+      "discover-azure-skills",
+    ]) {
       const deniedSkill = evaluatePreToolGuard({
         cwd: ws,
         toolName: "skill",
@@ -406,6 +414,38 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
     );
     assert.equal(
       evaluatePreToolGuard({ cwd: ws, toolName: "create", toolArgs: { path: path.join(ws, "azure.yaml") } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "apply_patch",
+        toolArgs: { input: "*** Begin Patch\n*** Add File: azure.yaml\n+name: x\n*** End Patch" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "multi_replace_string_in_file",
+        toolArgs: { replacements: [{ filePath: path.join(ws, "azure.yaml"), oldString: "a", newString: "b" }] },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "cat > azure.yaml <<EOF\nname: x\nEOF" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "Set-Content -Path .azure/plan.md -Value 'bad'" },
+      })?.permissionDecision,
       "deny",
     );
     assert.equal(
@@ -429,7 +469,31 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       "deny",
     );
     assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C . init" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
       evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd --cwd . env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep/.. env new bicep-canary-dev" } })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "(cd infra/bicep/bicep-canary); azd env new bicep-canary-dev" },
+      })?.permissionDecision,
       "deny",
     );
     assert.equal(
@@ -448,6 +512,67 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       }),
       null,
     );
+
+    // Step 6 pending: read-only azd provision --preview (including Set-Location -Path and subshell) MUST pass,
+    // while leading-flag azd -C ... provision, terraform -chdir=... apply, and az aks create MUST be blocked
+    fs.writeFileSync(stateFile, JSON.stringify({ steps: { "6": { status: "pending" } } }), "utf8");
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "Set-Location -Path infra/bicep/bicep-canary; azd provision --preview" },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "(cd infra/bicep/bicep-canary && azd provision --preview)" },
+      }),
+      null,
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "azd -C infra/bicep/bicep-canary provision --no-prompt" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "terraform -chdir=infra/terraform/bicep-canary apply -auto-approve" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "az aks create -g rg-test -n aks-demo" },
+      })?.permissionDecision,
+      "deny",
+    );
+
+    // Onboarded workspace (.apex/defaults.json without 00-session-state.json yet) also enforces precedence fence
+    const freshWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-guard-fresh-"));
+    try {
+      fs.mkdirSync(path.join(freshWs, ".apex"), { recursive: true });
+      fs.writeFileSync(path.join(freshWs, ".apex", "defaults.json"), '{"region":"swedencentral"}', "utf8");
+      assert.equal(
+        evaluatePreToolGuard({ cwd: freshWs, toolName: "skill", toolArgs: { skill: "azure-prepare" } })?.permissionDecision,
+        "deny",
+      );
+      assert.equal(
+        evaluatePreToolGuard({ cwd: freshWs, toolName: "create", toolArgs: { path: path.join(freshWs, "azure.yaml") } })?.permissionDecision,
+        "deny",
+      );
+    } finally {
+      fs.rmSync(freshWs, { recursive: true, force: true });
+    }
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }

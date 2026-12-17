@@ -268,31 +268,43 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
   assert.ok(badRes.violations.some((v) => v.file.endsWith("network.tf") && /SecurityRuleInvalidAccessType/i.test(v.message)));
   assert.ok(badRes.violations.some((v) => v.file.endsWith("network.bicep") && /SecurityRuleInvalidAccessType/i.test(v.message)));
 
-  // 3. Multi-rule NSGs with adjacent Allow rules, explicit AzurePlatformIMDS Deny, and comments mentioning 'AzurePlatformDNS' MUST pass
+  // 3. Multi-rule NSGs with adjacent Allow rules, Bicep '''...''' multiline strings, Terraform <<EOF heredocs,
+  // descriptions containing braces / "access = 'Allow'" prose, comments mentioning 'AzurePlatformDNS', and blank-line azure.yaml MUST pass
   fs.writeFileSync(
     path.join(tfDir, "network.tf"),
-    `# Do not use 'AzurePlatformDNS' with Allow; use literal '168.63.129.16'\nresource "azurerm_network_security_group" "x" {\n  security_rule {\n    name = "allow-wireserver-dns"\n    access = "Allow"\n    destination_address_prefix = "168.63.129.16"\n  }\n  security_rule {\n    name = "deny-imds"\n    access = "Deny"\n    destination_address_prefix = "AzurePlatformIMDS"\n  }\n}\n`,
+    `# Do not use 'AzurePlatformDNS' with Allow; use literal '168.63.129.16'\nlocals {\n  note = <<EOF\nNever say "AzurePlatformDNS" here\nEOF\n}\nresource "azurerm_network_security_group" "x" {\n  security_rule {\n    name = "allow-wireserver-dns"\n    access = "Allow"\n    destination_address_prefix = "168.63.129.16"\n  }\n  security_rule {\n    name = "deny-imds"\n    description = "Azure rejects access = 'Allow' on IMDS { } }"\n    access = "Deny"\n    destination_address_prefix = "AzurePlatformIMDS"\n  }\n}\n`,
     "utf8",
   );
   fs.writeFileSync(
     path.join(bicepDir, "network.bicep"),
-    `// Avoid 'AzurePlatformDNS' with Allow; use '168.63.129.16'\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'allow-https', properties: { access: 'Allow', destinationAddressPrefix: 'VirtualNetwork' } }\n      { name: 'deny-imds', properties: { access: 'Deny', destinationAddressPrefix: 'AzurePlatformIMDS' } }\n    ]\n  }\n}\n`,
+    `// Avoid 'AzurePlatformDNS' with Allow; use '168.63.129.16'\nvar script = '''\necho "don't use AzurePlatformDNS"\n'''\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'allow-https', properties: { access: 'Allow', destinationAddressPrefix: 'VirtualNetwork' } }\n      { name: 'deny-imds', properties: { description: 'Blocks } } metadata where access: Allow fails', access: 'Deny', destinationAddressPrefix: 'AzurePlatformIMDS' } }\n    ]\n  }\n}\n`,
     "utf8",
   );
   fs.writeFileSync(
     path.join(bicepDir, "azure.yaml"),
-    `name: proj\ninfra:\n  provider: bicep\n  path: .\n`,
+    `\uFEFFname: proj\ninfra:\n  provider: bicep\n\n  path: .\n`,
     "utf8",
   );
   const okRes = validateIacSecurityBaseline({ root: tmpWs });
   assert.equal(okRes.ok, true, JSON.stringify(okRes.violations));
 
-  // 4. Repo-root azure.yaml or escaping infra.path MUST fail closed
+  // 4. Repo-root azure.yaml, nested layers[].path masking '../escape', provider mismatch, or '${replace(url, "/*", "")}' before Allow+AzurePlatformDNS MUST fail closed
   fs.writeFileSync(path.join(tmpWs, "azure.yaml"), "name: root-app\ninfra:\n  provider: bicep\n  path: ./infra\n", "utf8");
-  fs.writeFileSync(path.join(bicepDir, "azure.yaml"), "name: proj\ninfra:\n  provider: bicep\n  path: ..\n", "utf8");
+  fs.writeFileSync(
+    path.join(bicepDir, "azure.yaml"),
+    "name: proj\ninfra:\n  provider: terraform\n  layers:\n    - name: base\n      path: .\n  path: ../escape\n",
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(bicepDir, "network.bicep"),
+    `var clean = 'prefix-\${replace('a', '/*', '')}'\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'bad-dns', properties: { access: 'Allow', destinationAddressPrefix: 'AzurePlatformDNS' } }\n    ]\n  }\n}\n`,
+    "utf8",
+  );
   const badAzdRes = validateIacSecurityBaseline({ root: tmpWs });
   assert.equal(badAzdRes.ok, false);
   assert.ok(badAzdRes.violations.some((v) => v.file === "azure.yaml" && /Repo-root azure\.yaml is prohibited/i.test(v.message)));
   assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("infra/bicep/demo/azure.yaml") && /invalid infra\.path/i.test(v.message)));
+  assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("infra/bicep/demo/azure.yaml") && /declares infra\.provider 'terraform'/i.test(v.message)));
+  assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("network.bicep") && /SecurityRuleInvalidAccessType/i.test(v.message)));
 });
 

@@ -392,6 +392,17 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
+  // 5b. Ensure published marketplace docs contain zero stale references to the 23 retired upstream skill folders
+  const retiredUpstreamSkillRe =
+    /\bapex-(?:azure-(?:aigateway|cloud-migrate|compliance|compute|cost-optimization|deploy|diagnostics|kubernetes|kusto|prepare|quotas|rbac|reliability|resources|storage|upgrade|validate)|entra-(?:agent-id|app-registration)|microsoft-(?:docs|foundry)|discover-skills|airunway-aks-setup)\b/;
+  for (const docRel of ["README.md", "docs/USER-GUIDE.md", "plugins/apex/README.md"]) {
+    const docFull = path.join(root, docRel);
+    if (fs.existsSync(docFull)) {
+      const m = retiredUpstreamSkillRe.exec(fs.readFileSync(docFull, "utf8"));
+      check(!m, `Published doc ${docRel} still references retired upstream skill '${m?.[0] ?? ""}'`);
+    }
+  }
+
   // 6. Validate com.github.copilot/hooks/hooks.json structure
   const hooksPath = path.join(coreDir, "com.github.copilot/hooks/hooks.json");
   if (fs.existsSync(hooksPath)) {

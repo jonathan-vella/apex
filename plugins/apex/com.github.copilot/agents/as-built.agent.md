@@ -69,7 +69,7 @@ On resume re-query state and compare inventory/inputs before reusing output; che
 
 Load [artifacts](../../skills/apex-azure-artifacts/SKILL.md) and exact Step 7 templates as needed,
 and [defaults](../../skills/apex-azure-defaults/SKILL.md) before rendering (plus companion `apex-python-diagrams` when `companions.apexDiagrams.installed` is true, or [`apex-mermaid`](../../skills/apex-mermaid/SKILL.md) otherwise).
-Use official `azure-reliability` only for relevant availability/DR analysis.
+Use official `azure-reliability` strictly for read-only availability/DR gap analysis — never execute its Configuration Workflow (Paths A or B), mutate live Azure resources, patch `infra/`, or run `azd up` / `terraform apply`.
 
 ## Workflow
 

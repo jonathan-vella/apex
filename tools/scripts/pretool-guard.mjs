@@ -32,17 +32,56 @@ const FILE_WRITE_TOOLS = new Set([
   "replace_string_in_file",
   "multi_replace_string_in_file",
   "insert_edit_into_file",
+  "apply_patch",
 ]);
-const OVERRULED_UPSTREAM_SKILLS = new Set(["azure-prepare", "azure-validate", "azure-deploy"]);
+const OVERRULED_UPSTREAM_SKILLS = new Set([
+  "azure-prepare",
+  "azure-validate",
+  "azure-deploy",
+  "azure-enterprise-infra-planner",
+  "azure-app-onboard",
+  "azure-app-onboard-prereq",
+  "discover-azure-skills",
+]);
 
-const MUTATING_PATTERNS = [
-  { label: "az deployment create", re: /\baz\s+deployment\s+(?:sub|group|mg|tenant)\s+create\b/i },
-  { label: "az group create/delete", re: /\baz\s+group\s+(?:create|delete)\b/i },
-  { label: "az resource delete", re: /\baz\s+resource\s+delete\b/i },
-  { label: "az policy create/delete", re: /\baz\s+policy\s+(?:assignment|definition|set-definition|exemption)\s+(?:create|delete)\b/i },
-  { label: "azd up/provision/down/deploy", re: /\bazd\s+(?:up|provision|down|deploy)\b/i },
-  { label: "terraform apply/destroy", re: /\bterraform\s+(?:apply|destroy)\b/i },
-];
+const AZ_IMPERATIVE_SERVICES = new Set([
+  "aks",
+  "webapp",
+  "functionapp",
+  "storage",
+  "containerapp",
+  "vm",
+  "sql",
+  "postgres",
+  "mysql",
+  "cosmosdb",
+  "redis",
+  "keyvault",
+  "network",
+  "apim",
+  "appconfig",
+  "servicebus",
+  "eventhubs",
+  "acr",
+  "monitor",
+]);
+
+const AZ_MUTATING_VERBS = new Set([
+  "create",
+  "delete",
+  "update",
+  "deploy",
+  "start",
+  "stop",
+  "restart",
+  "scale",
+  "migration",
+  "enable-addons",
+]);
+
+const AZD_VALUE_FLAGS = new Set(["-C", "--cwd", "-e", "--environment", "-o", "--output"]);
+const AZD_FENCED_SUBCOMMANDS = new Set(["env", "provision", "up", "deploy", "down", "package"]);
+const AZD_MUTATING_SUBCOMMANDS = new Set(["provision", "up", "deploy", "down"]);
 
 function extractCommandText(toolArgs) {
   if (!toolArgs) return "";
@@ -63,27 +102,90 @@ function extractCommandText(toolArgs) {
   return "";
 }
 
-function findMutatingMatch(command) {
-  if (!command || typeof command !== "string") return null;
-  // Split on common command separators so chained commands are each evaluated.
-  const segments = command.split(/(?:&&|\|\||[;\r\n]+)/);
-  for (const rawSeg of segments) {
-    const seg = rawSeg.trim();
-    if (!seg) continue;
-    for (const rule of MUTATING_PATTERNS) {
-      if (rule.re.test(seg)) return rule.label;
+function tokenizeShellSegment(segment) {
+  const tokens = [];
+  let current = "";
+  let quote = null;
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < segment.length) {
+        current += segment[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+        continue;
+      }
+      current += ch;
+      continue;
     }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current.length > 0) {
+        tokens.push(current);
+        current = "";
+      }
+      continue;
+    }
+    current += ch;
   }
-  return null;
+  if (current.length > 0) tokens.push(current);
+  return tokens;
 }
 
-function findAgentOutputRoot(startDir) {
-  let current = path.resolve(startDir);
-  for (let depth = 0; depth < 8; depth++) {
-    const candidate = path.join(current, "agent-output");
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
-      return candidate;
+function normalizeBinaryName(token) {
+  if (!token) return "";
+  return path.basename(token).toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/, "");
+}
+
+function isApexWorkspaceRoot(dirPath) {
+  try {
+    if (!fs.existsSync(dirPath) || !fs.statSync(dirPath).isDirectory()) return false;
+    if (fs.existsSync(path.join(dirPath, ".apex", "defaults.json"))) return true;
+    const aoDir = path.join(dirPath, "agent-output");
+    if (fs.existsSync(aoDir) && fs.statSync(aoDir).isDirectory()) {
+      for (const entry of fs.readdirSync(aoDir, { withFileTypes: true })) {
+        if (entry.isDirectory() && !entry.name.startsWith(".")) return true;
+      }
     }
+    for (const iacTool of ["bicep", "terraform"]) {
+      const iacDir = path.join(dirPath, "infra", iacTool);
+      if (fs.existsSync(iacDir) && fs.statSync(iacDir).isDirectory()) {
+        for (const entry of fs.readdirSync(iacDir, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          if (
+            fs.existsSync(path.join(iacDir, entry.name, "azure.yaml")) ||
+            fs.existsSync(path.join(iacDir, entry.name, "main.bicep")) ||
+            fs.existsSync(path.join(iacDir, entry.name, "main.tf"))
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function findApexWorkspaceRoot(startPath) {
+  if (!startPath) return null;
+  let current = path.resolve(String(startPath).replace(/^\\\\\?\\/, ""));
+  try {
+    if (fs.existsSync(current) && !fs.statSync(current).isDirectory()) {
+      current = path.dirname(current);
+    }
+  } catch {
+    current = path.dirname(current);
+  }
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (isApexWorkspaceRoot(current)) return current;
     const parent = path.dirname(current);
     if (parent === current) break;
     current = parent;
@@ -91,38 +193,56 @@ function findAgentOutputRoot(startDir) {
   return null;
 }
 
-function loadApexProjects(agentOutputDir) {
-  const projects = [];
-  for (const entry of fs.readdirSync(agentOutputDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const projDir = path.join(agentOutputDir, entry.name);
-    const v2State = path.join(projDir, "_meta", "00-session-state.json");
-    const v1State = path.join(projDir, "00-session-state.json");
-    const stateFile = fs.existsSync(v2State) ? v2State : fs.existsSync(v1State) ? v1State : null;
-    if (!stateFile) continue;
-    try {
-      const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-      const step6Status = state?.steps?.["6"]?.status ?? null;
-      projects.push({ name: entry.name, step6Active: step6Status === "in_progress" });
-    } catch {
-      projects.push({ name: entry.name, step6Active: false });
+function loadApexProjects(workspaceRoot) {
+  const byName = new Map();
+  const aoDir = path.join(workspaceRoot, "agent-output");
+  if (fs.existsSync(aoDir) && fs.statSync(aoDir).isDirectory()) {
+    for (const entry of fs.readdirSync(aoDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const projDir = path.join(aoDir, entry.name);
+      const v2State = path.join(projDir, "_meta", "00-session-state.json");
+      const v1State = path.join(projDir, "00-session-state.json");
+      const stateFile = fs.existsSync(v2State) ? v2State : fs.existsSync(v1State) ? v1State : null;
+      let step6Active = false;
+      if (stateFile) {
+        try {
+          const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+          step6Active = state?.steps?.["6"]?.status === "in_progress";
+        } catch {
+          step6Active = false;
+        }
+      }
+      byName.set(entry.name, { name: entry.name, step6Active });
     }
   }
-  return projects;
+  for (const iacTool of ["bicep", "terraform"]) {
+    const iacDir = path.join(workspaceRoot, "infra", iacTool);
+    if (!fs.existsSync(iacDir) || !fs.statSync(iacDir).isDirectory()) continue;
+    for (const entry of fs.readdirSync(iacDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".") || byName.has(entry.name)) continue;
+      byName.set(entry.name, { name: entry.name, step6Active: false });
+    }
+  }
+  if (byName.size === 0 && fs.existsSync(path.join(workspaceRoot, ".apex", "defaults.json"))) {
+    byName.set("(workspace)", { name: "(workspace)", step6Active: false });
+  }
+  return [...byName.values()];
 }
 
-function resolveTargetProject(command, projects) {
-  const normalized = command.replaceAll("\\", "/");
+function resolveTargetProject(command, effectiveDirs, projects) {
+  const realProjects = projects.filter((p) => p.name !== "(workspace)");
+  if (realProjects.length === 0) return { kind: "ambiguous", projects };
+  const haystacks = [command, ...effectiveDirs].map((s) => String(s ?? "").replaceAll("\\", "/"));
   const matched = new Set();
-  for (const proj of projects) {
+  for (const proj of realProjects) {
     const escaped = proj.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const pathRe = new RegExp(`(?:infra/(?:bicep|terraform)|agent-output)/${escaped}(?:[/\\s"'\\r\\n]|$)`, "i");
-    if (pathRe.test(normalized)) matched.add(proj);
+    if (haystacks.some((h) => pathRe.test(h))) matched.add(proj);
   }
   if (matched.size === 1) return { kind: "single", project: [...matched][0] };
   if (matched.size > 1) return { kind: "ambiguous", projects: [...matched] };
-  if (projects.length === 1) return { kind: "single", project: projects[0] };
-  return { kind: "ambiguous", projects };
+  if (realProjects.length === 1) return { kind: "single", project: realProjects[0] };
+  return { kind: "ambiguous", projects: realProjects };
 }
 
 function deny(reason) {
@@ -155,6 +275,32 @@ function parseToolArgsObject(rawArgs) {
   return typeof rawArgs === "object" ? rawArgs : null;
 }
 
+function extractWriteTargetsFromCall(call) {
+  const targets = [];
+  const argsObj = call.argsObj;
+  if (argsObj) {
+    for (const key of ["path", "filePath", "file_path", "target_file"]) {
+      if (typeof argsObj[key] === "string" && argsObj[key].trim()) {
+        targets.push(argsObj[key].trim());
+      }
+    }
+    if (Array.isArray(argsObj.replacements)) {
+      for (const item of argsObj.replacements) {
+        const p = item?.filePath ?? item?.file_path ?? item?.path;
+        if (typeof p === "string" && p.trim()) targets.push(p.trim());
+      }
+    }
+  }
+  if (call.toolName === "apply_patch" || (argsObj && (typeof argsObj.input === "string" || typeof argsObj.patch === "string"))) {
+    const patchText = String(argsObj?.input ?? argsObj?.patch ?? call.rawArgsText ?? "");
+    const headerRe = /^\*\*\*\s+(?:Add|Update|Move to)\s+File:\s*(.+?)\s*$/gm;
+    for (const m of patchText.matchAll(headerRe)) {
+      if (m[1]) targets.push(m[1].trim());
+    }
+  }
+  return targets;
+}
+
 function extractToolCalls(payload) {
   if (Array.isArray(payload.toolCalls) && payload.toolCalls.length > 0) {
     return payload.toolCalls.map((tc) => {
@@ -163,6 +309,7 @@ function extractToolCalls(payload) {
         toolName: String(tc?.name ?? tc?.toolName ?? tc?.tool_name ?? "").toLowerCase(),
         command: extractCommandText(rawArgs),
         argsObj: parseToolArgsObject(rawArgs),
+        rawArgsText: typeof rawArgs === "string" ? rawArgs : "",
       };
     });
   }
@@ -172,97 +319,349 @@ function extractToolCalls(payload) {
       toolName: String(payload.toolName ?? payload.tool_name ?? "").toLowerCase(),
       command: extractCommandText(rawArgs),
       argsObj: parseToolArgsObject(rawArgs),
+      rawArgsText: typeof rawArgs === "string" ? rawArgs : "",
     },
   ];
 }
 
-function checkAzdShellFence(command, cwd, workspaceRoot) {
-  if (!command || typeof command !== "string") return null;
-  const segments = command.split(/(?:&&|\|\||[;\r\n]+)/);
-  let inInfraProjectDir = path.resolve(cwd).toLowerCase().startsWith(path.join(path.resolve(workspaceRoot), "infra").toLowerCase() + path.sep);
-  for (const rawSeg of segments) {
-    const seg = rawSeg.trim();
-    if (!seg) continue;
-    if (/(?:^|\s)(?:cd|Set-Location|Push-Location)\s+(?:\/d\s+)?['"]?([^'"]+?)['"]?\s*$/i.test(seg)) {
-      const m = seg.match(/(?:^|\s)(?:cd|Set-Location|Push-Location)\s+(?:\/d\s+)?['"]?([^'"]+?)['"]?\s*$/i);
-      const target = m ? path.resolve(cwd, m[1]) : cwd;
-      inInfraProjectDir = target.toLowerCase().startsWith(path.join(path.resolve(workspaceRoot), "infra").toLowerCase() + path.sep);
-      continue;
-    }
-    if (/\bazd\s+init\b/i.test(seg)) {
-      return "APEX guardrail blocked 'azd init': APEX generates co-located 'infra/{bicep|terraform}/{project}/azure.yaml' (infra.path: .) in CodeGen — never scaffold repo-root azure.yaml or .azure/ via azd init.";
-    }
-    if (/\bazd\s+(?:env|provision|up|deploy|down|package)\b/i.test(seg)) {
-      const hasProjectFlag = /\s-C\s+['"]?(?:[^\s'"]*?[\\/])?infra[\\/](?:bicep|terraform)[\\/]/i.test(seg);
-      if (!inInfraProjectDir && !hasProjectFlag) {
-        return "APEX guardrail blocked repo-root 'azd' execution: run azd from 'infra/{bicep|terraform}/{project}' (or pass '-C infra/{bicep|terraform}/{project}') so azure.yaml and .azure/ remain co-located per project.";
-      }
-    }
+function checkProhibitedWriteRelPath(rel) {
+  if (/^azure\.ya?ml$/i.test(rel) || rel === ".azure" || rel.startsWith(".azure/") || rel === ".copilot-azure" || rel.startsWith(".copilot-azure/")) {
+    return `APEX guardrail blocked repo-root '${rel}': APEX prohibits repo-root azure.yaml and .azure/. Co-locate the manifest at 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .' per apex-iac-common/references/rules/azure-yaml.instructions.md.`;
+  }
+  if (/(?:^|\/)\.azure\/(?:plan\.md|insights\.json|infrastructure-plan\.json)$/i.test(rel)) {
+    return `APEX guardrail blocked '${rel}': generic '.azure/plan.md' / '.azure/infrastructure-plan.json' artifacts belong to upstream azure-prepare/azure-enterprise-infra-planner and are prohibited in APEX projects (APEX uses 'agent-output/{project}/04-implementation-plan.md' and '05-iac-handoff.json').`;
   }
   return null;
+}
+
+function isValidCoLocatedInfraProjectPath(workspaceRoot, candidateDir) {
+  const rel = path.relative(path.resolve(workspaceRoot), path.resolve(candidateDir)).split(path.sep).join("/");
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  return /^infra\/(?:bicep|terraform)\/[^/.][^/]*(?:\/.*)?$/i.test(rel);
+}
+
+function extractShellWriteCandidates(tokens, rawSegment) {
+  const out = [];
+  // Redirection > or >>
+  for (const m of rawSegment.matchAll(/(?:^|[^<0-9])>{1,2}\s*['"]?([^\s'";&|<>]+)['"]?/g)) {
+    const target = m[1];
+    if (target && !/^\/dev\/null$/i.test(target) && !/^\$null$/i.test(target) && !/^&\d+$/.test(target)) {
+      out.push(target);
+    }
+  }
+  if (tokens.length === 0) return out;
+  const bin = normalizeBinaryName(tokens[0]);
+  if (bin === "tee") {
+    for (const tok of tokens.slice(1)) {
+      if (!tok.startsWith("-")) out.push(tok);
+    }
+  } else if (["set-content", "add-content", "out-file", "new-item"].includes(bin)) {
+    for (let i = 1; i < tokens.length; i += 1) {
+      const low = tokens[i].toLowerCase();
+      if ((low === "-path" || low === "-literalpath" || low === "-filepath") && tokens[i + 1]) {
+        out.push(tokens[i + 1]);
+        i += 1;
+      } else if (i === 1 && !tokens[i].startsWith("-")) {
+        out.push(tokens[i]);
+      }
+    }
+  } else if (["cp", "mv", "copy-item", "move-item"].includes(bin)) {
+    let dest = null;
+    for (let i = 1; i < tokens.length; i += 1) {
+      const low = tokens[i].toLowerCase();
+      if (low === "-destination" && tokens[i + 1]) {
+        dest = tokens[i + 1];
+        i += 1;
+      } else if (!tokens[i].startsWith("-")) {
+        dest = tokens[i];
+      }
+    }
+    if (dest) out.push(dest);
+  }
+  return out;
+}
+
+function analyzeShellCommand(command, initialCwd) {
+  const result = {
+    visitedDirs: [initialCwd],
+    shellWritePaths: [],
+    azdCalls: [], // { subcommand, effectiveDir, isPreview }
+    mutatingMatch: null,
+    mutatingDirs: [],
+  };
+  if (!command || typeof command !== "string") return result;
+
+  const segments = command.split(/(?:&&|\|\||[;\r\n]+)/);
+  let currentDir = path.resolve(initialCwd);
+  const dirStack = [];
+  const subshellStack = [];
+
+  for (const rawSeg of segments) {
+    let seg = rawSeg.trim();
+    if (!seg) continue;
+
+    while (seg.startsWith("(")) {
+      subshellStack.push({ dir: currentDir, stackLen: dirStack.length });
+      seg = seg.slice(1).trim();
+    }
+    let closingParens = 0;
+    while (seg.endsWith(")") && subshellStack.length > closingParens) {
+      closingParens += 1;
+      seg = seg.slice(0, -1).trim();
+    }
+
+    if (seg) {
+      const rawTokens = tokenizeShellSegment(seg);
+      // Strip leading '&' in PowerShell call operator `& azd ...`
+      const tokens = rawTokens[0] === "&" ? rawTokens.slice(1) : rawTokens;
+      const bin = normalizeBinaryName(tokens[0]);
+
+      if (["cd", "set-location", "sl", "chdir", "push-location", "pushd"].includes(bin)) {
+        let targetArg = null;
+        for (let i = 1; i < tokens.length; i += 1) {
+          const low = tokens[i].toLowerCase();
+          if (low === "/d") continue;
+          if ((low === "-path" || low === "-literalpath") && tokens[i + 1]) {
+            targetArg = tokens[i + 1];
+            break;
+          }
+          if (!tokens[i].startsWith("-")) {
+            targetArg = tokens[i];
+            break;
+          }
+        }
+        if (targetArg) {
+          if (bin === "push-location" || bin === "pushd") dirStack.push(currentDir);
+          const cleaned = targetArg.replace(/^\\\\\?\\/, "");
+          currentDir = path.isAbsolute(cleaned) ? path.resolve(cleaned) : path.resolve(currentDir, cleaned);
+          result.visitedDirs.push(currentDir);
+        }
+      } else if (bin === "pop-location" || bin === "popd") {
+        if (dirStack.length > 0) currentDir = dirStack.pop();
+      } else {
+        for (const wp of extractShellWriteCandidates(tokens, seg)) {
+          const cleaned = wp.replace(/^\\\\\?\\/, "");
+          result.shellWritePaths.push(path.isAbsolute(cleaned) ? path.resolve(cleaned) : path.resolve(currentDir, cleaned));
+        }
+
+        if (bin === "azd") {
+          let cwdOverride = null;
+          let subcommand = null;
+          let isPreview = false;
+          for (let i = 1; i < tokens.length; i += 1) {
+            const tok = tokens[i];
+            if (tok === "--preview") {
+              isPreview = true;
+              continue;
+            }
+            if (tok.startsWith("-C=") || tok.startsWith("--cwd=")) {
+              cwdOverride = tok.slice(tok.indexOf("=") + 1);
+              continue;
+            }
+            if (AZD_VALUE_FLAGS.has(tok) && tokens[i + 1]) {
+              if (tok === "-C" || tok === "--cwd") cwdOverride = tokens[i + 1];
+              i += 1;
+              continue;
+            }
+            if (tok.startsWith("-")) continue;
+            if (!subcommand) subcommand = tok.toLowerCase();
+          }
+          const effectiveDir = cwdOverride
+            ? path.isAbsolute(cwdOverride)
+              ? path.resolve(cwdOverride)
+              : path.resolve(currentDir, cwdOverride)
+            : currentDir;
+          result.visitedDirs.push(effectiveDir);
+          result.azdCalls.push({ subcommand, effectiveDir, isPreview });
+          if (subcommand && AZD_MUTATING_SUBCOMMANDS.has(subcommand) && !(subcommand === "provision" && isPreview)) {
+            if (!result.mutatingMatch) result.mutatingMatch = `azd ${subcommand}`;
+            result.mutatingDirs.push(effectiveDir);
+          }
+        } else if (bin === "terraform") {
+          let chdirOverride = null;
+          let subcommand = null;
+          for (let i = 1; i < tokens.length; i += 1) {
+            const tok = tokens[i];
+            if (tok.startsWith("-chdir=")) {
+              chdirOverride = tok.slice("-chdir=".length);
+              continue;
+            }
+            if (tok === "-chdir" && tokens[i + 1]) {
+              chdirOverride = tokens[i + 1];
+              i += 1;
+              continue;
+            }
+            if (tok.startsWith("-")) continue;
+            subcommand = tok.toLowerCase();
+            break;
+          }
+          const effectiveDir = chdirOverride
+            ? path.isAbsolute(chdirOverride)
+              ? path.resolve(chdirOverride)
+              : path.resolve(currentDir, chdirOverride)
+            : currentDir;
+          result.visitedDirs.push(effectiveDir);
+          if (subcommand === "apply" || subcommand === "destroy") {
+            if (!result.mutatingMatch) result.mutatingMatch = `terraform ${subcommand}`;
+            result.mutatingDirs.push(effectiveDir);
+          }
+        } else if (bin === "az") {
+          const nonFlags = [];
+          const flags = new Set();
+          for (let i = 1; i < tokens.length; i += 1) {
+            const tok = tokens[i];
+            if (tok.startsWith("-")) {
+              flags.add(tok.toLowerCase());
+              if (!tok.includes("=") && tokens[i + 1] && !tokens[i + 1].startsWith("-") && /^-(?:g|n|l|f|s|o|-resource-group|-name|-location|-template-file|-subscription|-output|-parameters|-query)$/i.test(tok)) {
+                i += 1;
+              }
+              continue;
+            }
+            nonFlags.push(tok.toLowerCase());
+          }
+          const isReadOnlyHelp = flags.has("--help") || flags.has("-h") || flags.has("--what-if");
+          if (!isReadOnlyHelp && nonFlags.length >= 2) {
+            const [svc, second, third] = nonFlags;
+            const last = nonFlags[nonFlags.length - 1];
+            if (svc === "deployment" && ["sub", "group", "mg", "tenant"].includes(second) && third === "create") {
+              if (!result.mutatingMatch) result.mutatingMatch = "az deployment create";
+              result.mutatingDirs.push(currentDir);
+            } else if (svc === "group" && (second === "create" || second === "delete")) {
+              if (!result.mutatingMatch) result.mutatingMatch = "az group create/delete";
+              result.mutatingDirs.push(currentDir);
+            } else if (svc === "resource" && ["create", "delete", "update"].includes(second)) {
+              if (!result.mutatingMatch) result.mutatingMatch = `az resource ${second}`;
+              result.mutatingDirs.push(currentDir);
+            } else if (
+              svc === "policy" &&
+              ["assignment", "definition", "set-definition", "exemption"].includes(second) &&
+              ["create", "delete", "update"].includes(third)
+            ) {
+              if (!result.mutatingMatch) result.mutatingMatch = `az policy ${second} ${third}`;
+              result.mutatingDirs.push(currentDir);
+            } else if (
+              AZ_IMPERATIVE_SERVICES.has(svc) &&
+              (AZ_MUTATING_VERBS.has(last) || (third && AZ_MUTATING_VERBS.has(third))) &&
+              !nonFlags.includes("validate") &&
+              !nonFlags.includes("what-if") &&
+              !nonFlags.includes("show") &&
+              !nonFlags.includes("list")
+            ) {
+              if (!result.mutatingMatch) result.mutatingMatch = `az ${svc} ${last}`;
+              result.mutatingDirs.push(currentDir);
+            }
+          }
+        }
+      }
+    }
+
+    while (closingParens > 0 && subshellStack.length > 0) {
+      const saved = subshellStack.pop();
+      currentDir = saved.dir;
+      dirStack.length = saved.stackLen;
+      closingParens -= 1;
+    }
+  }
+
+  return result;
 }
 
 export function evaluatePreToolGuard(payload) {
   if (!payload || typeof payload !== "object") return null;
   const cwd = normalizeCwd(payload.cwd);
-  const agentOutputDir = findAgentOutputRoot(cwd);
-  if (!agentOutputDir) return null; // Non-APEX repository — always allow.
-
-  const projects = loadApexProjects(agentOutputDir);
-  if (projects.length === 0) return null; // No APEX sessions in workspace — always allow.
-
-  const workspaceRoot = path.dirname(agentOutputDir);
   const calls = extractToolCalls(payload);
+
+  // Collect candidate paths so APEX workspaces are detected whether invoked from inside cwd or via explicit target paths.
+  const candidateDirs = [cwd];
+  const shellAnalyses = new Map();
+  for (const call of calls) {
+    if (FILE_WRITE_TOOLS.has(call.toolName)) {
+      for (const rawTarget of extractWriteTargetsFromCall(call)) {
+        const cleaned = rawTarget.replace(/^\\\\\?\\/, "");
+        candidateDirs.push(path.isAbsolute(cleaned) ? path.resolve(cleaned) : path.resolve(cwd, cleaned));
+      }
+    }
+    if (SHELL_TOOLS.has(call.toolName)) {
+      const analysis = analyzeShellCommand(call.command, cwd);
+      shellAnalyses.set(call, analysis);
+      candidateDirs.push(...analysis.visitedDirs, ...analysis.shellWritePaths);
+    }
+  }
+
+  let workspaceRoot = null;
+  for (const cand of candidateDirs) {
+    workspaceRoot = findApexWorkspaceRoot(cand);
+    if (workspaceRoot) break;
+  }
+  if (!workspaceRoot) return null; // Non-APEX repository — always allow.
+
+  const projects = loadApexProjects(workspaceRoot);
+  if (projects.length === 0) return null;
 
   for (const call of calls) {
     if (SKILL_TOOLS.has(call.toolName)) {
       const skillName = String(call.argsObj?.skill ?? call.argsObj?.name ?? "").trim().toLowerCase().replace(/^azure:/, "");
       if (OVERRULED_UPSTREAM_SKILLS.has(skillName)) {
         return deny(
-          `APEX precedence guardrail overruled upstream '${skillName}': in an APEX workspace, APEX contracts ('apex-iac-common', 'apex:codegen', 'apex:deploy', co-located 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .', and 'azd provision' gated by '05-iac-handoff.json' + L3 '06-policy-precheck.json') supersede generic azure-prepare/azure-validate/azure-deploy (repo-root azure.yaml and .azure/plan.md are prohibited). Load 'apex-iac-common' instead.`,
+          `APEX precedence guardrail overruled upstream '${skillName}': in an APEX workspace, APEX contracts ('apex-iac-common', 'apex:codegen', 'apex:deploy', co-located 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .', and 'azd provision' gated by '05-iac-handoff.json' + L3 '06-policy-precheck.json') supersede generic azure-prepare/azure-validate/azure-deploy/azure-enterprise-infra-planner (repo-root azure.yaml and .azure/plan.md are prohibited). Load 'apex-iac-common' instead.`,
         );
       }
     }
 
-    if (FILE_WRITE_TOOLS.has(call.toolName) && call.argsObj) {
-      const rawTarget = call.argsObj.path ?? call.argsObj.filePath ?? call.argsObj.file_path ?? "";
-      if (typeof rawTarget === "string" && rawTarget.trim()) {
-        const cleanedTarget = rawTarget.trim().replace(/^\\\\\?\\/, "");
+    if (FILE_WRITE_TOOLS.has(call.toolName)) {
+      for (const rawTarget of extractWriteTargetsFromCall(call)) {
+        const cleanedTarget = rawTarget.replace(/^\\\\\?\\/, "");
         const resolvedTarget = path.isAbsolute(cleanedTarget) ? path.resolve(cleanedTarget) : path.resolve(cwd, cleanedTarget);
         const rel = path.relative(workspaceRoot, resolvedTarget).split(path.sep).join("/");
-        if (/^azure\.ya?ml$/i.test(rel) || rel === ".azure" || rel.startsWith(".azure/")) {
-          return deny(
-            `APEX guardrail blocked repo-root '${rel}': APEX prohibits repo-root azure.yaml and .azure/. Co-locate the manifest at 'infra/{bicep|terraform}/{project}/azure.yaml' with 'infra.path: .' per apex-iac-common/references/rules/azure-yaml.instructions.md.`,
-          );
-        }
-        if (/^infra\/(?:bicep|terraform)\/[^/]+\/\.azure\/plan\.md$/i.test(rel)) {
-          return deny(
-            `APEX guardrail blocked '${rel}': generic '.azure/plan.md' belongs to upstream azure-prepare/azure-validate and is prohibited in APEX projects (APEX uses 'agent-output/{project}/04-implementation-plan.md' and '05-iac-handoff.json').`,
-          );
+        if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
+          const writeErr = checkProhibitedWriteRelPath(rel);
+          if (writeErr) return deny(writeErr);
         }
       }
     }
 
     if (SHELL_TOOLS.has(call.toolName)) {
-      const azdErr = checkAzdShellFence(call.command, cwd, workspaceRoot);
-      if (azdErr) return deny(azdErr);
+      const analysis = shellAnalyses.get(call) ?? analyzeShellCommand(call.command, cwd);
+      for (const wp of analysis.shellWritePaths) {
+        const rel = path.relative(workspaceRoot, wp).split(path.sep).join("/");
+        if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
+          const writeErr = checkProhibitedWriteRelPath(rel);
+          if (writeErr) return deny(writeErr);
+        }
+      }
+      for (const azdCall of analysis.azdCalls) {
+        if (azdCall.subcommand === "init") {
+          return deny(
+            "APEX guardrail blocked 'azd init': APEX generates co-located 'infra/{bicep|terraform}/{project}/azure.yaml' (infra.path: .) in CodeGen — never scaffold repo-root azure.yaml or .azure/ via azd init.",
+          );
+        }
+        if (azdCall.subcommand && AZD_FENCED_SUBCOMMANDS.has(azdCall.subcommand)) {
+          if (!isValidCoLocatedInfraProjectPath(workspaceRoot, azdCall.effectiveDir)) {
+            return deny(
+              "APEX guardrail blocked non-co-located 'azd' execution: run azd from 'infra/{bicep|terraform}/{project}' (or pass '-C infra/{bicep|terraform}/{project}') so azure.yaml and .azure/ remain co-located per project.",
+            );
+          }
+        }
+      }
     }
   }
 
   let matchedRule = null;
   let matchedCommand = "";
+  let matchedDirs = [];
   for (const call of calls) {
     if (!SHELL_TOOLS.has(call.toolName)) continue;
-    const rule = findMutatingMatch(call.command);
-    if (rule) {
-      matchedRule = rule;
+    const analysis = shellAnalyses.get(call) ?? analyzeShellCommand(call.command, cwd);
+    if (analysis.mutatingMatch) {
+      matchedRule = analysis.mutatingMatch;
       matchedCommand = call.command;
+      matchedDirs = analysis.mutatingDirs;
       break;
     }
   }
   if (!matchedRule) return null;
 
-  const target = resolveTargetProject(matchedCommand, projects);
+  const target = resolveTargetProject(matchedCommand, matchedDirs, projects);
   if (target.kind === "single") {
     if (target.project.step6Active) return null;
     return deny(

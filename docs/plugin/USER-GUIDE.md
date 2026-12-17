@@ -288,17 +288,19 @@ Run APEX governance discovery against my current Azure subscription and highligh
 /apex-health checkAz=true
 ```
 
-### Key Skill Categories (41 Bundled Skills)
+### Skill Inventory Across the 4 APEX Plugins + 2 Mandatory Prerequisites
 
 Background domain skills auto-load when relevant (`user-invocable: false`), while the 8 intentional workflows (`/apex-start`, `/apex-resume`, `/apex-onboard`, `/apex-waf-assess`, `/apex-health`, `/apex-rfi-rfp`, `/apex-github-operations`, `/apex-adapt-archetype`) are available directly via `/`:
 
-| Category | Skills |
+| Package | Skills |
 |---|---|
-| **Workflow & Session** | `apex-onboard`, `apex-start`, `apex-resume`, `apex-waf-assess`, `apex-health`, `apex-workflow-engine`, `apex-discover-skills` |
-| **Architecture, Identity & AI** | `apex-azure-defaults`, `apex-azure-adr`, `apex-azure-artifacts`, `apex-azure-compute`, `apex-azure-kubernetes`, `apex-airunway-aks-setup`, `apex-azure-aigateway`, `apex-entra-agent-id`, `apex-entra-app-registration`, `apex-microsoft-foundry`, `apex-azure-storage`, `apex-azure-rbac`, `apex-azure-quotas`, `apex-adapt-archetype` |
-| **IaC & Deployment** | `apex-iac-common`, `apex-azure-bicep-patterns`, `apex-terraform-patterns`, `apex-azure-prepare`, `apex-azure-validate`, `apex-azure-deploy` |
-| **Governance & Assessments** | `apex-azure-governance-discovery`, `apex-azure-compliance`, `apex-azure-cost-optimization`, `apex-azure-reliability`, `apex-azure-resources`, `apex-azure-diagnostics`, `apex-azure-kusto`, `apex-azure-cloud-migrate`, `apex-azure-upgrade` |
-| **Diagrams, Pursuits & Docs** | `apex-python-diagrams`, `apex-mermaid`, `apex-rfi-rfp`, `apex-microsoft-docs`, `apex-github-operations` |
+| **`apex` (`14` core skills)** | **Workflows (5):** `/apex-start`, `/apex-resume`, `/apex-onboard`, `/apex-waf-assess`, `/apex-health`<br>**Domain & Engine (9):** `apex-workflow-engine`, `apex-azure-defaults`, `apex-azure-adr`, `apex-azure-artifacts`, `apex-azure-governance-discovery`, `apex-iac-common`, `apex-azure-bicep-patterns`, `apex-terraform-patterns`, `apex-mermaid` |
+| **`apex-diagrams` (`1` skill)** | `apex-python-diagrams` (zero-pip 4K SVG/PNG Azure Architecture Center diagrams with 706 Azure v23 icons) |
+| **`apex-rfi-rfp` (`1` skill)** | `/apex-rfi-rfp` (commercial/technical pursuit engine, retirement audit, and OOXML/formula AST verification) |
+| **`apex-ops` (`2` skills)** | `/apex-github-operations`, `/apex-adapt-archetype` |
+| **Mandatory Upstream Prerequisites** | `microsoft-docs@awesome-copilot` (`microsoft-docs`) + `azure@awesome-copilot` (28 official Azure skills including `azure-reliability`, `azure-compliance`, `azure-diagnostics`, `azure-kusto`, `azure-quotas`, `azure-storage`, `azure-compute`, `azure-kubernetes`, `azure-cloud-migrate`, `azure-upgrade`) |
+
+> **Precedence Rule (`azd` & IaC):** In any APEX workspace, `apex-iac-common` (co-located `infra/{iac}/{project}/azure.yaml` with `infra.path: .`, `{project}-{env}`, and `azd provision` gated by `05-iac-handoff.json` + L3 `06-policy-precheck.json`) **strictly overrules** upstream `azure-prepare`, `azure-validate`, `azure-deploy`, and `azure-enterprise-infra-planner`. Repo-root `azure.yaml` and `.azure/plan.md` are blocked by `preToolUse` and baseline validation.
 
 ---
 
@@ -335,12 +337,11 @@ Azure read scope:
 
 - **RFI / RFP / BAFO Pursuits (`apex-rfi-rfp`):** Analyze customer RFIs/RFPs, audit proposed SKUs against bundled Azure deprecation data, validate retail pricing, and draft grounded technical responses.
 - **Architecture Diagrams (`apex-python-diagrams`, `apex-mermaid`):** Generate editable Mermaid diagrams or zero-pip 4K SVG/PNG Azure Architecture Center diagrams (`dlib.py` + embedded official Azure v23 icons).
-- **Read-Only Azure Assessments:**
-  - **Well-Architected & Reliability (`apex-azure-reliability`):** Zone redundancy, health probes, and failover readiness for App Service and Functions.
-  - **Compliance & Security (`apex-azure-compliance`):** Security posture checks, Key Vault certificate/secret expiration audits, and orphaned resource detection.
-  - **FinOps & Cost Optimization (`apex-azure-cost-optimization`):** Utilization analysis, VM/Redis rightsizing, and cost forecasts.
-  - **Cloud Migration & Upgrades (`apex-azure-cloud-migrate`, `apex-azure-upgrade`):** AWS/GCP/Heroku/K8s-to-Azure migration readiness; Functions Consumption → Flex Consumption and Azure Cache for Redis → Azure Managed Redis assessments.
-  - **Diagnostics (`apex-azure-diagnostics`, `apex-azure-kusto`):** KQL-backed troubleshooting for Container Apps, AKS, App Service, Functions, and Service Bus.
+- **Read-Only Azure Assessments (via `azure@awesome-copilot` under APEX read-only guardrails):**
+  - **Well-Architected & Reliability (`azure-reliability`):** Zone redundancy, health probes, and failover readiness assessment (read-only gap analysis only).
+  - **Compliance & Security (`azure-compliance`):** Security posture checks, Key Vault certificate/secret expiration audits, and orphaned resource detection.
+  - **Cloud Migration & Upgrades (`azure-cloud-migrate`, `azure-upgrade`):** AWS/GCP/Heroku/K8s-to-Azure migration readiness; Functions Consumption → Flex Consumption and Azure Cache for Redis → Azure Managed Redis read-only assessments.
+  - **Diagnostics (`azure-diagnostics`, `azure-kusto`):** KQL-backed troubleshooting for Container Apps, AKS, App Service, Functions, and Service Bus.
 
 ---
 
@@ -348,7 +349,7 @@ Azure read scope:
 
 ### Immutable Version Pinning
 
-For regulated or team repositories, pin the marketplace to an immutable peeled commit SHA (resolve via `git ls-remote https://github.com/jonathan-vella/apex-plugins 'refs/tags/v1.4.3^{}'`) or release tag in `.github/copilot/settings.json`:
+For regulated or team repositories, pin the marketplace to an immutable peeled commit SHA (resolve via `git ls-remote https://github.com/jonathan-vella/apex-plugins 'refs/tags/v1.7.0^{}'`) or release tag in `.github/copilot/settings.json`:
 
 ```json
 {

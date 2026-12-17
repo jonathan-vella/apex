@@ -13,6 +13,7 @@
  */
 
 import fs from "node:fs";
+import { load as loadYaml } from "js-yaml";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -238,55 +239,163 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
 
     // Azure ARM rejects NSG security rules with access='Allow' targeting platform service tags
     // AzurePlatformDNS, AzurePlatformIMDS, or AzurePlatformLKM (400 SecurityRuleInvalidAccessType; only Deny is allowed).
-    const strippedContent = (() => {
+    // Lex comments, multiline '''...''' strings, Bicep '${...}' interpolations, and Terraform <<EOF heredocs,
+    // preserving exact line counts while masking non-keyword string interiors so braces/prose in descriptions never false-trigger.
+    const KEEP_LITERALS = new Set(["allow", "deny", "azureplatformdns", "azureplatformimds", "azureplatformlkm"]);
+    const lexIacForRuleScan = (src) => {
       let out = "";
       let idx = 0;
-      let quote = null;
-      while (idx < content.length) {
-        const ch = content[idx];
-        const next = content[idx + 1];
-        if (quote) {
-          out += ch;
-          if (ch === "\\" && idx + 1 < content.length) {
-            out += content[idx + 1];
-            idx += 2;
+      const stack = []; // { kind: "bicep_str" | "bicep_interp" | "tf_str" }
+      while (idx < src.length) {
+        const top = stack[stack.length - 1] ?? null;
+        const ch = src[idx];
+        const next = src[idx + 1];
+
+        if (!top || top.kind === "bicep_interp") {
+          // Bicep multiline '''...''' string
+          if (ch === "'" && next === "'" && src[idx + 2] === "'") {
+            out += "   ";
+            idx += 3;
+            while (idx < src.length && !(src[idx] === "'" && src[idx + 1] === "'" && src[idx + 2] === "'")) {
+              out += src[idx] === "\n" || src[idx] === "\r" ? src[idx] : " ";
+              idx += 1;
+            }
+            if (idx < src.length) {
+              out += "   ";
+              idx += 3;
+            }
             continue;
           }
-          if (ch === quote) quote = null;
-          idx += 1;
-          continue;
-        }
-        if (ch === "'" || ch === '"') {
-          quote = ch;
-          out += ch;
-          idx += 1;
-          continue;
-        }
-        if (ch === "/" && next === "*") {
-          idx += 2;
-          out += "  ";
-          while (idx < content.length && !(content[idx] === "*" && content[idx + 1] === "/")) {
-            out += content[idx] === "\n" || content[idx] === "\r" ? content[idx] : " ";
-            idx += 1;
-          }
-          if (idx < content.length) {
+          // Block comment /* ... */
+          if (ch === "/" && next === "*") {
             out += "  ";
             idx += 2;
+            while (idx < src.length && !(src[idx] === "*" && src[idx + 1] === "/")) {
+              out += src[idx] === "\n" || src[idx] === "\r" ? src[idx] : " ";
+              idx += 1;
+            }
+            if (idx < src.length) {
+              out += "  ";
+              idx += 2;
+            }
+            continue;
           }
-          continue;
-        }
-        if ((ch === "/" && next === "/") || ch === "#") {
-          while (idx < content.length && content[idx] !== "\n" && content[idx] !== "\r") {
-            out += " ";
+          // Line comment // or #
+          if ((ch === "/" && next === "/") || ch === "#") {
+            while (idx < src.length && src[idx] !== "\n" && src[idx] !== "\r") {
+              out += " ";
+              idx += 1;
+            }
+            continue;
+          }
+          // Terraform heredoc <<EOF or <<-EOF
+          if (ch === "<" && next === "<") {
+            const hdMatch = src.slice(idx).match(/^<<-?([A-Za-z_][A-Za-z0-9_]*)\r?\n/);
+            if (hdMatch) {
+              const ident = hdMatch[1];
+              for (let c = 0; c < hdMatch[0].length; c += 1) {
+                out += hdMatch[0][c] === "\n" || hdMatch[0][c] === "\r" ? hdMatch[0][c] : " ";
+              }
+              idx += hdMatch[0].length;
+              const endRe = new RegExp(`^[ \\t]*${ident}[ \\t]*(?:\\r?\\n|$)`, "m");
+              const rest = src.slice(idx);
+              const endMatch = endRe.exec(rest);
+              const consumeLen = endMatch ? endMatch.index + endMatch[0].length : rest.length;
+              for (let c = 0; c < consumeLen; c += 1) {
+                const hc = rest[c];
+                out += hc === "\n" || hc === "\r" ? hc : " ";
+              }
+              idx += consumeLen;
+              continue;
+            }
+          }
+          // Track nested braces inside Bicep ${...} interpolation
+          if (top?.kind === "bicep_interp") {
+            if (ch === "{") {
+              top.braceDepth += 1;
+              out += " ";
+              idx += 1;
+              continue;
+            }
+            if (ch === "}") {
+              if (top.braceDepth === 0) {
+                stack.pop();
+                out += " ";
+                idx += 1;
+                continue;
+              }
+              top.braceDepth -= 1;
+              out += " ";
+              idx += 1;
+              continue;
+            }
+          }
+          // Single-quoted (Bicep) or double-quoted (Terraform) string literal
+          if (ch === "'" || ch === '"') {
+            // Check if this is a simple uninterpolated single-line literal first
+            let scan = idx + 1;
+            let simple = true;
+            let rawInner = "";
+            while (scan < src.length && src[scan] !== ch) {
+              if (src[scan] === "\n" || src[scan] === "\r") {
+                simple = false;
+                break;
+              }
+              if (src[scan] === "\\" && scan + 1 < src.length) {
+                simple = false;
+                break;
+              }
+              if (src[scan] === "$" && src[scan + 1] === "{") {
+                simple = false;
+                break;
+              }
+              rawInner += src[scan];
+              scan += 1;
+            }
+            if (simple && scan < src.length && src[scan] === ch) {
+              if (!top && KEEP_LITERALS.has(rawInner.toLowerCase())) {
+                out += ch + rawInner + ch;
+              } else {
+                out += ch + " ".repeat(rawInner.length) + ch;
+              }
+              idx = scan + 1;
+              continue;
+            }
+            stack.push({ kind: ch === "'" ? "bicep_str" : "tf_str", quote: ch });
+            out += top ? " " : ch;
             idx += 1;
+            continue;
           }
+          out += top ? (ch === "\n" || ch === "\r" ? ch : " ") : ch;
+          idx += 1;
           continue;
         }
-        out += ch;
+
+        // Inside complex string literal (with escapes or ${...} interpolation)
+        if (ch === "\\" && idx + 1 < src.length) {
+          out += "  ";
+          idx += 2;
+          continue;
+        }
+        if (ch === "$" && next === "{") {
+          stack.push({ kind: "bicep_interp", braceDepth: 0 });
+          out += "  ";
+          idx += 2;
+          continue;
+        }
+        if (ch === top.quote) {
+          stack.pop();
+          out += stack.length === 0 ? ch : " ";
+          idx += 1;
+          continue;
+        }
+        out += ch === "\n" || ch === "\r" ? ch : " ";
         idx += 1;
       }
       return out;
-    })();
+    };
+
+    const strippedContent = lexIacForRuleScan(content);
     const findRuleBlock = (text, pos) => {
       let searchStart = pos;
       while (searchStart >= 0) {
@@ -346,10 +455,21 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
     if (!fs.existsSync(yamlPath) || !fs.statSync(yamlPath).isFile()) return;
     const relPath = path.relative(workspaceRoot, yamlPath).split(path.sep).join("/");
     scannedFiles.push(relPath);
-    const raw = fs.readFileSync(yamlPath, "utf-8");
-    const infraBlock = raw.match(/^infra\s*:\s*(?:#.*)?\r?\n((?:[ \t]+.*\r?\n?)*)/m)?.[1] ?? "";
-    const pathMatch = infraBlock.match(/^[ \t]+path\s*:\s*['"]?([^'"#\r\n]+?)['"]?\s*(?:#.*)?$/m);
-    if (!pathMatch) {
+    let doc;
+    try {
+      const raw = fs.readFileSync(yamlPath, "utf-8").replace(/^\uFEFF/, "");
+      doc = loadYaml(raw);
+    } catch (err) {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: `Invalid YAML in co-located azure.yaml: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      return;
+    }
+    const infraObj = doc && typeof doc === "object" && doc.infra && typeof doc.infra === "object" ? doc.infra : null;
+    const rawInfraPath = typeof infraObj?.path === "string" ? infraObj.path.trim() : "";
+    if (!rawInfraPath) {
       violations.push({
         file: relPath,
         line: null,
@@ -357,12 +477,24 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
       });
       return;
     }
-    const infraPathVal = pathMatch[1].trim();
-    if (infraPathVal !== "." && infraPathVal !== "./") {
+    if (rawInfraPath !== "." && rawInfraPath !== "./") {
       violations.push({
         file: relPath,
         line: null,
-        message: `Co-located azure.yaml has invalid infra.path '${infraPathVal}' — MUST be '.' (never '..', absolute paths, or subdirectories)`,
+        message: `Co-located azure.yaml has invalid infra.path '${rawInfraPath}' — MUST be '.' (never '..', absolute paths, or subdirectories)`,
+      });
+    }
+    const rawProvider = typeof infraObj?.provider === "string" ? infraObj.provider.trim().toLowerCase() : "";
+    const expectedProvider = relPath.startsWith("infra/bicep/")
+      ? "bicep"
+      : relPath.startsWith("infra/terraform/")
+        ? "terraform"
+        : "";
+    if (expectedProvider && rawProvider && rawProvider !== expectedProvider) {
+      violations.push({
+        file: relPath,
+        line: null,
+        message: `Co-located azure.yaml declares infra.provider '${rawProvider}' under '${expectedProvider}' directory — must match '${expectedProvider}'`,
       });
     }
   }

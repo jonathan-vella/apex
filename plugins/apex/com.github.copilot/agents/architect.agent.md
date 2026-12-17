@@ -97,7 +97,7 @@ Changes to approved requirements return to their owner rather than silently rede
 After prerequisites, load [`apex-azure-defaults`](../../skills/apex-azure-defaults/SKILL.md) and
 [`apex-azure-artifacts`](../../skills/apex-azure-artifacts/SKILL.md), plus its
 `02-architecture-assessment.template.md` and `03-des-cost-estimate.template.md`.
-Use official `azure-kubernetes` only for an AKS candidate, and official `azure-upgrade` only for relevant existing Functions/Redis upgrades.
+Use official `azure-kubernetes` only for read-only AKS design/sizing guidance (never run `az aks` mutations), and official `azure-upgrade` / `azure-cloud-migrate` / `azure-compute` strictly for read-only assessment and SKU sizing (never execute upstream upgrade/provisioning automation or hand off to `azure-prepare`/`azure-validate`/`azure-deploy`).
 Checkpoint `phase_1_prereqs`.
 
 ## Phase 2 — WAF evidence and SKU authoring
