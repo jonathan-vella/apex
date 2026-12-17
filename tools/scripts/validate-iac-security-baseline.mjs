@@ -431,22 +431,81 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
       }
       return null;
     };
-    const platformDenyOnlyTagRe = /['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gi;
-    for (const match of strippedContent.matchAll(platformDenyOnlyTagRe)) {
+    // Collect top-level / local identifier bindings whose value is a platform deny-only service tag
+    // (e.g., Bicep `var tag = 'AzurePlatformIMDS'`, `param tag string = 'AzurePlatformIMDS'`, or Terraform `locals { tag = "AzurePlatformIMDS" }`),
+    // so valid Deny rules referencing a variable/local pass while Allow rules referencing that variable/local still fail closed.
+    const platformTagRe = /['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gi;
+    const boundPlatformIdents = new Map();
+    for (const bMatch of strippedContent.matchAll(
+      /(?:^|[\n{,;])[ \t]*(?:(?:var|param)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+[A-Za-z_][A-Za-z0-9_]*)*|([A-Za-z_][A-Za-z0-9_]*))\s*=\s*['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gi,
+    )) {
+      const ident = bMatch[1] || bMatch[2];
+      const tag = bMatch[3];
+      if (
+        ident &&
+        !/^(?:destinationAddressPrefix|destination_address_prefix|sourceAddressPrefix|source_address_prefix)$/i.test(ident)
+      ) {
+        boundPlatformIdents.set(ident, tag);
+      }
+    }
+    for (const tfVarMatch of strippedContent.matchAll(
+      /\bvariable\s+['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?\s*\{[^{}]*?\bdefault\s*=\s*['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"][^{}]*?\}/gis,
+    )) {
+      boundPlatformIdents.set(tfVarMatch[1], tfVarMatch[2]);
+    }
+    for (const mapMatch of strippedContent.matchAll(
+      /(?:^|[\n{])[ \t]*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{[^{}]*?(?:\{[^{}]*?\}[^{}]*?)*?['"](AzurePlatformDNS|AzurePlatformIMDS|AzurePlatformLKM)['"]/gis,
+    )) {
+      boundPlatformIdents.set(mapMatch[1], mapMatch[2]);
+    }
+
+    // 1. Direct literals inside security-rule blocks must resolve to an enclosing explicit Deny-only rule block
+    for (const match of strippedContent.matchAll(platformTagRe)) {
       const tagName = match[1];
       const matchIdx = match.index ?? 0;
       const lineNum = strippedContent.slice(0, matchIdx).split(/\r?\n/).length;
       const ruleBlock = findRuleBlock(strippedContent, matchIdx);
-      const hasExplicitDenyOnly =
-        Boolean(ruleBlock) &&
-        /\baccess\s*[:=]\s*['"]Deny['"]/i.test(ruleBlock) &&
-        !/\baccess\s*[:=]\s*['"]Allow['"]/i.test(ruleBlock);
-      if (!hasExplicitDenyOnly) {
-        violations.push({
-          file: relPath,
-          line: lineNum,
-          message: `Azure service tag '${tagName}' only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
-        });
+      if (ruleBlock) {
+        const isDenyOnly =
+          /\baccess\s*[:=]\s*['"]Deny['"]/i.test(ruleBlock) && !/\baccess\s*[:=]\s*['"]Allow['"]/i.test(ruleBlock);
+        if (!isDenyOnly) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            message: `Azure service tag '${tagName}' only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
+          });
+        }
+      } else {
+        // Check if this literal is inside an NSG security_rule / securityRules element that omitted access='Deny'
+        const beforeSlice = strippedContent.slice(Math.max(0, matchIdx - 250), matchIdx);
+        if (/\b(?:destinationAddressPrefix|destination_address_prefix|destinationAddressPrefixes|destination_address_prefixes)\s*[:=]\s*\[?\s*$/i.test(beforeSlice)) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            message: `Azure service tag '${tagName}' only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
+          });
+        }
+      }
+    }
+
+    // 2. Variable / param / local indirection: inspect every Allow rule block for references to bound platform-tag identifiers
+    if (boundPlatformIdents.size > 0) {
+      for (const allowMatch of strippedContent.matchAll(/\baccess\s*[:=]\s*['"]Allow['"]/gi)) {
+        const allowIdx = allowMatch.index ?? 0;
+        const allowBlock = findRuleBlock(strippedContent, allowIdx);
+        if (!allowBlock) continue;
+        const lineNum = strippedContent.slice(0, allowIdx).split(/\r?\n/).length;
+        for (const [ident, tagName] of boundPlatformIdents.entries()) {
+          const escapedIdent = ident.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const identRe = new RegExp(`\\b(?:var\\.|local\\.)?${escapedIdent}\\b`);
+          if (identRe.test(allowBlock)) {
+            violations.push({
+              file: relPath,
+              line: lineNum,
+              message: `Azure service tag '${tagName}' (via '${ident}') only supports access='Deny' in custom NSG rules (ARM 400 SecurityRuleInvalidAccessType) — use literal '168.63.129.16' for WireServer DNS above a custom Deny-All rule or omit redundant Allow rules`,
+            });
+          }
+        }
       }
     }
   }

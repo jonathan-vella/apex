@@ -52,6 +52,39 @@ const TEARDOWN_POLL_MS = 10 * 1000;
 
 export const CANARY_PROJECT_NAME = "bicep-canary";
 
+export const STEP7_REQUIRED_DELIVERABLES = [
+  "07-design-document.md",
+  "07-operations-runbook.md",
+  "07-ab-cost-estimate.md",
+  "07-compliance-matrix.md",
+  "07-backup-dr-plan.md",
+  "07-resource-inventory.md",
+  "07-documentation-index.md",
+];
+
+export function validateStep7AsBuiltCompletion(projectDir, requiredDeliverables = STEP7_REQUIRED_DELIVERABLES) {
+  if (!projectDir || !fs.existsSync(projectDir)) return false;
+  const v2State = path.join(projectDir, "_meta", "00-session-state.json");
+  const v1State = path.join(projectDir, "00-session-state.json");
+  const statePath = fs.existsSync(v2State) ? v2State : fs.existsSync(v1State) ? v1State : null;
+  if (!statePath) return false;
+  try {
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    if (state?.steps?.["7"]?.status !== "complete") return false;
+  } catch {
+    return false;
+  }
+  return requiredDeliverables.every((name) => {
+    const p = path.join(projectDir, name);
+    try {
+      const st = fs.lstatSync(p);
+      return !st.isSymbolicLink() && st.isFile() && st.size > 100;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, region = DEFAULT_REGION, rgName, pluginSkillsRoot = null }) {
   return [
     `Execute the APEX Bicep workflow (Steps 1 through 5: Requirements, Architect, Governance, IaC Planner, CodeGen) for project "${projectName}" in this workspace.`,
@@ -1568,24 +1601,22 @@ export async function runBicepCanary({
         env: liveAgentEnv,
         expectedDigest: verifiedPlugin.sha256,
       });
-      const asBuiltCandidates = [
-        "07-operations-runbook.md",
-        "07-resource-inventory.md",
+      const asBuiltRequiredDeliverables = [
         "07-design-document.md",
-        "07-ab-operations-manual.md",
-        "07-as-built.md",
+        "07-operations-runbook.md",
+        "07-ab-cost-estimate.md",
+        "07-compliance-matrix.md",
+        "07-backup-dr-plan.md",
+        "07-resource-inventory.md",
+        "07-documentation-index.md",
       ];
-      const hasNonEmptyAsBuilt = () =>
-        asBuiltCandidates.some((name) => {
-          const p = path.join(projectDir, name);
-          return fs.existsSync(p) && fs.statSync(p).size > 100;
-        });
+      const hasCompleteStep7AsBuilt = () => validateStep7AsBuiltCompletion(projectDir, asBuiltRequiredDeliverables);
 
-      if (!hasNonEmptyAsBuilt()) {
+      if (!hasCompleteStep7AsBuilt()) {
         const asBuiltPrompt = [
           `Execute Step 7 (As-Built documentation via apex:as-built) for project "${CANARY_PROJECT_NAME}" in workspace ${workspace}.`,
           `Step 6 deployment succeeded in subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}, resource group "${rgName}" (${region}).`,
-          `Query the live deployed resources in resource group "${rgName}" (subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}) read-only (zero cloud mutations), compare against agent-output/${CANARY_PROJECT_NAME}/contracts/sku-manifest.json and infra/bicep/${CANARY_PROJECT_NAME}/main.bicep, generate or verify the canonical Step 7 deliverables under agent-output/${CANARY_PROJECT_NAME}/ (07-design-document.md, 07-operations-runbook.md, and 07-resource-inventory.md, plus updating README.md), record Step 7 complete via apex_session, and stop immediately.`,
+          `Query the live deployed resources in resource group "${rgName}" (subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}) read-only (zero cloud mutations), compare against agent-output/${CANARY_PROJECT_NAME}/contracts/sku-manifest.json and infra/bicep/${CANARY_PROJECT_NAME}/main.bicep, generate all 7 canonical Step 7 deliverables under agent-output/${CANARY_PROJECT_NAME}/ (${asBuiltRequiredDeliverables.join(", ")}, plus updating README.md), record Step 7 complete via apex_session, and stop immediately.`,
           `Do NOT ask follow-up questions and do NOT modify or delete any Azure resources.`,
         ].join("\n");
         const asBuiltRes = await runProcessTreeSafe(
@@ -1615,12 +1646,14 @@ export async function runBicepCanary({
           ],
           { cwd: workspace, env: liveAgentEnv, timeoutMs: 1_500_000 },
         );
-        if (!asBuiltRes.ok && !(asBuiltRes.timedOut && hasNonEmptyAsBuilt())) {
+        if (!asBuiltRes.ok && !(asBuiltRes.timedOut && hasCompleteStep7AsBuilt())) {
           throw new Error(`Agent-driven Step 7 As-Built failed (exit ${asBuiltRes.status}): ${(asBuiltRes.stderr || asBuiltRes.stdout || "").slice(-2000)}`);
         }
       }
-      if (!hasNonEmptyAsBuilt()) {
-        throw new Error(`Agent-driven Step 7 As-Built did not produce any canonical 07-* deliverable (${asBuiltCandidates.join(", ")})`);
+      if (!hasCompleteStep7AsBuilt()) {
+        throw new Error(
+          `Agent-driven Step 7 As-Built did not complete Step 7 in 00-session-state.json and emit all required 07-* deliverables (${asBuiltRequiredDeliverables.join(", ")})`,
+        );
       }
 
       if (liveWaf) {

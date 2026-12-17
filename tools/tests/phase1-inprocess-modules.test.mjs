@@ -277,7 +277,7 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
   );
   fs.writeFileSync(
     path.join(bicepDir, "network.bicep"),
-    `// Avoid 'AzurePlatformDNS' with Allow; use '168.63.129.16'\nvar script = '''\necho "don't use AzurePlatformDNS"\n'''\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'allow-https', properties: { access: 'Allow', destinationAddressPrefix: 'VirtualNetwork' } }\n      { name: 'deny-imds', properties: { description: 'Blocks } } metadata where access: Allow fails', access: 'Deny', destinationAddressPrefix: 'AzurePlatformIMDS' } }\n    ]\n  }\n}\n`,
+    `// Avoid 'AzurePlatformDNS' with Allow; use '168.63.129.16'\nvar platformImdsTag = 'AzurePlatformIMDS'\nvar script = '''\necho "don't use AzurePlatformDNS"\n'''\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'allow-https', properties: { access: 'Allow', destinationAddressPrefix: 'VirtualNetwork' } }\n      { name: 'deny-imds', properties: { description: 'Blocks } } metadata where access: Allow fails', access: 'Deny', destinationAddressPrefix: platformImdsTag } }\n    ]\n  }\n}\n`,
     "utf8",
   );
   fs.writeFileSync(
@@ -297,7 +297,7 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
   );
   fs.writeFileSync(
     path.join(bicepDir, "network.bicep"),
-    `var clean = 'prefix-\${replace('a', '/*', '')}'\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'bad-dns', properties: { access: 'Allow', destinationAddressPrefix: 'AzurePlatformDNS' } }\n    ]\n  }\n}\n`,
+    `var clean = 'prefix-\${replace('a', '/*', '')}'\nvar badDnsTag = 'AzurePlatformDNS'\nresource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {\n  name: 'nsg1'\n  properties: {\n    securityRules: [\n      { name: 'bad-dns', properties: { access: 'Allow', destinationAddressPrefix: badDnsTag } }\n    ]\n  }\n}\n`,
     "utf8",
   );
   const badAzdRes = validateIacSecurityBaseline({ root: tmpWs });

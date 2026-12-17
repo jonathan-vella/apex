@@ -293,7 +293,7 @@ function extractWriteTargetsFromCall(call) {
   }
   if (call.toolName === "apply_patch" || (argsObj && (typeof argsObj.input === "string" || typeof argsObj.patch === "string"))) {
     const patchText = String(argsObj?.input ?? argsObj?.patch ?? call.rawArgsText ?? "");
-    const headerRe = /^\*\*\*\s+(?:Add|Update|Move to)\s+File:\s*(.+?)\s*$/gm;
+    const headerRe = /^\*\*\*\s+(?:(?:Add|Update)\s+File|Move\s+to):\s*(.+?)\s*$/gm;
     for (const m of patchText.matchAll(headerRe)) {
       if (m[1]) targets.push(m[1].trim());
     }
@@ -381,7 +381,104 @@ function extractShellWriteCandidates(tokens, rawSegment) {
   return out;
 }
 
-function analyzeShellCommand(command, initialCwd) {
+function unwrapLeadingCommandPrefixes(rawTokens) {
+  let idx = 0;
+  while (idx < rawTokens.length) {
+    const tok = rawTokens[idx];
+    if (tok === "&") {
+      idx += 1;
+      continue;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+      idx += 1;
+      continue;
+    }
+    const bin = normalizeBinaryName(tok);
+    if (bin === "env") {
+      idx += 1;
+      while (idx < rawTokens.length) {
+        const t = rawTokens[idx];
+        if (t === "-u" || t === "--unset" || t === "-C" || t === "--chdir" || t === "-S" || t === "--split-string") {
+          idx += 2;
+          continue;
+        }
+        if (t.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (bin === "command") {
+      if (rawTokens[idx + 1] === "-v" || rawTokens[idx + 1] === "-V") {
+        return rawTokens.slice(idx);
+      }
+      idx += 1;
+      while (idx < rawTokens.length && rawTokens[idx] === "-p") idx += 1;
+      continue;
+    }
+    if (bin === "nohup" || bin === "time") {
+      idx += 1;
+      continue;
+    }
+    if (bin === "nice") {
+      idx += 1;
+      if (rawTokens[idx] === "-n" && rawTokens[idx + 1]) idx += 2;
+      else if (rawTokens[idx]?.startsWith("-")) idx += 1;
+      continue;
+    }
+    if (bin === "sudo") {
+      idx += 1;
+      while (idx < rawTokens.length && rawTokens[idx].startsWith("-")) {
+        if (/^-[ugCp]$/.test(rawTokens[idx]) && rawTokens[idx + 1]) idx += 2;
+        else idx += 1;
+      }
+      continue;
+    }
+    if (bin === "timeout") {
+      idx += 1;
+      while (idx < rawTokens.length && rawTokens[idx].startsWith("-")) {
+        if ((rawTokens[idx] === "-k" || rawTokens[idx] === "-s") && rawTokens[idx + 1]) idx += 2;
+        else idx += 1;
+      }
+      if (idx < rawTokens.length) idx += 1;
+      continue;
+    }
+    break;
+  }
+  return rawTokens.slice(idx);
+}
+
+function extractNestedShellCommand(tokens) {
+  if (tokens.length < 2) return null;
+  const bin = normalizeBinaryName(tokens[0]);
+  if (["bash", "sh", "zsh", "dash", "ksh"].includes(bin)) {
+    for (let i = 1; i < tokens.length; i += 1) {
+      const t = tokens[i];
+      if ((t === "-c" || (/^-[a-zA-Z]+$/.test(t) && t.includes("c") && !t.startsWith("--"))) && tokens[i + 1]) {
+        return tokens[i + 1];
+      }
+    }
+  } else if (bin === "pwsh" || bin === "powershell") {
+    for (let i = 1; i < tokens.length; i += 1) {
+      const low = tokens[i].toLowerCase();
+      if ((low === "-c" || low === "-command") && tokens[i + 1]) {
+        return tokens[i + 1];
+      }
+    }
+  } else if (bin === "cmd") {
+    for (let i = 1; i < tokens.length; i += 1) {
+      const low = tokens[i].toLowerCase();
+      if ((low === "/c" || low === "/k") && tokens[i + 1]) {
+        return tokens.slice(i + 1).join(" ");
+      }
+    }
+  }
+  return null;
+}
+
+function analyzeShellCommand(command, initialCwd, depth = 0) {
   const result = {
     visitedDirs: [initialCwd],
     shellWritePaths: [],
@@ -389,7 +486,7 @@ function analyzeShellCommand(command, initialCwd) {
     mutatingMatch: null,
     mutatingDirs: [],
   };
-  if (!command || typeof command !== "string") return result;
+  if (!command || typeof command !== "string" || depth > 4) return result;
 
   const segments = command.split(/(?:&&|\|\||[;\r\n]+)/);
   let currentDir = path.resolve(initialCwd);
@@ -412,8 +509,16 @@ function analyzeShellCommand(command, initialCwd) {
 
     if (seg) {
       const rawTokens = tokenizeShellSegment(seg);
-      // Strip leading '&' in PowerShell call operator `& azd ...`
-      const tokens = rawTokens[0] === "&" ? rawTokens.slice(1) : rawTokens;
+      const tokens = unwrapLeadingCommandPrefixes(rawTokens);
+      const nestedCmd = extractNestedShellCommand(tokens);
+      if (nestedCmd) {
+        const sub = analyzeShellCommand(nestedCmd, currentDir, depth + 1);
+        result.visitedDirs.push(...sub.visitedDirs);
+        result.shellWritePaths.push(...sub.shellWritePaths);
+        result.azdCalls.push(...sub.azdCalls);
+        if (!result.mutatingMatch && sub.mutatingMatch) result.mutatingMatch = sub.mutatingMatch;
+        result.mutatingDirs.push(...sub.mutatingDirs);
+      }
       const bin = normalizeBinaryName(tokens[0]);
 
       if (["cd", "set-location", "sl", "chdir", "push-location", "pushd"].includes(bin)) {

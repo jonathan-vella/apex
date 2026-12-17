@@ -22,6 +22,8 @@ import {
   assertWhatIfNonDestructive,
   buildAgentDrivenPrompt,
   resolveDeployDriver,
+  STEP7_REQUIRED_DELIVERABLES,
+  validateStep7AsBuiltCompletion,
 } from "../scripts/e2e-bicep-canary.mjs";
 import {
   assertCanaryTerraformConstraints,
@@ -427,6 +429,14 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
     assert.equal(
       evaluatePreToolGuard({
         cwd: ws,
+        toolName: "apply_patch",
+        toolArgs: { input: "*** Begin Patch\n*** Update File: notes.md\n*** Move to: azure.yaml\n*** End Patch" },
+      })?.permissionDecision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
         toolName: "multi_replace_string_in_file",
         toolArgs: { replacements: [{ filePath: path.join(ws, "azure.yaml"), oldString: "a", newString: "b" }] },
       })?.permissionDecision,
@@ -555,6 +565,24 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         toolArgs: { command: "az aks create -g rg-test -n aks-demo" },
       })?.permissionDecision,
       "deny",
+    );
+    // Env-assignment prefixes, env/timeout wrappers, and nested bash -c / pwsh -Command must also be blocked when Step 6 is pending
+    for (const wrappedCmd of [
+      "AZURE_CORE_ONLY_SHOW_ERRORS=true az group delete --name rg-demo --yes",
+      "env TF_IN_AUTOMATION=1 terraform -chdir=infra/terraform/bicep-canary apply -auto-approve",
+      "timeout 60 terraform -chdir=infra/terraform/bicep-canary apply -auto-approve",
+      "bash -c 'az group delete --name rg-demo --yes'",
+      "pwsh -Command 'azd init'",
+    ]) {
+      assert.equal(
+        evaluatePreToolGuard({ cwd: ws, toolName: "bash", toolArgs: { command: wrappedCmd } })?.permissionDecision,
+        "deny",
+        `Expected wrapped command to be denied: ${wrappedCmd}`,
+      );
+    }
+    assert.equal(
+      evaluatePreToolGuard({ cwd: ws, toolName: "bash", toolArgs: { command: "command -v az" } }),
+      null,
     );
 
     // Onboarded workspace (.apex/defaults.json without 00-session-state.json yet) also enforces precedence fence
@@ -1693,6 +1721,44 @@ test("Terraform recursive tfplan JSON scope gate validates nested modules, provi
     change: { actions: ["create"], after: {}, after_unknown: { parent_id: true } },
   });
   const varEscapeRes = assertTerraformPlanSandboxScope(varEscapePlan, { expectedRg: rg });
+  assert.equal(varEscapeRes.ok, false);
+
+  // Multi-ID association with in-scope subnet_id + out-of-scope network_security_group_id MUST fail closed
+  const mixedAssocPlan = structuredClone(basePlan);
+  mixedAssocPlan.resource_changes.push({
+    address: "azurerm_subnet_network_security_group_association.escape",
+    mode: "managed",
+    type: "azurerm_subnet_network_security_group_association",
+    provider_name: "registry.terraform.io/hashicorp/azurerm",
+    change: {
+      actions: ["create"],
+      after: {
+        subnet_id: `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/${rg}/providers/Microsoft.Network/virtualNetworks/v1/subnets/s1`,
+        network_security_group_id: `/subscriptions/${APPROVED_SANDBOX_SUBSCRIPTION_ID}/resourceGroups/rg-other/providers/Microsoft.Network/networkSecurityGroups/nsg-other`,
+      },
+      after_unknown: {},
+    },
+  });
+  const mixedAssocRes = assertTerraformPlanSandboxScope(mixedAssocPlan, { expectedRg: rg });
+  assert.equal(mixedAssocRes.ok, false);
+  assert.ok(mixedAssocRes.errors.some((e) => /network_security_group_id.*rg-other/i.test(e)));
+
+  // Step 7 As-Built completion requires both steps['7'].status === 'complete' and all 7 graph deliverables (>100 bytes)
+  const abProjDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-step7-ab-"));
+  try {
+    fs.mkdirSync(path.join(abProjDir, "_meta"), { recursive: true });
+    fs.writeFileSync(path.join(abProjDir, "_meta", "00-session-state.json"), JSON.stringify({ steps: { "7": { status: "in_progress" } } }), "utf8");
+    fs.writeFileSync(path.join(abProjDir, "07-operations-runbook.md"), "x".repeat(200), "utf8");
+    assert.equal(validateStep7AsBuiltCompletion(abProjDir), false, "Single partial file with in_progress Step 7 must fail");
+    for (const f of STEP7_REQUIRED_DELIVERABLES) {
+      fs.writeFileSync(path.join(abProjDir, f), "x".repeat(200), "utf8");
+    }
+    assert.equal(validateStep7AsBuiltCompletion(abProjDir), false, "All files with Step 7 still in_progress must fail");
+    fs.writeFileSync(path.join(abProjDir, "_meta", "00-session-state.json"), JSON.stringify({ steps: { "7": { status: "complete" } } }), "utf8");
+    assert.equal(validateStep7AsBuiltCompletion(abProjDir), true);
+  } finally {
+    fs.rmSync(abProjDir, { recursive: true, force: true });
+  }
   assert.equal(varEscapeRes.ok, false);
   assert.ok(varEscapeRes.errors.some((e) => /11111111-1111-1111-1111-111111111111/i.test(e)));
   assert.ok(varEscapeRes.errors.some((e) => /azapi_resource\.sneaky.*unknown\/unprovable parent_id/i.test(e)));

@@ -773,8 +773,14 @@ export function assertTerraformPlanSandboxScope(
       }
     }
 
-    for (const idField of ["target_resource_id", "resource_group_id", "subnet_id", "virtual_network_id", "network_security_group_id"]) {
-      if (scopeVerified) break;
+    for (const idField of [
+      "target_resource_id",
+      "resource_group_id",
+      "subnet_id",
+      "virtual_network_id",
+      "network_security_group_id",
+      "private_dns_zone_id",
+    ]) {
       if (typeof after[idField] === "string" && after[idField].trim() !== "") {
         if (!isInExpectedRgId(after[idField])) {
           errors.push(`Resource ${addr} targets out-of-scope ${idField}="${after[idField]}"`);
@@ -783,6 +789,17 @@ export function assertTerraformPlanSandboxScope(
         }
       } else if (afterUnknown[idField] === true && isFieldProvenInScope(addr, idField)) {
         scopeVerified = true;
+      }
+    }
+    if (Array.isArray(after.private_dns_zone_ids)) {
+      for (const zoneId of after.private_dns_zone_ids) {
+        if (typeof zoneId === "string" && zoneId.trim() !== "") {
+          if (!isInExpectedRgId(zoneId)) {
+            errors.push(`Resource ${addr} targets out-of-scope private_dns_zone_ids entry "${zoneId}"`);
+          } else {
+            scopeVerified = true;
+          }
+        }
       }
     }
 
