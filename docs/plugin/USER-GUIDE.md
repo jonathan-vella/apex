@@ -318,7 +318,7 @@ You do not need to run the full 7-step delivery workflow to get value from APEX.
 
 ### Standalone Well-Architected Framework (WAF) Assessment (`/apex-waf-assess`)
 
-Assess an existing Azure workload without generating IaC or deploying changes. Select **`APEX`** and invoke `/apex-waf-assess` (the portable successor to legacy `/waf-assess-existing`):
+Assess an existing Azure workload without generating IaC or deploying changes. Select **`APEX`** and invoke `/apex-waf-assess`:
 
 ```text
 /apex-waf-assess
@@ -398,7 +398,7 @@ APEX never writes inside `${PLUGIN_ROOT}`. State is cleanly separated across thr
 
 Root `hooks.json` registers one Agent Plugins 1.1 portable `PreToolUse` handler. Supporting clients launch `server/scripts/pretool-guard.mjs`, send one normalized event on stdin, and receive either an exact deny decision or no opinion. In workspaces containing `agent-output/`, the handler denies mutating cloud commands (`az deployment create`, `az group create/delete`, `az resource delete`, `az policy create/delete`, `azd up/provision/down/deploy`, `terraform apply/destroy`) unless Step 6 (`deploy`) is actively `in_progress`. Read-only and preview commands (`what-if`, `plan`, `validate`, `show`, `list`) receive no opinion and remain subject to the host's normal permission policy; non-APEX workspaces are unaffected.
 
-`com.github.copilot/hooks/hooks.json` is an explicit compatibility bridge for Copilot App builds that predate portable root hooks. The shared script selects the result vocabulary from the incoming event shape: closed Agent Plugins 1.1 output for `PreToolUse`, and the existing Copilot result envelope for legacy `preToolUse`. Hosts that load both mechanisms may invoke the handler twice, so client rollout tests assert that both invocations preserve the same denial rather than allowing a call through.
+`com.github.copilot/hooks/hooks.json` is the Copilot App compatibility bridge for builds that expose Copilot hook registration. The shared script selects the result vocabulary from the incoming event shape: closed Agent Plugins 1.1 output for `PreToolUse`, or the Copilot `preToolUse` result envelope. Hosts that load both mechanisms may invoke the handler twice, so rollout tests assert that both invocations preserve the same denial rather than allowing a call through.
 
 ---
 

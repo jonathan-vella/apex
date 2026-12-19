@@ -60,7 +60,7 @@ Live Azure MCP capability is supplied by the separately installed `azure@awesome
   - Upstream Azure and Microsoft Learn capabilities are provided by the mandatory official plugins instead of copied skills.
 - **Reusable Governance Action & Onboarding CLI (`actions/governance-baseline/`, `tools/scripts/apex-onboard.mjs`):** Packaged into `dist/plugins/actions/governance-baseline/` (self-contained Python + schema closure) and `dist/plugins/scripts/apex-onboard.mjs` (40-char commit-SHA action pinning by default).
 - **Advisory Portable Hook (`plugins/apex/hooks.json`):** Declares one Agent Plugins 1.1 `PreToolUse` handler using `node` plus `${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs` as separate arguments.
-- **Copilot Compatibility Hook (`plugins/apex/com.github.copilot/hooks/hooks.json`):** Preserves the guard for App builds that have not implemented the portable root hook. The shared handler selects the portable closed result or Copilot legacy envelope from the incoming event shape.
+- **Copilot Compatibility Hook (`plugins/apex/com.github.copilot/hooks/hooks.json`):** Preserves the guard for App builds that expose Copilot hook registration. The shared handler selects the portable closed result or Copilot `preToolUse` envelope from the incoming event shape.
 
 ## 4. Three-Store Storage Contract
 

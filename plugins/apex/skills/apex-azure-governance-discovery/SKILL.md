@@ -9,8 +9,7 @@ compatibility: Requires Python 3.15, Azure CLI on PATH, read access to the targe
 
 # Azure Governance Discovery Skill
 
-Replaces the legacy `governance-discovery-subagent` with a deterministic script.
-The skill exposes `scripts/discover.py` — a single batched REST traversal that
+The skill exposes `scripts/discover.py` — a deterministic, batched REST traversal that
 emits the schema-compliant `04-governance-constraints.json` envelope. The parent
 agent (`Governance`) invokes it via `run_in_terminal`, reads a compact
 one-line JSON status from stdout, and proceeds to artifact writing without ever

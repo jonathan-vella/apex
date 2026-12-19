@@ -355,8 +355,7 @@ their absence or change is not cache invalidation.
 
 ## Per-Finding Decision Protocol
 
-Replaces the legacy single-binary "Approve / Revise" gate with a per-finding
-interactive flow. After all challenger passes for an artifact complete, the
+Use a per-finding interactive flow. After all challenger passes for an artifact complete, the
 parent agent presents one batched `ask_user` call where each in-scope
 finding (`must_fix` + `should_fix`) is its own question with four action
 options. Decisions are persisted in a sidecar JSON file and via

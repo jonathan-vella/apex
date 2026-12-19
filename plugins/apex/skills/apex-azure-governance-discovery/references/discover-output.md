@@ -42,7 +42,7 @@ Cache reuse requires a fresh, complete envelope with the requested project,
 resolved subscription ID, and exact `discovery_options.include_defender_auto`
 value. An explicit subscription can be checked without Azure calls; `default`
 must first resolve the current subscription rather than trust the cached ID.
-Legacy envelopes without collection options require discovery. `--refresh`
+Envelopes without collection options require discovery. `--refresh`
 always bypasses reuse, and an expired applied exemption invalidates the cache.
 
 `--arch` affects rendering, not policy collection. When supplied on a cache hit,
