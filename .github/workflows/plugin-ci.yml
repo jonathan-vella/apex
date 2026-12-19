@@ -86,7 +86,16 @@ jobs:
 
       - name: Install Python runtime deps for WAF replay
         shell: bash
-        run: python -m pip install openpyxl matplotlib
+        run: python -m pip install pytest openpyxl matplotlib
+
+      - name: Install Agent Plugins 1.1 Copilot CLI
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          curl -fsSL https://gh.io/copilot-install |
+            VERSION="v1.0.128-2" PREFIX="${RUNNER_TEMP}/copilot" bash
+          echo "${RUNNER_TEMP}/copilot/bin" >> "$GITHUB_PATH"
+          "${RUNNER_TEMP}/copilot/bin/copilot" --version
 
       - name: Run Wave 1 (Phase 1, MCP typecheck, E2E unit)
         shell: bash
@@ -118,6 +127,14 @@ jobs:
         run: |
           npm run build:plugins
           npm run validate:plugins
+
+      - name: Run governance discovery and real CLI plugin smoke
+        shell: bash
+        run: |
+          python -m pytest plugins/apex/skills/apex-azure-governance-discovery/scripts -q
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            npm run smoke:plugins
+          fi
 
       - name: Run Wave 2 (MCP, Phase 4, WAF replay)
         shell: bash

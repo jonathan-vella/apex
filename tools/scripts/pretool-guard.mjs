@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * APEX Advisory preToolUse Safety Guardrail (cross-OS Node 26).
+ * APEX Advisory Agent Plugins 1.1 PreToolUse Safety Guardrail (Node 26).
  *
  * Advisory guardrail only — authoritative deployment approvals remain enforced
  * by `07-deploy` and `apex-recall` gates.
@@ -13,7 +13,7 @@
  *   terraform apply/destroy) unless the targeted project has Step 6 (`07-deploy`) active
  *   (`steps["6"].status === "in_progress"`).
  * - Supports both v2 (`_meta/00-session-state.json`) and v1 (`00-session-state.json`) layouts.
- * - Supports both camelCase (`toolName`/`toolArgs`) and snake_case (`tool_name`/`tool_args`).
+ * - Supports portable `shell`/`file.modify` profiles plus native camelCase/snake_case fallbacks.
  */
 
 import fs from "node:fs";
@@ -33,6 +33,7 @@ const FILE_WRITE_TOOLS = new Set([
   "multi_replace_string_in_file",
   "insert_edit_into_file",
   "apply_patch",
+  "file_modify",
 ]);
 const OVERRULED_UPSTREAM_SKILLS = new Set([
   "azure-prepare",
@@ -247,12 +248,21 @@ function resolveTargetProject(command, effectiveDirs, projects) {
 
 function deny(reason) {
   return {
+    decision: "deny",
+    reason,
+  };
+}
+
+export function serializePreToolDecision(payload, decision) {
+  if (!decision) return null;
+  if (payload?.hook_event_name === "PreToolUse") return decision;
+  return {
     permissionDecision: "deny",
-    permissionDecisionReason: reason,
+    permissionDecisionReason: decision.reason,
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
-      permissionDecisionReason: reason,
+      permissionDecisionReason: decision.reason,
     },
   };
 }
@@ -290,6 +300,15 @@ function extractWriteTargetsFromCall(call) {
         if (typeof p === "string" && p.trim()) targets.push(p.trim());
       }
     }
+    if (Array.isArray(argsObj.operations)) {
+      for (const operation of argsObj.operations) {
+        for (const key of ["path", "from", "to"]) {
+          if (typeof operation?.[key] === "string" && operation[key].trim()) {
+            targets.push(operation[key].trim());
+          }
+        }
+      }
+    }
   }
   if (call.toolName === "apply_patch" || (argsObj && (typeof argsObj.input === "string" || typeof argsObj.patch === "string"))) {
     const patchText = String(argsObj?.input ?? argsObj?.patch ?? call.rawArgsText ?? "");
@@ -305,6 +324,23 @@ function extractToolCalls(payload) {
   if (Array.isArray(payload.toolCalls) && payload.toolCalls.length > 0) {
     return payload.toolCalls.map((tc) => {
       const rawArgs = tc?.args ?? tc?.toolArgs ?? tc?.tool_input ?? tc?.tool_args;
+      const profile = tc?.tool_profile ?? tc?.toolProfile;
+      if (profile?.name === "shell") {
+        return {
+          toolName: "shell",
+          command: String(profile.input?.command ?? ""),
+          argsObj: { command: String(profile.input?.command ?? "") },
+          rawArgsText: "",
+        };
+      }
+      if (profile?.name === "file.modify") {
+        return {
+          toolName: "file_modify",
+          command: "",
+          argsObj: { operations: Array.isArray(profile.input?.operations) ? profile.input.operations : [] },
+          rawArgsText: "",
+        };
+      }
       return {
         toolName: String(tc?.name ?? tc?.toolName ?? tc?.tool_name ?? "").toLowerCase(),
         command: extractCommandText(rawArgs),
@@ -312,6 +348,21 @@ function extractToolCalls(payload) {
         rawArgsText: typeof rawArgs === "string" ? rawArgs : "",
       };
     });
+  }
+  const profile = payload.tool_profile ?? payload.toolProfile;
+  if (profile?.name === "shell") {
+    const command = String(profile.input?.command ?? "");
+    return [{ toolName: "shell", command, argsObj: { command }, rawArgsText: "" }];
+  }
+  if (profile?.name === "file.modify") {
+    return [
+      {
+        toolName: "file_modify",
+        command: "",
+        argsObj: { operations: Array.isArray(profile.input?.operations) ? profile.input.operations : [] },
+        rawArgsText: "",
+      },
+    ];
   }
   const rawArgs = payload.toolArgs ?? payload.tool_input ?? payload.tool_args;
   return [
@@ -335,7 +386,15 @@ function checkProhibitedWriteRelPath(rel) {
 }
 
 function isValidCoLocatedInfraProjectPath(workspaceRoot, candidateDir) {
-  const rel = path.relative(path.resolve(workspaceRoot), path.resolve(candidateDir)).split(path.sep).join("/");
+  let realWorkspaceRoot;
+  let realCandidateDir;
+  try {
+    realWorkspaceRoot = fs.realpathSync(workspaceRoot);
+    realCandidateDir = fs.realpathSync(candidateDir);
+  } catch {
+    return false;
+  }
+  const rel = path.relative(realWorkspaceRoot, realCandidateDir).split(path.sep).join("/");
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
   return /^infra\/(?:bicep|terraform)\/[^/.][^/]*(?:\/.*)?$/i.test(rel);
 }
@@ -367,18 +426,43 @@ function extractShellWriteCandidates(tokens, rawSegment) {
     }
   } else if (["cp", "mv", "copy-item", "move-item"].includes(bin)) {
     let dest = null;
+    const operands = [];
+    const isMove = bin === "mv" || bin === "move-item";
     for (let i = 1; i < tokens.length; i += 1) {
       const low = tokens[i].toLowerCase();
-      if (low === "-destination" && tokens[i + 1]) {
+      if ((low === "-path" || low === "-literalpath") && tokens[i + 1]) {
+        operands.push(tokens[i + 1]);
+        i += 1;
+      } else if (low === "-destination" && tokens[i + 1]) {
         dest = tokens[i + 1];
         i += 1;
       } else if (!tokens[i].startsWith("-")) {
+        operands.push(tokens[i]);
         dest = tokens[i];
       }
     }
+    if (isMove) out.push(...operands);
     if (dest) out.push(dest);
   }
   return out;
+}
+
+function resolveFileTarget(rawPath, cwd) {
+  const cleaned = String(rawPath).replace(/^\\\\\?\\/, "");
+  const absolute = path.isAbsolute(cleaned) ? path.resolve(cleaned) : path.resolve(cwd, cleaned);
+  let current = absolute;
+  const missing = [];
+  while (!fs.existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) return absolute;
+    missing.unshift(path.basename(current));
+    current = parent;
+  }
+  try {
+    return path.resolve(fs.realpathSync(current), ...missing);
+  } catch {
+    return absolute;
+  }
 }
 
 function unwrapLeadingCommandPrefixes(rawTokens) {
@@ -682,8 +766,7 @@ export function evaluatePreToolGuard(payload) {
   for (const call of calls) {
     if (FILE_WRITE_TOOLS.has(call.toolName)) {
       for (const rawTarget of extractWriteTargetsFromCall(call)) {
-        const cleaned = rawTarget.replace(/^\\\\\?\\/, "");
-        candidateDirs.push(path.isAbsolute(cleaned) ? path.resolve(cleaned) : path.resolve(cwd, cleaned));
+        candidateDirs.push(resolveFileTarget(rawTarget, cwd));
       }
     }
     if (SHELL_TOOLS.has(call.toolName)) {
@@ -715,9 +798,9 @@ export function evaluatePreToolGuard(payload) {
 
     if (FILE_WRITE_TOOLS.has(call.toolName)) {
       for (const rawTarget of extractWriteTargetsFromCall(call)) {
-        const cleanedTarget = rawTarget.replace(/^\\\\\?\\/, "");
-        const resolvedTarget = path.isAbsolute(cleanedTarget) ? path.resolve(cleanedTarget) : path.resolve(cwd, cleanedTarget);
-        const rel = path.relative(workspaceRoot, resolvedTarget).split(path.sep).join("/");
+        const resolvedTarget = resolveFileTarget(rawTarget, cwd);
+        const resolvedWorkspaceRoot = fs.existsSync(workspaceRoot) ? fs.realpathSync(workspaceRoot) : workspaceRoot;
+        const rel = path.relative(resolvedWorkspaceRoot, resolvedTarget).split(path.sep).join("/");
         if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
           const writeErr = checkProhibitedWriteRelPath(rel);
           if (writeErr) return deny(writeErr);
@@ -728,7 +811,9 @@ export function evaluatePreToolGuard(payload) {
     if (SHELL_TOOLS.has(call.toolName)) {
       const analysis = shellAnalyses.get(call) ?? analyzeShellCommand(call.command, cwd);
       for (const wp of analysis.shellWritePaths) {
-        const rel = path.relative(workspaceRoot, wp).split(path.sep).join("/");
+        const resolvedTarget = resolveFileTarget(wp, cwd);
+        const resolvedWorkspaceRoot = fs.existsSync(workspaceRoot) ? fs.realpathSync(workspaceRoot) : workspaceRoot;
+        const rel = path.relative(resolvedWorkspaceRoot, resolvedTarget).split(path.sep).join("/");
         if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
           const writeErr = checkProhibitedWriteRelPath(rel);
           if (writeErr) return deny(writeErr);
@@ -793,8 +878,9 @@ async function runCli() {
     if (!text) return 0;
     const payload = JSON.parse(text);
     const decision = evaluatePreToolGuard(payload);
-    if (decision) {
-      process.stdout.write(`${JSON.stringify(decision)}\n`);
+    const output = serializePreToolDecision(payload, decision);
+    if (output) {
+      process.stdout.write(`${JSON.stringify(output)}\n`);
     }
     return 0;
   } catch {

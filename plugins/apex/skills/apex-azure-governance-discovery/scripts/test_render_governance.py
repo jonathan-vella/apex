@@ -343,6 +343,34 @@ class TestEmitPreviewMd:
         # Consolidated count note
         assert "2 assignments" in content
 
+    def test_distinct_reference_parameter_sets_are_not_deduplicated(self, tmp_path, envelope):
+        base = {
+            "policy_id": "initiative/vm",
+            "display_name": "VM SKU control",
+            "effect": "deny",
+            "scope": "/subscriptions/test",
+            "assignment_display_name": "VM Policy",
+            "assignment_id": "vm",
+            "classification": "blocker",
+            "category": "Compute",
+            "resource_types": ["Microsoft.Compute/virtualMachines"],
+            "required_value": None,
+            "azurePropertyPath": "",
+            "bicepPropertyPath": "sku",
+            "exemption": None,
+            "override": None,
+        }
+        envelope["findings"] = [
+            {**base, "policy_definition_reference_id": "member-a", "assignment_parameters": {"list": ["A"]}},
+            {**base, "policy_definition_reference_id": "member-b", "assignment_parameters": {"list": ["B"]}},
+        ]
+        out_path = tmp_path / "04-governance-constraints.json"
+        out_path.write_text(json.dumps(envelope))
+        result = render_governance.emit_preview_md(envelope, out_path)
+        content = result.read_text()
+        assert content.count("### VM SKU control") == 2
+        assert "**2** blocker finding(s) from **2** unique policy reference/parameter sets" in content
+
     def test_bicep_property_path_type_annotated(self, tmp_path, envelope):
         """Bicep Property Path 'type' should be annotated as resource-type constraint."""
         envelope["findings"] = [{

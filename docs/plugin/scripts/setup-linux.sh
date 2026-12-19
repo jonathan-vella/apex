@@ -8,7 +8,7 @@ set -euo pipefail
 # Built-in defaults (validated against prereqs.json on every release build)
 MIN_NODE="26.13.1"
 MIN_PYTHON="3.15.0"
-MIN_COPILOT_CLI="1.0.115"
+MIN_COPILOT_CLI="1.0.128"
 MIN_AZURE_CLI="2.55.0"
 MIN_BICEP="0.21.0"
 MIN_TERRAFORM="1.11.0"

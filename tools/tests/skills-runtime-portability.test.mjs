@@ -374,12 +374,30 @@ test("validateBuiltPlugins enforces @microsoft/vally valid-refs, inline $PLUGIN_
 
   buildPlugins({ outputDir: tmpBuilt });
 
-  // Clean build must pass all gates including @microsoft/vally (41/41) and LICENSE/README closure
+  // Clean build must pass all gates including @microsoft/vally (18/18) and LICENSE/README closure
   const cleanRes = await validateBuiltPlugins({ builtDir: tmpBuilt });
   assert.equal(cleanRes.ok, true, `Expected clean built payload to pass, got: ${cleanRes.errors.join("\n")}`);
   assert.equal(fs.existsSync(path.join(tmpBuilt, "LICENSE")), true);
   assert.equal(fs.existsSync(path.join(tmpBuilt, "plugins/apex/LICENSE")), true);
   assert.equal(fs.existsSync(path.join(tmpBuilt, "plugins/apex/README.md")), true);
+
+  const pluginManifestPath = path.join(tmpBuilt, "plugins/apex/plugin.json");
+  const pluginManifest = JSON.parse(fs.readFileSync(pluginManifestPath, "utf8"));
+  const mcpManifestPath = path.join(tmpBuilt, "plugins/apex/mcp.json");
+  const originalPluginManifest = fs.readFileSync(pluginManifestPath, "utf8");
+  const originalMcpManifest = fs.readFileSync(mcpManifestPath, "utf8");
+  const legacyHookPath = path.join(tmpBuilt, "plugins/apex/com.github.copilot/hooks/hooks.json");
+  const originalLegacyHook = fs.readFileSync(legacyHookPath, "utf8");
+  pluginManifest.$schema = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+  fs.writeFileSync(pluginManifestPath, `${JSON.stringify(pluginManifest, null, 2)}\n`, "utf8");
+  fs.rmSync(legacyHookPath, { force: true });
+  const mixedSchemaRes = await validateBuiltPlugins({ builtDir: tmpBuilt });
+  assert.equal(mixedSchemaRes.ok, false);
+  assert.ok(mixedSchemaRes.errors.some((e) => e.includes("plugin.schema.json")));
+  assert.ok(mixedSchemaRes.errors.some((e) => e.includes("Missing Copilot App compatibility hook bridge")));
+  fs.writeFileSync(pluginManifestPath, originalPluginManifest, "utf8");
+  fs.writeFileSync(mcpManifestPath, originalMcpManifest, "utf8");
+  fs.writeFileSync(legacyHookPath, originalLegacyHook, "utf8");
 
   // Inject outside-skill-dir Markdown link, broken inline skill path, and curl|bash snippet into a skill
   const targetSkillMd = path.join(tmpBuilt, "plugins/apex/skills/apex-health/SKILL.md");

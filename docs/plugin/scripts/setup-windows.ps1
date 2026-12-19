@@ -36,7 +36,7 @@ $ErrorActionPreference = "Stop"
 # Built-in defaults (validated against prereqs.json on every release build)
 $MinNode       = "26.13.1"
 $MinPython     = "3.15.0"
-$MinCopilotCli = "1.0.115"
+$MinCopilotCli = "1.0.128"
 $MinAzureCli   = "2.55.0"
 $MinBicep      = "0.21.0"
 $MinTerraform  = "1.11.0"

@@ -1,4 +1,4 @@
-# APEX Agent Plugins 1.0.0 — Operational Runbook
+# APEX Agent Plugins 1.1.0 — Operational Runbook
 
 Install, update, operate, and release APEX (`apex@apex-plugins` / `apex@awesome-copilot`, v1.4.3+) across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** on Windows (native + WSL2), Linux, and macOS.
 
@@ -10,7 +10,7 @@ For day-to-day usage, workflows, and prompt examples, see the **[Plugin User Gui
 |---|---|---|
 | Node.js | **26 LTS (`>=26.13.1`)** | `node --version` |
 | Python | **3.15 (`>=3.15.0`)** with `sqlite3` FTS5 | `python --version` + FTS5 check below |
-| GitHub Copilot CLI | Current GA (`1.0.115+`) | `copilot --version` |
+| GitHub Copilot CLI | `v1.0.128-2+` Agent Plugins 1.1 feature build, or a later 1.1-capable stable | `copilot --version` (does not expose the build revision) |
 | Azure CLI *(for live Azure steps)* | `>=2.55.0` | `az version` |
 | Bicep / Terraform *(for IaC steps)* | Bicep `>=0.21.0` / Terraform `>=1.11.0` | `bicep --version` / `terraform version` |
 
@@ -20,7 +20,9 @@ Quick FTS5 verification:
 python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"
 ```
 
-> **Corporate proxy / private npm registry:** `apex-mcp` runs 100% offline. `apex-azure-mcp` (`@azure/mcp@3.0.0`) inherits `NPM_CONFIG_REGISTRY` and `.npmrc` automatically and verifies exact version `3.0.0` before reusing any cached (`${PLUGIN_DATA}/bin/azmcp`) or `PATH` `azmcp` binary.
+> **Corporate proxy / private npm registry:** `apex-mcp` runs 100% offline. Azure MCP and live Azure capabilities are supplied by the separately installed official `azure@awesome-copilot` plugin.
+
+> **CLI build revision:** Copilot `1.0.128` builds before `v1.0.128-2` can report the same semantic version while omitting portable hook support. Use the exact `v1.0.128-2` prerelease or a later release explicitly documenting Agent Plugins 1.1 support.
 
 ## 2. Single-Store Installation (Recommended)
 
@@ -64,7 +66,7 @@ APEX separates state into three isolated stores (never writing inside `${PLUGIN_
 ## 5. Verified Sandboxing & Advisory Guardrail
 
 - **Copilot CLI `--sandbox`:** Verified in Step 0 (`#559`) to work out of the box with `apex-mcp` stdio transport and workspace read/write operations — **do not disable sandboxing by default**. Only live Azure deployment commands (`azd` / `terraform apply` in `apex:deploy`) require explicit human preview approval and host network/credential access.
-- **Advisory `preToolUse` guardrail:** `com.github.copilot/hooks/hooks.json` runs `server/scripts/pretool-guard.mjs` across bash, PowerShell, Windows, macOS, and Linux. In APEX workspaces (`agent-output/` present), it blocks mutating `az` / `azd` / `terraform` commands unless Step 6 (`apex:deploy`) is `in_progress`. Non-APEX workspaces and read-only/preview commands are unaffected.
+- **Advisory portable `PreToolUse` guardrail:** root `hooks.json` runs `server/scripts/pretool-guard.mjs` with the Agent Plugins 1.1 subprocess protocol. The `com.github.copilot/hooks/hooks.json` bridge preserves the same policy for App builds that have not implemented portable root hooks. In APEX workspaces (`agent-output/` present), the handler denies mutating `az` / `azd` / `terraform` calls unless Step 6 (`apex:deploy`) is `in_progress`. Non-APEX workspaces and read-only/preview calls return no opinion.
 
 ## 6. Enterprise SHA-Pinned Configuration
 

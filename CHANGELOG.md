@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Migrated all APEX packages to Agent Plugins 1.1.0, moving the advisory guardrail to root `hooks.json`, adopting portable `PreToolUse` profiles/results, pinning official 1.1 schemas, and raising the Copilot CLI prerequisite to `1.0.128`.
+
 ## [1.8.0] - 2026-12-17
 
 ### Added

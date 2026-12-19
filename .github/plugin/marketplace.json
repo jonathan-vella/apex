@@ -1,7 +1,7 @@
 {
   "name": "apex-plugins",
   "metadata": {
-    "description": "APEX — Agentic Platform Engineering eXperience for Azure (Agent Plugins 1.0.0)",
+    "description": "APEX — Agentic Platform Engineering eXperience for Azure (Agent Plugins 1.1.0)",
     "version": "1.8.0"
   },
   "owner": {

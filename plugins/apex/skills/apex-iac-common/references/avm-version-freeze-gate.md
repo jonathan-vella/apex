@@ -130,7 +130,7 @@ Do not silently downgrade or proceed.
 
 ## Cache behaviour
 
-- Network lookups populate `tools/scripts/_data/avm-module-cache.json`
+- Installed-plugin network lookups populate `${PLUGIN_DATA}/avm-module-cache.json`; authoring-repository runs use `tools/scripts/_data/avm-module-cache.json`
 - The cache file is checked into the repo as a fallback when registries
   are unreachable
 - In `freeze` mode, cache entries older than 14 days are rejected

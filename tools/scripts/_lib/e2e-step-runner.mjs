@@ -1334,6 +1334,23 @@ export function createImmutablePluginSnapshot(sourceBuiltDir, snapshotParentDir)
   return { snapshotDir: fs.realpathSync(snapshotDir), sha256: snapTree.sha256, fileCount: snapTree.files.length };
 }
 
+export function ensureIsolatedCopilotCache(isolatedHome, env) {
+  env.COPILOT_CACHE_HOME = path.join(isolatedHome, "copilot-cache");
+  fs.mkdirSync(env.COPILOT_CACHE_HOME, { recursive: true });
+  return env.COPILOT_CACHE_HOME;
+}
+
+export function materializeMarketplaceForE2E(sourceDir, destinationDir, expectedDigest) {
+  fs.rmSync(destinationDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  fs.mkdirSync(path.dirname(destinationDir), { recursive: true });
+  fs.cpSync(sourceDir, destinationDir, { recursive: true });
+  const verification = verifyPluginDirectoryDigest(destinationDir, expectedDigest);
+  if (verification.sha256 !== expectedDigest) {
+    throw new Error(`Materialized marketplace digest mismatch: source=${expectedDigest}, materialized=${verification.sha256}`);
+  }
+  return { marketplaceDir: fs.realpathSync(destinationDir), sha256: verification.sha256 };
+}
+
 export function installAndVerifyPlugin({
   pluginDir,
   isolatedHome,
@@ -1346,6 +1363,7 @@ export function installAndVerifyPlugin({
   const realPluginDir = fs.realpathSync(path.resolve(pluginDir));
   const { sha256: marketplaceDigest } = verifyPluginDirectoryDigest(realPluginDir, expectedDigest);
   const expectedSubtreeDigest = hashTree(path.join(realPluginDir, "plugins", "apex")).sha256;
+  const materializedMarketplaceDir = path.join(isolatedHome, "candidate-marketplace");
 
   // Wipe any previously installed plugins in isolatedHome so fresh candidate bytes are guaranteed
   const installedPluginsRoot = path.join(isolatedHome, "installed-plugins");
@@ -1353,6 +1371,12 @@ export function installAndVerifyPlugin({
     fs.rmSync(installedPluginsRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   fs.mkdirSync(isolatedHome, { recursive: true });
+  const materializedMarketplace = materializeMarketplaceForE2E(
+    realPluginDir,
+    materializedMarketplaceDir,
+    marketplaceDigest,
+  ).marketplaceDir;
+  ensureIsolatedCopilotCache(isolatedHome, env);
 
   const runCopilot = (args) => {
     const res = spawnSync("copilot", args, {
@@ -1387,7 +1411,7 @@ export function installAndVerifyPlugin({
   }
 
   // Re-adding an existing marketplace in a resumed isolatedHome is fine if already present
-  const addRes = spawnSync("copilot", ["plugin", "marketplace", "add", realPluginDir], {
+  const addRes = spawnSync("copilot", ["plugin", "marketplace", "add", materializedMarketplace], {
     cwd,
     env,
     encoding: "utf8",
@@ -1410,7 +1434,7 @@ export function installAndVerifyPlugin({
     const expDigest = hashTree(path.join(realPluginDir, "plugins", pName)).sha256;
     const candDirs = [
       path.join(isolatedHome, "installed-plugins", "apex-plugins", pName),
-      path.join(realPluginDir, "plugins", pName),
+      path.join(materializedMarketplace, "plugins", pName),
     ];
     const matDir = candDirs.find((p) => fs.existsSync(path.join(p, "plugin.json")));
     if (!matDir) {
@@ -1425,7 +1449,7 @@ export function installAndVerifyPlugin({
 
   const installedCandidates = [
     path.join(isolatedHome, "installed-plugins", "apex-plugins", "apex"),
-    path.join(realPluginDir, "plugins", "apex"),
+    path.join(materializedMarketplace, "plugins", "apex"),
   ];
   const installedDir = installedCandidates.find((p) => fs.existsSync(path.join(p, "plugin.json")));
   if (!installedDir) {

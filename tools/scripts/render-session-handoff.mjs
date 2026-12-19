@@ -193,10 +193,10 @@ export function main(argv = process.argv.slice(2)) {
   const pyDir = path.join(pluginRoot, "server/python");
   const pyBin = process.env.APEX_PYTHON || (process.platform === "win32" ? "python" : "python3");
   const result = fs.existsSync(path.join(pyDir, "apex_recall"))
-    ? spawnSync(pyBin, ["-m", "apex_recall", "show", values.project, "--json"], {
+    ? spawnSync(pyBin, ["-B", "-m", "apex_recall", "show", values.project, "--json"], {
         cwd: root,
         encoding: "utf8",
-        env: { ...process.env, PYTHONPATH: pyDir, APEX_ROOT: root, APEX_PLUGIN_ROOT: pluginRoot },
+        env: { ...process.env, PYTHONPATH: pyDir, APEX_ROOT: root, APEX_PLUGIN_ROOT: pluginRoot, PYTHONDONTWRITEBYTECODE: "1" },
         windowsHide: true,
       })
     : spawnSync("apex-recall", ["show", values.project, "--json"], { cwd: root, encoding: "utf8", windowsHide: true });

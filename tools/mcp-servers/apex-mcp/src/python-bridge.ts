@@ -100,7 +100,10 @@ export function runApexRecall(
     throw new Error(probe.error || "Python 3.15+ is required for apex-recall");
   }
 
-  const pyArgs = probe.executable === "py" ? ["-3.15", "-m", "apex_recall", ...args] : ["-m", "apex_recall", ...args];
+  const pyArgs =
+    probe.executable === "py"
+      ? ["-3.15", "-B", "-m", "apex_recall", ...args]
+      : ["-B", "-m", "apex_recall", ...args];
   const existingPyPath = process.env.PYTHONPATH ? `${pythonSrc}${path.delimiter}${process.env.PYTHONPATH}` : pythonSrc;
 
   const res = spawnSync(probe.executable, pyArgs, {
@@ -112,6 +115,7 @@ export function runApexRecall(
       APEX_PLUGIN_ROOT: pluginRoot,
       APEX_PLUGIN_DATA: pluginDataDir,
       PLUGIN_DATA: pluginDataDir,
+      PYTHONDONTWRITEBYTECODE: "1",
       PYTHONUTF8: "1",
     },
     encoding: "utf8",
@@ -158,13 +162,17 @@ export function runDiscoverPy(
     throw new Error(probe.error || `Python 3.15+ is required for ${scriptName}`);
   }
 
-  const pyArgs = probe.executable === "py" ? ["-3.15", scriptPath, ...args] : [scriptPath, ...args];
+  const pyArgs =
+    probe.executable === "py"
+      ? ["-3.15", "-B", scriptPath, ...args]
+      : ["-B", scriptPath, ...args];
   const res = spawnSync(probe.executable, pyArgs, {
     cwd: workspaceRoot,
     env: {
       ...process.env,
       APEX_ROOT: workspaceRoot,
       APEX_PLUGIN_ROOT: pluginRoot,
+      PYTHONDONTWRITEBYTECODE: "1",
       PYTHONUTF8: "1",
     },
     encoding: "utf8",

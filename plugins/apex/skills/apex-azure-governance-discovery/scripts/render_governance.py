@@ -217,19 +217,24 @@ def _extract_constraint_value(finding: dict[str, Any]) -> str | None:
 
 
 def _dedup_blockers(blockers: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Deduplicate blockers that share the same display_name across scopes.
+    """Deduplicate only equivalent blocker references across scopes.
 
     Returns a list of representative blockers with a 'scopes' list
-    and merged assignment_parameters from all instances.
+    and merged assignment_parameters from all equivalent instances.
     """
     from collections import OrderedDict
-    groups: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
+    groups: OrderedDict[tuple[str, str, str, str], list[dict[str, Any]]] = OrderedDict()
     for b in blockers:
-        key = b.get("display_name", "")
+        key = (
+            str(b.get("display_name", "")),
+            str(b.get("policy_id", "")),
+            str(b.get("policy_definition_reference_id", "")),
+            json.dumps(b.get("assignment_parameters") or {}, sort_keys=True, separators=(",", ":")),
+        )
         groups.setdefault(key, []).append(b)
 
     deduped: list[dict[str, Any]] = []
-    for _name, items in groups.items():
+    for _key, items in groups.items():
         rep = dict(items[0])  # shallow copy of first instance
         rep["_scopes"] = [it.get("scope", "") for it in items]
         # Merge assignment_parameters from all instances (first non-empty wins per key)
@@ -307,7 +312,13 @@ def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: li
     _seen_keys: set[tuple[str, ...]] = set()
     deduped_findings: list[dict[str, Any]] = []
     for f in findings:
-        key = (f.get("display_name", ""), f.get("scope", ""), f.get("policy_id", ""))
+        key = (
+            f.get("display_name", ""),
+            f.get("scope", ""),
+            f.get("policy_id", ""),
+            f.get("policy_definition_reference_id", ""),
+            json.dumps(f.get("assignment_parameters") or {}, sort_keys=True, separators=(",", ":")),
+        )
         if key not in _seen_keys:
             _seen_keys.add(key)
             deduped_findings.append(f)
@@ -513,13 +524,13 @@ def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: li
         a("✅ No auto-modifications expected.\n")
     a("")
 
-    # Deployment Blockers (deduplicated by display_name)
+    # Deployment Blockers (deduplicated by equivalent reference and parameters)
     a("## 🚫 Deployment Blockers\n")
     if not blockers:
         a("✅ No deployment blockers detected.\n")
     else:
         deduped = _dedup_blockers(blockers)
-        a(f"> **{len(blockers)}** blocker finding(s) from **{len(deduped)}** unique policies (duplicates from multi-scope inheritance are consolidated below).\n")
+        a(f"> **{len(blockers)}** blocker finding(s) from **{len(deduped)}** unique policy reference/parameter sets (equivalent multi-scope inheritance is consolidated below).\n")
         for f in deduped:
             a(f"### {f.get('display_name', 'Unknown Policy')}\n")
             a(f"- **Policy ID**: `{f.get('policy_id', '')}`")
