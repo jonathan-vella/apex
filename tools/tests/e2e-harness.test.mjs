@@ -53,6 +53,7 @@ import { evaluatePreToolGuard, serializePreToolDecision } from "../scripts/preto
 import { resolveAvmCachePath } from "../scripts/_lib/avm-module-resolver.mjs";
 import {
   acquireSandboxLock,
+  canReuseFrozenStepReceipt,
   ensureIsolatedCopilotCache,
   formatStepTimingTable,
   invalidateStepAndDownstream,
@@ -64,6 +65,7 @@ import {
   runAgentDrivenStepPipeline,
   validateStepCompletionReceipt,
   verifyPluginDirectoryDigest,
+  verifyInstalledPluginDigests,
 } from "../scripts/_lib/e2e-step-runner.mjs";
 import {
   bindCostRequest,
@@ -411,6 +413,76 @@ test("E2E marketplace materialization preserves the source candidate and verifie
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("installed plugin digest verification catches source or installed subtree mutation", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "apex-installed-digest-"));
+  try {
+    const source = path.join(root, "source");
+    const installed = path.join(root, "installed");
+    fs.mkdirSync(path.join(source, "plugins", "apex"), { recursive: true });
+    fs.mkdirSync(installed, { recursive: true });
+    fs.writeFileSync(path.join(source, "plugins", "apex", "plugin.json"), '{"name":"apex"}\n', "utf8");
+    fs.writeFileSync(path.join(installed, "plugin.json"), '{"name":"apex"}\n', "utf8");
+    const sourceDigest = verifyPluginDirectoryDigest(source).sha256;
+    const installedDigest = createHash("sha256")
+      .update(`plugin.json\0${sha256File(path.join(installed, "plugin.json"))}\n`)
+      .digest("hex");
+    const verify = () =>
+      verifyInstalledPluginDigests({
+        pluginDir: source,
+        installedPluginDir: installed,
+        expectedMarketplaceDigest: sourceDigest,
+        expectedPluginSubtreeDigest: installedDigest,
+      });
+    assert.deepEqual(verify().pluginSubtreeDigest, installedDigest);
+    fs.writeFileSync(path.join(installed, "plugin.json"), '{"name":"changed"}\n', "utf8");
+    assert.throws(verify, /Installed APEX plugin digest changed/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("frozen completed receipt is reused only for downstream cost validation drift", () => {
+  const frozen = {
+    complete: true,
+    stateComplete: true,
+    missingArtifacts: [],
+    artifactHashes: { "contracts/02-cost-estimate.json": "a".repeat(64) },
+  };
+  assert.equal(
+    canReuseFrozenStepReceipt(
+      {
+        complete: false,
+        stateComplete: true,
+        missingArtifacts: ["cost estimate failed validateEstimate: Original manifest inputs changed"],
+      },
+      { receipt: frozen },
+    ),
+    true,
+  );
+  assert.equal(
+    canReuseFrozenStepReceipt(
+      {
+        complete: false,
+        stateComplete: true,
+        missingArtifacts: ["agent-output/canary/02-architecture-assessment.md"],
+      },
+      { receipt: frozen },
+    ),
+    false,
+  );
+  assert.equal(
+    canReuseFrozenStepReceipt(
+      {
+        complete: false,
+        stateComplete: false,
+        missingArtifacts: ["cost estimate failed validateEstimate: Original manifest inputs changed"],
+      },
+      { receipt: frozen },
+    ),
+    false,
+  );
 });
 
 test("installed AVM resolver cache stays under PLUGIN_DATA instead of the package root", () => {
@@ -819,6 +891,30 @@ test("terraform canary enforces local backend (no azurerm storage state), non-zo
       { path: ".terraform/modules/trusted_avm/locals.tf", content: 'resource "azurerm_example" "zone" { zones = ["1"] }' },
     ];
     assert.equal(assertCanaryTerraformConstraints(modularWithActiveZones).ok, false);
+
+    const modularWithDeprecatedDelegation = [
+      ...modularSources,
+      {
+        path: "vnet.tf",
+        content:
+          'module "vnet" { source = "Azure/avm-res-network-virtualnetwork/azurerm" version = "0.23.0" subnets = { app = { name = "app" address_prefixes = ["10.0.0.0/24"] delegation = [{ name = "app" service_delegation = { name = "Microsoft.Web/serverFarms" } }] } } }',
+      },
+    ];
+    const delegationResult = assertCanaryTerraformConstraints(modularWithDeprecatedDelegation);
+    assert.equal(delegationResult.ok, false);
+    assert.ok(delegationResult.errors.some((e) => /plural delegations/.test(e)));
+    const modularWithCurrentDelegation = modularWithDeprecatedDelegation.map((source) =>
+      source.path === "vnet.tf"
+        ? {
+            ...source,
+            content: source.content.replace(
+              "delegation = [{",
+              'delegations = [{ name = "Microsoft.Web/serverFarms"',
+            ),
+          }
+        : source,
+    );
+    assert.equal(assertCanaryTerraformConstraints(modularWithCurrentDelegation).ok, true);
 
     const modularWithRemoteBackend = [
       ...modularSources,

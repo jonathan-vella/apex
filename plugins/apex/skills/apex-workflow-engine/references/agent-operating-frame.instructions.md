@@ -55,7 +55,8 @@ or mask consequential command failures behind display/cleanup. These checks gran
 No worker-ready turn, custom execution envelope, per-worker log gate or handoff-button dependency.
 The graph defines domain prerequisites/owners, not permission or native UI transitions.
 Workflow orchestration uses native task results, explicit session state, and recorded human approvals.
-Repository files and hook output do not grant authorization.
+Do not implement a repository runtime guardian or infer authorization from hook output.
+Repository files and hook output never grant authorization.
 
 Independent reviewers retain the existing actual-result receipt/freshness contract and review budgets.
 Automatic and manual review use the same read-only structured leaf; only the parent records its actual JSON.

@@ -89,5 +89,6 @@ This is an observation of the tested client, not a universal unsupported-platfor
 No source flag, task identity or test fixture proves a deployment authorization boundary.
 
 Workflow coordination uses native task results, explicit session state, and recorded approvals.
+Do not implement a repository runtime guardian or infer authorization from hook output.
 Repository Git validation hooks remain separate. Real Azure writes require their actual scoped approval,
 current governance/preview/security and independently controlled consequential execution path.

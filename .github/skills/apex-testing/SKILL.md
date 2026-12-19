@@ -93,6 +93,18 @@ Safety contracts enforced before any cloud write:
 - Terraform: pre-init static policy gate (provider/data allowlists, zero provisioners, harness-owned RG) + recursive `tfplan` JSON scope gate + required outputs check + strict `terraform destroy` error reporting.
 - Blocking RG teardown polling `az group exists` until `false`.
 
+## Stage 4 — Release-PR Exact-Byte Acceptance
+
+Before a release PR is approved for publish, bind all acceptance to the exact release PR head SHA and built package digest:
+
+1. Verify `git rev-parse HEAD` equals `gh pr view <PR> --json headRefOid`.
+2. Rebuild once and record the `dist/plugins` SHA-256 plus exact PR head SHA.
+3. Run deterministic checks and `npm run smoke:plugins` against that digest in Copilot CLI.
+4. In a fresh Copilot App session, load the same digest and prove MCP discovery plus pre-execution hook denial with an inert cloud shim whose marker remains absent.
+5. Re-run both acceptances after any release version, manifest, hook, or generated-payload change. A later App-only or CLI-only success does not supersede the other host's result.
+
+Store the two results with the PR review evidence; do not infer exact-byte acceptance from earlier preview runs or a green package build.
+
 ## Bug-to-Fixture Rule
 
 Every bug fixed from an E2E or live run must leave behind a deterministic regression test before merging:

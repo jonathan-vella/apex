@@ -560,6 +560,21 @@ export function validateStepCompletionReceipt({ workspace, projectName, track, s
   };
 }
 
+export function canReuseFrozenStepReceipt(currentReceipt, frozenReport) {
+  return Boolean(
+    !currentReceipt?.complete &&
+      currentReceipt?.stateComplete &&
+      frozenReport?.receipt?.complete === true &&
+      currentReceipt.missingArtifacts?.length > 0 &&
+      currentReceipt.missingArtifacts.every(
+        (missing) =>
+          /failed validateEstimate:/i.test(missing) ||
+          /has status=.*expected COMPLETE/i.test(missing) ||
+          /has status=unreadable.*expected COMPLETE/i.test(missing),
+      ),
+  );
+}
+
 function collectEventsFiles(rootDir) {
   if (!rootDir || !fs.existsSync(rootDir)) return [];
   const results = [];
@@ -958,6 +973,7 @@ export async function runAgentDrivenStepPipeline({
   maxTimeoutRetries = DEFAULT_MAX_TIMEOUT_RETRIES,
   invokeStep,
   onStepUpdate = null,
+  completedStepReports = null,
 }) {
   if (typeof invokeStep !== "function") {
     throw new Error("runAgentDrivenStepPipeline requires an invokeStep function");
@@ -978,13 +994,16 @@ export async function runAgentDrivenStepPipeline({
 
   for (let idx = 0; idx < steps.length; idx++) {
     const step = steps[idx];
-    const preReceipt = validateStepCompletionReceipt({
+    const currentReceipt = validateStepCompletionReceipt({
       workspace,
       projectName,
       track,
       stepId: step.id,
       xdgStateHome,
     });
+    const priorReport = completedStepReports?.[step.id] ?? null;
+    const canReuseFrozenReceipt = !canonicalFromStep && canReuseFrozenStepReceipt(currentReceipt, priorReport);
+    const preReceipt = canReuseFrozenReceipt ? priorReport.receipt : currentReceipt;
     if (fromIdx >= 0 && idx < fromIdx && !preReceipt.complete) {
       throw new Error(
         `Cannot resume from Step ${canonicalFromStep}: prerequisite Step ${step.id} (${step.label}) is not complete (status=${preReceipt.stepStatus}, missing=${preReceipt.missingArtifacts.join(", ") || "none"}).`,
@@ -996,26 +1015,36 @@ export async function runAgentDrivenStepPipeline({
           `Step ${canonicalFromStep} (${step.label}) was still marked complete after invalidation; refusing false already_complete pass.`,
         );
       }
-      stepReports[step.id] = {
-        stepId: step.id,
-        label: step.label,
-        ok: true,
-        outcome: "already_complete",
-        durationMs: 0,
-        timing: {
-          wallMs: 0,
-          llmDurationMs: 0,
-          turnCount: 0,
-          inputTokens: 0,
-          cachedInputTokens: 0,
-          outputTokens: 0,
-          completedReviews: 0,
-          timeoutRetries: 0,
-          pricingLedger: summarizePricingLedger(workspace, projectName),
-        },
-        attempts: [],
-        receipt: preReceipt,
-      };
+      stepReports[step.id] = canReuseFrozenReceipt
+        ? {
+            ...priorReport,
+            stepId: step.id,
+            label: step.label,
+            ok: true,
+            receipt: preReceipt,
+            currentReceipt,
+            frozenReceipt: true,
+          }
+        : {
+            stepId: step.id,
+            label: step.label,
+            ok: true,
+            outcome: "already_complete",
+            durationMs: 0,
+            timing: {
+              wallMs: 0,
+              llmDurationMs: 0,
+              turnCount: 0,
+              inputTokens: 0,
+              cachedInputTokens: 0,
+              outputTokens: 0,
+              completedReviews: 0,
+              timeoutRetries: 0,
+              pricingLedger: summarizePricingLedger(workspace, projectName),
+            },
+            attempts: [],
+            receipt: preReceipt,
+          };
       if (onStepUpdate) onStepUpdate(stepReports);
       continue;
     }
@@ -1351,6 +1380,29 @@ export function materializeMarketplaceForE2E(sourceDir, destinationDir, expected
   return { marketplaceDir: fs.realpathSync(destinationDir), sha256: verification.sha256 };
 }
 
+export function verifyInstalledPluginDigests({
+  pluginDir,
+  installedPluginDir,
+  expectedMarketplaceDigest,
+  expectedPluginSubtreeDigest,
+}) {
+  const source = verifyPluginDirectoryDigest(pluginDir, expectedMarketplaceDigest);
+  const installed = fs.realpathSync(installedPluginDir);
+  if (!fs.existsSync(path.join(installed, "plugin.json"))) {
+    throw new Error(`Installed APEX plugin missing at ${installed}`);
+  }
+  const installedTree = hashTree(installed);
+  if (installedTree.sha256 !== expectedPluginSubtreeDigest) {
+    throw new Error(
+      `Installed APEX plugin digest changed: installed=${installedTree.sha256}, expected=${expectedPluginSubtreeDigest}`,
+    );
+  }
+  return {
+    marketplaceDigest: source.sha256,
+    pluginSubtreeDigest: installedTree.sha256,
+  };
+}
+
 export function installAndVerifyPlugin({
   pluginDir,
   isolatedHome,
@@ -1458,6 +1510,7 @@ export function installAndVerifyPlugin({
 
   return {
     installedDir,
+    materializedMarketplaceDir,
     marketplaceDigest,
     pluginSubtreeDigest: expectedSubtreeDigest,
     companionDigests,

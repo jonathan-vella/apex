@@ -42,7 +42,26 @@ This skill lives under `.github/skills/apex-release/` and is **repo-only** (excl
   ```
 - Watch PR checks (`gh pr checks <PR> --watch`) and resolve any review comments. Name the exact PR number when telling the maintainer it is ready to merge.
 
-## 3. Verify Automated Publish
+## 3. Verify Exact Release Bytes in CLI and App
+
+After the release PR is opened and updated:
+
+1. Bind acceptance to the exact PR head:
+   ```bash
+   gh pr view <PR> --json headRefOid --jq .headRefOid
+   git rev-parse HEAD
+   ```
+   The SHAs must match.
+2. Build from that exact checkout and record the package digest:
+   ```bash
+   npm run build:plugins
+   npm run validate:plugins
+   ```
+3. Run the isolated CLI acceptance against those exact bytes (`npm run smoke:plugins` plus the Stage 1/2 checks in `apex-testing`).
+4. In a fresh Copilot App session, install or load the same materialized package bytes and prove MCP discovery plus `PreToolUse` denial with a credential-free marker shim. Record the CLI version, App version, PR head SHA, package digest, and both results in the release PR.
+5. Refuse publish if the PR head, package digest, or either host acceptance result is missing or stale.
+
+## 4. Verify Automated Publish
 
 Merging the `release: vX.Y.Z` PR (squash merge, keeping title `release: vX.Y.Z`) automatically triggers `.github/workflows/publish-plugin.yml`:
 

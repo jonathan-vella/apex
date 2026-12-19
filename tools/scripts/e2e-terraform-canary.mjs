@@ -45,6 +45,7 @@ import {
   resolveSpawnCommand,
   runAgentDrivenStepPipeline,
   runProcessTreeSafe,
+  verifyInstalledPluginDigests,
   verifyPluginDirectoryDigest,
 } from "./_lib/e2e-step-runner.mjs";
 
@@ -204,6 +205,15 @@ export function assertCanaryTerraformConstraints(hclSource) {
   if (!/azurerm_private_dns_zone/i.test(text)) {
     errors.push("Missing Private DNS Zones (azurerm_private_dns_zone)");
   }
+  for (const body of extractNamedTerraformBlocks(text, "module")) {
+    if (!/Azure\/avm-res-network-virtualnetwork\/azurerm/i.test(body)) continue;
+    if (/\bdelegation\s*=\s*\[/i.test(body)) {
+      errors.push("AVM VNet subnet input must use plural delegations, not deprecated delegation");
+    }
+    if (!/\bdelegations\s*=\s*\[/i.test(body) || !/Microsoft\.Web\/serverFarms/i.test(body)) {
+      errors.push("AVM VNet integration subnet must declare delegations for Microsoft.Web/serverFarms");
+    }
+  }
   const disabledMatches = text.match(/public_network_access_enabled\s*=\s*false/gi) || [];
   if (disabledMatches.length < 2) {
     errors.push(
@@ -295,6 +305,36 @@ function extractNamedBlocks(text, blockName) {
     if (depth === 0) {
       blocks.push(text.slice(start, i - 1));
     }
+  }
+  return blocks;
+}
+
+function extractNamedTerraformBlocks(text, blockType) {
+  const blocks = [];
+  const re = new RegExp(`\\b${blockType}\\s+"[^"]+"\\s*\\{`, "g");
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    let depth = 1;
+    let i = match.index + match[0].length;
+    let inString = false;
+    let escape = false;
+    const start = i;
+    while (i < text.length && depth > 0) {
+      const ch = text[i];
+      if (inString) {
+        if (escape) escape = false;
+        else if (ch === "\\") escape = true;
+        else if (ch === '"') inString = false;
+      } else if (ch === '"') {
+        inString = true;
+      } else if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+      }
+      i += 1;
+    }
+    if (depth === 0) blocks.push(text.slice(start, i - 1));
   }
   return blocks;
 }
@@ -1542,6 +1582,7 @@ export async function runTerraformCanary({
         expectedDigest: verifiedPlugin.sha256,
       });
       installedPluginDigest = installVerification.pluginSubtreeDigest;
+      const installedPluginRoot = fs.realpathSync(installVerification.installedDir);
 
       let resolvedOperatorId = "11111111-1111-4111-8111-111111111111";
       const opProbe = runCmd(azBin(), ["ad", "signed-in-user", "show", "--query", "id", "-o", "tsv"], {
@@ -1551,7 +1592,7 @@ export async function runTerraformCanary({
       if (opProbe.ok && /^[0-9a-f-]{36}$/i.test(opProbe.stdout.trim())) {
         resolvedOperatorId = opProbe.stdout.trim();
       }
-      const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
+      const pluginSkillsRoot = path.join(installedPluginRoot, "skills");
       const basePrompt = buildTerraformAgentDrivenPrompt({
         projectName: TERRAFORM_CANARY_PROJECT,
         region,
@@ -1567,7 +1608,7 @@ export async function runTerraformCanary({
           "--agent",
           "apex:apex",
           "--add-dir",
-          builtPluginsReal,
+          installedPluginRoot,
           "--add-dir",
           isolatedHome,
           "--add-dir",
@@ -1594,10 +1635,19 @@ export async function runTerraformCanary({
           "--deny-tool",
           "shell(terraform destroy:*)",
         ];
-        return runProcessTreeSafe("copilot", copilotArgs, {
+        const result = runProcessTreeSafe("copilot", copilotArgs, {
           cwd: workspace,
           env: agentEnv,
           timeoutMs,
+        });
+        return result.then((resolved) => {
+          verifyInstalledPluginDigests({
+            pluginDir: builtPluginsReal,
+            installedPluginDir: installedPluginRoot,
+            expectedMarketplaceDigest: installVerification.marketplaceDigest,
+            expectedPluginSubtreeDigest: installVerification.pluginSubtreeDigest,
+          });
+          return resolved;
         });
       };
 
@@ -1610,6 +1660,7 @@ export async function runTerraformCanary({
         baselinesDir,
         fromStep: canonicalFromStep,
         basePrompt,
+        completedStepReports: state.steps.agentDriven?.steps ?? null,
         invokeStep,
         onStepUpdate: (stepReports) => {
           state.steps.agentDriven = {

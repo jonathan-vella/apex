@@ -36,6 +36,7 @@ import {
   resolveSpawnCommand,
   runAgentDrivenStepPipeline,
   runProcessTreeSafe,
+  verifyInstalledPluginDigests,
   verifyPluginDirectoryDigest,
 } from "./_lib/e2e-step-runner.mjs";
 
@@ -1193,7 +1194,8 @@ export async function runBicepCanary({
       });
       installedPluginDigest = installVerification.pluginSubtreeDigest;
 
-      const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
+      const installedPluginRoot = fs.realpathSync(installVerification.installedDir);
+      const pluginSkillsRoot = path.join(installedPluginRoot, "skills");
       const basePrompt = buildAgentDrivenPrompt({ projectName: CANARY_PROJECT_NAME, region, rgName, pluginSkillsRoot });
       const invokeStep = ({ prompt, timeoutMs }) => {
         const copilotArgs = [
@@ -1202,7 +1204,7 @@ export async function runBicepCanary({
           "--agent",
           "apex:apex",
           "--add-dir",
-          builtPluginsReal,
+          installedPluginRoot,
           "--add-dir",
           isolatedHome,
           "--add-dir",
@@ -1229,10 +1231,19 @@ export async function runBicepCanary({
           "--deny-tool",
           "shell(terraform destroy:*)",
         ];
-        return runProcessTreeSafe("copilot", copilotArgs, {
+        const result = runProcessTreeSafe("copilot", copilotArgs, {
           cwd: workspace,
           env: agentEnv,
           timeoutMs,
+        });
+        return result.then((resolved) => {
+          verifyInstalledPluginDigests({
+            pluginDir: builtPluginsReal,
+            installedPluginDir: installedPluginRoot,
+            expectedMarketplaceDigest: installVerification.marketplaceDigest,
+            expectedPluginSubtreeDigest: installVerification.pluginSubtreeDigest,
+          });
+          return resolved;
         });
       };
 
@@ -1245,6 +1256,7 @@ export async function runBicepCanary({
         baselinesDir,
         fromStep: canonicalFromStep,
         basePrompt,
+        completedStepReports: state.steps.agentDriven?.steps ?? null,
         steps: includeDesign ? CANARY_STEPS_WITH_DESIGN : CANARY_STEPS,
         invokeStep,
         onStepUpdate: (stepReports) => {
@@ -1605,13 +1617,14 @@ export async function runBicepCanary({
         PLUGIN_DATA: isolatedPluginData,
         APEX_PRICING_CACHE_DIR: isolatedPricingCache,
       };
-      installAndVerifyPlugin({
+      const step7InstallVerification = installAndVerifyPlugin({
         pluginDir: builtPluginsReal,
         isolatedHome,
         cwd: workspace,
         env: liveAgentEnv,
         expectedDigest: verifiedPlugin.sha256,
       });
+      const step7InstalledPluginRoot = fs.realpathSync(step7InstallVerification.installedDir);
       const asBuiltRequiredDeliverables = [
         "07-design-document.md",
         "07-operations-runbook.md",
@@ -1638,7 +1651,7 @@ export async function runBicepCanary({
             "--agent",
             "apex:apex",
             "--add-dir",
-            builtPluginsReal,
+            step7InstalledPluginRoot,
             "--add-dir",
             isolatedHome,
             "--add-dir",
@@ -1657,6 +1670,12 @@ export async function runBicepCanary({
           ],
           { cwd: workspace, env: liveAgentEnv, timeoutMs: 1_500_000 },
         );
+        verifyInstalledPluginDigests({
+          pluginDir: builtPluginsReal,
+          installedPluginDir: step7InstalledPluginRoot,
+          expectedMarketplaceDigest: step7InstallVerification.marketplaceDigest,
+          expectedPluginSubtreeDigest: step7InstallVerification.pluginSubtreeDigest,
+        });
         if (!asBuiltRes.ok && !(asBuiltRes.timedOut && hasCompleteStep7AsBuilt())) {
           throw new Error(`Agent-driven Step 7 As-Built failed (exit ${asBuiltRes.status}): ${(asBuiltRes.stderr || asBuiltRes.stdout || "").slice(-2000)}`);
         }
