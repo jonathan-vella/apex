@@ -170,6 +170,7 @@ export function assertCanaryTerraformConstraints(hclSource) {
     .filter((s) => !String(s?.path ?? "").startsWith(".terraform/modules/"))
     .map((s) => String(s?.content ?? s ?? ""))
     .join("\n");
+  const zonalText = maskHclStringsForZonalChecks(stripHclComments(text));
   const errors = [];
 
   if (/backend\s+"azurerm"/i.test(rootText)) {
@@ -178,10 +179,13 @@ export function assertCanaryTerraformConstraints(hclSource) {
   if (!/backend\s+"local"/i.test(rootText)) {
     errors.push('Missing explicit local Terraform state configuration (`backend "local"`).');
   }
-  if (/zone_balancing_enabled\s*=\s*true/i.test(text) || /zone_redundant\s*=\s*true/i.test(text)) {
+  if (
+    /zone_balancing_enabled\s*=\s*true/i.test(zonalText) ||
+    /zone_redundant\s*=\s*true/i.test(zonalText)
+  ) {
     errors.push("Zonal deployment forbidden: found zone_balancing_enabled/zone_redundant = true");
   }
-  if (/\bzones\s*=\s*\[\s*["']?[123]/i.test(text)) {
+  if (/\bzones\s*=\s*\[\s*["']?[123]/i.test(zonalText)) {
     errors.push("Zonal deployment forbidden: found non-empty zones list");
   }
   if (!/azurerm_service_plan/i.test(text) || !/P0v4/i.test(text)) {
@@ -273,6 +277,30 @@ function stripHclComments(text) {
       continue;
     }
     out += ch;
+  }
+  return out;
+}
+
+function maskHclStringsForZonalChecks(text) {
+  let out = "";
+  let inString = false;
+  let escape = false;
+  for (const ch of text) {
+    if (inString) {
+      if (escape) {
+        escape = false;
+      } else if (ch === "\\") {
+        escape = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      out += /[1-9]/.test(ch) ? ch : " ";
+    } else if (ch === '"') {
+      inString = true;
+      out += " ";
+    } else {
+      out += ch;
+    }
   }
   return out;
 }

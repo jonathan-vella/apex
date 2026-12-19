@@ -892,6 +892,16 @@ test("terraform canary enforces local backend (no azurerm storage state), non-zo
     ];
     assert.equal(assertCanaryTerraformConstraints(modularWithActiveZones).ok, false);
 
+    const modularWithQuotedZonalText = [
+      ...modularSources,
+      {
+        path: ".terraform/modules/trusted_avm/main.tf",
+        content:
+          'precondition { condition = false error_message = "zone_balancing_enabled = true is unsupported" }',
+      },
+    ];
+    assert.equal(assertCanaryTerraformConstraints(modularWithQuotedZonalText).ok, true);
+
     const modularWithDeprecatedDelegation = [
       ...modularSources,
       {
