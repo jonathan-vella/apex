@@ -5,7 +5,8 @@
  *   1. Public registry (HEAD / GET, primary source of truth)
  *      - Bicep:      https://mcr.microsoft.com/v2/bicep/{path}/tags/list
  *      - Terraform:  https://registry.terraform.io/v1/modules/Azure/{path}/azurerm/versions
- *   2. Checked-in cache file (tools/scripts/_data/avm-module-cache.json)
+ *   2. Mutable cache in PLUGIN_DATA/avm-module-cache.json (installed plugin)
+ *      or the authoring cache at tools/scripts/_data/avm-module-cache.json
  *      with timestamp + source. Used when registries are unreachable.
  *
  * Resolution modes:
@@ -22,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const CACHE_PATH = path.join(ROOT, "tools/scripts/_data/avm-module-cache.json");
+const SOURCE_CACHE_PATH = path.join(ROOT, "tools/scripts/_data/avm-module-cache.json");
 const CACHE_MAX_AGE_DAYS = 7;
 const FRESH_CACHE_MAX_AGE_DAYS = 14; // older than this fails in CI mode
 
@@ -65,17 +66,24 @@ function pickLatestStable(versions) {
 }
 
 function loadCache() {
-  if (!fs.existsSync(CACHE_PATH)) return { entries: {} };
+  const cachePath = resolveAvmCachePath();
+  if (!fs.existsSync(cachePath)) return { entries: {} };
   try {
-    return JSON.parse(fs.readFileSync(CACHE_PATH, "utf-8"));
+    return JSON.parse(fs.readFileSync(cachePath, "utf-8"));
   } catch {
     return { entries: {} };
   }
 }
 
 function saveCache(cache) {
-  fs.mkdirSync(path.dirname(CACHE_PATH), { recursive: true });
-  fs.writeFileSync(CACHE_PATH, `${JSON.stringify(cache, null, 2)}\n`);
+  const cachePath = resolveAvmCachePath();
+  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+  fs.writeFileSync(cachePath, `${JSON.stringify(cache, null, 2)}\n`);
+}
+
+export function resolveAvmCachePath() {
+  const pluginData = process.env.APEX_PLUGIN_DATA?.trim() || process.env.PLUGIN_DATA?.trim();
+  return pluginData ? path.join(path.resolve(pluginData), "avm-module-cache.json") : SOURCE_CACHE_PATH;
 }
 
 function ageDays(isoTimestamp) {

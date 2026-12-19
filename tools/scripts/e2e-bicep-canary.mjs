@@ -36,6 +36,7 @@ import {
   resolveSpawnCommand,
   runAgentDrivenStepPipeline,
   runProcessTreeSafe,
+  verifyInstalledPluginDigests,
   verifyPluginDirectoryDigest,
 } from "./_lib/e2e-step-runner.mjs";
 
@@ -104,6 +105,9 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- budget_classification: Planning target (not a hard spending cap)`,
     `- budget_currency: USD`,
     `- cost_monitoring_mode: Alerts only (Azure Budget notifications, no automated shutdown)`,
+    `- budget_notification_threshold_type: Actual; budget_notification_threshold_operator: GreaterThan; amount: USD 500`,
+    `- diagnostics_scope: dev-minimal and target-verified only — App Service Plan AllMetrics; Web App AppServiceHTTPLogs, AppServiceConsoleLogs, AppServiceAppLogs and AppServiceAuditLogs when supported; Blob service StorageRead, StorageWrite and StorageDelete plus AllMetrics; VNet VMProtectionAlerts plus AllMetrics and NSG NetworkSecurityGroupEvent/NetworkSecurityGroupRuleCounter only when the resource provider confirms them; no unsupported category is emitted; all included ingestion remains within the modeled 1 GB Log Analytics envelope`,
+    `- cost_monitoring_baseline_resolution: for this disposable dev canary only, the owner-approved USD 500 Actual/GreaterThan RG Budget notification is the authorized dev-minimal override of the production five-threshold baseline; no additional thresholds, Action Group, subscription budget, or multi-budget topology is authorized`,
     `- cost_monitoring_recipients: ["apex-canary@example.invalid"]`,
     `- performance_target: Not sure — standard dev/test latency (<500ms p95)`,
     `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
@@ -112,10 +116,13 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000; zero Internet/inter-region egress — same-region private-only via Private Endpoint); Log Analytics (ingested_gb: 1; default 30-day interactive retention included at $0, no extended paid retention); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
     `- data_sensitivity: ["Synthetic test data"]`,
     `- availability_target: Dev/test — occasional downtime acceptable`,
+    `- availability_sla_target: 99.0%`,
     `- recovery_profile: Relaxed — recover within a day; up to half a day of data loss`,
     `- iac_tool: Bicep`,
     `- target_region: Sweden Central (${region})`,
     `- private_client_access: Only applications need access; no direct human data access; internal dev callers originate inside the same VNet (10.10.0.0/22) and resolve via the project-owned Private DNS zones (privatelink.azurewebsites.net and privatelink.blob.core.windows.net) — no hub peering, VPN, or ExpressRoute required`,
+    `- existing_subscription_dns_zone_count: 0; existing_subscription_dns_monthly_queries: 0`,
+    `- billing_scope_evidence: read-only canary subscription inventory found zero pre-existing public or private DNS zones; no DNS billing usage exists outside this project's two zones and 100,000 modeled monthly queries`,
     `- recovery_source: Dev workload uses synthetic test data that is fully regenerable from source control and IaC within RTO 24h / RPO 12h; no Azure Backup vault or secondary storage replication is required`,
     `- vnet_planning_mode: fast`,
     `- vnet_mode: create-new`,
@@ -136,7 +143,10 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- tenant_id: ${APPROVED_SANDBOX_TENANT_ID}`,
     `- region: ${region}`,
     `- resource_group: ${rgName}`,
-    `- canary_parameter_bindings: For Step 5 validation / .bicepparam fixtures (never hardcoded as GUIDs in main.bicep), use approved non-secret canary bindings: projectName="${projectName}", environment="dev", location="${region}", resourceGroupName="${rgName}", blobContainerName="canarydata", budgetAmountUsd=250, budgetStartDate="${new Date().toISOString().slice(0, 7)}-01T00:00:00Z", apiAppClientId="11111111-1111-4111-8111-111111111111", existingApiAppObjectId="22222222-2222-4222-8222-222222222222", apiAllowedAudiences=["api://11111111-1111-4111-8111-111111111111"], allowedCallerClientIds=["33333333-3333-4333-8333-333333333333"], tags={"environment":"dev","owner":"apex-e2e","costcenter":"apex-e2e","application":"${projectName}","workload":"api","sla":"dev","backup-policy":"none","maint-window":"anytime","technical-contact":"apex-canary@example.invalid"}.`,
+    `- target_rg_lifecycle_resolution: the exact named resource group is intentionally absent until the live Step 6 harness; an exists=true result with zero RG-scope policies is inconsistent collector metadata and must use confirmed-absent subscription-scope fallback, not a new target`,
+    `- canary_parameter_bindings: For Step 5 validation / .bicepparam fixtures (never hardcoded as GUIDs in main.bicep), use approved non-secret canary bindings: projectName="${projectName}", environment="dev", location="${region}", resourceGroupName="${rgName}", blobContainerName="canarydata", budgetAmountUsd=250, budgetStartDate="${new Date().toISOString().slice(0, 7)}-01T00:00:00Z", apiAppClientId="11111111-1111-4111-8111-111111111111", existingApiAppObjectId="22222222-2222-4222-8222-222222222222", apiAllowedAudiences=["api://11111111-1111-4111-8111-111111111111"], allowedCallerClientIds=["33333333-3333-4333-8333-333333333333"], tags={"environment":"dev","owner":"apex-e2e","costcenter":"apex-e2e","application":"${projectName}","workload":"api","sla":"dev","backup-policy":"none","maint-window":"anytime","technical-contact":"apex-canary@example.invalid","ringValue":"r0"}.`,
+    `- phase_2_7_preconfirmed: For this approved disposable canary only, required RG tag keys are ["ringValue"] with exact casing/value ringValue="r0"; allowed project location is "${region}"; RG and all created resources MUST remain in that same region. These are captured owner confirmations for the Phase 2.7 gate, not a waiver of contradictory live policy evidence.`,
+    `- governance_audit_baseline: The approved Web App design sets FTPS disabled, minimum TLS 1.2+, HTTP-only transport, basic publishing credentials disabled, and remote debugging off. Render assigned App Service Audit checks against those fixed design decisions; do not report them as unspecified.`,
     `- workload: Linux App Service Plan P0v4 (zoneRedundant: false) + Linux Web App (publicNetworkAccess: 'Disabled') + Storage Account Standard_LRS (publicNetworkAccess: 'Disabled') + Log Analytics Workspace (standard ingestion) + User-Assigned Managed Identity + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones for Storage Blob (privatelink.blob.core.windows.net) and App Service (privatelink.azurewebsites.net).`,
     `- Strictly non-zonal everywhere (no zones, zoneRedundant: false).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
@@ -146,6 +156,8 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
         ]
       : []),
     `- Produce agent-output/${projectName}/_meta/00-session-state.json, agent-output/${projectName}/01-requirements.md, agent-output/${projectName}/02-architecture-assessment.md, agent-output/${projectName}/04-implementation-plan.md, infra/bicep/${projectName}/main.bicep, and agent-output/${projectName}/05-iac-handoff.json.`,
+    `- After ANY Step 2 pricing fetch, cache replay, fallback capture, or additional query, rerun apex_cost(action="build_and_publish") and validate_estimate so the final 02-cost-estimate evidence and direct_api_calls_used exactly match the durable pricing ledger. Never publish an estimate and then mutate the ledger without republishing it.`,
+    `- Record every completed native rubber-duck result with exactly apex_review(workspace, action="record", requestId=<exact requestId>, outputPath=<preflight output path>). Do not add public_read_paths, read paths, envelope, or other unsupported fields. If publication fails, retry only with the exact same supported shape and unchanged native result.`,
     `- Ensure agent-output/${projectName}/05-iac-handoff.json conforms strictly to tools/schemas/iac-handoff.schema.json (schema_version="iac-handoff-v1", project="${projectName}", iac_tool="Bicep", entrypoint={"path":"infra/bicep/${projectName}/main.bicep","kind":"bicep-main","scope":"<subscription|resourceGroup matching main.bicep targetScope>"}, tree_hash, validation_summary, governance_attestation, required_inputs; no extra top-level properties).`,
     `- Do NOT execute live Azure deployment writes (stop after Step 5 CodeGen and validation).`,
   ].join("\n");
@@ -1182,7 +1194,8 @@ export async function runBicepCanary({
       });
       installedPluginDigest = installVerification.pluginSubtreeDigest;
 
-      const pluginSkillsRoot = path.join(builtPluginsReal, "plugins", "apex", "skills");
+      const installedPluginRoot = fs.realpathSync(installVerification.installedDir);
+      const pluginSkillsRoot = path.join(installedPluginRoot, "skills");
       const basePrompt = buildAgentDrivenPrompt({ projectName: CANARY_PROJECT_NAME, region, rgName, pluginSkillsRoot });
       const invokeStep = ({ prompt, timeoutMs }) => {
         const copilotArgs = [
@@ -1191,7 +1204,7 @@ export async function runBicepCanary({
           "--agent",
           "apex:apex",
           "--add-dir",
-          builtPluginsReal,
+          installedPluginRoot,
           "--add-dir",
           isolatedHome,
           "--add-dir",
@@ -1218,10 +1231,19 @@ export async function runBicepCanary({
           "--deny-tool",
           "shell(terraform destroy:*)",
         ];
-        return runProcessTreeSafe("copilot", copilotArgs, {
+        const result = runProcessTreeSafe("copilot", copilotArgs, {
           cwd: workspace,
           env: agentEnv,
           timeoutMs,
+        });
+        return result.then((resolved) => {
+          verifyInstalledPluginDigests({
+            pluginDir: builtPluginsReal,
+            installedPluginDir: installedPluginRoot,
+            expectedMarketplaceDigest: installVerification.marketplaceDigest,
+            expectedPluginSubtreeDigest: installVerification.pluginSubtreeDigest,
+          });
+          return resolved;
         });
       };
 
@@ -1234,6 +1256,7 @@ export async function runBicepCanary({
         baselinesDir,
         fromStep: canonicalFromStep,
         basePrompt,
+        completedStepReports: state.steps.agentDriven?.steps ?? null,
         steps: includeDesign ? CANARY_STEPS_WITH_DESIGN : CANARY_STEPS,
         invokeStep,
         onStepUpdate: (stepReports) => {
@@ -1594,13 +1617,14 @@ export async function runBicepCanary({
         PLUGIN_DATA: isolatedPluginData,
         APEX_PRICING_CACHE_DIR: isolatedPricingCache,
       };
-      installAndVerifyPlugin({
+      const step7InstallVerification = installAndVerifyPlugin({
         pluginDir: builtPluginsReal,
         isolatedHome,
         cwd: workspace,
         env: liveAgentEnv,
         expectedDigest: verifiedPlugin.sha256,
       });
+      const step7InstalledPluginRoot = fs.realpathSync(step7InstallVerification.installedDir);
       const asBuiltRequiredDeliverables = [
         "07-design-document.md",
         "07-operations-runbook.md",
@@ -1627,7 +1651,7 @@ export async function runBicepCanary({
             "--agent",
             "apex:apex",
             "--add-dir",
-            builtPluginsReal,
+            step7InstalledPluginRoot,
             "--add-dir",
             isolatedHome,
             "--add-dir",
@@ -1646,6 +1670,12 @@ export async function runBicepCanary({
           ],
           { cwd: workspace, env: liveAgentEnv, timeoutMs: 1_500_000 },
         );
+        verifyInstalledPluginDigests({
+          pluginDir: builtPluginsReal,
+          installedPluginDir: step7InstalledPluginRoot,
+          expectedMarketplaceDigest: step7InstallVerification.marketplaceDigest,
+          expectedPluginSubtreeDigest: step7InstallVerification.pluginSubtreeDigest,
+        });
         if (!asBuiltRes.ok && !(asBuiltRes.timedOut && hasCompleteStep7AsBuilt())) {
           throw new Error(`Agent-driven Step 7 As-Built failed (exit ${asBuiltRes.status}): ${(asBuiltRes.stderr || asBuiltRes.stdout || "").slice(-2000)}`);
         }

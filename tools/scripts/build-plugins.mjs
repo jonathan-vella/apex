@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Deterministic Agent Plugins 1.0.0 builder for APEX (`apex@apex-plugins`).
+ * Deterministic Agent Plugins 1.1.0 builder for APEX (`apex@apex-plugins`).
  *
  * Builds `dist/plugins/` with:
  * - `.github/plugin/marketplace.json`
  * - `README.md`, `CHANGELOG.md`, & `docs/USER-GUIDE.md`
- * - `plugins/apex/` (manifests, 13 consolidated agents, 41 portable skills,
- *   advisory `preToolUse` hook, bundled `apex-mcp` & `launch-azure-mcp.mjs`,
+ * - `plugins/apex/` (manifests, 13 consolidated agents, 14 portable skills,
+ *   portable `PreToolUse` hook, bundled `apex-mcp`,
  *   bundled standalone CLI scripts, runtime data, schemas, and Python 3.15
  *   `apex_recall` + governance scripts)
  * - `dist/plugins.sha256` (deterministic tree hash)

@@ -1,6 +1,6 @@
 # APEX — Agentic Platform Engineering eXperience for Azure
 
-**APEX** (`apex`) is a focused [Agent Plugins 1.0.0](https://agent-plugins.org) package that brings gated, evidence-backed Azure platform engineering — requirements, Well-Architected architecture, Azure Policy governance, deterministic retail cost estimation, standalone 5-pillar WAF assessment, and Azure Verified Modules (Bicep & Terraform) contract validation — into **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App**.
+**APEX** (`apex`) is a focused [Agent Plugins 1.1.0](https://agent-plugins.org) package that brings gated, evidence-backed Azure platform engineering — requirements, Well-Architected architecture, Azure Policy governance, deterministic retail cost estimation, standalone 5-pillar WAF assessment, and Azure Verified Modules (Bicep & Terraform) contract validation — into **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App**.
 
 Designed to complement the official **`microsoft-docs`** and **`azure`** plugins on Awesome Copilot with **zero duplicated upstream skills** and **zero background `npx` MCP launchers** (only the SHA-frozen offline `apex-mcp` server runs).
 
@@ -66,7 +66,7 @@ APEX ships deterministic local engines and schema-enforced contracts rather than
 |---|---|---|
 | **Node.js** | `>= 26.13.1` (26 LTS) | Runs bundled `apex-mcp`, `pretool-guard.mjs`, and `apex-onboard.mjs` |
 | **Python** | `>= 3.15.0` with `sqlite3` FTS5 | Runs bundled `apex_recall`, `discover.py`, and WAF/chart scripts |
-| **GitHub Copilot CLI** | `>= 1.0.115` | Agent Plugins 1.0.0 host |
+| **GitHub Copilot CLI** | `v1.0.128-2+` feature build or later 1.1-capable stable | Agent Plugins 1.1.0 host with portable hooks |
 | **Mandatory Plugins** | `microsoft-docs@awesome-copilot`, `azure@awesome-copilot` | Official Microsoft Learn & Azure MCP + service skills |
 | **Azure CLI / azd / Bicep / Terraform** | Optional | Required only for live Azure discovery, IaC compilation, or approved Step 6 deployments (`az >= 2.55.0`, `bicep >= 0.21.0`, `terraform >= 1.11.0`) |
 
@@ -75,7 +75,7 @@ APEX ships deterministic local engines and schema-enforced contracts rather than
 - **Frozen inside the pinned plugin commit SHA**:
   - `apex-mcp` (`server/dist/index.mjs` + unminified ESM `server/chunks/*.mjs`) — 100% offline `stdio` MCP `2026-07-28` server; makes zero network requests except when `apex_cost(action="fetch_catalog")` is explicitly called.
   - Bundled Python & CLI tools (`server/python/apex_recall`, `discover.py`, `diagram_io.py`, `server/scripts/*.mjs`) — execute locally against workspace files under strict path-containment and `register-tool-closure.json` SHA-256 checks; `apex-onboard.mjs` pins all scaffolded GitHub Actions by 40-character commit SHA.
-  - Advisory `preToolUse` guardrail (`server/scripts/pretool-guard.mjs`) — local stdin JSON string check only; exits `0` immediately with empty output in non-APEX workspaces (no `agent-output/` directory), makes zero network calls, and never reads chat transcripts or environment secrets.
+  - Advisory portable `PreToolUse` guardrail (`server/scripts/pretool-guard.mjs`) — local Agent Plugins 1.1 stdin JSON check only; exits `0` immediately with empty output in non-APEX workspaces, makes zero network calls, and never reads chat transcripts or environment secrets.
 - **External components outside the plugin commit SHA**:
   - Official prerequisite plugins (`microsoft-docs@awesome-copilot` and `azure@awesome-copilot`) — installed and managed separately by the operator via Copilot CLI.
   - Public retail pricing lookup (`apex_cost` `fetch_catalog`) — queries Microsoft's unauthenticated public Azure Retail Prices REST API (`https://prices.azure.com/api/retail/prices`) and caches meter responses locally.

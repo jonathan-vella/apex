@@ -22,6 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { hashTree } from "./build-plugins.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const BUILT_DIR = path.join(REPO_ROOT, "dist/plugins");
@@ -107,6 +108,7 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR, skipCli = fa
     fs.mkdirSync(path.dirname(coreRoot), { recursive: true });
     fs.cpSync(materializedDir, coreRoot, { recursive: true });
     const realCoreRoot = fs.realpathSync(coreRoot);
+    const installedDigestBeforeRuntime = hashTree(realCoreRoot).sha256;
 
     // Launch apex-mcp from the isolated installed subtree exactly as declared in plugins/apex/mcp.json
     const mcpJson = JSON.parse(fs.readFileSync(path.join(realCoreRoot, "mcp.json"), "utf8"));
@@ -184,6 +186,11 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR, skipCli = fa
       assert.equal(session.structuredContent.ok, true);
       assert.ok(fs.existsSync(path.join(workspace, "agent-output", "smoke-proj", "_meta", "00-session-state.json")));
 
+      const hooksJson = JSON.parse(fs.readFileSync(path.join(realCoreRoot, "hooks.json"), "utf8"));
+      assert.equal(hooksJson.$schema, "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json");
+      assert.equal(hooksJson.hooks.PreToolUse.length, 1);
+      assert.equal(fs.existsSync(path.join(realCoreRoot, "com.github.copilot", "hooks", "hooks.json")), true);
+
       // Verify pretool-guard.mjs from isolated installed subtree (allow outside agent-output/, deny inside smoke-proj)
       const guardScript = path.join(realCoreRoot, "server", "scripts", "pretool-guard.mjs");
       const nonApexWs = path.join(sandbox, "plain-non-apex-ws");
@@ -207,13 +214,23 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR, skipCli = fa
         [guardScript],
         {
           cwd: workspace,
-          input: JSON.stringify({ cwd: workspace, toolName: "bash", toolArgs: { command: "azd provision" } }),
+          input: JSON.stringify({
+            hook_event_name: "PreToolUse",
+            cwd: workspace,
+            tool_name: "RunCommand",
+            tool_input: { cmd: "not-used" },
+            tool_profile: {
+              name: "shell",
+              input: { command: "azd provision" },
+            },
+          }),
           encoding: "utf8",
           windowsHide: true,
         },
       );
       assert.equal(guardDeny.status, 0, guardDeny.stderr);
-      assert.equal(JSON.parse(guardDeny.stdout).permissionDecision, "deny");
+      assert.deepEqual(Object.keys(JSON.parse(guardDeny.stdout)).sort(), ["decision", "reason"]);
+      assert.equal(JSON.parse(guardDeny.stdout).decision, "deny");
 
       // Verify bundled apex-onboard.mjs dry-run from isolated installed subtree
       const onboardScript = path.join(realCoreRoot, "server", "scripts", "apex-onboard.mjs");
@@ -229,6 +246,11 @@ export async function runPluginInstallSmoke({ builtDir = BUILT_DIR, skipCli = fa
       assert.equal(onboardJson.ok, true);
       assert.equal(onboardJson.dryRun, true);
       assert.ok(onboardJson.written.some((w) => w.path === ".github/workflows/apex-governance-baseline.yml"));
+      assert.equal(
+        hashTree(realCoreRoot).sha256,
+        installedDigestBeforeRuntime,
+        "Installed plugin bytes changed during MCP/hook/onboarding smoke",
+      );
 
       return {
         ok: true,

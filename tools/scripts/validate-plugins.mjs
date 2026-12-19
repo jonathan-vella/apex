@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Validate the BUILT Agent Plugins 1.0.0 payload (`dist/plugins/`).
+ * Validate the BUILT Agent Plugins 1.1.0 payload (`dist/plugins/`).
  *
  * Checks:
- * - Closed Agent Plugins 1.0.0 manifest schemas (`plugin.json`, `mcp.json`) and `.github/plugin/marketplace.json`
+ * - Official closed Agent Plugins 1.1.0 schemas (`plugin.json`, `mcp.json`, `hooks.json`)
  * - Semver sync across root `package.json`, `marketplace.json`, and `plugins/apex/plugin.json`
  * - Zero `PLUGIN_ROOT` or `PLUGIN_DATA` keys in `mcp.json` server `env`
  * - All 13 consolidated agents present in `plugins/apex/com.github.copilot/agents/` (1 visible `APEX` + 12 hidden unnumbered specialists), each < 30,000 chars
@@ -11,32 +11,23 @@
  * - Zero unprefixed `azure-mcp/*` references or retired agent/skill IDs
  * - Adversarial reviews delegated to built-in read-only `rubber-duck`
  * - Zero `com.github.copilot/rules/` directory (Step 0 adjustment: 7 A-class rules folded into portable `skills/`)
- * - All 41 portable skills (`33` auto-loaded domain/engine + `8` user-invocable `/apex-*` workflows) pass `@microsoft/vally@0.20.0` `spec-compliance` + `valid-refs`
- * - Full bundled server closure (`server/dist/{index,launch-azure-mcp}.mjs`, `server/{scripts,data,schemas,docs,python}`), `LICENSE`, `plugins/apex/README.md`, and LF line endings
+ * - All 18 portable skills across the four packages pass `@microsoft/vally@0.20.0` `spec-compliance` + `valid-refs`
+ * - Full bundled server closure (`server/dist/index.mjs`, `server/{scripts,data,schemas,docs,python}`), `LICENSE`, `plugins/apex/README.md`, and LF line endings
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runLint } from "@microsoft/vally";
+import Ajv2020 from "ajv/dist/2020.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DEFAULT_BUILT = path.join(REPO_ROOT, "dist/plugins");
 
-const PLUGIN_SCHEMA_URL = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
-const MCP_SCHEMA_URL = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
-const ALLOWED_PLUGIN_KEYS = new Set([
-  "$schema",
-  "name",
-  "version",
-  "description",
-  "author",
-  "homepage",
-  "repository",
-  "license",
-  "keywords",
-  "extensions",
-]);
+const PLUGIN_SCHEMA_URL = "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json";
+const MCP_SCHEMA_URL = "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json";
+const HOOKS_SCHEMA_URL = "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json";
+const AGENT_PLUGINS_SCHEMA_DIR = path.join(REPO_ROOT, "tools/schemas/agent-plugins/1.1.0");
 const PLUGIN_NAME_RE = /^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
 const MAX_AGENT_CHARS = 30_000;
 
@@ -49,6 +40,20 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   const errors = [];
   const check = (cond, msg) => {
     if (!cond) errors.push(msg);
+  };
+  const schemaAjv = new Ajv2020({ allErrors: true, strict: false });
+  const schemaValidators = Object.fromEntries(
+    ["plugin", "mcp", "hooks"].map((name) => {
+      const schema = readJson(path.join(AGENT_PLUGINS_SCHEMA_DIR, `${name}.schema.json`));
+      return [name, schemaAjv.compile(schema)];
+    }),
+  );
+  const schemaCheck = (validator, value, label) => {
+    const valid = validator(value);
+    if (!valid) {
+      errors.push(`${label} failed Agent Plugins 1.1 schema validation: ${schemaAjv.errorsText(validator.errors)}`);
+    }
+    return valid;
   };
 
   check(fs.existsSync(root), `Built plugin directory not found: ${root} (run npm run build:plugins first)`);
@@ -101,7 +106,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 2. Validate all 4 plugins/*/plugin.json manifests & skill trees against closed Agent Plugins 1.0.0 schema
+  // 2. Validate all 4 plugins/*/plugin.json manifests & skill trees against the official Agent Plugins 1.1.0 schema
   for (const [pluginName, spec] of Object.entries(EXPECTED_MARKETPLACE_PLUGINS)) {
     const pDir = path.join(root, "plugins", pluginName);
     const pJsonPath = path.join(pDir, "plugin.json");
@@ -111,11 +116,9 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
     const pJson = readJson(pJsonPath);
     check(pJson.$schema === PLUGIN_SCHEMA_URL, `${pluginName}/plugin.json $schema must be ${PLUGIN_SCHEMA_URL}`);
+    schemaCheck(schemaValidators.plugin, pJson, `${pluginName}/plugin.json`);
     check(pJson.name === pluginName && PLUGIN_NAME_RE.test(pJson.name), `${pluginName}/plugin.json invalid name`);
     check(pJson.version === expectedVersion, `${pluginName}/plugin.json version ${pJson.version} != ${expectedVersion}`);
-    for (const key of Object.keys(pJson)) {
-      check(ALLOWED_PLUGIN_KEYS.has(key), `${pluginName}/plugin.json has disallowed top-level key: ${key}`);
-    }
     check(!fs.existsSync(path.join(pDir, "com.github.copilot/rules")), `${pluginName} must not ship com.github.copilot/rules/ (Step 0 adjustment)`);
 
     const skillsDir = path.join(pDir, "skills");
@@ -197,6 +200,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
   if (fs.existsSync(mcpPath)) {
     const mcp = readJson(mcpPath);
     check(mcp.$schema === MCP_SCHEMA_URL, `apex/mcp.json $schema must be ${MCP_SCHEMA_URL}`);
+    schemaCheck(schemaValidators.mcp, mcp, "apex/mcp.json");
     check(
       JSON.stringify(Object.keys(mcp.mcpServers ?? {}).sort()) === JSON.stringify(["apex-mcp"]),
       "apex/mcp.json must declare strictly apex-mcp (zero background npx Azure MCP launcher)",
@@ -326,6 +330,7 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     "plugins/apex/server/scripts/summarize-deployment-preview.mjs",
     "plugins/apex/server/scripts/validate-policy-precheck.mjs",
     "plugins/apex/server/scripts/validate-iac-security-baseline.mjs",
+    "plugins/apex/hooks.json",
     "plugins/apex/com.github.copilot/hooks/hooks.json",
     "plugins/apex/skills/apex-start/SKILL.md",
     "plugins/apex/skills/apex-resume/SKILL.md",
@@ -403,18 +408,40 @@ export async function validateBuiltPlugins({ builtDir = DEFAULT_BUILT } = {}) {
     }
   }
 
-  // 6. Validate com.github.copilot/hooks/hooks.json structure
-  const hooksPath = path.join(coreDir, "com.github.copilot/hooks/hooks.json");
+  // 6. Validate root hooks.json against the Agent Plugins 1.1.0 schema and portable semantics
+  const legacyHooksPath = path.join(coreDir, "com.github.copilot/hooks/hooks.json");
+  check(fs.existsSync(legacyHooksPath), "Missing Copilot App compatibility hook bridge");
+  if (fs.existsSync(legacyHooksPath)) {
+    const legacyHooks = readJson(legacyHooksPath);
+    check(legacyHooks.version === 1, "Copilot App compatibility hook must declare version: 1");
+    const legacyHandlers = legacyHooks.hooks?.preToolUse;
+    check(
+      Array.isArray(legacyHandlers) && legacyHandlers.length === 1,
+      "Copilot App compatibility hook must declare exactly one preToolUse handler",
+    );
+    const legacyEntry = legacyHandlers?.[0];
+    for (const field of ["bash", "powershell", "windows", "osx", "linux"]) {
+      check(
+        typeof legacyEntry?.[field] === "string" && legacyEntry[field].includes("${PLUGIN_ROOT}"),
+        `Copilot App compatibility hook must declare ${field} with \${PLUGIN_ROOT}`,
+      );
+    }
+  }
+  const hooksPath = path.join(coreDir, "hooks.json");
   if (fs.existsSync(hooksPath)) {
     const hooks = readJson(hooksPath);
-    check(hooks.version === 1, "hooks.json must declare version: 1");
-    check(Array.isArray(hooks.hooks?.preToolUse) && hooks.hooks.preToolUse.length > 0, "hooks.json must declare hooks.preToolUse[]");
-    const entry = hooks.hooks?.preToolUse?.[0];
-    if (entry) {
-      for (const field of ["bash", "powershell", "windows", "osx", "linux"]) {
-        check(typeof entry[field] === "string" && entry[field].includes("${PLUGIN_ROOT}"), `hooks.json preToolUse[0] must declare ${field} with \${PLUGIN_ROOT}`);
-      }
-    }
+    check(hooks.$schema === HOOKS_SCHEMA_URL, `apex/hooks.json $schema must be ${HOOKS_SCHEMA_URL}`);
+    schemaCheck(schemaValidators.hooks, hooks, "apex/hooks.json");
+    const handlers = hooks.hooks?.PreToolUse;
+    check(Array.isArray(handlers) && handlers.length === 1, "hooks.json must declare exactly one portable hooks.PreToolUse handler");
+    const entry = handlers?.[0];
+    check(entry?.command === "node", 'hooks.json PreToolUse[0].command must be "node"');
+    check(
+      Array.isArray(entry?.args) &&
+        entry.args.length === 1 &&
+        entry.args[0] === "${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs",
+      "hooks.json PreToolUse[0].args must launch the bundled pretool-guard.mjs through ${PLUGIN_ROOT}",
+    );
   }
 
   // 6b. Validate reusable governance-baseline composite action pins & LF endings

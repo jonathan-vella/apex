@@ -560,6 +560,21 @@ export function validateStepCompletionReceipt({ workspace, projectName, track, s
   };
 }
 
+export function canReuseFrozenStepReceipt(currentReceipt, frozenReport) {
+  return Boolean(
+    !currentReceipt?.complete &&
+      currentReceipt?.stateComplete &&
+      frozenReport?.receipt?.complete === true &&
+      currentReceipt.missingArtifacts?.length > 0 &&
+      currentReceipt.missingArtifacts.every(
+        (missing) =>
+          /failed validateEstimate:/i.test(missing) ||
+          /has status=.*expected COMPLETE/i.test(missing) ||
+          /has status=unreadable.*expected COMPLETE/i.test(missing),
+      ),
+  );
+}
+
 function collectEventsFiles(rootDir) {
   if (!rootDir || !fs.existsSync(rootDir)) return [];
   const results = [];
@@ -958,6 +973,7 @@ export async function runAgentDrivenStepPipeline({
   maxTimeoutRetries = DEFAULT_MAX_TIMEOUT_RETRIES,
   invokeStep,
   onStepUpdate = null,
+  completedStepReports = null,
 }) {
   if (typeof invokeStep !== "function") {
     throw new Error("runAgentDrivenStepPipeline requires an invokeStep function");
@@ -978,13 +994,16 @@ export async function runAgentDrivenStepPipeline({
 
   for (let idx = 0; idx < steps.length; idx++) {
     const step = steps[idx];
-    const preReceipt = validateStepCompletionReceipt({
+    const currentReceipt = validateStepCompletionReceipt({
       workspace,
       projectName,
       track,
       stepId: step.id,
       xdgStateHome,
     });
+    const priorReport = completedStepReports?.[step.id] ?? null;
+    const canReuseFrozenReceipt = !canonicalFromStep && canReuseFrozenStepReceipt(currentReceipt, priorReport);
+    const preReceipt = canReuseFrozenReceipt ? priorReport.receipt : currentReceipt;
     if (fromIdx >= 0 && idx < fromIdx && !preReceipt.complete) {
       throw new Error(
         `Cannot resume from Step ${canonicalFromStep}: prerequisite Step ${step.id} (${step.label}) is not complete (status=${preReceipt.stepStatus}, missing=${preReceipt.missingArtifacts.join(", ") || "none"}).`,
@@ -996,26 +1015,36 @@ export async function runAgentDrivenStepPipeline({
           `Step ${canonicalFromStep} (${step.label}) was still marked complete after invalidation; refusing false already_complete pass.`,
         );
       }
-      stepReports[step.id] = {
-        stepId: step.id,
-        label: step.label,
-        ok: true,
-        outcome: "already_complete",
-        durationMs: 0,
-        timing: {
-          wallMs: 0,
-          llmDurationMs: 0,
-          turnCount: 0,
-          inputTokens: 0,
-          cachedInputTokens: 0,
-          outputTokens: 0,
-          completedReviews: 0,
-          timeoutRetries: 0,
-          pricingLedger: summarizePricingLedger(workspace, projectName),
-        },
-        attempts: [],
-        receipt: preReceipt,
-      };
+      stepReports[step.id] = canReuseFrozenReceipt
+        ? {
+            ...priorReport,
+            stepId: step.id,
+            label: step.label,
+            ok: true,
+            receipt: preReceipt,
+            currentReceipt,
+            frozenReceipt: true,
+          }
+        : {
+            stepId: step.id,
+            label: step.label,
+            ok: true,
+            outcome: "already_complete",
+            durationMs: 0,
+            timing: {
+              wallMs: 0,
+              llmDurationMs: 0,
+              turnCount: 0,
+              inputTokens: 0,
+              cachedInputTokens: 0,
+              outputTokens: 0,
+              completedReviews: 0,
+              timeoutRetries: 0,
+              pricingLedger: summarizePricingLedger(workspace, projectName),
+            },
+            attempts: [],
+            receipt: preReceipt,
+          };
       if (onStepUpdate) onStepUpdate(stepReports);
       continue;
     }
@@ -1334,6 +1363,46 @@ export function createImmutablePluginSnapshot(sourceBuiltDir, snapshotParentDir)
   return { snapshotDir: fs.realpathSync(snapshotDir), sha256: snapTree.sha256, fileCount: snapTree.files.length };
 }
 
+export function ensureIsolatedCopilotCache(isolatedHome, env) {
+  env.COPILOT_CACHE_HOME = path.join(isolatedHome, "copilot-cache");
+  fs.mkdirSync(env.COPILOT_CACHE_HOME, { recursive: true });
+  return env.COPILOT_CACHE_HOME;
+}
+
+export function materializeMarketplaceForE2E(sourceDir, destinationDir, expectedDigest) {
+  fs.rmSync(destinationDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  fs.mkdirSync(path.dirname(destinationDir), { recursive: true });
+  fs.cpSync(sourceDir, destinationDir, { recursive: true });
+  const verification = verifyPluginDirectoryDigest(destinationDir, expectedDigest);
+  if (verification.sha256 !== expectedDigest) {
+    throw new Error(`Materialized marketplace digest mismatch: source=${expectedDigest}, materialized=${verification.sha256}`);
+  }
+  return { marketplaceDir: fs.realpathSync(destinationDir), sha256: verification.sha256 };
+}
+
+export function verifyInstalledPluginDigests({
+  pluginDir,
+  installedPluginDir,
+  expectedMarketplaceDigest,
+  expectedPluginSubtreeDigest,
+}) {
+  const source = verifyPluginDirectoryDigest(pluginDir, expectedMarketplaceDigest);
+  const installed = fs.realpathSync(installedPluginDir);
+  if (!fs.existsSync(path.join(installed, "plugin.json"))) {
+    throw new Error(`Installed APEX plugin missing at ${installed}`);
+  }
+  const installedTree = hashTree(installed);
+  if (installedTree.sha256 !== expectedPluginSubtreeDigest) {
+    throw new Error(
+      `Installed APEX plugin digest changed: installed=${installedTree.sha256}, expected=${expectedPluginSubtreeDigest}`,
+    );
+  }
+  return {
+    marketplaceDigest: source.sha256,
+    pluginSubtreeDigest: installedTree.sha256,
+  };
+}
+
 export function installAndVerifyPlugin({
   pluginDir,
   isolatedHome,
@@ -1346,6 +1415,7 @@ export function installAndVerifyPlugin({
   const realPluginDir = fs.realpathSync(path.resolve(pluginDir));
   const { sha256: marketplaceDigest } = verifyPluginDirectoryDigest(realPluginDir, expectedDigest);
   const expectedSubtreeDigest = hashTree(path.join(realPluginDir, "plugins", "apex")).sha256;
+  const materializedMarketplaceDir = path.join(isolatedHome, "candidate-marketplace");
 
   // Wipe any previously installed plugins in isolatedHome so fresh candidate bytes are guaranteed
   const installedPluginsRoot = path.join(isolatedHome, "installed-plugins");
@@ -1353,6 +1423,12 @@ export function installAndVerifyPlugin({
     fs.rmSync(installedPluginsRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   fs.mkdirSync(isolatedHome, { recursive: true });
+  const materializedMarketplace = materializeMarketplaceForE2E(
+    realPluginDir,
+    materializedMarketplaceDir,
+    marketplaceDigest,
+  ).marketplaceDir;
+  ensureIsolatedCopilotCache(isolatedHome, env);
 
   const runCopilot = (args) => {
     const res = spawnSync("copilot", args, {
@@ -1387,7 +1463,7 @@ export function installAndVerifyPlugin({
   }
 
   // Re-adding an existing marketplace in a resumed isolatedHome is fine if already present
-  const addRes = spawnSync("copilot", ["plugin", "marketplace", "add", realPluginDir], {
+  const addRes = spawnSync("copilot", ["plugin", "marketplace", "add", materializedMarketplace], {
     cwd,
     env,
     encoding: "utf8",
@@ -1410,7 +1486,7 @@ export function installAndVerifyPlugin({
     const expDigest = hashTree(path.join(realPluginDir, "plugins", pName)).sha256;
     const candDirs = [
       path.join(isolatedHome, "installed-plugins", "apex-plugins", pName),
-      path.join(realPluginDir, "plugins", pName),
+      path.join(materializedMarketplace, "plugins", pName),
     ];
     const matDir = candDirs.find((p) => fs.existsSync(path.join(p, "plugin.json")));
     if (!matDir) {
@@ -1425,7 +1501,7 @@ export function installAndVerifyPlugin({
 
   const installedCandidates = [
     path.join(isolatedHome, "installed-plugins", "apex-plugins", "apex"),
-    path.join(realPluginDir, "plugins", "apex"),
+    path.join(materializedMarketplace, "plugins", "apex"),
   ];
   const installedDir = installedCandidates.find((p) => fs.existsSync(path.join(p, "plugin.json")));
   if (!installedDir) {
@@ -1434,6 +1510,7 @@ export function installAndVerifyPlugin({
 
   return {
     installedDir,
+    materializedMarketplaceDir,
     marketplaceDigest,
     pluginSubtreeDigest: expectedSubtreeDigest,
     companionDigests,

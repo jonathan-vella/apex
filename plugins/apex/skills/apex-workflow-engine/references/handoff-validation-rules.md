@@ -48,8 +48,8 @@ still works using `edges[]` only.
 `error` severity**, regardless of any other match.
 
 **Excluded as sources** (skipped entirely): `APEX`,
-`azure-diagnostics`, and `rubber-duck`. The E2E launch subsystem is retired; historical evidence
-does not authorize a runnable workflow or automatic approval.
+`azure-diagnostics`, and `rubber-duck`. Prior evidence never authorizes
+a runnable workflow or automatic approval.
 
 ### B1b — REMOVED (kind taxonomy not viable)
 

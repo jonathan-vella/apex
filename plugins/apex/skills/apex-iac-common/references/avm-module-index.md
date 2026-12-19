@@ -17,7 +17,7 @@ indexes** maintained by the Azure Verified Modules team.
 | `.github/data/avm-bicep-modules.csv`       | Upstream CSV (verbatim) | https://azure.github.io/Azure-Verified-Modules/module-indexes/BicepResourceModules.csv     |
 | `.github/data/avm-terraform-modules.csv`   | Upstream CSV (verbatim) | https://azure.github.io/Azure-Verified-Modules/module-indexes/TerraformResourceModules.csv |
 | `.github/data/avm-module-index.json`       | Derived, agent-friendly | Generated from the two CSVs above by `tools/scripts/refresh-avm-module-index.mjs` |
-| `tools/scripts/_data/avm-module-cache.json` | Per-module version cache | MCR + `registry.terraform.io`, pre-warmed by the same refresh script               |
+| `${PLUGIN_DATA}/avm-module-cache.json` (installed) or `tools/scripts/_data/avm-module-cache.json` (authoring) | Per-module version cache | MCR + `registry.terraform.io`, pre-warmed by the same refresh script |
 
 The refresh script keeps all four files current; there is no need to
 hand-edit them. Agents may use Azure MCP `azureterraform` (`avm versions`, `avm get`) for live Terraform

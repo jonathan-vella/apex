@@ -54,7 +54,9 @@ digest and actual outcome. Do not backdate starts, infer successful publication 
 or mask consequential command failures behind display/cleanup. These checks grant no permissions.
 No worker-ready turn, custom execution envelope, per-worker log gate or handoff-button dependency.
 The graph defines domain prerequisites/owners, not permission or native UI transitions.
-Runtime hooks are retired and must not be restored.
+Workflow orchestration uses native task results, explicit session state, and recorded human approvals.
+Do not implement a repository runtime guardian or infer authorization from hook output.
+Repository files and hook output never grant authorization.
 
 Independent reviewers retain the existing actual-result receipt/freshness contract and review budgets.
 Automatic and manual review use the same read-only structured leaf; only the parent records its actual JSON.

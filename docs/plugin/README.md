@@ -1,6 +1,6 @@
 # APEX — Agentic Platform Engineering eXperience for Azure
 
-Distribution marketplace (`apex-plugins`) for the **APEX** [Agent Plugins 1.0.0](https://agent-plugins.org) package (`apex@apex-plugins`).
+Distribution marketplace (`apex-plugins`) for the **APEX** [Agent Plugins 1.1.0](https://agent-plugins.org) package (`apex@apex-plugins`).
 
 APEX brings a complete, gated Azure platform engineering workflow — requirements, Well-Architected architecture, governance, cost estimation, diagrams, IaC (Bicep & Terraform), deployment, as-built documentation, and RFI/RFP pursuits — directly into **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** in any greenfield or brownfield repository.
 
@@ -49,7 +49,7 @@ flowchart LR
     S --> SK[4 Modular Plugins · 18 Original Skills<br/>apex · apex-diagrams · apex-rfi-rfp · apex-ops]
     S --> M1[apex-mcp<br/>8 Offline Tools + Python 3.15 Recall]
     S --> M2[Official Prerequisites<br/>microsoft-docs + azure]
-    U -. advisory preToolUse .-> H[pretool-guard.mjs<br/>Blocks unapproved cloud writes]
+    U -. portable PreToolUse .-> H[pretool-guard.mjs<br/>Blocks unapproved cloud writes]
 ```
 
 | Package / Component | Summary |
@@ -60,7 +60,7 @@ flowchart LR
 | **`apex-ops` (`plugins/apex-ops`)** | Companion `/apex-github-operations` and `/apex-adapt-archetype` operational workflows |
 | **Mandatory Prerequisites** | Official `microsoft-docs@awesome-copilot` (`microsoft-learn` MCP) and `azure@awesome-copilot` (`azure` MCP + 28 upstream Azure service skills) |
 | **Repo onboarding & Governance Action** | Interactive `/apex-onboard` + standalone `scripts/apex-onboard.mjs` CLI and reusable `actions/governance-baseline` composite GitHub Action (least-privilege 7-action custom RBAC + OIDC) |
-| **Advisory safety guardrail** | Cross-OS `preToolUse` hook (`pretool-guard.mjs`) blocks mutating `az` / `azd` / `terraform` commands in APEX workspaces outside an approved Step 6 deployment |
+| **Advisory safety guardrail** | Portable Agent Plugins 1.1 `PreToolUse` hook (`pretool-guard.mjs`) blocks mutating `az` / `azd` / `terraform` commands in APEX workspaces outside an approved Step 6 deployment |
 
 ## Host Prerequisites
 
@@ -68,7 +68,7 @@ flowchart LR
 |---|---|---|
 | **Node.js** | 26 LTS (`>=26.13.1`) | `node --version` |
 | **Python** | 3.15 (`>=3.15.0`) with `sqlite3` FTS5 | `python --version` |
-| **GitHub Copilot CLI** | Current GA (`1.0.115+`) | `copilot --version` |
+| **GitHub Copilot CLI** | `v1.0.128-2+` Agent Plugins 1.1 feature build, or a later 1.1-capable stable | `copilot --version` (does not expose build revision) |
 | **Azure CLI** *(for live Azure steps)* | `>=2.55.0` | `az version` |
 | **Bicep / Terraform** *(for IaC steps)* | Bicep `>=0.21.0` / Terraform `>=1.11.0` | `bicep --version` / `terraform version` |
 

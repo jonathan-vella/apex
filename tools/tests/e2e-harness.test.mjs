@@ -49,17 +49,23 @@ import {
   scrubAzureEnv,
   validateProtectedPaths,
 } from "../scripts/e2e-self-heal.mjs";
-import { evaluatePreToolGuard } from "../scripts/pretool-guard.mjs";
+import { evaluatePreToolGuard, serializePreToolDecision } from "../scripts/pretool-guard.mjs";
+import { resolveAvmCachePath } from "../scripts/_lib/avm-module-resolver.mjs";
 import {
   acquireSandboxLock,
+  canReuseFrozenStepReceipt,
+  ensureIsolatedCopilotCache,
   formatStepTimingTable,
   invalidateStepAndDownstream,
   isTimeoutResult,
+  materializeMarketplaceForE2E,
   reconcileStepState,
   releaseSandboxLock,
   resolveSpawnCommand,
   runAgentDrivenStepPipeline,
   validateStepCompletionReceipt,
+  verifyPluginDirectoryDigest,
+  verifyInstalledPluginDigests,
 } from "../scripts/_lib/e2e-step-runner.mjs";
 import {
   bindCostRequest,
@@ -369,6 +375,135 @@ test("live deploy budget, preview no-sweep, what-if, and control-plane verificat
   assert.ok(cpBad.errors.length >= 5);
 });
 
+test("parallel E2E installs isolate Copilot marketplace cache by run home", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "apex-copilot-cache-"));
+  try {
+    const bicepHome = path.join(root, "bicep-home");
+    const terraformHome = path.join(root, "terraform-home");
+    const inheritedCache = path.join(root, "shared-ambient-cache");
+    const bicepEnv = { COPILOT_HOME: bicepHome, COPILOT_CACHE_HOME: inheritedCache };
+    const terraformEnv = { COPILOT_HOME: terraformHome, COPILOT_CACHE_HOME: inheritedCache };
+    const bicepCache = ensureIsolatedCopilotCache(bicepHome, bicepEnv);
+    const terraformCache = ensureIsolatedCopilotCache(terraformHome, terraformEnv);
+    assert.equal(bicepCache, bicepEnv.COPILOT_CACHE_HOME);
+    assert.equal(terraformCache, terraformEnv.COPILOT_CACHE_HOME);
+    assert.notEqual(bicepCache, terraformCache);
+    assert.equal(fs.statSync(bicepCache).isDirectory(), true);
+    assert.equal(fs.statSync(terraformCache).isDirectory(), true);
+    assert.notEqual(bicepCache, inheritedCache);
+    assert.notEqual(terraformCache, inheritedCache);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("E2E marketplace materialization preserves the source candidate and verifies its digest", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "apex-marketplace-materialization-"));
+  try {
+    const source = path.join(root, "source");
+    const destination = path.join(root, "isolated-home", "candidate-marketplace");
+    fs.mkdirSync(path.join(source, "plugins", "apex"), { recursive: true });
+    fs.writeFileSync(path.join(source, "plugins", "apex", "plugin.json"), '{"name":"apex"}\n', "utf8");
+    const sourceHash = verifyPluginDirectoryDigest(source).sha256;
+    const materialized = materializeMarketplaceForE2E(source, destination, sourceHash);
+    assert.equal(materialized.sha256, sourceHash);
+    assert.equal(fs.existsSync(path.join(source, "plugins", "apex", "plugin.json")), true);
+    assert.equal(fs.readFileSync(path.join(destination, "plugins", "apex", "plugin.json"), "utf8"), '{"name":"apex"}\n');
+    assert.throws(() => materializeMarketplaceForE2E(source, destination, "0".repeat(64)), /digest mismatch/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("installed plugin digest verification catches source or installed subtree mutation", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "apex-installed-digest-"));
+  try {
+    const source = path.join(root, "source");
+    const installed = path.join(root, "installed");
+    fs.mkdirSync(path.join(source, "plugins", "apex"), { recursive: true });
+    fs.mkdirSync(installed, { recursive: true });
+    fs.writeFileSync(path.join(source, "plugins", "apex", "plugin.json"), '{"name":"apex"}\n', "utf8");
+    fs.writeFileSync(path.join(installed, "plugin.json"), '{"name":"apex"}\n', "utf8");
+    const sourceDigest = verifyPluginDirectoryDigest(source).sha256;
+    const installedDigest = createHash("sha256")
+      .update(`plugin.json\0${sha256File(path.join(installed, "plugin.json"))}\n`)
+      .digest("hex");
+    const verify = () =>
+      verifyInstalledPluginDigests({
+        pluginDir: source,
+        installedPluginDir: installed,
+        expectedMarketplaceDigest: sourceDigest,
+        expectedPluginSubtreeDigest: installedDigest,
+      });
+    assert.deepEqual(verify().pluginSubtreeDigest, installedDigest);
+    fs.writeFileSync(path.join(installed, "plugin.json"), '{"name":"changed"}\n', "utf8");
+    assert.throws(verify, /Installed APEX plugin digest changed/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("frozen completed receipt is reused only for downstream cost validation drift", () => {
+  const frozen = {
+    complete: true,
+    stateComplete: true,
+    missingArtifacts: [],
+    artifactHashes: { "contracts/02-cost-estimate.json": "a".repeat(64) },
+  };
+  assert.equal(
+    canReuseFrozenStepReceipt(
+      {
+        complete: false,
+        stateComplete: true,
+        missingArtifacts: ["cost estimate failed validateEstimate: Original manifest inputs changed"],
+      },
+      { receipt: frozen },
+    ),
+    true,
+  );
+  assert.equal(
+    canReuseFrozenStepReceipt(
+      {
+        complete: false,
+        stateComplete: true,
+        missingArtifacts: ["agent-output/canary/02-architecture-assessment.md"],
+      },
+      { receipt: frozen },
+    ),
+    false,
+  );
+  assert.equal(
+    canReuseFrozenStepReceipt(
+      {
+        complete: false,
+        stateComplete: false,
+        missingArtifacts: ["cost estimate failed validateEstimate: Original manifest inputs changed"],
+      },
+      { receipt: frozen },
+    ),
+    false,
+  );
+});
+
+test("installed AVM resolver cache stays under PLUGIN_DATA instead of the package root", () => {
+  const previousApexData = process.env.APEX_PLUGIN_DATA;
+  const previousPluginData = process.env.PLUGIN_DATA;
+  try {
+    const pluginData = path.join(os.tmpdir(), "apex-avm-cache-data");
+    process.env.APEX_PLUGIN_DATA = pluginData;
+    delete process.env.PLUGIN_DATA;
+    assert.equal(resolveAvmCachePath(), path.join(pluginData, "avm-module-cache.json"));
+    delete process.env.APEX_PLUGIN_DATA;
+    process.env.PLUGIN_DATA = pluginData;
+    assert.equal(resolveAvmCachePath(), path.join(pluginData, "avm-module-cache.json"));
+  } finally {
+    if (previousApexData === undefined) delete process.env.APEX_PLUGIN_DATA;
+    else process.env.APEX_PLUGIN_DATA = previousApexData;
+    if (previousPluginData === undefined) delete process.env.PLUGIN_DATA;
+    else process.env.PLUGIN_DATA = previousPluginData;
+  }
+});
+
 test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress and allows once active", () => {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-guard-test-"));
   try {
@@ -382,7 +517,76 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       toolName: "powershell",
       toolArgs: { command: "az deployment group create -g rg-test -f infra/bicep/bicep-canary/main.bicep" },
     });
-    assert.equal(blocked?.permissionDecision, "deny");
+    assert.equal(blocked?.decision, "deny");
+    assert.deepEqual(Object.keys(blocked).sort(), ["decision", "reason"]);
+    assert.deepEqual(serializePreToolDecision({ hook_event_name: "PreToolUse" }, blocked), blocked);
+    assert.equal(serializePreToolDecision({ toolName: "powershell" }, blocked)?.permissionDecision, "deny");
+    assert.equal(serializePreToolDecision({ toolName: "powershell" }, blocked)?.hookSpecificOutput?.permissionDecision, "deny");
+
+    const blockedShellProfile = evaluatePreToolGuard({
+      hook_event_name: "PreToolUse",
+      cwd: ws,
+      tool_name: "RunCommand",
+      tool_input: { cmd: "not the evaluated command" },
+      tool_profile: {
+        name: "shell",
+        input: { command: "az group delete --name rg-profile --yes" },
+      },
+    });
+    assert.equal(blockedShellProfile?.decision, "deny");
+    assert.deepEqual(Object.keys(blockedShellProfile).sort(), ["decision", "reason"]);
+
+    for (const operation of [
+      { kind: "write", path: path.join(ws, "azure.yaml") },
+      { kind: "edit", path: path.join(ws, ".azure", "plan.md") },
+      { kind: "move", from: path.join(ws, "notes.md"), to: path.join(ws, "azure.yaml") },
+      { kind: "move", from: path.join(ws, "azure.yaml"), to: path.join(ws, "notes.md") },
+      { kind: "delete", path: path.join(ws, ".azure", "plan.md") },
+    ]) {
+      const deniedFileProfile = evaluatePreToolGuard({
+        hook_event_name: "PreToolUse",
+        cwd: ws,
+        tool_name: "EditFiles",
+        tool_input: { operation },
+        tool_profile: {
+          name: "file.modify",
+          input: { operations: [operation] },
+        },
+      });
+      assert.equal(deniedFileProfile?.decision, "deny", `Expected file.modify operation to be denied: ${JSON.stringify(operation)}`);
+      assert.deepEqual(Object.keys(deniedFileProfile).sort(), ["decision", "reason"]);
+    }
+
+    const escapeDir = path.join(ws, "infra", "bicep", "bicep-canary", "escape");
+    fs.mkdirSync(path.dirname(escapeDir), { recursive: true });
+    fs.symlinkSync(ws, escapeDir, process.platform === "win32" ? "junction" : "dir");
+    assert.equal(
+      evaluatePreToolGuard({
+        hook_event_name: "PreToolUse",
+        cwd: ws,
+        tool_name: "EditFiles",
+        tool_input: {},
+        tool_profile: {
+          name: "file.modify",
+          input: { operations: [{ kind: "edit", path: path.join(escapeDir, "azure.yaml") }] },
+        },
+      })?.decision,
+      "deny",
+    );
+
+    assert.equal(
+      evaluatePreToolGuard({
+        hook_event_name: "PreToolUse",
+        cwd: ws,
+        tool_name: "EditFiles",
+        tool_input: {},
+        tool_profile: {
+          name: "file.modify",
+          input: { operations: [{ kind: "edit", path: path.join(ws, "agent-output", "bicep-canary", "01-requirements.md") }] },
+        },
+      }),
+      null,
+    );
 
     fs.writeFileSync(stateFile, JSON.stringify({ steps: { "6": { status: "in_progress" } } }), "utf8");
     const allowed = evaluatePreToolGuard({
@@ -407,15 +611,15 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         toolName: "skill",
         toolArgs: { skill: upstreamSkill },
       });
-      assert.equal(deniedSkill?.permissionDecision, "deny");
-      assert.match(deniedSkill?.permissionDecisionReason ?? "", /precedence guardrail overruled upstream/i);
+      assert.equal(deniedSkill?.decision, "deny");
+      assert.match(deniedSkill?.reason ?? "", /precedence guardrail overruled upstream/i);
     }
     assert.equal(
       evaluatePreToolGuard({ cwd: ws, toolName: "skill", toolArgs: { skill: "apex-iac-common" } }),
       null,
     );
     assert.equal(
-      evaluatePreToolGuard({ cwd: ws, toolName: "create", toolArgs: { path: path.join(ws, "azure.yaml") } })?.permissionDecision,
+      evaluatePreToolGuard({ cwd: ws, toolName: "create", toolArgs: { path: path.join(ws, "azure.yaml") } })?.decision,
       "deny",
     );
     assert.equal(
@@ -423,7 +627,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "apply_patch",
         toolArgs: { input: "*** Begin Patch\n*** Add File: azure.yaml\n+name: x\n*** End Patch" },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -431,7 +635,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "apply_patch",
         toolArgs: { input: "*** Begin Patch\n*** Update File: notes.md\n*** Move to: azure.yaml\n*** End Patch" },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -439,7 +643,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "multi_replace_string_in_file",
         toolArgs: { replacements: [{ filePath: path.join(ws, "azure.yaml"), oldString: "a", newString: "b" }] },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -447,7 +651,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "bash",
         toolArgs: { command: "cat > azure.yaml <<EOF\nname: x\nEOF" },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -455,7 +659,23 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "powershell",
         toolArgs: { command: "Set-Content -Path .azure/plan.md -Value 'bad'" },
-      })?.permissionDecision,
+      })?.decision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "bash",
+        toolArgs: { command: "mv azure.yaml notes.md" },
+      })?.decision,
+      "deny",
+    );
+    assert.equal(
+      evaluatePreToolGuard({
+        cwd: ws,
+        toolName: "powershell",
+        toolArgs: { command: "Move-Item -Path azure.yaml -Destination notes.md" },
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -463,7 +683,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "create",
         toolArgs: { path: path.join(ws, "infra/bicep/bicep-canary/.azure/plan.md") },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -475,27 +695,27 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       null,
     );
     assert.equal(
-      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd init" } })?.permissionDecision,
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd init" } })?.decision,
       "deny",
     );
     assert.equal(
-      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C . init" } })?.permissionDecision,
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C . init" } })?.decision,
       "deny",
     );
     assert.equal(
-      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd env new bicep-canary-dev" } })?.permissionDecision,
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd env new bicep-canary-dev" } })?.decision,
       "deny",
     );
     assert.equal(
-      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd --cwd . env new bicep-canary-dev" } })?.permissionDecision,
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd --cwd . env new bicep-canary-dev" } })?.decision,
       "deny",
     );
     assert.equal(
-      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep env new bicep-canary-dev" } })?.permissionDecision,
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep env new bicep-canary-dev" } })?.decision,
       "deny",
     );
     assert.equal(
-      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep/.. env new bicep-canary-dev" } })?.permissionDecision,
+      evaluatePreToolGuard({ cwd: ws, toolName: "powershell", toolArgs: { command: "azd -C infra/bicep/.. env new bicep-canary-dev" } })?.decision,
       "deny",
     );
     assert.equal(
@@ -503,7 +723,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "powershell",
         toolArgs: { command: "(cd infra/bicep/bicep-canary); azd env new bicep-canary-dev" },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -547,7 +767,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "powershell",
         toolArgs: { command: "azd -C infra/bicep/bicep-canary provision --no-prompt" },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -555,7 +775,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "bash",
         toolArgs: { command: "terraform -chdir=infra/terraform/bicep-canary apply -auto-approve" },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     assert.equal(
@@ -563,7 +783,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
         cwd: ws,
         toolName: "bash",
         toolArgs: { command: "az aks create -g rg-test -n aks-demo" },
-      })?.permissionDecision,
+      })?.decision,
       "deny",
     );
     // Env-assignment prefixes, env/timeout wrappers, and nested bash -c / pwsh -Command must also be blocked when Step 6 is pending
@@ -575,7 +795,7 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       "pwsh -Command 'azd init'",
     ]) {
       assert.equal(
-        evaluatePreToolGuard({ cwd: ws, toolName: "bash", toolArgs: { command: wrappedCmd } })?.permissionDecision,
+        evaluatePreToolGuard({ cwd: ws, toolName: "bash", toolArgs: { command: wrappedCmd } })?.decision,
         "deny",
         `Expected wrapped command to be denied: ${wrappedCmd}`,
       );
@@ -591,11 +811,11 @@ test("advisory pretool-guard blocks mutating deploy before Step 6 is in_progress
       fs.mkdirSync(path.join(freshWs, ".apex"), { recursive: true });
       fs.writeFileSync(path.join(freshWs, ".apex", "defaults.json"), '{"region":"swedencentral"}', "utf8");
       assert.equal(
-        evaluatePreToolGuard({ cwd: freshWs, toolName: "skill", toolArgs: { skill: "azure-prepare" } })?.permissionDecision,
+        evaluatePreToolGuard({ cwd: freshWs, toolName: "skill", toolArgs: { skill: "azure-prepare" } })?.decision,
         "deny",
       );
       assert.equal(
-        evaluatePreToolGuard({ cwd: freshWs, toolName: "create", toolArgs: { path: path.join(freshWs, "azure.yaml") } })?.permissionDecision,
+        evaluatePreToolGuard({ cwd: freshWs, toolName: "create", toolArgs: { path: path.join(freshWs, "azure.yaml") } })?.decision,
         "deny",
       );
     } finally {
@@ -665,6 +885,46 @@ test("terraform canary enforces local backend (no azurerm storage state), non-zo
       { path: "network.tf", content: 'resource "azurerm_private_endpoint" "pe" {}\nresource "azurerm_private_dns_zone" "dns" {}' },
     ];
     assert.equal(assertCanaryTerraformConstraints(modularSources).ok, true);
+
+    const modularWithActiveZones = [
+      ...modularSources,
+      { path: ".terraform/modules/trusted_avm/locals.tf", content: 'resource "azurerm_example" "zone" { zones = ["1"] }' },
+    ];
+    assert.equal(assertCanaryTerraformConstraints(modularWithActiveZones).ok, false);
+
+    const modularWithQuotedZonalText = [
+      ...modularSources,
+      {
+        path: ".terraform/modules/trusted_avm/main.tf",
+        content:
+          'precondition { condition = false error_message = "zone_balancing_enabled = true is unsupported" }',
+      },
+    ];
+    assert.equal(assertCanaryTerraformConstraints(modularWithQuotedZonalText).ok, true);
+
+    const modularWithDeprecatedDelegation = [
+      ...modularSources,
+      {
+        path: "vnet.tf",
+        content:
+          'module "vnet" { source = "Azure/avm-res-network-virtualnetwork/azurerm" version = "0.23.0" subnets = { app = { name = "app" address_prefixes = ["10.0.0.0/24"] delegation = [{ name = "app" service_delegation = { name = "Microsoft.Web/serverFarms" } }] } } }',
+      },
+    ];
+    const delegationResult = assertCanaryTerraformConstraints(modularWithDeprecatedDelegation);
+    assert.equal(delegationResult.ok, false);
+    assert.ok(delegationResult.errors.some((e) => /plural delegations/.test(e)));
+    const modularWithCurrentDelegation = modularWithDeprecatedDelegation.map((source) =>
+      source.path === "vnet.tf"
+        ? {
+            ...source,
+            content: source.content.replace(
+              "delegation = [{",
+              'delegations = [{ name = "Microsoft.Web/serverFarms"',
+            ),
+          }
+        : source,
+    );
+    assert.equal(assertCanaryTerraformConstraints(modularWithCurrentDelegation).ok, true);
 
     const modularWithRemoteBackend = [
       ...modularSources,
@@ -1597,6 +1857,24 @@ resource "null_resource" "exec" {
     assert.ok(bad.errors.some((e) => /unapproved data source "azurerm_key_vault_secret"/i.test(e)));
     assert.ok(bad.errors.some((e) => /forbidden resource "azurerm_resource_group"/i.test(e)));
     assert.ok(bad.errors.some((e) => /forbidden provisioner/i.test(e)));
+
+    // Pinned AVM module internals may use approved module-local provider data
+    // sources; the plan-scope gate still validates their effective resources.
+    fs.rmSync(path.join(tmp, "bad.tf"), { force: true });
+    const moduleDir = path.join(tmp, ".terraform", "modules", "trusted_avm");
+    fs.mkdirSync(moduleDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(moduleDir, "internal.tf"),
+      `data "azapi_resource" "internal" { type = "example@1" id = "x" }\n`,
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(tmp, ".terraform", "modules", "modules.json"),
+      JSON.stringify({ Modules: [{ Key: "trusted_avm", Source: "Azure/example/azurerm", Version: "1.0.0", Dir: ".terraform/modules/trusted_avm" }] }),
+      "utf8",
+    );
+    const activeModules = assertTerraformStaticPolicyGate(tmp, { includeActiveModules: true });
+    assert.equal(activeModules.ok, true, activeModules.errors.join("\n"));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -1627,6 +1905,7 @@ test("Terraform recursive tfplan JSON scope gate validates nested modules, provi
         },
         module_calls: {
           avm_storage: {
+            source: "Azure/avm-res-storage-storageaccount/azurerm",
             module: {
               resources: [
                 {
@@ -1676,6 +1955,169 @@ test("Terraform recursive tfplan JSON scope gate validates nested modules, provi
     assertTerraformPlanSandboxScope(basePlan, { expectedRg: rg }).ok,
     true,
   );
+
+  const trustedModuleInternals = structuredClone(basePlan);
+  trustedModuleInternals.configuration.provider_config["module.avm_storage:terraform"] = {
+    name: "terraform",
+    full_name: "terraform.io/builtin/terraform",
+  };
+  trustedModuleInternals.configuration.root_module.module_calls.avm_storage.module.resources.push(
+    {
+      address: "terraform_data.telemetry",
+      mode: "managed",
+      type: "terraform_data",
+    },
+    {
+      address: "data.azapi_client_config.telemetry",
+      mode: "data",
+      type: "azapi_client_config",
+    },
+  );
+  trustedModuleInternals.resource_changes.push(
+    {
+      address: "module.avm_storage.terraform_data.telemetry",
+      mode: "managed",
+      type: "terraform_data",
+      provider_name: "terraform.io/builtin/terraform",
+      change: { actions: ["create"], after: {}, after_unknown: {} },
+    },
+    {
+      address: "module.avm_storage.data.azapi_client_config.telemetry",
+      mode: "data",
+      type: "azapi_client_config",
+      provider_name: "registry.terraform.io/azure/azapi",
+      change: { actions: ["read"], after: {}, after_unknown: {} },
+    },
+  );
+  assert.equal(
+    assertTerraformPlanSandboxScope(trustedModuleInternals, { expectedRg: rg }).ok,
+    true,
+  );
+
+  const trustedModuleEscape = structuredClone(trustedModuleInternals);
+  trustedModuleEscape.resource_changes.push({
+    address: "module.avm_storage.azapi_resource_action.escape",
+    mode: "managed",
+    type: "azapi_resource_action",
+    provider_name: "registry.terraform.io/azure/azapi",
+    change: {
+      actions: ["create"],
+      after: { resource_id: "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000000/RESOURCEGROUPS/outside/providers/Microsoft.Storage/storageAccounts/escape" },
+      after_unknown: {},
+    },
+  });
+  const trustedModuleEscapeResult = assertTerraformPlanSandboxScope(trustedModuleEscape, { expectedRg: rg });
+  assert.equal(trustedModuleEscapeResult.ok, false);
+  assert.ok(trustedModuleEscapeResult.errors.some((e) => /out-of-scope resource_id/i.test(e)));
+
+  const forwardedPlan = structuredClone(basePlan);
+  forwardedPlan.configuration.root_module.module_calls.diagnostics = {
+    for_each_expression: { references: ["local.diagnostic_targets"] },
+    expressions: {
+      targetResourceId: {
+        references: ["each.value.target", "each.value"],
+      },
+    },
+    module: {
+      resources: [
+        {
+          address: "azurerm_monitor_diagnostic_setting.this",
+          mode: "managed",
+          type: "azurerm_monitor_diagnostic_setting",
+          expressions: { target_resource_id: { references: ["var.targetResourceId"] } },
+        },
+      ],
+    },
+  };
+  forwardedPlan.configuration.root_module.resources.push({
+    address: "azurerm_storage_account.this",
+    mode: "managed",
+    type: "azurerm_storage_account",
+  });
+  forwardedPlan.resource_changes.push({
+    address: "azurerm_storage_account.this",
+    mode: "managed",
+    type: "azurerm_storage_account",
+    provider_name: "registry.terraform.io/hashicorp/azurerm",
+    change: {
+      actions: ["create"],
+      after: { resource_group_name: rg },
+      after_unknown: {},
+    },
+  });
+  forwardedPlan.resource_changes.push({
+    address: 'module.diagnostics["diag"].azurerm_monitor_diagnostic_setting.this',
+    mode: "managed",
+    type: "azurerm_monitor_diagnostic_setting",
+    provider_name: "registry.terraform.io/hashicorp/azurerm",
+    change: {
+      actions: ["create"],
+      after: {},
+      after_unknown: { target_resource_id: true },
+    },
+  });
+  const forwardedScope = assertTerraformPlanSandboxScope(forwardedPlan, {
+    expectedRg: rg,
+    tfSources: [
+      `locals {
+        diagnostic_targets = {
+          diag = { target = azurerm_storage_account.this.id }
+        }
+      }
+      resource "azurerm_storage_account" "this" {}`,
+    ],
+  });
+  assert.equal(forwardedScope.ok, true, forwardedScope.errors.join("\n"));
+
+  const childForEachPlan = structuredClone(basePlan);
+  childForEachPlan.configuration.root_module.module_calls.diagnostics = {
+    expressions: {
+      settings: {
+        references: [
+          "azurerm_storage_account.root.id",
+          "azurerm_storage_account.root",
+        ],
+      },
+    },
+    module: {
+      resources: [
+        {
+          address: "azurerm_monitor_diagnostic_setting.this",
+          mode: "managed",
+          type: "azurerm_monitor_diagnostic_setting",
+          for_each_expression: { references: ["var.settings"] },
+          expressions: {
+            target_resource_id: {
+              references: ["each.value.targetResourceId", "each.value"],
+            },
+          },
+        },
+      ],
+    },
+  };
+  childForEachPlan.configuration.root_module.resources.push({
+    address: "azurerm_storage_account.root",
+    mode: "managed",
+    type: "azurerm_storage_account",
+  });
+  childForEachPlan.resource_changes.push(
+    {
+      address: "azurerm_storage_account.root",
+      mode: "managed",
+      type: "azurerm_storage_account",
+      provider_name: "registry.terraform.io/hashicorp/azurerm",
+      change: { actions: ["create"], after: { resource_group_name: rg }, after_unknown: {} },
+    },
+    {
+      address: 'module.diagnostics.azurerm_monitor_diagnostic_setting.this["storage"]',
+      mode: "managed",
+      type: "azurerm_monitor_diagnostic_setting",
+      provider_name: "registry.terraform.io/hashicorp/azurerm",
+      change: { actions: ["create"], after: {}, after_unknown: { target_resource_id: true } },
+    },
+  );
+  const childForEachScope = assertTerraformPlanSandboxScope(childForEachPlan, { expectedRg: rg });
+  assert.equal(childForEachScope.ok, true, childForEachScope.errors.join("\n"));
 
   // Nested provisioner + wrong provider alias subscription + out-of-RG resource + missing output all rejected
   const maliciousPlan = structuredClone(basePlan);
@@ -2068,6 +2510,19 @@ test("canary prompts declare app_publishing_origin out of scope, deployment_stra
   assert.match(bicepPrompt, /- deployment_strategy: Single\b/);
   assert.match(tfPrompt, /- deployment_strategy: Single\b/);
   assert.match(bicepPrompt, /canary_parameter_bindings:/);
+  assert.match(bicepPrompt, /Never publish an estimate and then mutate the ledger without republishing it/);
+  assert.match(tfPrompt, /Never publish an estimate and then mutate the ledger without republishing it/);
+  assert.match(bicepPrompt, /Do not add public_read_paths/);
+  assert.match(tfPrompt, /Do not add public_read_paths/);
+  assert.match(tfPrompt, /omit every optional operator role assignment rather than deploying a placeholder principal/i);
+  assert.match(tfPrompt, /App Service Plan is metrics-only/);
+  assert.match(tfPrompt, /AVM VNet 0\.23 subnet delegation contract: pass .*delegations =/);
+  assert.match(tfPrompt, /never use the deprecated singular `delegation` field/i);
+  assert.match(tfPrompt, /infra\/terraform\/terraform-canary\/main\.tf MUST exist|infra\/terraform\/.*\/main\.tf MUST exist/);
+  assert.match(tfPrompt, /Do NOT declare required root variables named apiClientId/);
+  assert.match(bicepPrompt, /phase_2_7_preconfirmed:.*ringValue="r0"/);
+  assert.match(tfPrompt, /phase_2_7_preconfirmed:.*ringValue="r0"/);
+  assert.match(bicepPrompt, /approved Web App design sets FTPS disabled, minimum TLS 1\.2\+/);
 });
 
 function makeValidPngBuffer(width = 800, height = 400) {

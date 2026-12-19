@@ -1,15 +1,15 @@
 # APEX — Authoring & Build Repository
 
-Authoring, build, validation, and release repository for the **APEX** [Agent Plugins 1.0.0](https://agent-plugins.org) distribution (`apex@apex-plugins`, published to [`jonathan-vella/apex-plugins`](https://github.com/jonathan-vella/apex-plugins)).
+Authoring, build, validation, and release repository for the **APEX** [Agent Plugins 1.1.0](https://agent-plugins.org) distribution (`apex@apex-plugins`, published to [`jonathan-vella/apex-plugins`](https://github.com/jonathan-vella/apex-plugins)).
 
 APEX ships as a single self-contained plugin across **VS Code**, **GitHub Copilot CLI**, and **GitHub Copilot App** (Windows native + WSL2, Linux, macOS):
 
 - **1 visible entry-point agent (`APEX`)** orchestrating **12 hidden specialist agents** (`user-invocable: false`) and built-in read-only **`rubber-duck`** reviews
-- **41 portable skills** (33 auto-loaded domain/runtime skills including `apex-python-diagrams`, AI Gateway / Entra Agent ID / AI Runway / skill-discovery / Foundry-pointer skills, and 7 folded A-class rules + 8 user-invocable `/apex-*` workflows: `/apex-start`, `/apex-resume`, `/apex-onboard`, `/apex-waf-assess`, `/apex-health`, `/apex-rfi-rfp`, `/apex-github-operations`, `/apex-adapt-archetype`)
+- **18 original skills across 4 focused plugins** (`14` core + `1` diagrams + `1` RFI/RFP + `2` operations)
 - **Reusable Governance Action & Onboarding CLI** (`actions/governance-baseline/action.yml` + `scripts/apex-onboard.mjs` for least-privilege MG policy baseline collection and repo onboarding)
 - **Bundled offline `apex-mcp`** (MCP `2026-07-28`, `@modelcontextprotocol/server@2.4.0`, 8 action-routed tools + bundled Python 3.15 `apex-recall`)
-- **Collision-free read-only `apex-azure-mcp`** (pinned `@azure/mcp@3.0.0`, 44 allowlisted namespaces)
-- **Advisory `preToolUse` guardrail** (`pretool-guard.mjs`) blocking unapproved cloud writes outside Step 6 (`apex:deploy`)
+- **Official upstream Azure capabilities remain external** through `azure@awesome-copilot`; core APEX registers only the offline `apex-mcp`
+- **Advisory portable `PreToolUse` guardrail** (`pretool-guard.mjs`) blocking unapproved cloud writes outside Step 6 (`apex:deploy`)
 
 > **Installing or using APEX?** See the **[Plugin User Guide](./docs/plugin/USER-GUIDE.md)**, **[Operational Runbook](./docs/OPERATIONAL-RUNBOOK.md)**, and **[Changelog](./CHANGELOG.md)**.
 
@@ -40,6 +40,7 @@ flowchart LR
 ### Local Development Setup
 
 Requires **Node.js 26 LTS (`>=26.13.1`)** and **Python 3.15 (`>=3.15.0` with `sqlite3` FTS5)**.
+Portable hook validation requires GitHub Copilot CLI `v1.0.128-2` (or a later stable build that advertises Agent Plugins 1.1 support).
 
 ```bash
 npm ci
@@ -54,7 +55,7 @@ npm run test:all
 | `npm run test:phase1` | In-process runtime script & `realpath` workspace-containment tests |
 | `npm run typecheck:mcp` | Strict TypeScript check on `tools/mcp-servers/apex-mcp` |
 | `npm run build:plugins` | Builds `dist/plugins/` (bundles `apex-mcp`, launchers, CLI scripts, docs) + `dist/plugins.sha256` |
-| `npm run validate:plugins` | Validates closed Agent Plugins 1.0.0 schemas, agent/skill invariants, hooks, and server closure |
+| `npm run validate:plugins` | Validates official Agent Plugins 1.1.0 schemas, agent/skill invariants, portable hooks, and server closure |
 | `npm run test:mcp` | MCP `2026-07-28` contract, containment, FTS5 rebuild, and `launch-azure-mcp` tests |
 | `npm run test:phase4` | Full-lifecycle brownfield & per-worktree isolation verification on `dist/plugins/` |
 | `npm run smoke:plugins` | Isolated `COPILOT_HOME` marketplace install + live `apex-mcp` stdio smoke test |
@@ -65,7 +66,7 @@ npm run test:all
 
 | Path | Role |
 |---|---|
-| `plugins/apex/` | Complete plugin source: manifests (`plugin.json`, `mcp.json`), 13 agents, 41 skills, `hooks.json`, and bundled data |
+| `plugins/apex/` | Complete core plugin source: manifests (`plugin.json`, `mcp.json`, portable `hooks.json`), 13 agents, 14 skills, and bundled data |
 | `actions/governance-baseline/` | Reusable composite GitHub Action for Management Group Azure Policy baseline collection (published into `apex-plugins`) |
 | `.github/plugin/marketplace.json` | Marketplace catalog (`apex-plugins`, version-synced with `package.json`) |
 | `tools/mcp-servers/apex-mcp/` | TypeScript `apex-mcp` server (`src/index.ts`) and `launch-azure-mcp.ts` launcher |

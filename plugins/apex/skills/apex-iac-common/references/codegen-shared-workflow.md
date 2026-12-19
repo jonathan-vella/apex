@@ -12,10 +12,14 @@ CodeGen agents (06b / 06t):
 
 - `agent-output/{project}/04-implementation-plan.md`
 - `agent-output/{project}/04-governance-constraints.md`
-- `agent-output/{project}/04-governance-constraints.json`
+- `04-governance-constraints.json`, either the project-local sanitized projection when present or the canonical
+  `apex-private-policy://...` reference retained in the Step 3.5 handoff/assessment.
 
 Rules:
 
+0. **Private evidence.** Resolve the Step 3.5 canonical private-policy reference or use an approved sanitized
+   project-local projection. Never require, copy, or recreate the full retained rule-evidence JSON inside the
+   workspace. A valid private reference satisfies the predecessor-file gate.
 1. **No self-edit.** CodeGen agents MUST NOT write to any frozen artifact via
    `apply_patch`, `replace_string_in_file`, `multi_replace_string_in_file`, or
    `create_file`. Apex-recall `decide` / `finding` entries are allowed (they

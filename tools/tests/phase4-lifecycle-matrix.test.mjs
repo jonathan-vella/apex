@@ -1257,23 +1257,43 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   );
   // 3. Mutating command in APEX repo (Step 6 not active) — both camelCase and snake_case + chained commands denied
   const denyCamel = runGuard({
-    toolName: "powershell",
-    toolArgs: { command: "az deployment sub create --location swedencentral" },
+    hook_event_name: "PreToolUse",
+    tool_name: "RunCommand",
+    tool_input: { command: "az deployment sub create --location swedencentral" },
+    tool_profile: {
+      name: "shell",
+      input: { command: "az deployment sub create --location swedencentral" },
+    },
     cwd: wsA,
   });
-  assert.equal(denyCamel?.hookSpecificOutput?.permissionDecision, "deny");
-  assert.ok(denyCamel?.hookSpecificOutput?.permissionDecisionReason?.includes("finops-app"));
+  assert.equal(denyCamel?.decision, "deny");
+  assert.ok(denyCamel?.reason?.includes("finops-app"));
+  assert.deepEqual(Object.keys(denyCamel).sort(), ["decision", "reason"]);
   const denySnakeChained = runGuard({
-    tool_name: "bash",
+    hook_event_name: "PreToolUse",
+    tool_name: "RunCommand",
     tool_input: { command: "echo hi && az group delete -n rg-dev --yes" },
+    tool_profile: {
+      name: "shell",
+      input: { command: "echo hi && az group delete -n rg-dev --yes" },
+    },
     cwd: path.join(wsA, "agent-output", "finops-app"),
   });
-  assert.equal(denySnakeChained?.permissionDecision, "deny");
-  assert.equal(denySnakeChained?.hookSpecificOutput?.permissionDecision, "deny");
+  assert.equal(denySnakeChained?.decision, "deny");
   // Copilot App / SDK toolCalls[] shape + Windows \\?\ extended cwd prefix
   const denyToolCalls = runGuard({
     cwd: process.platform === "win32" ? `\\\\?\\${wsA}` : wsA,
-    toolCalls: [{ id: "call_1", name: "powershell", args: { command: "az group delete --name rg-nonexistent --yes" } }],
+    toolCalls: [
+      {
+        id: "call_1",
+        name: "powershell",
+        args: { command: "az group delete --name rg-nonexistent --yes" },
+        tool_profile: {
+          name: "shell",
+          input: { command: "az group delete --name rg-nonexistent --yes" },
+        },
+      },
+    ],
   });
   assert.equal(denyToolCalls?.permissionDecision, "deny");
   assert.equal(denyToolCalls?.hookSpecificOutput?.permissionDecision, "deny");
@@ -1294,14 +1314,14 @@ test("built release candidate executes full brownfield lifecycle & three-store i
     toolArgs: { command: "az deployment group create -f infra/bicep/proj-b/main.bicep" },
     cwd: multiWs,
   });
-  assert.equal(denyProjB?.hookSpecificOutput?.permissionDecision, "deny");
+  assert.equal(denyProjB?.permissionDecision, "deny");
   const denyAmbiguous = runGuard({
     toolName: "powershell",
     toolArgs: { command: "terraform apply -auto-approve" },
     cwd: multiWs,
   });
-  assert.equal(denyAmbiguous?.hookSpecificOutput?.permissionDecision, "deny");
-  assert.ok(denyAmbiguous?.hookSpecificOutput?.permissionDecisionReason?.includes("ambiguous"));
+  assert.equal(denyAmbiguous?.permissionDecision, "deny");
+  assert.ok(denyAmbiguous?.permissionDecisionReason?.includes("ambiguous"));
 });
 
 test("built release candidate is collision-free with microsoft/azure-skills and delegates reviews to rubber-duck", () => {

@@ -21,7 +21,7 @@ Complete guide to installing, configuring, and running **APEX** (`apex@apex-plug
 |---|---|---|---|
 | **Node.js** | 26 LTS (`>=26.13.1`) | `apex-mcp`, `pretool-guard` | `node --version` |
 | **Python** | 3.15 (`>=3.15.0`) with `sqlite3` FTS5 | `apex-recall` session state & governance discovery | `python --version` |
-| **GitHub Copilot CLI** | `1.0.115+` | Single-store plugin install & CLI usage | `copilot --version` |
+| **GitHub Copilot CLI** | `v1.0.128-2+` feature build, or a later 1.1-capable stable | Agent Plugins 1.1 single-store install, portable hooks, and CLI usage | `copilot --version` (build revision is not shown) |
 | **Azure CLI** | `>=2.55.0` | Live governance discovery (Step 3.5), previews, deploys | `az version` |
 | **Bicep** or **Terraform** | Bicep `>=0.21.0` / Terraform `>=1.11.0` | IaC validation, preview, and deployment (Steps 5–6) | `bicep --version` / `terraform version` |
 | **Azure Developer CLI (`azd`)** | Latest GA *(optional)* | Bicep `azd provision` / `azd up` workflows | `azd version` |
@@ -318,7 +318,7 @@ You do not need to run the full 7-step delivery workflow to get value from APEX.
 
 ### Standalone Well-Architected Framework (WAF) Assessment (`/apex-waf-assess`)
 
-Assess an existing Azure workload without generating IaC or deploying changes. Select **`APEX`** and invoke `/apex-waf-assess` (the portable successor to legacy `/waf-assess-existing`):
+Assess an existing Azure workload without generating IaC or deploying changes. Select **`APEX`** and invoke `/apex-waf-assess`:
 
 ```text
 /apex-waf-assess
@@ -394,13 +394,24 @@ APEX never writes inside `${PLUGIN_ROOT}`. State is cleanly separated across thr
 | **Derived FTS5 index cache** | `${PLUGIN_DATA}/recall/<sha256(realpath(workspace))[:16]>.db` | Never | Fast local recall index; auto-rebuilds on schema bump |
 | **Private governance scope** | `${XDG_STATE_HOME:-~/.local/state}/apex/policy/<workspace-digest>/` | Never | Owner-only raw Azure Policy definitions/assignments (outside repo & cache) |
 
-### Advisory `preToolUse` Safety Guardrail
+### Advisory Portable `PreToolUse` Safety Guardrail
 
-`com.github.copilot/hooks/hooks.json` registers `pretool-guard.mjs` across bash, PowerShell, Windows, macOS, and Linux. In workspaces containing `agent-output/`, it blocks mutating cloud commands (`az deployment create`, `az group create/delete`, `az resource delete`, `az policy create/delete`, `azd up/provision/down/deploy`, `terraform apply/destroy`) unless Step 6 (`deploy`) is actively `in_progress`. Read-only and preview commands (`what-if`, `plan`, `validate`, `show`, `list`) are always allowed, and non-APEX workspaces are unaffected.
+Root `hooks.json` registers one Agent Plugins 1.1 portable `PreToolUse` handler. Supporting clients launch `server/scripts/pretool-guard.mjs`, send one normalized event on stdin, and receive either an exact deny decision or no opinion. In workspaces containing `agent-output/`, the handler denies mutating cloud commands (`az deployment create`, `az group create/delete`, `az resource delete`, `az policy create/delete`, `azd up/provision/down/deploy`, `terraform apply/destroy`) unless Step 6 (`deploy`) is actively `in_progress`. Read-only and preview commands (`what-if`, `plan`, `validate`, `show`, `list`) receive no opinion and remain subject to the host's normal permission policy; non-APEX workspaces are unaffected.
+
+`com.github.copilot/hooks/hooks.json` is the Copilot App compatibility bridge for builds that expose Copilot hook registration. The shared script selects the result vocabulary from the incoming event shape: closed Agent Plugins 1.1 output for `PreToolUse`, or the Copilot `preToolUse` result envelope. Hosts that load both mechanisms may invoke the handler twice, so rollout tests assert that both invocations preserve the same denial rather than allowing a call through.
 
 ---
 
 ## 6. Troubleshooting & FAQ
+
+### Agent Plugins 1.1 Host or Hook Errors
+
+- **`plugin.json` or component schema is unsupported:** The APEX Agent Plugins 1.1 line requires an Agent Plugins 1.1-capable host. Use Copilot CLI `v1.0.128-2` or a later release explicitly advertising 1.1 support; an earlier build can print `1.0.128` while lacking portable hooks. Upgrade the host instead of changing the canonical `$schema` back to 1.0.
+- **The package loads but its guard never runs:** this is the symptom of a Copilot build that predates the 1.1 hook implementation. Confirm the exact build channel/revision and retain the authoritative Step 6, policy, and preview gates until the host's portable hook is verified.
+- **Portable hook output is rejected:** Root `hooks.json` handlers must return no output for no opinion or exactly one of the event's closed result objects. APEX's `PreToolUse` denial is exactly `{ "decision": "deny", "reason": "..." }`.
+- **Hook appears to run twice:** During the App compatibility window, the package intentionally contains root `plugins/apex/hooks.json` and the Copilot extension bridge. If a host executes both, verify that neither result allows the call; remove the bridge only after the supported App build proves the portable hook runs before execution.
+- **Older clients cannot load APEX:** Use the last 1.0 APEX release for that client or upgrade to a 1.1-capable build. Do not mix 1.0 and 1.1 component schema identifiers within one package.
+- **A guard returns no opinion:** The portable guard is advisory. Authoritative deployment approval still depends on Step 6, L3 policy precheck, and the deployment harness; do not treat silent hook output as approval.
 
 ### Windows: Updating or Uninstalling the Plugins
 

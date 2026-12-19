@@ -11,10 +11,16 @@ const REPO_ROOT = path.resolve(TEST_DIR, "../..");
 const SETUP_SCRIPT = path.join(REPO_ROOT, "docs/plugin/scripts/setup-linux.sh");
 const MACOS_SETUP_SCRIPT = path.join(REPO_ROOT, "docs/plugin/scripts/setup-macos.sh");
 const WINDOWS_SETUP_SCRIPT = path.join(REPO_ROOT, "docs/plugin/scripts/setup-windows.ps1");
+const PREREQS = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "docs/plugin/scripts/prereqs.json"), "utf8"));
 
 function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
+
+test("Agent Plugins 1.1 setup requires Copilot CLI 1.0.128 or later", () => {
+  assert.equal(PREREQS.copilotCli, "1.0.128");
+  assert.equal(PREREQS.copilotCliBuild, "1.0.128-2");
+});
 
 test("Linux setup uses user-local runtimes and does not require distro package versions", () => {
   const script = fs.readFileSync(SETUP_SCRIPT, "utf8");

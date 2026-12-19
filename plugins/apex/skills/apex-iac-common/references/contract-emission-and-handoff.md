@@ -255,8 +255,7 @@ parameter resolution and `preprovision` helpers must enforce required external b
 
 Emit `agent-output/{project}/05-iac-handoff.json` (schema:
 [`iac-handoff-v1`](../../../server/schemas/iac-handoff.schema.json)). This
-compact record replaces the legacy prose `05-implementation-reference.md`
-as the deploy agent's input — `07b/07t` reads ONLY the handoff and
+compact record is the deploy agent's input — `07b/07t` reads ONLY the handoff and
 `04-environment-manifest.json`, never re-reading the plan or the IaC
 tree unless `tree_hash` mismatches.
 

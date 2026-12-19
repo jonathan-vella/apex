@@ -104,7 +104,7 @@ Other operations load only their requested procedure:
 [imported IaC](references/review-imported-iac.md) and
 [existing Azure as-built](references/as-built-from-azure.md).
 Published documentation maintenance belongs to the separate `jonathan-vella/apex-docs` repository.
-Do not load retired documentation tooling when advancing infrastructure steps.
+Do not load documentation tooling when advancing infrastructure steps.
 For their shared execution boundary, read
 [operational-safety.md](references/operational-safety.md).
 
