@@ -358,7 +358,7 @@ test("4-plugin skill inventory (14 + 1 + 1 + 2 = 18), zero upstream skill copies
     "plugins/apex/skills/apex-azure-defaults/references/adversarial-checklists.md":
       "1838956452d73f071b4ff8a6c8117b002ae4147fb287afa58ccd53aaa8a20be1",
     "plugins/apex/skills/apex-azure-defaults/references/adversarial-review-protocol.md":
-      "e5a2382ac6a05d0a8cb02dc0537734df2afca1cd5519942ca33abab5c55d6cf2",
+      "b2b9271b2e240d2a9c31412109d4ee726aa076cbbe66b01fabc21b1dec6b2c60",
   };
   for (const [relPath, expectedSha] of Object.entries(expectedHashes)) {
     const actualSha = createHash("sha256")
