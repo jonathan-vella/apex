@@ -43,10 +43,15 @@ Verify the installed plugin from any workspace with `/apex-health`.
 On Windows, VS Code's Local Agent Host can hold open file handles inside `~/.copilot/installed-plugins/`:
 
 1. Close **all** VS Code and Copilot App windows.
-2. Run the update or uninstall in PowerShell:
+2. To update every plugin installed in the Copilot CLI store, including all four APEX packages and both mandatory `awesome-copilot` prerequisites (`microsoft-docs` and `azure`), run:
    ```powershell
-   copilot plugin update apex@apex-plugins
-   # Or uninstall:
+   copilot plugin update --all
+   copilot plugin list
+   ```
+   `--all` is global to the current installed-plugin store; it is not an APEX-only filter.
+
+   To uninstall a specific package instead:
+   ```powershell
    copilot plugin uninstall apex@apex-plugins
    ```
 3. Reopen VS Code and run **Developer: Restart Local Agent Host** from the Command Palette if the updated agents or MCP tools do not appear immediately.
