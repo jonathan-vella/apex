@@ -27,6 +27,17 @@ Then verify your environment from any workspace with:
 /apex-health
 ```
 
+## Update
+
+Update every plugin installed in the Copilot CLI store:
+
+```bash
+copilot plugin update --all
+copilot plugin list
+```
+
+This global command is not APEX-only. In a complete APEX install, it updates all four APEX packages (`apex`, `apex-diagrams`, `apex-rfi-rfp`, `apex-ops`) and both mandatory `awesome-copilot` prerequisites (`microsoft-docs`, `azure`); use `copilot plugin list` to verify the installed packages afterward.
+
 Or onboard a repository (least-privilege MG policy baseline OIDC + Git/Copilot hooks + repo defaults):
 
 ```text

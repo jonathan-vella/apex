@@ -128,6 +128,17 @@ copilot plugin list
 
 > **Avoid duplicate installs:** Do not also install `apex` separately inside VS Code's Agent Plugins marketplace UI after installing with Copilot CLI — VS Code automatically discovers `~/.copilot/installed-plugins/`.
 
+### Update All Installed Plugins
+
+Update every plugin in the current Copilot CLI store:
+
+```bash
+copilot plugin update --all
+copilot plugin list
+```
+
+`--all` is global, not an APEX-only filter. For a complete APEX installation, it updates all four APEX packages (`apex`, `apex-diagrams`, `apex-rfi-rfp`, `apex-ops`) and both mandatory `awesome-copilot` prerequisites (`microsoft-docs`, `azure`). Verify the resulting installed package list with `copilot plugin list`.
+
 ### Verify Across Hosts
 
 | Host | Supported OS | How to Start |
@@ -429,13 +440,10 @@ On Windows, VS Code's Local Agent Host and Copilot App can hold open file handle
    ```
    Or manually via Copilot CLI:
    ```powershell
-   copilot plugin install microsoft-docs@awesome-copilot
-   copilot plugin install azure@awesome-copilot
-   copilot plugin update apex@apex-plugins
-   copilot plugin install apex-diagrams@apex-plugins
-   copilot plugin install apex-rfi-rfp@apex-plugins
-   copilot plugin install apex-ops@apex-plugins
+   copilot plugin update --all
+   copilot plugin list
    ```
+   This global command is not APEX-only: it updates every installed plugin, including all four APEX packages and the mandatory `microsoft-docs` and `azure` prerequisites.
 3. Reopen VS Code. If updated agents or MCP tools do not appear right away, open the Command Palette and run **Developer: Restart Local Agent Host**.
 
 ### Copilot CLI `--sandbox`

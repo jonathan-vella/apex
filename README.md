@@ -19,12 +19,21 @@ APEX ships as a single self-contained plugin across **VS Code**, **GitHub Copilo
 > git fetch origin && git reset --hard origin/main
 > ```
 
-## Quick Install (End Users)
+## Quick Install & Update (End Users)
 
 ```bash
 copilot plugin marketplace add jonathan-vella/apex-plugins
 copilot plugin install apex@apex-plugins
 ```
+
+To update every plugin installed in the Copilot CLI store, including all four APEX packages and both mandatory `awesome-copilot` prerequisites (`microsoft-docs` and `azure`):
+
+```bash
+copilot plugin update --all
+copilot plugin list
+```
+
+`copilot plugin update --all` is global to the current installed-plugin store; it is not an APEX-only filter.
 
 ## Build & Verify Pipeline
 

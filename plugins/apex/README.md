@@ -32,6 +32,15 @@ Verify host readiness and active prerequisite capabilities from any workspace:
 /apex-health
 ```
 
+## Update
+
+```bash
+copilot plugin update --all
+copilot plugin list
+```
+
+`--all` updates every plugin installed in the current Copilot CLI store; it is not an APEX-only filter. A complete APEX installation therefore updates all four APEX packages (`apex`, `apex-diagrams`, `apex-rfi-rfp`, `apex-ops`) and both mandatory `awesome-copilot` prerequisites (`microsoft-docs`, `azure`). Verify the result with `copilot plugin list`.
+
 ## Entrypoints (`apex`)
 
 | Entrypoint | Purpose |

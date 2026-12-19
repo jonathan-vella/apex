@@ -12,5 +12,14 @@ copilot plugin install apex@apex-plugins
 copilot plugin install apex-rfi-rfp@apex-plugins
 ```
 
+## Update
+
+```bash
+copilot plugin update --all
+copilot plugin list
+```
+
+`--all` updates every installed plugin, including all four APEX packages and both mandatory `awesome-copilot` prerequisites (`microsoft-docs`, `azure`); it is not an APEX-only filter. Verify the result with `copilot plugin list`.
+
 - **Source:** [https://github.com/jonathan-vella/apex](https://github.com/jonathan-vella/apex)
 - **License:** [MIT](https://github.com/jonathan-vella/apex-plugins/blob/main/LICENSE)
