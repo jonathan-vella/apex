@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Stage and validate without pushing to apex-plugins"
+        description: "Validation-only; manual runs cannot publish to apex-plugins"
         type: boolean
         default: true
       tag:
@@ -62,6 +62,54 @@ jobs:
         with:
           python-version: "3.15"
 
+      - name: Verify release identity
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_FULL: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json","utf8")).version')"
+          EXPECTED_TAG="v$PKG_VERSION"
+          case "$EVENT_NAME" in
+            push)
+              if [[ "$GITHUB_REF_FULL" == refs/tags/* && "$REF_NAME" != "$EXPECTED_TAG" ]]; then
+                echo "::error::Release tag '$REF_NAME' does not match package.json tag '$EXPECTED_TAG'."
+                exit 1
+              fi
+              if [ "$GITHUB_REF_FULL" = "refs/heads/main" ]; then
+                SUBJECT="$(git log -1 --format=%s HEAD)"
+                ESCAPED_VERSION="${PKG_VERSION//./\\.}"
+                if [[ ! "$SUBJECT" =~ ^release:\ v${ESCAPED_VERSION}(\ \(#[0-9]+\))?$ ]]; then
+                  echo "::error::Head commit subject '$SUBJECT' does not match expected 'release: v$PKG_VERSION' (or 'release: v$PKG_VERSION (#NNN)')."
+                  exit 1
+                fi
+              fi
+              if [[ "$GITHUB_REF_FULL" == refs/tags/* ]] &&
+                [ "$(git rev-parse "$GITHUB_REF_FULL^{commit}")" != "$(git rev-parse HEAD)" ]; then
+                echo "::error::Release tag does not resolve to the checked-out commit."
+                exit 1
+              fi
+              ;;
+            workflow_dispatch)
+              if [ "${INPUT_DRY_RUN:-true}" != "true" ]; then
+                echo "::error::workflow_dispatch is validation-only; live publishing requires the approved release tag workflow."
+                exit 1
+              fi
+              if [ -n "${INPUT_TAG:-}" ] && [ "$INPUT_TAG" != "$EXPECTED_TAG" ]; then
+                echo "::error::Requested tag '$INPUT_TAG' does not match package.json tag '$EXPECTED_TAG'."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unsupported release event '$EVENT_NAME'."
+              exit 1
+              ;;
+          esac
+
       - name: Install Node dependencies
         shell: bash
         run: |
@@ -90,7 +138,7 @@ jobs:
         id: publish
         shell: bash
         env:
-          APEX_PLUGINS_PUBLISH_TOKEN: ${{ secrets.APEX_PLUGINS_PUBLISH_TOKEN }}
+          APEX_PLUGINS_PUBLISH_TOKEN: ${{ github.event_name == 'push' && secrets.APEX_PLUGINS_PUBLISH_TOKEN || '' }}
           EVENT_NAME: ${{ github.event_name }}
           GITHUB_REF_FULL: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
@@ -110,12 +158,6 @@ jobs:
           elif [ "$EVENT_NAME" = "push" ] && [ "$GITHUB_REF_FULL" = "refs/heads/main" ]; then
             DRY_RUN="false"
             TAG="v$PKG_VERSION"
-            SUBJECT="$(git log -1 --format=%s HEAD)"
-            ESCAPED_VERSION="${PKG_VERSION//./\\.}"
-            if [[ ! "$SUBJECT" =~ ^release:\ v${ESCAPED_VERSION}(\ \(#[0-9]+\))?$ ]]; then
-              echo "::error::Head commit subject '$SUBJECT' does not match expected 'release: v$PKG_VERSION' (or 'release: v$PKG_VERSION (#NNN)')."
-              exit 1
-            fi
           else
             DRY_RUN="${INPUT_DRY_RUN:-true}"
             TAG="${INPUT_TAG:-v$PKG_VERSION}"

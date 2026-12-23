@@ -7,7 +7,11 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import mcpPackageJson from "../package.json" with { type: "json" };
 
-import { isPrivatePolicyReference, resolvePrivatePolicyReference } from "../../../scripts/_lib/project-paths.mjs";
+import {
+  isPrivatePolicyReference,
+  resolvePrivatePolicyReference,
+  validateProjectIdentifier,
+} from "../../../scripts/_lib/project-paths.mjs";
 
 import { checkH2Order } from "../../../scripts/check-h2-order.mjs";
 import {
@@ -256,6 +260,180 @@ const ACTION_TO_SUBCOMMAND: Record<(typeof SESSION_ACTIONS)[number], string> = {
   assessment: "assessment",
 };
 
+const PROJECT_IDENTIFIER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$/;
+const PROJECT_IDENTIFIER_SCHEMA = z
+  .string()
+  .regex(
+    PROJECT_IDENTIFIER_PATTERN,
+    "Project must be 1-100 ASCII letters, digits, underscores, dots, or hyphens, start with a letter or digit, and not end in a dot",
+  );
+const SESSION_PROJECT_POSITIONAL = new Set([
+  "init",
+  "show",
+  "handoff",
+  "checkpoint",
+  "start_step",
+  "complete_step",
+  "transition",
+  "decide",
+  "finding",
+  "review_audit",
+  "policy_source",
+  "check_gate",
+  "recover_state",
+  "assessment",
+]);
+
+function assertSessionProjectArguments(
+  action: (typeof SESSION_ACTIONS)[number] | (typeof BATCHABLE_SESSION_ACTIONS)[number],
+  args: string[],
+): void {
+  if (SESSION_PROJECT_POSITIONAL.has(action)) {
+    const separator = args.indexOf("--");
+    if (separator >= 0 && separator + 1 < args.length) {
+      validateProjectIdentifier(args[separator + 1]);
+      return;
+    }
+    if (args.length > 0 && !args[0].startsWith("-")) validateProjectIdentifier(args[0]);
+    return;
+  }
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--project") {
+      validateProjectIdentifier(args[i + 1] ?? "");
+    }
+    if (args[i].startsWith("--project=")) {
+      validateProjectIdentifier(args[i].slice("--project=".length));
+    }
+  }
+}
+
+const GOVERNANCE_VALUE_OPTIONS = {
+  discover: new Set(["--project", "--out", "--subscription", "--resource-group", "--arch"]),
+  validate_snapshot: new Set(["--project", "--out", "--subscription", "--resource-group", "--arch"]),
+  render: new Set(["--in", "--out", "--subscription", "--arch", "--project"]),
+} as const;
+const GOVERNANCE_FLAG_OPTIONS = {
+  discover: new Set([
+    "--refresh",
+    "--validate-only",
+    "--retain-rule-evidence",
+    "--include-defender-auto",
+    "--exclude-defender-auto",
+    "--verbose",
+  ]),
+  validate_snapshot: new Set([
+    "--refresh",
+    "--validate-only",
+    "--retain-rule-evidence",
+    "--include-defender-auto",
+    "--exclude-defender-auto",
+    "--verbose",
+  ]),
+  render: new Set(["--retain-rule-evidence"]),
+} as const;
+
+function validateGovernanceArguments(action: "discover" | "validate_snapshot" | "render", args: string[]): void {
+  const seen = new Set<string>();
+  const valueOptions = GOVERNANCE_VALUE_OPTIONS[action] as Set<string>;
+  const flagOptions = GOVERNANCE_FLAG_OPTIONS[action] as Set<string>;
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (!token.startsWith("-")) {
+      throw new Error(`Unexpected positional governance argument: ${token}`);
+    }
+    const equals = token.indexOf("=");
+    const option = equals >= 0 ? token.slice(0, equals) : token;
+    if (!valueOptions.has(option) && !flagOptions.has(option)) {
+      throw new Error(`Unsupported governance option for action '${action}': ${token}`);
+    }
+    if (seen.has(option)) {
+      throw new Error(`Duplicate governance option is not permitted: ${option}`);
+    }
+    seen.add(option);
+    if (flagOptions.has(option)) {
+      if (equals >= 0) throw new Error(`Governance flag does not accept a value: ${option}`);
+      continue;
+    }
+    const inlineValue = equals >= 0 ? token.slice(equals + 1) : null;
+    if (inlineValue !== null) {
+      if (!inlineValue) throw new Error(`Governance option requires a value: ${option}`);
+    } else {
+      if (i + 1 >= args.length || !args[i + 1] || args[i + 1].startsWith("-")) {
+        throw new Error(`Governance option requires a value: ${option}`);
+      }
+      i++;
+    }
+  }
+}
+
+function containedGovernanceArgs(
+  action: "discover" | "validate_snapshot" | "render",
+  args: string[],
+  realRoot: string,
+): { args: string[]; outputPath: string | null } {
+  validateGovernanceArguments(action, args);
+  const canonical = [...args];
+  let outputPath: string | null = null;
+  let project: string | null = null;
+  for (let i = 0; i < canonical.length; i++) {
+    if (canonical[i] === "--project") {
+      project = canonical[i + 1] ?? "";
+      validateProjectIdentifier(project);
+      i++;
+    } else if (canonical[i].startsWith("--project=")) {
+      project = canonical[i].slice("--project=".length);
+      validateProjectIdentifier(project);
+    }
+  }
+  for (let i = 0; i < canonical.length; i++) {
+    const current = canonical[i];
+    if (current === "--project") {
+      project = canonical[i + 1] ?? "";
+      validateProjectIdentifier(project);
+      i++;
+      continue;
+    }
+    if (current.startsWith("--project=")) {
+      project = current.slice("--project=".length);
+      validateProjectIdentifier(project);
+      continue;
+    }
+    let option: "--in" | "--out" | "--arch" | null = null;
+    let value: string | null = null;
+    let inline = false;
+    for (const candidate of ["--in", "--out", "--arch"] as const) {
+      if (current === candidate) {
+        option = candidate;
+        value = canonical[i + 1] ?? null;
+        break;
+      }
+      if (current.startsWith(`${candidate}=`)) {
+        option = candidate;
+        value = current.slice(candidate.length + 1);
+        inline = true;
+        break;
+      }
+    }
+    if (!option || value === null || !value) {
+      continue;
+    }
+    const contained = assertWorkspacePath(realRoot, value, { allowMissing: option === "--out" });
+    if (inline) canonical[i] = `${option}=${contained.realPath}`;
+    else canonical[i + 1] = contained.realPath;
+    if (option === "--out") {
+      outputPath = contained.realPath;
+      if (
+        project &&
+        (contained.relativePosix === `agent-output/${project}` ||
+          !contained.relativePosix.startsWith(`agent-output/${project}/`))
+      ) {
+        throw new Error(`Governance output must remain under agent-output/${project}`);
+      }
+    }
+  }
+  return { args: canonical, outputPath };
+}
+
 const catalogCache = new Map<string, unknown>();
 
 function readCachedJson(filePath: string): unknown {
@@ -319,27 +497,41 @@ export function createApexMcpServer(): McpServer {
     {
       description:
         "Manage APEX session state, gated transitions, checkpoints, policy-source, review-audit, check-gate, recover-state, search, standalone assessments, and sequential state-recording batches (action='batch') via bundled Python 3.15 apex-recall.",
-      inputSchema: z.object({
-        workspace: z.string().describe("Absolute path to the target repository / worktree."),
-        action: z.enum([...SESSION_ACTIONS, "batch"]),
-        args: z
-          .array(z.string())
-          .optional()
-          .describe(
-            "Positional and flag arguments passed to the apex-recall subcommand. Common patterns: decide=['<project>', '--key', '<k>', '--value', '<v>'] or ['<project>', '--decision', '<text>', '--rationale', '<why>', '--step', '<step>']; decisions=['--project', '<project>']; checkpoint=['<project>', '<step>', '<phase>', '--sync-assessment']; transition=['<project>', '--from-step', '<n>', '--to-step', '<m>', '--complete'].",
-          ),
-        operations: z
-          .array(
-            z.object({
-              action: z.enum(BATCHABLE_SESSION_ACTIONS),
-              args: z.array(z.string()).default([]),
-            }),
-          )
-          .min(1)
-          .max(25)
-          .optional()
-          .describe("Ordered list of routine state-recording operations for action='batch' (stops on first failure; excludes complete_step and transition)."),
-      }),
+      inputSchema: z
+        .object({
+          workspace: z.string().describe("Absolute path to the target repository / worktree."),
+          action: z.enum([...SESSION_ACTIONS, "batch"]),
+          args: z
+            .array(z.string())
+            .optional()
+            .describe(
+              "Positional and flag arguments passed to the apex-recall subcommand. Common patterns: decide=['<project>', '--key', '<k>', '--value', '<v>'] or ['<project>', '--decision', '<text>', '--rationale', '<why>', '--step', '<step>']; decisions=['--project', '<project>']; checkpoint=['<project>', '<step>', '<phase>', '--sync-assessment']; transition=['<project>', '--from-step', '<n>', '--to-step', '<m>', '--complete'].",
+            ),
+          operations: z
+            .array(
+              z.object({
+                action: z.enum(BATCHABLE_SESSION_ACTIONS),
+                args: z.array(z.string()).default([]),
+              }),
+            )
+            .min(1)
+            .max(25)
+            .optional()
+            .describe("Ordered list of routine state-recording operations for action='batch' (stops on first failure; excludes complete_step and transition)."),
+        })
+        .superRefine((value, ctx) => {
+          try {
+            if (value.action === "batch") {
+              for (const operation of value.operations ?? []) {
+                assertSessionProjectArguments(operation.action, operation.args);
+              }
+            } else {
+              assertSessionProjectArguments(value.action, value.args ?? []);
+            }
+          } catch (err) {
+            ctx.addIssue({ code: "custom", message: err instanceof Error ? err.message : String(err) });
+          }
+        }),
     },
     async ({ workspace, action, args = [], operations }) => {
       const realRoot = assertWorkspaceRoot(workspace);
@@ -363,6 +555,7 @@ export function createApexMcpServer(): McpServer {
         let reindexRequired = false;
         for (let i = 0; i < operations.length; i++) {
           const op = operations[i];
+          assertSessionProjectArguments(op.action, op.args ?? []);
           const subcmd = ACTION_TO_SUBCOMMAND[op.action];
           const cliArgs = [subcmd, ...(op.args ?? [])];
           if (!cliArgs.includes("--json")) cliArgs.push("--json");
@@ -446,6 +639,7 @@ export function createApexMcpServer(): McpServer {
       }
 
       const subcmd = ACTION_TO_SUBCOMMAND[action];
+      assertSessionProjectArguments(action, args);
       const cliArgs = [subcmd, ...args];
       if (!cliArgs.includes("--json")) cliArgs.push("--json");
 
@@ -545,7 +739,11 @@ export function createApexMcpServer(): McpServer {
           output: containedOut.relativePosix,
           root: realRoot,
         });
-        return jsonResult({ ok: true, output: containedOut.relativePosix, review_execution: recorded.review_execution });
+        const finalOutput = assertWorkspacePath(realRoot, containedOut.realPath);
+        if (finalOutput.realPath !== containedOut.realPath) {
+          throw new Error(`Recorded review output changed while writing: ${containedOut.relativePosix}`);
+        }
+        return jsonResult({ ok: true, output: finalOutput.relativePosix, review_execution: recorded.review_execution });
       }
       if (action === "validate") {
         const doc = payload ?? (targetPath ? JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8")) : null);
@@ -648,7 +846,7 @@ export function createApexMcpServer(): McpServer {
           "validate_sku_manifest",
           "derive_sku_allowlist",
         ]),
-        project: z.string().optional(),
+        project: PROJECT_IDENTIFIER_SCHEMA.optional(),
         targetPath: z.string().optional(),
         requestPath: z.string().optional(),
         queryPath: z.string().optional(),
@@ -1034,7 +1232,7 @@ export function createApexMcpServer(): McpServer {
           "check_h2_order",
           "format_bicep",
         ]),
-        project: z.string().optional(),
+        project: PROJECT_IDENTIFIER_SCHEMA.optional(),
         artifact: z.string().optional(),
         targetPath: z.string().optional(),
         patterns: z.array(z.string()).optional(),
@@ -1219,19 +1417,34 @@ export function createApexMcpServer(): McpServer {
     {
       description:
         "Invoke bundled Python 3.15 governance discovery (discover.py for discover/validate_snapshot; render_cached_governance.py for render with --in/--out/--arch/--retain-rule-evidence).",
-      inputSchema: z.object({
-        workspace: z.string().describe("Absolute path to the target workspace."),
-        action: z.enum(["discover", "validate_snapshot", "render"]),
-        args: z
-          .array(z.string())
-          .optional()
-          .describe("Arguments forwarded to discover.py (discover/validate_snapshot) or render_cached_governance.py (render)."),
-      }),
+      inputSchema: z
+        .object({
+          workspace: z.string().describe("Absolute path to the target workspace."),
+          action: z.enum(["discover", "validate_snapshot", "render"]),
+          args: z
+            .array(z.string())
+            .optional()
+            .describe("Arguments forwarded to discover.py (discover/validate_snapshot) or render_cached_governance.py (render)."),
+        })
+        .superRefine((value, ctx) => {
+          try {
+            validateGovernanceArguments(value.action, value.args ?? []);
+            const args = value.args ?? [];
+            for (let i = 0; i < args.length; i++) {
+              if (args[i] === "--project") validateProjectIdentifier(args[++i] ?? "");
+              else if (args[i].startsWith("--project=")) validateProjectIdentifier(args[i].slice("--project=".length));
+            }
+          } catch (err) {
+            ctx.addIssue({ code: "custom", message: err instanceof Error ? err.message : String(err) });
+          }
+        }),
     },
     async ({ workspace, action, args = [] }) => {
       const realRoot = assertWorkspaceRoot(workspace);
       const script = action === "render" ? "render_cached_governance.py" : "discover.py";
-      const res = runDiscoverPy(args, realRoot, { script });
+      const contained = containedGovernanceArgs(action, args, realRoot);
+      const res = runDiscoverPy(contained.args, realRoot, { script });
+      if (res.exitCode === 0 && contained.outputPath) assertWorkspacePath(realRoot, contained.outputPath);
       const ok = res.exitCode === 0;
       return jsonResult(
         {

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { ensureRecallCacheVersion, getPluginDataDir, getPluginRoot, logStderr } from "./paths.js";
+import { assertWorkspacePath, ensureRecallCacheVersion, getPluginDataDir, getPluginRoot, logStderr } from "./paths.js";
 
 export interface PythonProbe {
   executable: string | null;
@@ -9,6 +9,14 @@ export interface PythonProbe {
   meetsMinimum: boolean;
   fts5Available: boolean;
   error: string | null;
+}
+
+function isolatedPythonEnvironment(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase().startsWith("PYTHON")) delete env[key];
+  }
+  return { ...env, ...overrides };
 }
 
 function parsePythonVersion(output: string): [number, number, number] | null {
@@ -25,8 +33,14 @@ export function probePython(): PythonProbe {
       : ["python3", "python"];
 
   for (const bin of candidates) {
-    const args = bin === "py" ? ["-3.15", "--version"] : ["--version"];
-    const res = spawnSync(bin, args, { encoding: "utf8", shell: false, windowsHide: true, timeout: 10_000 });
+    const args = bin === "py" ? ["-3.15", "-I", "-S", "--version"] : ["-I", "-S", "--version"];
+    const res = spawnSync(bin, args, {
+      encoding: "utf8",
+      env: isolatedPythonEnvironment(),
+      shell: false,
+      windowsHide: true,
+      timeout: 10_000,
+    });
     if (res.error || res.status !== 0) continue;
     const text = `${res.stdout || ""}${res.stderr || ""}`.trim();
     const parsed = parsePythonVersion(text);
@@ -35,9 +49,15 @@ export function probePython(): PythonProbe {
     const meetsMinimum = parsed[0] > 3 || (parsed[0] === 3 && parsed[1] >= 15);
     const ftsArgs =
       bin === "py"
-        ? ["-3.15", "-c", "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"]
-        : ["-c", "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"];
-    const fts = spawnSync(bin, ftsArgs, { encoding: "utf8", shell: false, windowsHide: true, timeout: 10_000 });
+        ? ["-3.15", "-I", "-S", "-c", "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"]
+        : ["-I", "-S", "-c", "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE p USING fts5(x)'); print('FTS5_OK')"];
+    const fts = spawnSync(bin, ftsArgs, {
+      encoding: "utf8",
+      env: isolatedPythonEnvironment(),
+      shell: false,
+      windowsHide: true,
+      timeout: 10_000,
+    });
     return {
       executable: bin,
       version,
@@ -61,7 +81,9 @@ function resolveRecallPythonPath(pluginRoot: string): string {
     path.join(pluginRoot, "tools", "apex-recall", "src"),
   ];
   for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, "apex_recall"))) return dir;
+    if (fs.existsSync(path.join(dir, "apex_recall", "__main__.py"))) {
+      return assertWorkspacePath(pluginRoot, dir).realPath;
+    }
   }
   throw new Error(`Bundled apex_recall package not found under ${pluginRoot}`);
 }
@@ -76,7 +98,7 @@ export function resolveGovernanceScript(
     path.join(pluginRoot, "plugins", "apex", "skills", "apex-azure-governance-discovery", "scripts", scriptName),
   ];
   for (const script of candidates) {
-    if (fs.existsSync(script)) return script;
+    if (fs.existsSync(script)) return assertWorkspacePath(pluginRoot, script).realPath;
   }
   throw new Error(`Bundled ${scriptName} not found under ${pluginRoot}`);
 }
@@ -100,24 +122,23 @@ export function runApexRecall(
     throw new Error(probe.error || "Python 3.15+ is required for apex-recall");
   }
 
+  const isolatedModuleLauncher =
+    "import runpy,sys; source=sys.argv.pop(1); sys.path.insert(0,source); runpy.run_module('apex_recall',run_name='__main__')";
   const pyArgs =
     probe.executable === "py"
-      ? ["-3.15", "-B", "-m", "apex_recall", ...args]
-      : ["-B", "-m", "apex_recall", ...args];
-  const existingPyPath = process.env.PYTHONPATH ? `${pythonSrc}${path.delimiter}${process.env.PYTHONPATH}` : pythonSrc;
+      ? ["-3.15", "-I", "-S", "-B", "-c", isolatedModuleLauncher, pythonSrc, ...args]
+      : ["-I", "-S", "-B", "-c", isolatedModuleLauncher, pythonSrc, ...args];
 
   const res = spawnSync(probe.executable, pyArgs, {
     cwd: workspaceRoot,
-    env: {
-      ...process.env,
-      PYTHONPATH: existingPyPath,
+    env: isolatedPythonEnvironment({
       APEX_ROOT: workspaceRoot,
       APEX_PLUGIN_ROOT: pluginRoot,
       APEX_PLUGIN_DATA: pluginDataDir,
       PLUGIN_DATA: pluginDataDir,
       PYTHONDONTWRITEBYTECODE: "1",
       PYTHONUTF8: "1",
-    },
+    }),
     encoding: "utf8",
     shell: false,
     windowsHide: true,
@@ -162,19 +183,19 @@ export function runDiscoverPy(
     throw new Error(probe.error || `Python 3.15+ is required for ${scriptName}`);
   }
 
+  const trustedScriptDir = path.dirname(scriptPath);
+  const isolatedScriptLauncher =
+    "import runpy,sys; trusted=sys.argv.pop(1); script=sys.argv.pop(1); sys.path.insert(0,trusted); runpy.run_path(script,run_name='__main__')";
   const pyArgs =
     probe.executable === "py"
-      ? ["-3.15", "-B", scriptPath, ...args]
-      : ["-B", scriptPath, ...args];
+      ? ["-3.15", "-I", "-S", "-B", "-c", isolatedScriptLauncher, trustedScriptDir, scriptPath, ...args]
+      : ["-I", "-S", "-B", "-c", isolatedScriptLauncher, trustedScriptDir, scriptPath, ...args];
   const res = spawnSync(probe.executable, pyArgs, {
     cwd: workspaceRoot,
-    env: {
-      ...process.env,
+    env: isolatedPythonEnvironment({
       APEX_ROOT: workspaceRoot,
       APEX_PLUGIN_ROOT: pluginRoot,
-      PYTHONDONTWRITEBYTECODE: "1",
-      PYTHONUTF8: "1",
-    },
+    }),
     encoding: "utf8",
     shell: false,
     windowsHide: true,

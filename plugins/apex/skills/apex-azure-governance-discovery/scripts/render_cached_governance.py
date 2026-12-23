@@ -80,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="render_cached_governance",
         description="Render governance artifacts from a cached baseline envelope.",
+        allow_abbrev=False,
     )
     parser.add_argument("--in", dest="input", required=True, help="Path to governance-constraints-v1 JSON envelope.")
     parser.add_argument("--out", required=True, help="Path to project-local 04-governance-constraints.json.")

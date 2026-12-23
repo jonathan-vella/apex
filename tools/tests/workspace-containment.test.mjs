@@ -71,6 +71,14 @@ test("rejects traversal, cross-workspace paths, null bytes, and root when allowR
     () => resolveContainedPath(ws, ".", { allowRoot: false }),
     (err) => err instanceof WorkspaceContainmentError && err.code === "ROOT_NOT_ALLOWED",
   );
+
+  for (const alternate of ["..\\escape.txt", "C:\\outside.txt", "\\\\server\\share\\escape.txt"]) {
+    assert.throws(
+      () => resolveContainedPath(ws, alternate, { allowMissing: true }),
+      (err) => err instanceof WorkspaceContainmentError && err.code === "PATH_ESCAPES_WORKSPACE",
+      alternate,
+    );
+  }
 });
 
 test("rejects symlink/junction escapes for both existing targets and missing children", (t) => {
@@ -90,12 +98,57 @@ test("rejects symlink/junction escapes for both existing targets and missing chi
 
   assert.throws(
     () => resolveContainedPath(ws, path.join("linked-outside", "outside.txt")),
-    (err) => err instanceof WorkspaceContainmentError && err.code === "SYMLINK_ESCAPES_WORKSPACE",
+    (err) =>
+      err instanceof WorkspaceContainmentError &&
+      ["SYMLINK_ESCAPES_WORKSPACE", "LINKED_WORKSPACE_PATH"].includes(err.code),
   );
 
   assert.throws(
     () => resolveContainedPath(ws, path.join("linked-outside", "new-child", "file.txt"), { allowMissing: true }),
-    (err) => err instanceof WorkspaceContainmentError && err.code === "SYMLINK_ESCAPES_WORKSPACE",
+    (err) =>
+      err instanceof WorkspaceContainmentError &&
+      ["SYMLINK_ESCAPES_WORKSPACE", "LINKED_WORKSPACE_PATH"].includes(err.code),
+  );
+});
+
+test("rejects in-workspace and dangling links, and detects missing ancestors replaced by links", (t) => {
+  const ws = makeTempDir("apex-contain-links-");
+  t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
+
+  const realDir = path.join(ws, "real");
+  fs.mkdirSync(realDir);
+  fs.writeFileSync(path.join(realDir, "inside.txt"), "inside", "utf8");
+  const internalLink = path.join(ws, "internal-link");
+  fs.symlinkSync(realDir, internalLink, process.platform === "win32" ? "junction" : "dir");
+  assert.throws(
+    () => resolveContainedPath(ws, path.join("internal-link", "inside.txt")),
+    (err) => err instanceof WorkspaceContainmentError && err.code === "LINKED_WORKSPACE_PATH",
+  );
+
+  const rootLink = `${ws}-root-link`;
+  fs.symlinkSync(ws, rootLink, process.platform === "win32" ? "junction" : "dir");
+  t.after(() => fs.rmSync(rootLink, { force: true }));
+  assert.throws(
+    () => resolveContainedPath(rootLink, "real/inside.txt"),
+    (err) => err instanceof WorkspaceContainmentError && err.code === "LINKED_WORKSPACE_PATH",
+  );
+
+  const dangling = path.join(ws, "dangling");
+  fs.symlinkSync(path.join(ws, "not-created-yet"), dangling, process.platform === "win32" ? "junction" : "dir");
+  assert.throws(
+    () => resolveContainedPath(ws, path.join("dangling", "child.json"), { allowMissing: true }),
+    (err) => err instanceof WorkspaceContainmentError && err.code === "LINKED_WORKSPACE_PATH",
+  );
+
+  const replaceable = path.join(ws, "replaceable");
+  fs.mkdirSync(replaceable);
+  const missing = resolveContainedPath(ws, path.join("replaceable", "new", "artifact.json"), { allowMissing: true });
+  assert.equal(missing.relativePosix, "replaceable/new/artifact.json");
+  fs.rmdirSync(replaceable);
+  fs.symlinkSync(realDir, replaceable, process.platform === "win32" ? "junction" : "dir");
+  assert.throws(
+    () => resolveContainedPath(ws, path.join("replaceable", "new", "artifact.json"), { allowMissing: true }),
+    (err) => err instanceof WorkspaceContainmentError && err.code === "LINKED_WORKSPACE_PATH",
   );
 });
 

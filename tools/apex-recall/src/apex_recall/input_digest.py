@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 
+from .config import is_link_or_junction
+
 _IGNORED = {".git", ".terraform", "node_modules", ".venv", "__pycache__"}
 
 
@@ -35,8 +37,8 @@ def _strip_win_long_prefix(target: Path) -> Path:
 
 def _walk(target: Path):
     fs_target = _win_long_path(target)
-    if fs_target.is_symlink():
-        raise ValueError(f"Review inputs cannot contain symlinks: {target}")
+    if is_link_or_junction(fs_target):
+        raise ValueError(f"Review inputs cannot contain links: {target}")
     if fs_target.is_dir():
         for child in sorted(fs_target.iterdir(), key=lambda item: item.name):
             if child.name not in _IGNORED:

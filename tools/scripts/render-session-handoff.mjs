@@ -190,16 +190,34 @@ export function main(argv = process.argv.slice(2)) {
     throw new Error(`Unknown next owner "${values.owner}"; expected one of: ${owners.join(", ")}`);
   }
   const root = path.resolve(process.env.APEX_ROOT || process.cwd());
-  const pyDir = path.join(pluginRoot, "server/python");
+  const pyDir = [
+    path.join(pluginRoot, "server/python"),
+    path.join(pluginRoot, "tools/apex-recall/src"),
+  ].find((candidate) => fs.existsSync(path.join(candidate, "apex_recall", "__main__.py")));
   const pyBin = process.env.APEX_PYTHON || (process.platform === "win32" ? "python" : "python3");
-  const result = fs.existsSync(path.join(pyDir, "apex_recall"))
-    ? spawnSync(pyBin, ["-B", "-m", "apex_recall", "show", values.project, "--json"], {
-        cwd: root,
-        encoding: "utf8",
-        env: { ...process.env, PYTHONPATH: pyDir, APEX_ROOT: root, APEX_PLUGIN_ROOT: pluginRoot, PYTHONDONTWRITEBYTECODE: "1" },
-        windowsHide: true,
-      })
-    : spawnSync("apex-recall", ["show", values.project, "--json"], { cwd: root, encoding: "utf8", windowsHide: true });
+  if (!pyDir) throw new Error(`Bundled apex_recall package not found under ${pluginRoot}`);
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase().startsWith("PYTHON")) delete env[key];
+  }
+  Object.assign(env, {
+    APEX_ROOT: root,
+    APEX_PLUGIN_ROOT: pluginRoot,
+    PYTHONDONTWRITEBYTECODE: "1",
+    PYTHONUTF8: "1",
+  });
+  const launcher =
+    "import runpy,sys; source=sys.argv.pop(1); sys.path.insert(0,source); runpy.run_module('apex_recall',run_name='__main__')";
+  const result = spawnSync(
+    pyBin,
+    ["-I", "-S", "-B", "-c", launcher, pyDir, "show", values.project, "--json"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env,
+      windowsHide: true,
+    },
+  );
   if (result.status !== 0) throw new Error(`Recall view unavailable: ${result.stderr}`);
   const text = renderHandoff(JSON.parse(result.stdout), values);
   if (!values.write) {

@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { canonicalJson, readJson, sha256File } from "./json.mjs";
+import { resolveContainedPath } from "./workspace-containment.mjs";
 
 export const LAYOUT_SUBDIRS = ["assets", "contracts", "reviews", "_meta"];
 const KNOWN_SUBDIRS = new Set([...LAYOUT_SUBDIRS, "inputs", "pricing", "previews", "scratch"]);
@@ -25,6 +26,35 @@ const SEARCH_SUBDIRS = [
   path.join("_meta", "scratch"),
   path.join("_meta", "inputs"),
 ];
+const PROJECT_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-]$|^[A-Za-z0-9]$/;
+
+export function validateProjectIdentifier(project) {
+  if (typeof project !== "string" || !PROJECT_IDENTIFIER.test(project)) {
+    throw new Error(
+      "Invalid project identifier: expected 1-100 ASCII letters, digits, underscores, dots, or hyphens, starting with a letter or digit and not ending in a dot",
+    );
+  }
+  return project;
+}
+
+export function resolveProjectDirectory(root, project, options = {}) {
+  validateProjectIdentifier(project);
+  const workspace = path.resolve(root);
+  return resolveContainedPath(workspace, path.join("agent-output", project), {
+    allowMissing: true,
+    ...options,
+  });
+}
+
+function containedProjectPath(projectDir, relativePath, options = {}) {
+  const pdir = projectDirFromPath(projectDir);
+  validateProjectIdentifier(path.basename(pdir));
+  const workspace = path.dirname(path.dirname(pdir));
+  return resolveContainedPath(workspace, path.resolve(pdir, relativePath), {
+    allowMissing: true,
+    ...options,
+  }).realPath;
+}
 
 /**
  * Given a file path or directory path inside a project directory, return the
@@ -63,8 +93,8 @@ export function isLayoutV2(projectDir) {
 
 export function resolveSessionStatePath(projectDir) {
   const pdir = projectDirFromPath(projectDir);
-  const v2 = path.join(pdir, "_meta", "00-session-state.json");
-  const v1 = path.join(pdir, "00-session-state.json");
+  const v2 = containedProjectPath(pdir, path.join("_meta", "00-session-state.json"));
+  const v1 = containedProjectPath(pdir, "00-session-state.json");
   if (fs.existsSync(v2)) return v2;
   if (fs.existsSync(v1)) return v1;
   return isLayoutV2(pdir) ? v2 : v1;
@@ -72,17 +102,20 @@ export function resolveSessionStatePath(projectDir) {
 
 function resolveInSubdir(projectDir, subdir, filename) {
   const pdir = projectDirFromPath(projectDir);
-  const name = path.basename(filename);
+  if (typeof filename !== "string" || filename !== path.basename(filename) || /[\\/]/.test(filename)) {
+    throw new Error("Artifact filename must be a single path segment");
+  }
+  const name = filename;
   const v2 = path.join(pdir, subdir, name);
   const v1 = path.join(pdir, name);
-  if (fs.existsSync(v2)) return v2;
-  if (fs.existsSync(v1)) return v1;
-  return isLayoutV2(pdir) ? v2 : v1;
+  if (fs.existsSync(v2)) return containedProjectPath(pdir, path.join(subdir, name));
+  if (fs.existsSync(v1)) return containedProjectPath(pdir, name);
+  return containedProjectPath(pdir, isLayoutV2(pdir) ? path.join(subdir, name) : name);
 }
 
 const POLICY_FILE =
   /^(?:(?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json|assessment-step-(?:[1-9][0-9]*|3_5)\.(?:json|md))$/;
-const PRIVATE_PROJECT = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+const PRIVATE_PROJECT = PROJECT_IDENTIFIER;
 const PRIVATE_POLICY_REFERENCE =
   /^apex-private-policy:\/\/([A-Za-z0-9_.-]{1,100})\/([a-f0-9]{32})\/((?:04-(?:governance-constraints|policy-feasibility)|subscription-[1-9][0-9]*)\.json|assessment-step-(?:[1-9][0-9]*|3_5)\.(?:json|md))$/;
 
@@ -168,16 +201,81 @@ export function resolvePrivatePolicyReference(root, reference, expectedProject) 
 
 function resolveDiscoverScript(root) {
   const pluginRoot = process.env.APEX_PLUGIN_ROOT || process.env.PLUGIN_ROOT;
-  const candidates = [
-    ...(pluginRoot
-      ? [
-          path.join(pluginRoot, "server", "python", "discover.py"),
-          path.join(pluginRoot, "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
-        ]
-      : []),
-    path.join(root, ".github", "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
+  const trustedRoots = [
+    ...(pluginRoot ? [path.resolve(pluginRoot)] : []),
+    path.resolve(import.meta.dirname, "../../.."),
+    path.resolve(import.meta.dirname, "../.."),
   ];
-  return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[candidates.length - 1];
+  for (const trustedRoot of new Set(trustedRoots)) {
+    const candidates = [
+      path.join(trustedRoot, "server", "python", "discover.py"),
+      path.join(trustedRoot, "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
+      path.join(
+        trustedRoot,
+        "plugins",
+        "apex",
+        "skills",
+        "apex-azure-governance-discovery",
+        "scripts",
+        "discover.py",
+      ),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) return resolveContainedPath(trustedRoot, candidate).realPath;
+    }
+  }
+  throw new Error(`Bundled discover.py not found for trusted private-review launch (workspace: ${root})`);
+}
+
+function isolatedPythonEnvironment() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase().startsWith("PYTHON")) delete env[key];
+  }
+  return env;
+}
+
+export function runPrivateGovernanceValidation({
+  root,
+  project,
+  subscriptionId,
+  resourceGroup = null,
+  outputPath,
+}) {
+  validateProjectIdentifier(project);
+  const script = resolveDiscoverScript(root);
+  const python = process.platform === "win32" ? "python" : "python3";
+  const launcher =
+    "import runpy,sys; trusted=sys.argv.pop(1); script=sys.argv.pop(1); sys.path.insert(0,trusted); runpy.run_path(script,run_name='__main__')";
+  return spawnSync(
+    python,
+    [
+      "-I",
+      "-S",
+      "-B",
+      "-c",
+      launcher,
+      path.dirname(script),
+      script,
+      "--project",
+      project,
+      "--subscription",
+      subscriptionId,
+      ...(resourceGroup ? ["--resource-group", resourceGroup] : []),
+      "--out",
+      outputPath,
+      "--validate-only",
+      "--retain-rule-evidence",
+    ],
+    {
+      cwd: root,
+      env: isolatedPythonEnvironment(),
+      encoding: "utf8",
+      timeout: 30000,
+      shell: false,
+      windowsHide: true,
+    },
+  );
 }
 
 export function requiredPrivateReviewInputs(root, project, artifactType, artifactPath) {
@@ -195,8 +293,8 @@ export function requiredPrivateReviewInputs(root, project, artifactType, artifac
       if (artifactProject !== project) throw new Error("Review project differs from its primary artifact scope");
     }
   }
-  if (!PRIVATE_PROJECT.test(project)) throw new Error("Private policy review requires a valid project slug");
-  const projectDir = path.join(root, "agent-output", project);
+  validateProjectIdentifier(project);
+  const projectDir = resolveProjectDirectory(root, project).realPath;
   const stateFile = resolveSessionStatePath(projectDir);
   if (!fs.existsSync(stateFile)) return [];
   const state = readJson(stateFile);
@@ -233,24 +331,14 @@ export function requiredPrivateReviewInputs(root, project, artifactType, artifac
       ) {
         throw new Error("Private governance rule evidence is differently scoped");
       }
-      const pythonCmd = process.platform === "win32" ? "python" : "python3";
       const envelopeRg = envelope.discovery_metadata?.scope?.resource_group;
-      const result = spawnSync(
-        pythonCmd,
-        [
-          resolveDiscoverScript(root),
-          "--project",
-          project,
-          "--subscription",
-          envelope.subscription_id,
-          ...(typeof envelopeRg === "string" && envelopeRg.trim() ? ["--resource-group", envelopeRg] : []),
-          "--out",
-          file,
-          "--validate-only",
-          "--retain-rule-evidence",
-        ],
-        { cwd: root, encoding: "utf8", timeout: 30000, shell: false, windowsHide: true },
-      );
+      const result = runPrivateGovernanceValidation({
+        root,
+        project,
+        subscriptionId: envelope.subscription_id,
+        resourceGroup: typeof envelopeRg === "string" && envelopeRg.trim() ? envelopeRg : null,
+        outputPath: file,
+      });
       if (result.error || result.status !== 0) {
         throw new Error("Private governance rule evidence is missing, changed or invalid; offline validation required");
       }
@@ -277,29 +365,35 @@ export function resolveMetaPath(projectDir, filename) {
 
 export function resolveProjectFile(projectDir, relOrName) {
   const pdir = projectDirFromPath(projectDir);
+  validateProjectIdentifier(path.basename(pdir));
   let rel = String(relOrName);
   const aoPrefixMatch = rel.match(/(?:^|[\\/])agent-output[\\/][^\\/]+[\\/](.+)$/);
-  if (aoPrefixMatch) rel = aoPrefixMatch[1];
+  if (aoPrefixMatch) {
+    const referencedProject = rel.match(/(?:^|[\\/])agent-output[\\/](?<project>[^\\/]+)[\\/]/)?.groups?.project;
+    validateProjectIdentifier(referencedProject);
+    if (referencedProject !== path.basename(pdir)) throw new Error("Evidence reference targets a different project");
+    rel = aoPrefixMatch[1];
+  }
 
-  const direct = path.resolve(pdir, rel);
+  const direct = containedProjectPath(pdir, rel);
   if (fs.existsSync(direct)) return direct;
 
   for (const prefix of [
-    path.join(pdir, "_meta", "inputs", rel),
-    path.join(pdir, "_meta", rel),
-    path.join(pdir, "_meta", "scratch", rel),
-    path.join(pdir, "_meta", "pricing", rel),
-    path.join(pdir, "_meta", "previews", rel),
+    containedProjectPath(pdir, path.join("_meta", "inputs", rel)),
+    containedProjectPath(pdir, path.join("_meta", rel)),
+    containedProjectPath(pdir, path.join("_meta", "scratch", rel)),
+    containedProjectPath(pdir, path.join("_meta", "pricing", rel)),
+    containedProjectPath(pdir, path.join("_meta", "previews", rel)),
   ]) {
     if (fs.existsSync(prefix)) return prefix;
   }
 
   const name = path.basename(rel);
   for (const sub of SEARCH_SUBDIRS) {
-    const candidate = path.join(pdir, sub, name);
+    const candidate = containedProjectPath(pdir, path.join(sub, name));
     if (fs.existsSync(candidate)) return candidate;
   }
-  const rootCandidate = path.join(pdir, name);
+  const rootCandidate = containedProjectPath(pdir, name);
   if (fs.existsSync(rootCandidate)) return rootCandidate;
   return direct;
 }
@@ -312,7 +406,7 @@ export function projectRelativeEvidencePath(
   if (typeof reference !== "string" || !reference.trim() || reference.includes("\0")) {
     throw new Error("Evidence reference must be a nonempty path string");
   }
-  const project = fs.realpathSync(projectRoot);
+  const project = resolveContainedPath(path.resolve(projectRoot), ".", { allowRoot: true }).realPath;
   let base =
     reference.startsWith("agent-output/") && path.basename(path.dirname(project)) === "agent-output"
       ? path.dirname(path.dirname(project))
@@ -328,7 +422,8 @@ export function projectRelativeEvidencePath(
   ) {
     base = workspaceRoot;
   }
-  const relative = path.relative(project, path.resolve(base, reference));
+  const target = resolveContainedPath(project, path.resolve(base, reference)).realPath;
+  const relative = path.relative(project, target);
   if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new Error("Evidence must remain project-relative to the approved project root");
   }

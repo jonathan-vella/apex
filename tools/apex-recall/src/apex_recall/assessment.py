@@ -226,15 +226,9 @@ def safe_path(directory: Path, relative: str) -> Path:
         or relative in ("00-session-state.json", "_meta/00-session-state.json")
     ):
         raise ValueError("Assessment path is unsafe or uses the reserved assessment-step-* namespace")
-    path = directory / relative
-    for parent in (path, *path.parents):
-        if parent == directory.parent:
-            break
-        if parent.is_symlink():
-            raise ValueError("Assessment paths cannot traverse symlinks")
-    if not path.resolve().is_relative_to(directory.resolve()):
-        raise ValueError("Assessment path exceeds its project scope")
-    return path
+    from .project_paths import contained_relative_path
+
+    return contained_relative_path(directory, relative)
 
 
 def _receipt(value: object) -> None:

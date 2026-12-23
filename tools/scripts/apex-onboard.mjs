@@ -57,6 +57,15 @@ const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const REGION_RE = /^[a-z0-9]{2,32}$/;
 const PREFIX_RE = /^[a-z0-9-]{0,16}$/;
 const BRANCH_RE = /^[A-Za-z0-9._/-]{1,100}$/;
+const MANAGEMENT_GROUP_RE = /^[A-Za-z0-9][A-Za-z0-9_.()-]{0,89}$/;
+
+function bashSingleQuote(value) {
+  return `'${String(value).replaceAll("'", "'\"'\"'")}'`;
+}
+
+function powershellSingleQuote(value) {
+  return `'${String(value).replaceAll("'", "''")}'`;
+}
 
 function normalizeLf(text) {
   return String(text).replace(/\r\n/g, "\n");
@@ -143,8 +152,11 @@ export function validateRepoDefaults(doc) {
   if (doc.policy_source_mode !== undefined && !["target-verified", "assumed-corp", "ask"].includes(doc.policy_source_mode)) {
     errors.push(`policy_source_mode must be 'target-verified', 'assumed-corp', or 'ask'`);
   }
-  if (doc.management_group_id !== undefined && typeof doc.management_group_id !== "string") {
-    errors.push(`management_group_id must be a string`);
+  if (
+    doc.management_group_id !== undefined &&
+    (typeof doc.management_group_id !== "string" || !MANAGEMENT_GROUP_RE.test(doc.management_group_id))
+  ) {
+    errors.push(`management_group_id must be 1-90 allowed Azure management group identifier characters`);
   }
   return errors;
 }
@@ -434,6 +446,7 @@ jobs:
 
 function renderOidcBootstrapBash({ mgId, defaultBranch, oidcTrustMode = "environment" }) {
   const actionsJson = JSON.stringify(CUSTOM_ROLE_ACTIONS, null, 4);
+  const defaultManagementGroupId = bashSingleQuote(mgId || "");
   return `#!/usr/bin/env bash
 # Least-privilege Entra ID OIDC bootstrap for APEX Governance Policy Baseline.
 #
@@ -443,15 +456,22 @@ function renderOidcBootstrapBash({ mgId, defaultBranch, oidcTrustMode = "environ
 #   - GitHub: Repository Admin (to configure environment/branch protection & repo variables)
 set -euo pipefail
 
-MG_ID="\${1:-${mgId || "<management-group-id>"}}"
+MG_ID=${defaultManagementGroupId}
+if (( $# >= 1 )); then
+  MG_ID="$1"
+fi
 REPO="\${2:-\$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 DEFAULT_BRANCH="\${3:-${defaultBranch}}"
 TRUST_MODE="\${4:-${oidcTrustMode}}"
 APP_NAME="apex-governance-baseline-\${REPO//\\//-}"
 ENV_NAME="apex-governance"
 
-if [[ "\${MG_ID}" == "<management-group-id>" || -z "\${MG_ID}" ]]; then
+if [[ -z "\${MG_ID}" ]]; then
   echo "Usage: $0 <management-group-id> [owner/repo] [default-branch] [environment|branch]" >&2
+  exit 1
+fi
+if [[ ! "\${MG_ID}" =~ ^[[:alnum:]][[:alnum:]_.\\(\\)-]{0,89}$ ]]; then
+  echo "ERROR: Invalid management group identifier." >&2
   exit 1
 fi
 
@@ -556,6 +576,7 @@ echo "Done! Trigger '.github/workflows/apex-governance-baseline.yml' via workflo
 
 function renderOidcBootstrapPs1({ mgId, defaultBranch, oidcTrustMode = "environment" }) {
   const actionsList = CUSTOM_ROLE_ACTIONS.map((a) => `    "${a}"`).join(",\n");
+  const defaultManagementGroupId = powershellSingleQuote(mgId || "");
   return `# Least-privilege Entra ID OIDC bootstrap for APEX Governance Policy Baseline.
 #
 # Required ONE-TIME human bootstrapper permissions (not granted to the runtime SP):
@@ -565,7 +586,8 @@ function renderOidcBootstrapPs1({ mgId, defaultBranch, oidcTrustMode = "environm
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [string]$ManagementGroupId = "${mgId || ""}",
+  [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.()-]{0,89}$')]
+  [string]$ManagementGroupId = ${defaultManagementGroupId},
   [string]$Repo = "",
   [string]$DefaultBranch = "${defaultBranch}",
   [ValidateSet("environment", "branch")]
@@ -974,6 +996,11 @@ export function planOnboarding(options) {
   const mandatoryTags = options.mandatoryTags ?? existingDefaults.mandatory_tags ?? { env: "dev", managedBy: "apex" };
   const policySourceMode = options.policySourceMode ?? existingDefaults.policy_source_mode ?? "ask";
   const mgId = options.mgId !== undefined ? options.mgId : (existingDefaults.management_group_id ?? "");
+  if (typeof mgId !== "string" || (mgId && !MANAGEMENT_GROUP_RE.test(mgId))) {
+    throw new Error(
+      "Invalid management_group_id: expected 1-90 allowed Azure management group identifier characters",
+    );
+  }
   const oidcTrustMode = options.oidcTrustMode ?? "environment";
   if (!["environment", "branch"].includes(oidcTrustMode)) {
     throw new Error(`Invalid oidcTrustMode '${oidcTrustMode}'. Expected 'environment' or 'branch'.`);

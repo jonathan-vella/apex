@@ -32,6 +32,70 @@ function isWithinRoot(rootPath, candidatePath, caseInsensitive) {
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
+function normalizeTargetPath(targetPath) {
+  if (path.win32.isAbsolute(targetPath) || path.posix.isAbsolute(targetPath) || /^[\\/]{2}/.test(targetPath)) {
+    return targetPath;
+  }
+  return targetPath.replace(/[\\/]/g, path.sep);
+}
+
+function relativeSegments(rootPath, candidatePath) {
+  const relative = path.relative(rootPath, candidatePath);
+  if (relative === "") return [];
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new WorkspaceContainmentError(
+      `Path escapes workspace root: ${candidatePath}`,
+      "PATH_ESCAPES_WORKSPACE",
+    );
+  }
+  return relative.split(path.sep);
+}
+
+function inspectPathSegments(realRoot, segments, targetPath, allowMissing) {
+  let cursor = realRoot;
+  let realCursor = realRoot;
+  const pending = [];
+  let missing = false;
+
+  for (const segment of segments) {
+    cursor = path.join(cursor, segment);
+    if (missing) {
+      pending.push(segment);
+      continue;
+    }
+    let metadata;
+    try {
+      metadata = fs.lstatSync(cursor);
+    } catch (err) {
+      if (allowMissing && err.code === "ENOENT") {
+        missing = true;
+        pending.push(segment);
+        continue;
+      }
+      throw err;
+    }
+    if (metadata.isSymbolicLink()) {
+      throw new WorkspaceContainmentError(
+        `Symbolic links and junctions are not permitted in workspace paths: ${targetPath}`,
+        "LINKED_WORKSPACE_PATH",
+      );
+    }
+    const resolved = fs.realpathSync(cursor);
+    if (!isWithinRoot(realRoot, resolved, process.platform === "win32")) {
+      throw new WorkspaceContainmentError(
+        `Resolved path escapes workspace root: ${targetPath}`,
+        "SYMLINK_ESCAPES_WORKSPACE",
+      );
+    }
+    realCursor = resolved;
+  }
+
+  return {
+    missing,
+    realPath: missing ? path.resolve(realCursor, ...pending) : realCursor,
+  };
+}
+
 /**
  * Resolve `targetPath` relative to `workspaceRoot` and verify via `realpathSync` that it stays
  * strictly contained within `workspaceRoot`.
@@ -61,6 +125,22 @@ export function resolveContainedPath(workspaceRoot, targetPath, options = {}) {
     throw new WorkspaceContainmentError("Null bytes are not permitted in paths", "NULL_BYTE_PATH");
   }
 
+  try {
+    const rootMetadata = fs.lstatSync(path.resolve(workspaceRoot));
+    if (rootMetadata.isSymbolicLink()) {
+      throw new WorkspaceContainmentError(
+        `workspaceRoot must not be a symbolic link or junction: ${workspaceRoot}`,
+        "LINKED_WORKSPACE_PATH",
+      );
+    }
+  } catch (err) {
+    if (err instanceof WorkspaceContainmentError) throw err;
+    throw new WorkspaceContainmentError(
+      `workspaceRoot does not exist or cannot be resolved: ${workspaceRoot} (${err.message})`,
+      "MISSING_WORKSPACE_ROOT",
+    );
+  }
+
   let realRoot;
   try {
     realRoot = fs.realpathSync(path.resolve(workspaceRoot));
@@ -72,9 +152,18 @@ export function resolveContainedPath(workspaceRoot, targetPath, options = {}) {
   }
 
   const lexicalRoot = path.resolve(workspaceRoot);
-  const candidate = path.isAbsolute(targetPath)
-    ? path.resolve(targetPath)
-    : path.resolve(realRoot, targetPath);
+  const normalizedTarget = normalizeTargetPath(targetPath);
+  const isForeignWindowsAbsolute =
+    process.platform !== "win32" && (path.win32.isAbsolute(targetPath) || /^[A-Za-z]:[\\/]/.test(targetPath));
+  if (isForeignWindowsAbsolute) {
+    throw new WorkspaceContainmentError(
+      `Path uses an absolute path outside this platform: ${targetPath}`,
+      "PATH_ESCAPES_WORKSPACE",
+    );
+  }
+  const candidate = path.isAbsolute(normalizedTarget)
+    ? path.resolve(normalizedTarget)
+    : path.resolve(realRoot, normalizedTarget);
 
   if (!isWithinRoot(realRoot, candidate, caseInsensitive) && !isWithinRoot(lexicalRoot, candidate, caseInsensitive)) {
     throw new WorkspaceContainmentError(
@@ -83,39 +172,24 @@ export function resolveContainedPath(workspaceRoot, targetPath, options = {}) {
     );
   }
 
-  let resolvedReal;
-  if (fs.existsSync(candidate)) {
-    resolvedReal = fs.realpathSync(candidate);
-  } else {
-    if (!allowMissing) {
+  const candidateRelative = isWithinRoot(realRoot, candidate, caseInsensitive)
+    ? relativeSegments(realRoot, candidate)
+    : relativeSegments(lexicalRoot, candidate);
+  let inspected;
+  try {
+    inspected = inspectPathSegments(realRoot, candidateRelative, targetPath, allowMissing);
+  } catch (err) {
+    if (err instanceof WorkspaceContainmentError) throw err;
+    const code = err && typeof err === "object" && "code" in err ? err.code : null;
+    if (!allowMissing && (code === "ENOENT" || code === "ENOTDIR")) {
       throw new WorkspaceContainmentError(
         `Target path does not exist: ${targetPath}`,
         "MISSING_TARGET_PATH",
       );
     }
-    // Walk up to nearest existing ancestor and realpath it so symlinked parent dirs cannot escape.
-    const pendingSegments = [];
-    let cursor = candidate;
-    while (!fs.existsSync(cursor)) {
-      const parent = path.dirname(cursor);
-      if (parent === cursor) {
-        throw new WorkspaceContainmentError(
-          `No existing ancestor found for path: ${targetPath}`,
-          "NO_EXISTING_ANCESTOR",
-        );
-      }
-      pendingSegments.unshift(path.basename(cursor));
-      cursor = parent;
-    }
-    const realAncestor = fs.realpathSync(cursor);
-    if (!isWithinRoot(realRoot, realAncestor, caseInsensitive)) {
-      throw new WorkspaceContainmentError(
-        `Parent symlink escapes workspace root: ${targetPath}`,
-        "SYMLINK_ESCAPES_WORKSPACE",
-      );
-    }
-    resolvedReal = path.resolve(realAncestor, ...pendingSegments);
+    throw err;
   }
+  const resolvedReal = inspected.realPath;
 
   if (!isWithinRoot(realRoot, resolvedReal, caseInsensitive)) {
     throw new WorkspaceContainmentError(
