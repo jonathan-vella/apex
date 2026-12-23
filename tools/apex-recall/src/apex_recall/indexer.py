@@ -9,7 +9,7 @@ import sqlite3
 import stat
 from pathlib import Path
 
-from .config import DEFAULT_AGENT_OUTPUT_DIR, get_agent_output_dir, get_db_path
+from .config import DEFAULT_AGENT_OUTPUT_DIR, get_agent_output_dir, get_db_path, get_recall_cache_root
 from .config import is_link_or_junction
 from .project_paths import contained_project_path, project_dir, validate_project_identifier, workspace_root_for
 
@@ -137,8 +137,46 @@ def _parse_json_safe(text: str) -> dict | list | None:
 # ── Core indexer ────────────────────────────────────────────────────────────
 
 
-def init_db(db_path: Path) -> sqlite3.Connection:
+def _selected_cache_roots(workspace_root: Path) -> list[Path]:
+    roots = [Path(workspace_root).absolute(), get_recall_cache_root()]
+    cache = (os.environ.get("APEX_PLUGIN_DATA") or os.environ.get("PLUGIN_DATA") or "").strip()
+    if cache:
+        roots.append(Path(cache).absolute())
+    return roots
+
+
+def _validate_db_path(db_path: Path, workspace_root: Path) -> Path:
+    supplied = Path(db_path).absolute()
+    resolved = supplied.resolve(strict=False)
+    allowed = None
+    for candidate in _selected_cache_roots(workspace_root):
+        base = candidate.resolve(strict=False)
+        if supplied.is_relative_to(candidate) and resolved.is_relative_to(base):
+            allowed = (candidate, base)
+            break
+    if allowed is None:
+        raise ValueError(f"Recall database path is outside the selected workspace/cache root: {db_path}")
+
+    lexical_root, canonical_root = allowed
+    current = supplied
+    while current != lexical_root:
+        if is_link_or_junction(current):
+            raise ValueError(f"Recall database path cannot contain links or junctions: {current}")
+        current = current.parent
+    if is_link_or_junction(lexical_root):
+        raise ValueError(f"Recall cache root cannot be a link or junction: {lexical_root}")
+    try:
+        resolved.relative_to(canonical_root)
+    except ValueError:
+        raise ValueError(f"Recall database path escapes its workspace/cache root: {db_path}") from None
+    return supplied
+
+
+def init_db(db_path: Path, workspace_root: Path | None = None) -> sqlite3.Connection:
     """Create or open the SQLite database and ensure schema exists."""
+    if workspace_root is None:
+        workspace_root = workspace_root_for()
+    db_path = _validate_db_path(db_path, workspace_root)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path))
     conn.execute("PRAGMA journal_mode=WAL")
@@ -194,7 +232,11 @@ def _walk_agent_output(agent_output_dir: Path, workspace_root: Path | None = Non
             continue
         project = validate_project_identifier(project_path.name)
         canonical_project = project_dir(project, agent_output_dir.parent)
-        for root, dirs, files in os.walk(canonical_project, followlinks=False):
+
+        def scan_error(error: OSError) -> None:
+            raise error
+
+        for root, dirs, files in os.walk(canonical_project, followlinks=False, onerror=scan_error):
             root_path = Path(root)
             if is_link_or_junction(root_path):
                 raise ValueError(f"Linked project directories are not allowed: {root_path}")
@@ -226,8 +268,8 @@ def _walk_agent_output(agent_output_dir: Path, workspace_root: Path | None = Non
     return results
 
 
-def _clear_index(db_path: Path) -> None:
-    conn = init_db(db_path)
+def _clear_index(db_path: Path, workspace_root: Path) -> None:
+    conn = init_db(db_path, workspace_root)
     try:
         conn.execute("DELETE FROM artifacts")
         conn.execute("DELETE FROM meta")
@@ -236,26 +278,35 @@ def _clear_index(db_path: Path) -> None:
         conn.close()
 
 
-def _known_db_path(
+def _cleanup_scope(
     workspace_root: Path | None, db_path: Path | None, agent_output_dir: Path | None
-) -> Path | None:
-    if db_path is not None:
-        return Path(db_path)
+) -> tuple[Path | None, Path | None]:
     if workspace_root is not None:
-        return get_db_path(Path(workspace_root).resolve())
-    if agent_output_dir is not None:
-        supplied_output = Path(agent_output_dir)
-        if supplied_output.name == DEFAULT_AGENT_OUTPUT_DIR:
-            return get_db_path(supplied_output.parent.resolve())
-    configured = os.environ.get("APEX_ROOT", "").strip()
-    if configured:
-        return get_db_path(Path(configured).resolve())
-    cwd = Path.cwd()
-    for candidate in (cwd, *cwd.parents):
-        output = candidate / DEFAULT_AGENT_OUTPUT_DIR
-        if output.exists() or is_link_or_junction(output):
-            return get_db_path(candidate.resolve())
-    return None
+        root = Path(workspace_root).resolve()
+    elif os.environ.get("APEX_ROOT", "").strip():
+        root = Path(os.environ["APEX_ROOT"]).resolve()
+    elif agent_output_dir is not None:
+        output = Path(agent_output_dir)
+        root = output.parent.resolve() if output.name == DEFAULT_AGENT_OUTPUT_DIR else None
+    else:
+        cwd = Path.cwd()
+        root = None
+        for candidate in (cwd, *cwd.parents):
+            output = candidate / DEFAULT_AGENT_OUTPUT_DIR
+            try:
+                exists = output.exists() or output.is_symlink()
+            except OSError:
+                exists = True
+            if exists:
+                root = candidate.resolve()
+                break
+        if root is None:
+            root = cwd.resolve()
+    if db_path is not None:
+        return root, Path(db_path)
+    if root is not None:
+        return root, get_db_path(root)
+    return None, None
 
 
 def reindex(
@@ -267,12 +318,12 @@ def reindex(
 
     Returns the number of artifacts indexed.
     """
-    failure_db = _known_db_path(workspace_root, db_path, agent_output_dir)
+    cleanup_root, failure_db = _cleanup_scope(workspace_root, db_path, agent_output_dir)
     try:
         root, agent_output_dir = _index_scope(workspace_root, agent_output_dir)
     except (OSError, ValueError):
-        if failure_db is not None:
-            _clear_index(failure_db)
+        if cleanup_root is not None and failure_db is not None:
+            _clear_index(failure_db, cleanup_root)
         raise
     if failure_db is None:
         failure_db = get_db_path(root)
@@ -281,15 +332,11 @@ def reindex(
     try:
         files = _walk_agent_output(agent_output_dir, root)
     except (OSError, ValueError):
-        _clear_index(failure_db)
+        _clear_index(failure_db, root)
         raise
 
-    conn = init_db(db_path)
+    rows = []
     try:
-        # Clear existing data
-        conn.execute("DELETE FROM artifacts")
-
-        count = 0
         for project, fpath in files:
             filename = fpath.name
             artifact_type = classify_artifact(filename)
@@ -300,17 +347,24 @@ def reindex(
             if not content and canonical.stat().st_size:
                 raise ValueError(f"Index input could not be read safely: {canonical}")
             mtime = canonical.stat().st_mtime
-
-            # Use repo-relative path
             rel_path = str(canonical.relative_to(root))
+            rows.append((project, step, rel_path, artifact_type, mtime, content))
+    except (OSError, RuntimeError, ValueError):
+        _clear_index(failure_db, root)
+        raise
 
+    conn = init_db(db_path, root)
+    try:
+        # Clear existing data
+        conn.execute("DELETE FROM artifacts")
+
+        for row in rows:
             conn.execute(
                 """INSERT OR REPLACE INTO artifacts
                    (project, step, file_path, artifact_type, modified_time, content)
                    VALUES (?, ?, ?, ?, ?, ?)""",
-                (project, step, rel_path, artifact_type, mtime, content),
+                row,
             )
-            count += 1
 
         # Record index time
         import time
@@ -320,10 +374,11 @@ def reindex(
             ("last_indexed", str(time.time())),
         )
         conn.commit()
-        return count
+        return len(rows)
     except (OSError, RuntimeError, ValueError):
         conn.rollback()
-        _clear_index(db_path)
+        conn.close()
+        _clear_index(db_path, root)
         raise
     finally:
         conn.close()
@@ -335,12 +390,12 @@ def ensure_fresh(
     agent_output_dir: Path | None = None,
 ) -> sqlite3.Connection:
     """Return a connection to a fresh-enough index, reindexing if stale."""
-    failure_db = _known_db_path(workspace_root, db_path, agent_output_dir)
+    cleanup_root, failure_db = _cleanup_scope(workspace_root, db_path, agent_output_dir)
     try:
         root, agent_output_dir = _index_scope(workspace_root, agent_output_dir)
     except (OSError, ValueError):
-        if failure_db is not None:
-            _clear_index(failure_db)
+        if cleanup_root is not None and failure_db is not None:
+            _clear_index(failure_db, cleanup_root)
         raise
     if failure_db is None:
         failure_db = get_db_path(root)
@@ -352,7 +407,7 @@ def ensure_fresh(
     if not db_path.exists():
         needs_reindex = True
     else:
-        conn = init_db(db_path)
+        conn = init_db(db_path, root)
         row = conn.execute("SELECT value FROM meta WHERE key='last_indexed'").fetchone()
         if row is None:
             needs_reindex = True
@@ -362,23 +417,24 @@ def ensure_fresh(
                 last_indexed = float(row[0])
             except (TypeError, ValueError):
                 conn.close()
-                _clear_index(db_path)
+                _clear_index(db_path, root)
                 raise ValueError("Recall index has invalid freshness metadata")
-            # Check if any file in agent-output/ is newer than the index
             try:
-                for _project, fpath in _walk_agent_output(agent_output_dir, root):
-                    if fpath.stat().st_mtime > last_indexed:
-                        needs_reindex = True
-                        conn.close()
-                        break
-                else:
+                files = _walk_agent_output(agent_output_dir, root)
+                current_paths = {str(path.relative_to(root)) for _project, path in files}
+                indexed_paths = {row[0] for row in conn.execute("SELECT file_path FROM artifacts")}
+                needs_reindex = current_paths != indexed_paths or any(
+                    fpath.stat().st_mtime > last_indexed for _project, fpath in files
+                )
+                if not needs_reindex:
                     return conn
+                conn.close()
             except (OSError, ValueError):
                 conn.close()
-                _clear_index(db_path)
+                _clear_index(db_path, root)
                 raise
 
     if needs_reindex:
         reindex(root, db_path, agent_output_dir)
 
-    return init_db(db_path)
+    return init_db(db_path, root)

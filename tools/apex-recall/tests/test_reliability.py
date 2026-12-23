@@ -3,6 +3,7 @@
 import hashlib
 import importlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -312,7 +313,13 @@ def test_handoff_cli_preserves_file_without_explicit_revision(tmp_path):
         "--operation",
         "code generation only",
     ]
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "APEX_PLUGIN_ROOT": "."},
+    )
     assert result.returncode == 0, result.stderr
     assert not marker.exists()
     assert "## Completed Steps" in result.stdout

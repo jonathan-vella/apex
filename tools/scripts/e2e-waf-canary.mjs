@@ -1161,10 +1161,11 @@ function validateXlsxFile(filePath, label) {
 }
 
 export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExecutable(), env = process.env }) {
+  const workspaceRoot = path.resolve(workspace);
   const defaultPluginRoot = fs.existsSync(path.join(BUILT_PLUGINS_DIR, "plugins", "apex"))
     ? path.join(BUILT_PLUGINS_DIR, "plugins", "apex")
     : REPO_ROOT;
-  const pluginRoot = env.APEX_PLUGIN_ROOT || defaultPluginRoot;
+  const pluginRoot = path.resolve(env.APEX_PLUGIN_ROOT || defaultPluginRoot);
   const recallSource = [
     path.join(pluginRoot, "server", "python"),
     path.join(pluginRoot, "tools", "apex-recall", "src"),
@@ -1178,6 +1179,7 @@ export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExe
     if (key.toUpperCase().startsWith("PYTHON")) delete pyEnv[key];
   }
   Object.assign(pyEnv, {
+    APEX_ROOT: workspaceRoot,
     PYTHONDONTWRITEBYTECODE: "1",
     PYTHONUTF8: "1",
     APEX_PLUGIN_ROOT: pluginRoot,
@@ -1185,7 +1187,7 @@ export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExe
   const launcher =
     "import runpy,sys; source=sys.argv.pop(1); sys.path.insert(0,source); runpy.run_module('apex_recall',run_name='__main__')";
   const res = runCmd(pythonCmd, ["-I", "-S", "-B", "-c", launcher, recallSource, "handoff", projectName, "--json"], {
-    cwd: workspace,
+    cwd: workspaceRoot,
     env: pyEnv,
     timeoutMs: 60_000,
     allowFail: true,

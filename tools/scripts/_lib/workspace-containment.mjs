@@ -10,6 +10,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 
 export class WorkspaceContainmentError extends Error {
   constructor(message, code = "WORKSPACE_CONTAINMENT_VIOLATION") {
@@ -33,7 +35,7 @@ function isWithinRoot(rootPath, candidatePath, caseInsensitive) {
 }
 
 function normalizeTargetPath(targetPath) {
-  if (path.win32.isAbsolute(targetPath) || path.posix.isAbsolute(targetPath) || /^[\\/]{2}/.test(targetPath)) {
+  if (path.win32.isAbsolute(targetPath) || path.posix.isAbsolute(targetPath)) {
     return targetPath;
   }
   return targetPath.replace(/[\\/]/g, path.sep);
@@ -154,7 +156,7 @@ export function resolveContainedPath(workspaceRoot, targetPath, options = {}) {
   const lexicalRoot = path.resolve(workspaceRoot);
   const normalizedTarget = normalizeTargetPath(targetPath);
   const isForeignWindowsAbsolute =
-    process.platform !== "win32" && (path.win32.isAbsolute(targetPath) || /^[A-Za-z]:[\\/]/.test(targetPath));
+    process.platform !== "win32" && (/^[A-Za-z]:[\\/]/.test(targetPath) || /^\\\\[^\\]/.test(targetPath));
   if (isForeignWindowsAbsolute) {
     throw new WorkspaceContainmentError(
       `Path uses an absolute path outside this platform: ${targetPath}`,
@@ -225,4 +227,121 @@ export function toPosixArtifactPath(workspaceRoot, targetPath, options = {}) {
     ...options,
   });
   return relativePosix;
+}
+
+/**
+ * Atomically replace a contained regular file without following a destination symlink.
+ *
+ * The exclusive temporary file is created in the already-contained parent directory,
+ * so the final rename is a same-directory atomic replacement rather than a truncate.
+ */
+export function atomicWriteContainedFile(workspaceRoot, targetPath, data, options = {}) {
+  const target = resolveContainedPath(workspaceRoot, targetPath, { allowMissing: true });
+  const relative = path.relative(target.realRoot, target.realPath);
+  if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new WorkspaceContainmentError(`Output path escapes workspace: ${targetPath}`);
+  }
+  const posixLauncher = [
+      "import os,stat,sys",
+      "root=sys.argv[1]",
+      "relative=sys.argv[2].split(os.sep)",
+      "mode=int(sys.argv[3],8)",
+      "flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW",
+      "root_fd=os.open(root,flags)",
+      "parent_fd=root_fd",
+      "temp=None",
+      "try:",
+      " for component in relative[:-1]:",
+      "  try: next_fd=os.open(component,flags,dir_fd=parent_fd)",
+      "  except FileNotFoundError:",
+      "   os.mkdir(component,mode=0o755,dir_fd=parent_fd)",
+      "   next_fd=os.open(component,flags,dir_fd=parent_fd)",
+      "  if parent_fd != root_fd: os.close(parent_fd)",
+      "  parent_fd=next_fd",
+      " temp='.'+relative[-1]+'.'+sys.argv[4]+'.tmp'",
+      " fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,mode,dir_fd=parent_fd)",
+      " try:",
+      "  data=sys.stdin.buffer.read()",
+      "  while data:",
+      "   written=os.write(fd,data)",
+      "   data=data[written:]",
+      "  os.fsync(fd)",
+      " finally: os.close(fd)",
+      " try: info=os.stat(relative[-1],dir_fd=parent_fd,follow_symlinks=False)",
+      " except FileNotFoundError: info=None",
+      " if info is not None and not stat.S_ISREG(info.st_mode): raise OSError('Output target must be a regular file')",
+      " os.replace(temp,relative[-1],src_dir_fd=parent_fd,dst_dir_fd=parent_fd)",
+      " os.fsync(parent_fd)",
+      "finally:",
+      " if temp is not None:",
+      "  try: os.unlink(temp,dir_fd=parent_fd)",
+      "  except FileNotFoundError: pass",
+      " if parent_fd != root_fd: os.close(parent_fd)",
+      " os.close(root_fd)",
+    ];
+  const windowsLauncher = [
+    "import ctypes,os,stat,sys",
+    "root=os.path.abspath(sys.argv[1])",
+    "parts=sys.argv[2].split(os.sep)",
+    "target=os.path.abspath(os.path.join(root,*parts))",
+    "if os.path.commonpath([root,target]) != root: raise OSError('Output path escapes workspace')",
+    "parent=os.path.dirname(target)",
+    "os.makedirs(parent,exist_ok=True)",
+    "kernel32=ctypes.windll.kernel32",
+    "kernel32.CreateFileW.restype=ctypes.c_void_p",
+    "kernel32.GetFileAttributesW.restype=ctypes.c_uint32",
+    "attributes=kernel32.GetFileAttributesW(parent)",
+    "if attributes == 0xFFFFFFFF or attributes & 0x400: raise OSError('Output parent is missing or linked')",
+    "handle=kernel32.CreateFileW(parent,0x80000000,0x00000003,None,3,0x02000000|0x00200000,None)",
+    "if handle == ctypes.c_void_p(-1).value: raise OSError(ctypes.get_last_error(),'Cannot pin output parent')",
+    "temp=None",
+    "try:",
+    " buffer=ctypes.create_unicode_buffer(32768)",
+    " length=kernel32.GetFinalPathNameByHandleW(handle,buffer,len(buffer),0)",
+    " if not length: raise OSError(ctypes.get_last_error(),'Cannot resolve pinned output parent')",
+    " actual=buffer.value.removeprefix('\\\\\\\\?\\\\')",
+    " if actual.startswith('UNC\\\\\\\\'): actual='\\\\\\\\'+actual[4:]",
+    " if os.path.normcase(os.path.abspath(actual)) != os.path.normcase(os.path.abspath(parent)): raise OSError('Output parent changed while opening')",
+    " temp=os.path.join(parent,'.'+os.path.basename(target)+'.'+sys.argv[4]+'.tmp')",
+    " fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_BINARY,int(sys.argv[3],8))",
+    " try:",
+    "  data=sys.stdin.buffer.read()",
+    "  while data:",
+    "   written=os.write(fd,data)",
+    "   data=data[written:]",
+    "  os.fsync(fd)",
+    " finally: os.close(fd)",
+    " target_attributes=kernel32.GetFileAttributesW(target)",
+    " if target_attributes != 0xFFFFFFFF and target_attributes & 0x400: raise OSError('Output target cannot be a link')",
+    " try: info=os.stat(target,follow_symlinks=False)",
+    " except FileNotFoundError: info=None",
+    " if info is not None and not stat.S_ISREG(info.st_mode): raise OSError('Output target must be a regular file')",
+    " os.replace(temp,target)",
+    "finally:",
+    " if temp is not None:",
+    "  try: os.unlink(temp)",
+    "  except FileNotFoundError: pass",
+    " kernel32.CloseHandle(handle)",
+  ];
+  const launcher = (process.platform === "win32" ? windowsLauncher : posixLauncher).join("\n");
+  const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data, options.encoding ?? "utf8");
+  const python = process.env.APEX_PYTHON || (process.platform === "win32" ? "python" : "python3");
+  const result = spawnSync(
+    python,
+    ["-I", "-S", "-B", "-c", launcher, target.realRoot, relative, (options.mode ?? 0o666).toString(8), randomUUID()],
+    {
+      input: bytes,
+      encoding: null,
+      windowsHide: true,
+      env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("PYTHON"))),
+    },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new WorkspaceContainmentError(
+      `Pinned atomic write failed for ${targetPath}: ${(result.stderr ?? Buffer.alloc(0)).toString("utf8").trim()}`,
+      "ATOMIC_WRITE_FAILED",
+    );
+  }
+  return resolveContainedPath(workspaceRoot, target.realPath);
 }

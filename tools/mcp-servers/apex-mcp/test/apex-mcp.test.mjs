@@ -434,6 +434,9 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
     ["discover", ["--project", "demo", "--project=demo"], /Duplicate governance option/],
     ["discover", ["--project", "demo", "--out", "one.json", "--out=two.json"], /Duplicate governance option/],
     ["render", ["--refresh"], /Unsupported governance option.*render/],
+    ["discover", ["--retain-rule-evidence"], /Unsupported governance option.*discover/],
+    ["render", ["--retain-rule-evidence"], /Unsupported governance option.*render/],
+    ["validate_snapshot", ["--project", "demo"], /requires --validate-only/],
     ["discover", ["unexpected"], /Unexpected positional governance argument/],
   ]) {
     const invalidGovernance = await server.request("tools/call", {
@@ -466,6 +469,25 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.equal(isolatedGovernance.structuredContent.exitCode, 2);
   assert.equal(isolatedGovernance.structuredContent.status.error, "schema-mismatch");
   assert.doesNotMatch(JSON.stringify(isolatedGovernance), /shadow script imported/);
+
+  const previewDir = path.join(workspace, "agent-output", "demo", "_meta", "previews");
+  fs.rmSync(previewDir, { recursive: true, force: true });
+  fs.symlinkSync(tmpBase, previewDir, process.platform === "win32" ? "junction" : "dir");
+  try {
+    const linkedPreview = await server.request("tools/call", {
+      name: "apex_governance",
+      arguments: {
+        workspace,
+        action: "discover",
+        args: ["--project", "demo", "--out", "agent-output/demo/contracts/04-governance-constraints.json"],
+      },
+      _meta: MODERN_META,
+    });
+    assert.equal(linkedPreview.isError, true);
+    assert.match(JSON.stringify(linkedPreview), /Symbolic links and junctions/);
+  } finally {
+    fs.rmSync(previewDir, { force: true, recursive: true });
+  }
 
   // 6b. apex_cost validate_sku_manifest (rejects invalid schema, accepts valid + rendered companion MD)
   const manifestDir = path.join(workspace, "agent-output", "demo", "contracts");

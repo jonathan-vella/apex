@@ -315,21 +315,12 @@ const GOVERNANCE_VALUE_OPTIONS = {
 const GOVERNANCE_FLAG_OPTIONS = {
   discover: new Set([
     "--refresh",
-    "--validate-only",
-    "--retain-rule-evidence",
     "--include-defender-auto",
     "--exclude-defender-auto",
     "--verbose",
   ]),
-  validate_snapshot: new Set([
-    "--refresh",
-    "--validate-only",
-    "--retain-rule-evidence",
-    "--include-defender-auto",
-    "--exclude-defender-auto",
-    "--verbose",
-  ]),
-  render: new Set(["--retain-rule-evidence"]),
+  validate_snapshot: new Set(["--validate-only", "--include-defender-auto", "--exclude-defender-auto", "--verbose"]),
+  render: new Set<string>(),
 } as const;
 
 function validateGovernanceArguments(action: "discover" | "validate_snapshot" | "render", args: string[]): void {
@@ -364,16 +355,20 @@ function validateGovernanceArguments(action: "discover" | "validate_snapshot" | 
       i++;
     }
   }
+  if (action === "validate_snapshot" && !seen.has("--validate-only")) {
+    throw new Error("action 'validate_snapshot' requires --validate-only for offline validation");
+  }
 }
 
 function containedGovernanceArgs(
   action: "discover" | "validate_snapshot" | "render",
   args: string[],
   realRoot: string,
-): { args: string[]; outputPath: string | null } {
+): { args: string[]; outputPath: string | null; derivedPaths: string[] } {
   validateGovernanceArguments(action, args);
   const canonical = [...args];
   let outputPath: string | null = null;
+  const derivedPaths: string[] = [];
   let project: string | null = null;
   for (let i = 0; i < canonical.length; i++) {
     if (canonical[i] === "--project") {
@@ -431,7 +426,26 @@ function containedGovernanceArgs(
       }
     }
   }
-  return { args: canonical, outputPath };
+  if (outputPath) {
+    const outputParent = path.dirname(outputPath);
+    const projectDir = path.basename(outputParent) === "contracts" ? path.dirname(outputParent) : outputParent;
+    if (path.basename(outputPath) === "04-governance-constraints.json") {
+      for (const candidate of [
+        path.join(outputParent, "04-policy-feasibility.json"),
+        path.join(projectDir, "contracts", "04-policy-feasibility.json"),
+        path.join(projectDir, "04-policy-feasibility.json"),
+      ]) {
+        derivedPaths.push(assertWorkspacePath(realRoot, candidate, { allowMissing: true }).realPath);
+      }
+    }
+    const previewName = `${path.parse(outputPath).name}.preview.md`;
+    const previewParent =
+      path.basename(outputParent) === "contracts" || fs.existsSync(path.join(projectDir, "_meta"))
+        ? path.join(projectDir, "_meta", "previews")
+        : outputParent;
+    derivedPaths.push(assertWorkspacePath(realRoot, path.join(previewParent, previewName), { allowMissing: true }).realPath);
+  }
+  return { args: canonical, outputPath, derivedPaths };
 }
 
 const catalogCache = new Map<string, unknown>();
@@ -1416,7 +1430,7 @@ export function createApexMcpServer(): McpServer {
     "apex_governance",
     {
       description:
-        "Invoke bundled Python 3.15 governance discovery (discover.py for discover/validate_snapshot; render_cached_governance.py for render with --in/--out/--arch/--retain-rule-evidence).",
+        "Invoke bundled Python 3.15 governance discovery (discover.py for discover, offline validate_snapshot, or render_cached_governance.py for render).",
       inputSchema: z
         .object({
           workspace: z.string().describe("Absolute path to the target workspace."),
@@ -1445,6 +1459,9 @@ export function createApexMcpServer(): McpServer {
       const contained = containedGovernanceArgs(action, args, realRoot);
       const res = runDiscoverPy(contained.args, realRoot, { script });
       if (res.exitCode === 0 && contained.outputPath) assertWorkspacePath(realRoot, contained.outputPath);
+      for (const derivedPath of contained.derivedPaths) {
+        if (fs.existsSync(derivedPath)) assertWorkspacePath(realRoot, derivedPath);
+      }
       const ok = res.exitCode === 0;
       return jsonResult(
         {

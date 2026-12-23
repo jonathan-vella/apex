@@ -173,7 +173,9 @@ export function main(argv = process.argv.slice(2)) {
   if (!/^[a-zA-Z0-9_-]+$/.test(values.project || "") || !values.owner || !values.operation)
     throw new Error("Project, owner and operation are required");
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const pluginRoot = process.env.APEX_PLUGIN_ROOT || process.env.PLUGIN_ROOT || path.resolve(here, "../..");
+  const pluginRoot = path.resolve(
+    process.env.APEX_PLUGIN_ROOT || process.env.PLUGIN_ROOT || path.resolve(here, "../.."),
+  );
   const agentsDirs = [
     path.join(pluginRoot, "com.github.copilot/agents"),
     path.join(pluginRoot, "plugins/apex/com.github.copilot/agents"),

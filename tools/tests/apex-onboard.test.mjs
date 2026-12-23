@@ -423,6 +423,8 @@ test("rejects management-group Bash and PowerShell metacharacters at onboarding 
     "mg$();echo-pwned",
     "mg`Write-Error pwned`",
     "mg\nWrite-Host pwned",
+    "mg.",
+    "mg-corp.",
     "../outside",
     "mg\\outside",
   ]) {
@@ -467,7 +469,7 @@ test("rejects management-group Bash and PowerShell metacharacters at onboarding 
   assert.match(bash, /MG_ID='mg\.corp-\(prod\)_1'/);
   assert.match(powershell, /\[string\]\$ManagementGroupId = 'mg\.corp-\(prod\)_1'/);
   assert.match(bash, /Invalid management group identifier/);
-  assert.match(powershell, /ValidatePattern\('\^\[A-Za-z0-9\]/);
+  assert.match(powershell, /ValidatePattern\('\^\(\?:\[A-Za-z0-9\]/);
 });
 
 test("committed governance baseline never bypasses corp-policy-v1 private-evidence gate", () => {

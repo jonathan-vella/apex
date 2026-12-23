@@ -57,7 +57,7 @@ const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const REGION_RE = /^[a-z0-9]{2,32}$/;
 const PREFIX_RE = /^[a-z0-9-]{0,16}$/;
 const BRANCH_RE = /^[A-Za-z0-9._/-]{1,100}$/;
-const MANAGEMENT_GROUP_RE = /^[A-Za-z0-9][A-Za-z0-9_.()-]{0,89}$/;
+const MANAGEMENT_GROUP_RE = /^(?:[A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9_.()-]{0,88}[A-Za-z0-9_()-])$/;
 
 function bashSingleQuote(value) {
   return `'${String(value).replaceAll("'", "'\"'\"'")}'`;
@@ -470,7 +470,7 @@ if [[ -z "\${MG_ID}" ]]; then
   echo "Usage: $0 <management-group-id> [owner/repo] [default-branch] [environment|branch]" >&2
   exit 1
 fi
-if [[ ! "\${MG_ID}" =~ ^[[:alnum:]][[:alnum:]_.\\(\\)-]{0,89}$ ]]; then
+if [[ ! "\${MG_ID}" =~ ^([[:alnum:]]|[[:alnum:]][[:alnum:]_.\\(\\)-]{0,88}[[:alnum:]_\\(\\)-])$ ]]; then
   echo "ERROR: Invalid management group identifier." >&2
   exit 1
 fi
@@ -586,7 +586,7 @@ function renderOidcBootstrapPs1({ mgId, defaultBranch, oidcTrustMode = "environm
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.()-]{0,89}$')]
+  [ValidatePattern('^(?:[A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9_.()-]{0,88}[A-Za-z0-9_()-])$')]
   [string]$ManagementGroupId = ${defaultManagementGroupId},
   [string]$Repo = "",
   [string]$DefaultBranch = "${defaultBranch}",

@@ -560,7 +560,7 @@ def _reindex_file(path: Path, project: str, workspace_root: Path | None = None) 
     if not db_path.exists():
         return  # No index yet; will be built on next read command
 
-    conn = init_db(db_path)
+    conn = init_db(db_path, root)
     try:
         agent_output_dir = get_agent_output_dir(root)
         rel_path = str(path.relative_to(agent_output_dir.parent))

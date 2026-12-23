@@ -8,7 +8,7 @@ set -euo pipefail
 # Built-in defaults (validated against prereqs.json on every release build)
 MIN_NODE="26.13.1"
 MIN_PYTHON="3.15.0"
-UV_VERSION="0.9.18"
+UV_VERSION="0.14.0"
 MIN_COPILOT_CLI="1.0.128"
 MIN_COPILOT_CLI_BUILD="1.0.128-2"
 MIN_AZURE_CLI="2.55.0"
@@ -256,11 +256,11 @@ install_python_315() {
   case "$arch" in
     x64)
       archive_name="uv-x86_64-unknown-linux-gnu.tar.gz"
-      expected_sha256="c2def3db178ade63933fa15ffc96e882c196ce53e06173dcee05b36c5f6f68f5"
+      expected_sha256="5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
       ;;
     arm64)
       archive_name="uv-aarch64-unknown-linux-gnu.tar.gz"
-      expected_sha256="f8e23ec786b18660ade6b033b6191b7e9c283c872eeb8c4531d56a873decf160"
+      expected_sha256="8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"
       ;;
   esac
   tmp_dir="$(mktemp -d)"
@@ -269,7 +269,7 @@ install_python_315() {
   mkdir -p "$install_dir"
   persist_local_bin
   uv_bin="$LOCAL_BIN/uv"
-  if [[ ! -x "$uv_bin" ]]; then
+  if [[ ! -x "$uv_bin" ]] || ! "$uv_bin" --version 2>/dev/null | grep -Fqx "uv $UV_VERSION"; then
     if ! download_verified "$archive_url" "$tmp_dir/$archive_name" "$expected_sha256" ||
       ! tar -xzf "$tmp_dir/$archive_name" -C "$install_dir" --strip-components=1; then
       rm -rf "$tmp_dir"

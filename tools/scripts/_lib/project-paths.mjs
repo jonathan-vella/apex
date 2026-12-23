@@ -50,7 +50,11 @@ function containedProjectPath(projectDir, relativePath, options = {}) {
   const pdir = projectDirFromPath(projectDir);
   validateProjectIdentifier(path.basename(pdir));
   const workspace = path.dirname(path.dirname(pdir));
-  return resolveContainedPath(workspace, path.resolve(pdir, relativePath), {
+  const canonicalProject = resolveContainedPath(workspace, pdir, {
+    allowMissing: false,
+    allowRoot: true,
+  }).realPath;
+  return resolveContainedPath(canonicalProject, relativePath, {
     allowMissing: true,
     ...options,
   }).realPath;
@@ -202,11 +206,17 @@ export function resolvePrivatePolicyReference(root, reference, expectedProject) 
 function resolveDiscoverScript(root) {
   const pluginRoot = process.env.APEX_PLUGIN_ROOT || process.env.PLUGIN_ROOT;
   const trustedRoots = [
-    ...(pluginRoot ? [path.resolve(pluginRoot)] : []),
+    ...(pluginRoot ? [pluginRoot] : []),
     path.resolve(import.meta.dirname, "../../.."),
     path.resolve(import.meta.dirname, "../.."),
   ];
-  for (const trustedRoot of new Set(trustedRoots)) {
+  for (const configuredRoot of new Set(trustedRoots.map((value) => path.resolve(value)))) {
+    let trustedRoot;
+    try {
+      trustedRoot = resolveContainedPath(configuredRoot, ".", { allowRoot: true }).realRoot;
+    } catch {
+      continue;
+    }
     const candidates = [
       path.join(trustedRoot, "server", "python", "discover.py"),
       path.join(trustedRoot, "skills", "apex-azure-governance-discovery", "scripts", "discover.py"),
@@ -221,7 +231,9 @@ function resolveDiscoverScript(root) {
       ),
     ];
     for (const candidate of candidates) {
-      if (fs.existsSync(candidate)) return resolveContainedPath(trustedRoot, candidate).realPath;
+      if (fs.existsSync(candidate)) {
+        return { root: trustedRoot, script: resolveContainedPath(trustedRoot, candidate).realPath };
+      }
     }
   }
   throw new Error(`Bundled discover.py not found for trusted private-review launch (workspace: ${root})`);
@@ -243,7 +255,9 @@ export function runPrivateGovernanceValidation({
   outputPath,
 }) {
   validateProjectIdentifier(project);
-  const script = resolveDiscoverScript(root);
+  const canonicalRoot = resolveContainedPath(path.resolve(root), ".", { allowRoot: true }).realRoot;
+  const trusted = resolveDiscoverScript(root);
+  const script = trusted.script;
   const python = process.platform === "win32" ? "python" : "python3";
   const launcher =
     "import runpy,sys; trusted=sys.argv.pop(1); script=sys.argv.pop(1); sys.path.insert(0,trusted); runpy.run_path(script,run_name='__main__')";
@@ -268,8 +282,8 @@ export function runPrivateGovernanceValidation({
       "--retain-rule-evidence",
     ],
     {
-      cwd: root,
-      env: isolatedPythonEnvironment(),
+      cwd: canonicalRoot,
+      env: { ...isolatedPythonEnvironment(), APEX_ROOT: canonicalRoot, APEX_PLUGIN_ROOT: trusted.root },
       encoding: "utf8",
       timeout: 30000,
       shell: false,

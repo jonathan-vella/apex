@@ -76,13 +76,14 @@ export function probePython(): PythonProbe {
 }
 
 function resolveRecallPythonPath(pluginRoot: string): string {
+  const canonicalPluginRoot = assertWorkspacePath(path.resolve(pluginRoot), ".", { allowRoot: true }).realPath;
   const candidates = [
-    path.join(pluginRoot, "server", "python"),
-    path.join(pluginRoot, "tools", "apex-recall", "src"),
+    path.join(canonicalPluginRoot, "server", "python"),
+    path.join(canonicalPluginRoot, "tools", "apex-recall", "src"),
   ];
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, "apex_recall", "__main__.py"))) {
-      return assertWorkspacePath(pluginRoot, dir).realPath;
+      return assertWorkspacePath(canonicalPluginRoot, dir).realPath;
     }
   }
   throw new Error(`Bundled apex_recall package not found under ${pluginRoot}`);
@@ -92,13 +93,14 @@ export function resolveGovernanceScript(
   pluginRoot: string = getPluginRoot(),
   scriptName: "discover.py" | "render_cached_governance.py" = "discover.py",
 ): string {
+  const canonicalPluginRoot = assertWorkspacePath(path.resolve(pluginRoot), ".", { allowRoot: true }).realPath;
   const candidates = [
-    path.join(pluginRoot, "server", "python", scriptName),
-    path.join(pluginRoot, "skills", "apex-azure-governance-discovery", "scripts", scriptName),
-    path.join(pluginRoot, "plugins", "apex", "skills", "apex-azure-governance-discovery", "scripts", scriptName),
+    path.join(canonicalPluginRoot, "server", "python", scriptName),
+    path.join(canonicalPluginRoot, "skills", "apex-azure-governance-discovery", "scripts", scriptName),
+    path.join(canonicalPluginRoot, "plugins", "apex", "skills", "apex-azure-governance-discovery", "scripts", scriptName),
   ];
   for (const script of candidates) {
-    if (fs.existsSync(script)) return assertWorkspacePath(pluginRoot, script).realPath;
+    if (fs.existsSync(script)) return assertWorkspacePath(canonicalPluginRoot, script).realPath;
   }
   throw new Error(`Bundled ${scriptName} not found under ${pluginRoot}`);
 }
@@ -112,7 +114,7 @@ export function runApexRecall(
   workspaceRoot: string,
   options: { pluginRoot?: string; pluginDataDir?: string; timeoutMs?: number } = {},
 ): { exitCode: number; parsed: unknown; stdout: string; stderr: string; cacheRebuilt: boolean } {
-  const pluginRoot = options.pluginRoot || getPluginRoot();
+  const pluginRoot = assertWorkspacePath(options.pluginRoot || getPluginRoot(), ".", { allowRoot: true }).realPath;
   const pluginDataDir = options.pluginDataDir || getPluginDataDir();
   const cacheInfo = ensureRecallCacheVersion(pluginDataDir);
   const pythonSrc = resolveRecallPythonPath(pluginRoot);
@@ -175,7 +177,7 @@ export function runDiscoverPy(
   workspaceRoot: string,
   options: { pluginRoot?: string; timeoutMs?: number; script?: "discover.py" | "render_cached_governance.py" } = {},
 ): { exitCode: number; statusLine: unknown; stdout: string; stderr: string } {
-  const pluginRoot = options.pluginRoot || getPluginRoot();
+  const pluginRoot = assertWorkspacePath(options.pluginRoot || getPluginRoot(), ".", { allowRoot: true }).realPath;
   const scriptName = options.script || "discover.py";
   const scriptPath = resolveGovernanceScript(pluginRoot, scriptName);
   const probe = probePython();

@@ -2909,7 +2909,11 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     const repoModeRecall = runRecallHandoff({
       workspace: ws,
       projectName: project,
-      env: { ...envWithoutPluginRoot, APEX_PLUGIN_ROOT: REPO_ROOT },
+      env: {
+        ...envWithoutPluginRoot,
+        APEX_PLUGIN_ROOT: path.relative(process.cwd(), REPO_ROOT) || ".",
+        APEX_ROOT: path.join(ws, "different-workspace"),
+      },
     });
     assert.equal(
       repoModeRecall.ok,

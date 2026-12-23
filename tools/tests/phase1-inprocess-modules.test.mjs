@@ -104,12 +104,25 @@ test("project and artifact helpers reject traversal and canonical-check final ou
     fs.rmSync(outside, { recursive: true, force: true });
   });
 
-  const { resolveProjectDirectory, validateProjectIdentifier } = await import("../scripts/_lib/project-paths.mjs");
+  const { resolveProjectDirectory, resolveProjectFile, validateProjectIdentifier } =
+    await import("../scripts/_lib/project-paths.mjs");
   for (const invalid of ["../escape", "/absolute", "C:\\absolute", "nested/project", "nested\\project", "."]) {
     assert.throws(() => validateProjectIdentifier(invalid), /Invalid project identifier/);
     assert.throws(() => resolveProjectDirectory(ws, invalid), /Invalid project identifier/);
   }
   assert.equal(validateProjectIdentifier("demo.project-1_test"), "demo.project-1_test");
+  const projectA = path.join(ws, "agent-output", "alpha");
+  const projectB = path.join(ws, "agent-output", "beta");
+  fs.mkdirSync(projectA, { recursive: true });
+  fs.mkdirSync(projectB, { recursive: true });
+  fs.writeFileSync(path.join(projectA, "inside.json"), "{}\n", "utf8");
+  fs.writeFileSync(path.join(projectB, "outside.json"), "{}\n", "utf8");
+  assert.equal(resolveProjectFile(projectA, "inside.json"), path.join(projectA, "inside.json"));
+  assert.throws(
+    () => resolveProjectFile(projectA, path.join(projectB, "outside.json")),
+    /Evidence reference targets a different project|escapes workspace root/,
+  );
+  assert.throws(() => resolveProjectFile(projectA, "../beta/outside.json"), /escapes workspace root/);
 
   const { renderSkuManifestFile } = await import("../scripts/render-sku-manifest-md.mjs");
   fs.writeFileSync(
@@ -142,6 +155,13 @@ test("project and artifact helpers reject traversal and canonical-check final ou
   const { runDeriveSkuAllowlist } = await import("../scripts/derive-sku-allowlist.mjs");
   assert.throws(() => runDeriveSkuAllowlist({ project: "../escape", root: ws, quiet: true }), /Invalid project identifier/);
   assert.throws(() => runDeriveSkuAllowlist({ project: "nested\\project", root: ws, quiet: true }), /Invalid project identifier/);
+  const linkedRoot = `${ws}-link`;
+  fs.symlinkSync(ws, linkedRoot, process.platform === "win32" ? "junction" : "dir");
+  t.after(() => fs.rmSync(linkedRoot, { force: true }));
+  assert.throws(
+    () => runDeriveSkuAllowlist({ project: "alpha", root: linkedRoot, quiet: true }),
+    /symbolic link or junction/,
+  );
 });
 
 test("private-review Python validation clears PYTHON environment and trusts only bundled script imports", async (t) => {
@@ -173,6 +193,7 @@ test("private-review Python validation clears PYTHON environment and trusts only
       "import json, os, pathlib, sys",
       "assert not any(k.upper().startswith('PYTHON') for k in os.environ)",
       "assert sys.flags.isolated == 1 and sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1",
+      "assert pathlib.Path(os.environ['APEX_ROOT']).resolve() == pathlib.Path.cwd().resolve()",
       "try:",
       "    import hostile_only",
       "except ModuleNotFoundError:",
@@ -183,7 +204,7 @@ test("private-review Python validation clears PYTHON environment and trusts only
     ].join("\n"),
     "utf8",
   );
-  process.env.APEX_PLUGIN_ROOT = pluginRoot;
+  process.env.APEX_PLUGIN_ROOT = path.relative(process.cwd(), pluginRoot) || ".";
   process.env.PYTHONPATH = hostile;
   process.env.PYTHONINSPECT = "1";
 

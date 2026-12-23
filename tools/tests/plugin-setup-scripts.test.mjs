@@ -20,7 +20,7 @@ function writeExecutable(filePath, contents) {
 test("Agent Plugins 1.1 setup requires Copilot CLI 1.0.128 or later", () => {
   assert.equal(PREREQS.copilotCli, "1.0.128");
   assert.equal(PREREQS.copilotCliBuild, "1.0.128-2");
-  assert.equal(PREREQS.uv, "0.9.18");
+  assert.equal(PREREQS.uv, "0.14.0");
 });
 
 test("Linux setup uses user-local runtimes and does not require distro package versions", () => {
@@ -31,6 +31,7 @@ test("Linux setup uses user-local runtimes and does not require distro package v
   assert.match(script, /if ! \(cd "\$tmp_dir" && grep -F "  \$archive_name" SHASUMS256\.txt \| sha256sum -c -\); then/);
   assert.match(script, /download_verified/);
   assert.match(script, /astral-sh\/uv\/releases\/download\/\$UV_VERSION/);
+  assert.match(script, /"\$uv_bin" --version.*grep -Fqx "uv \$UV_VERSION"/);
   assert.match(script, /github\/copilot-cli\/releases\/download\/v\$MIN_COPILOT_CLI_BUILD/);
   assert.match(script, /run_verified_installer "https:\/\/aka\.ms\/InstallAzureCLIDeb"/);
   assert.match(script, /run_verified_installer "https:\/\/aka\.ms\/install-azd\.sh"/);

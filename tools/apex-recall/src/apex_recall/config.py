@@ -74,10 +74,18 @@ def get_agent_output_dir(workspace_root: Path | None = None) -> Path:
     return agent_output
 
 
-def get_db_path(workspace_root: Path | None = None) -> Path:
-    root = (workspace_root or find_workspace_root()).resolve()
+def get_recall_cache_root() -> Path:
     plugin_data = (os.environ.get("APEX_PLUGIN_DATA") or os.environ.get("PLUGIN_DATA") or "").strip()
     if plugin_data:
-        worktree_hash = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
-        return Path(plugin_data).resolve() / "recall" / f"{worktree_hash}.db"
-    return root / DEFAULT_DB_PATH
+        return Path(plugin_data).resolve() / "recall"
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local").resolve()
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache").resolve()
+    return base / "apex" / "recall"
+
+
+def get_db_path(workspace_root: Path | None = None) -> Path:
+    root = (workspace_root or find_workspace_root()).resolve()
+    worktree_hash = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
+    return get_recall_cache_root() / f"{worktree_hash}.db"

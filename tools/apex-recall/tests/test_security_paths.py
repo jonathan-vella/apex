@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -105,6 +106,15 @@ def test_explicit_apex_root_is_authoritative_for_nested_workspace(monkeypatch, t
     assert config.find_workspace_root() == nested.resolve()
     assert config.get_agent_output_dir() == nested.resolve() / "agent-output"
     assert project_paths.workspace_root_for() == nested.resolve()
+
+
+def test_default_recall_cache_is_outside_workspace(monkeypatch, tmp_path):
+    monkeypatch.setenv("APEX_ROOT", str(tmp_path))
+    monkeypatch.delenv("APEX_PLUGIN_DATA", raising=False)
+    monkeypatch.delenv("PLUGIN_DATA", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path.parent / f"{tmp_path.name}-external-cache"))
+    cache_path = config.get_db_path()
+    assert not cache_path.is_relative_to(tmp_path)
 
 
 def test_linked_agent_output_is_rejected_before_indexing(monkeypatch, tmp_path):
@@ -245,6 +255,113 @@ def test_read_failure_clears_populated_index(monkeypatch, tmp_path):
     with pytest.raises(OSError, match="denied"):
         indexer.reindex(db_path=db)
     assert not _indexed_content(db)
+
+
+def test_governance_preview_rejects_linked_destination(tmp_path):
+    scripts = (
+        Path(__file__).resolve().parents[3]
+        / "plugins/apex/skills/apex-azure-governance-discovery/scripts"
+    )
+    sys.path.insert(0, str(scripts))
+    try:
+        from render_governance import emit_preview_md
+    finally:
+        sys.path.pop(0)
+    project = tmp_path / "workspace" / "agent-output" / "demo"
+    (project / "contracts").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _symlink(project / "_meta", outside, directory=True)
+    output = project / "contracts" / "04-governance-constraints.json"
+
+    with pytest.raises(ValueError, match="links"):
+        emit_preview_md({"project": "demo"}, output)
+
+
+@pytest.mark.parametrize("operation", ["reindex", "ensure_fresh"])
+def test_scan_error_clears_populated_index(monkeypatch, tmp_path, operation):
+    project = _workspace(monkeypatch, tmp_path / "workspace")
+    root = project.parents[1]
+    db = root / "index.db"
+    (project / "artifact.md").write_text("STALE", encoding="utf-8")
+    assert indexer.reindex(db_path=db) == 1
+
+    def failed_walk(*args, **kwargs):
+        onerror = kwargs["onerror"]
+
+        def walk():
+            onerror(PermissionError("scan denied"))
+            yield
+
+        return walk()
+
+    monkeypatch.setattr(indexer.os, "walk", failed_walk)
+    with pytest.raises(PermissionError, match="scan denied"):
+        getattr(indexer, operation)(db_path=db)
+    assert not _indexed_content(db)
+
+
+@pytest.mark.parametrize("linked_component", ["tmp", "db"])
+def test_index_database_rejects_symlinked_cache_ancestor_or_file(monkeypatch, tmp_path, linked_component):
+    project = _workspace(monkeypatch, tmp_path / "workspace")
+    root = project.parents[1]
+    target = root.parent / f"external-{linked_component}"
+    if linked_component == "tmp":
+        target.mkdir()
+        link = root / "tmp"
+    else:
+        target.write_text("DO NOT OPEN", encoding="utf-8")
+        (root / "tmp").mkdir()
+        link = root / "tmp" / "index.db"
+    _symlink(link, target, directory=linked_component == "tmp")
+
+    with pytest.raises(ValueError, match="links or junctions|outside"):
+        indexer.reindex(db_path=link if linked_component == "db" else link / "index.db")
+    if linked_component == "db":
+        assert target.read_text(encoding="utf-8") == "DO NOT OPEN"
+
+
+def test_mismatched_explicit_and_ambient_roots_only_clear_explicit_cache(monkeypatch, tmp_path):
+    explicit = tmp_path / "explicit"
+    ambient = tmp_path / "ambient"
+    explicit_project = _workspace(monkeypatch, explicit)
+    ambient_project = _workspace(monkeypatch, ambient)
+    (explicit_project / "artifact.md").write_text("EXPLICIT STALE", encoding="utf-8")
+    (ambient_project / "artifact.md").write_text("AMBIENT CACHED", encoding="utf-8")
+    explicit_db = explicit / "index.db"
+    ambient_db = ambient / "index.db"
+    assert indexer.reindex(workspace_root=explicit, db_path=explicit_db) == 1
+    assert indexer.reindex(workspace_root=ambient, db_path=ambient_db) == 1
+    monkeypatch.setenv("APEX_ROOT", str(ambient))
+
+    with pytest.raises(ValueError, match="outside the workspace"):
+        indexer.reindex(
+            workspace_root=explicit,
+            db_path=explicit_db,
+            agent_output_dir=ambient / "agent-output",
+        )
+
+    assert not _indexed_content(explicit_db)
+    assert _indexed_content(ambient_db) == ["AMBIENT CACHED"]
+
+
+def test_deletion_only_marks_index_stale_and_rebuilds(monkeypatch, tmp_path):
+    project = _workspace(monkeypatch, tmp_path / "workspace")
+    root = project.parents[1]
+    db = root / "index.db"
+    removed = project / "removed.md"
+    kept = project / "kept.md"
+    removed.write_text("REMOVE", encoding="utf-8")
+    kept.write_text("KEEP", encoding="utf-8")
+    assert indexer.reindex(db_path=db) == 2
+    removed.unlink()
+
+    conn = indexer.ensure_fresh(db_path=db)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0] == 1
+        assert conn.execute("SELECT content FROM artifacts").fetchone()[0] == "KEEP"
+    finally:
+        conn.close()
 
 
 def _indexed_content(db: Path) -> list[str]:

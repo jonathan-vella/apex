@@ -33,7 +33,7 @@ import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveContractPath, resolveProjectDirectory } from "./_lib/project-paths.mjs";
-import { resolveContainedPath } from "./_lib/workspace-containment.mjs";
+import { atomicWriteContainedFile, resolveContainedPath } from "./_lib/workspace-containment.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -52,7 +52,7 @@ function parseArgs(argv) {
 }
 
 function resolvePaths(args) {
-  const workspaceRoot = path.resolve(args.root || process.cwd());
+  const workspaceRoot = resolveContainedPath(path.resolve(args.root || process.cwd()), ".", { allowRoot: true }).realRoot;
   if (args.in && args.out) {
     return {
       inPath: resolveContainedPath(workspaceRoot, args.in).realPath,
@@ -515,10 +515,7 @@ export function renderSkuManifestFile({ project = null, inPath: rawIn = null, ou
     }
   }
 
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  const finalOutPath = resolveContainedPath(workspaceRoot, outPath, { allowMissing: true }).realPath;
-  fs.writeFileSync(finalOutPath, rendered, "utf-8");
-  resolveContainedPath(workspaceRoot, finalOutPath);
+  const finalOutPath = atomicWriteContainedFile(workspaceRoot, outPath, rendered, { encoding: "utf-8" }).realPath;
   return {
     written: true,
     outPath: finalOutPath,
