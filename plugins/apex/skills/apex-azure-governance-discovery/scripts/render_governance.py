@@ -316,6 +316,19 @@ def _windows_handle_path(handle: int) -> str:
     return value.removeprefix("\\\\?\\")
 
 
+def _normalize_windows_path(value: str) -> str:
+    import ctypes
+
+    value = value.removeprefix("\\\\?\\")
+    if value.startswith("UNC\\"):
+        value = f"\\\\{value[4:]}"
+    buffer = ctypes.create_unicode_buffer(32768)
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GetLongPathNameW.restype = ctypes.c_uint32
+    length = kernel32.GetLongPathNameW(value, buffer, len(buffer))
+    return os.path.normcase(os.path.abspath(buffer.value if length else value))
+
+
 def _open_windows_directory(path: Path) -> int:
     import ctypes
 
@@ -335,8 +348,8 @@ def _open_windows_directory(path: Path) -> int:
     )
     if handle == ctypes.c_void_p(-1).value:
         raise OSError(ctypes.get_last_error(), f"Cannot pin project directory: {path}")
-    actual = os.path.normcase(os.path.abspath(_windows_handle_path(handle)))
-    expected = os.path.normcase(os.path.abspath(str(path)))
+    actual = _normalize_windows_path(_windows_handle_path(handle))
+    expected = _normalize_windows_path(str(path))
     if actual != expected:
         kernel32.CloseHandle(handle)
         raise OSError(f"Project directory changed while being opened: {path}")
@@ -416,8 +429,8 @@ def read_project_artifact(project_dir: Path, target: Path) -> str:
             )
             if handle == ctypes.c_void_p(-1).value:
                 raise OSError(ctypes.get_last_error(), f"Cannot open artifact: {candidate}")
-            actual = os.path.normcase(os.path.abspath(_windows_handle_path(handle)))
-            expected = os.path.normcase(os.path.abspath(str(candidate)))
+            actual = _normalize_windows_path(_windows_handle_path(handle))
+            expected = _normalize_windows_path(str(candidate))
             if actual != expected:
                 kernel32.CloseHandle(handle)
                 raise OSError(f"Artifact changed while being opened: {candidate}")
