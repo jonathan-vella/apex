@@ -459,6 +459,7 @@
     "project": {
       "type": "string",
       "minLength": 1,
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$",
       "description": "Project folder name under agent-output/."
     },
     "iac_tool": {

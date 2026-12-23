@@ -1821,6 +1821,9 @@ def _emit_preview(envelope: dict[str, Any], limit: int = 20) -> None:
 # discover._extract_arch_resources(...) continue to pass unchanged.
 from render_governance import extract_arch_resources as _extract_arch_resources  # noqa: F401
 from render_governance import emit_preview_md as _emit_preview_md  # noqa: F401
+from render_governance import read_project_artifact as _read_project_artifact  # noqa: F401
+from render_governance import validate_project_artifact_path as _validate_project_artifact_path  # noqa: F401
+from render_governance import write_project_artifact as _write_project_artifact  # noqa: F401
 
 
 def _cache_is_fresh(cached: dict[str, Any], now: datetime | None = None) -> bool:
@@ -1859,6 +1862,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="discover",
         description="Deterministic Azure Policy discovery for Governance.",
+        allow_abbrev=False,
     )
     parser.add_argument("--project", required=True)
     parser.add_argument("--out", required=True)
@@ -1909,7 +1913,8 @@ def main(argv: list[str] | None = None) -> int:
     out_path = Path(args.out)
     if args.refresh and not args.retain_rule_evidence and out_path.exists():
         try:
-            previous = json.loads(out_path.read_text(encoding="utf-8"))
+            project_dir = out_path.parent.parent if out_path.parent.name == "contracts" else out_path.parent
+            previous = json.loads(_read_project_artifact(project_dir, out_path))
         except (OSError, UnicodeError, json.JSONDecodeError):
             _emit_status({"status": "FAILED", "error": "existing-output-read"})
             return 2
@@ -1926,7 +1931,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if args.validate_only:
         try:
-            cached = json.loads(out_path.read_text(encoding="utf-8"))
+            project_dir = out_path.parent.parent if out_path.parent.name == "contracts" else out_path.parent
+            cached = json.loads(_read_project_artifact(project_dir, out_path))
         except (OSError, UnicodeError, json.JSONDecodeError):
             _emit_status({"status": "INVALID", "error": "snapshot-read", "read_only": True})
             return 1
@@ -1977,10 +1983,16 @@ def main(argv: list[str] | None = None) -> int:
                 cache_candidates.append(candidate)
     if not args.refresh:
         for cache_source in cache_candidates:
+            pdir = out_path.parent.parent if out_path.parent.name == "contracts" else out_path.parent
+            try:
+                cache_source = _validate_project_artifact_path(pdir, cache_source)
+            except (OSError, ValueError) as error:
+                _emit_status({"status": "FAILED", "error": "cache-path-invalid", "detail": str(error)})
+                return 2
             if not cache_source.exists():
                 continue
             try:
-                cached = json.loads(cache_source.read_text(encoding="utf-8"))
+                cached = json.loads(_read_project_artifact(pdir, cache_source))
             except (OSError, UnicodeError, json.JSONDecodeError):
                 if args.retain_rule_evidence:
                     _emit_status({"status": "FAILED", "error": "policy-rule-evidence-cache-read"})
@@ -2031,7 +2043,6 @@ def main(argv: list[str] | None = None) -> int:
                 )
             ):
                 if cache_source != out_path:
-                    out_path.parent.mkdir(parents=True, exist_ok=True)
                     cached["_out_path"] = str(out_path)
                     if "rule_evidence" in cached:
                         try:
@@ -2040,7 +2051,12 @@ def main(argv: list[str] | None = None) -> int:
                             _emit_status({"status": "FAILED", "error": "private-evidence-write"})
                             return 2
                     else:
-                        out_path.write_text(json.dumps(cached, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+                        project_dir = out_path.parent.parent if out_path.parent.name == "contracts" else out_path.parent
+                        _write_project_artifact(
+                            project_dir,
+                            out_path,
+                            json.dumps(cached, indent=2, sort_keys=False) + "\n",
+                        )
                 if args.arch:
                     preview = _emit_preview_md(cached, out_path, arch_resources=_extract_arch_resources(args.arch))
                     if preview and "rule_evidence" in cached:
@@ -2103,7 +2119,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: unexpected failure: {e}", file=sys.stderr)
         return 2
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     envelope["_out_path"] = str(out_path)
     if args.retain_rule_evidence:
         try:
@@ -2112,7 +2127,12 @@ def main(argv: list[str] | None = None) -> int:
             _emit_status({"status": "FAILED", "error": "private-evidence-write"})
             return 2
     else:
-        out_path.write_text(json.dumps(envelope, indent=2, sort_keys=False) + "\n")
+        project_dir = out_path.parent.parent if out_path.parent.name == "contracts" else out_path.parent
+        _write_project_artifact(
+            project_dir,
+            out_path,
+            json.dumps(envelope, indent=2, sort_keys=False) + "\n",
+        )
 
     # Fix C: emit sibling preview.md for agent annotation
     arch_resources = _extract_arch_resources(args.arch) if args.arch else None

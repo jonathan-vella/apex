@@ -8,11 +8,15 @@ set -euo pipefail
 # Built-in defaults (validated against prereqs.json on every release build)
 MIN_NODE="26.13.1"
 MIN_PYTHON="3.15.0"
+UV_VERSION="0.14.0"
 MIN_COPILOT_CLI="1.0.128"
+MIN_COPILOT_CLI_BUILD="1.0.128-2"
 MIN_AZURE_CLI="2.55.0"
 MIN_BICEP="0.21.0"
 MIN_TERRAFORM="1.11.0"
 MIN_LEFTHOOK="2.2.4"
+AZURE_CLI_INSTALL_SHA256="01fada4dafe903fa6edae138d3e3ca2e6e4295d7c8a35e48632bba4aa9dbe9d9"
+AZD_INSTALL_SHA256="db4c841f39d65c5e2df052cd1183463c8230ad1b5448264fa8371928c42b5e85"
 REQUIRED_MARKETPLACE="github/awesome-copilot"
 REQUIRED_PLUGINS=("microsoft-docs@awesome-copilot" "azure@awesome-copilot")
 MARKETPLACE="jonathan-vella/apex-plugins"
@@ -72,7 +76,7 @@ if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/prereqs.json" ]] && command -v python3
   eval "$(python3 -c '
 import json, shlex, sys
 d = json.load(open(sys.argv[1]))
-for k, v in [("MIN_NODE","node"),("MIN_PYTHON","python"),("MIN_COPILOT_CLI","copilotCli"),("MIN_AZURE_CLI","azureCli"),("MIN_BICEP","bicep"),("MIN_TERRAFORM","terraform"),("MIN_LEFTHOOK","lefthook"),("REQUIRED_MARKETPLACE","requiredMarketplace"),("MARKETPLACE","marketplace"),("PLUGIN","plugin")]:
+for k, v in [("MIN_NODE","node"),("MIN_PYTHON","python"),("UV_VERSION","uv"),("MIN_COPILOT_CLI","copilotCli"),("MIN_COPILOT_CLI_BUILD","copilotCliBuild"),("MIN_AZURE_CLI","azureCli"),("MIN_BICEP","bicep"),("MIN_TERRAFORM","terraform"),("MIN_LEFTHOOK","lefthook"),("REQUIRED_MARKETPLACE","requiredMarketplace"),("MARKETPLACE","marketplace"),("PLUGIN","plugin")]:
     if v in d: print(f"{k}={shlex.quote(str(d[v]))}")
 if isinstance(d.get("requiredPlugins"), list):
     print("REQUIRED_PLUGINS=(" + " ".join(shlex.quote(str(x)) for x in d["requiredPlugins"]) + ")")
@@ -131,6 +135,30 @@ terraform_arch() {
       return 1
       ;;
   esac
+}
+
+download_verified() {
+  local url="$1" target="$2" expected_sha256="$3"
+  if ! curl -fSLo "$target" "$url"; then
+    return 1
+  fi
+  printf '%s  %s\n' "$expected_sha256" "$target" | sha256sum -c -
+}
+
+run_verified_installer() {
+  local url="$1" expected_sha256="$2" use_sudo="$3" tmp_dir status
+  tmp_dir="$(mktemp -d)"
+  if ! download_verified "$url" "$tmp_dir/installer.sh" "$expected_sha256"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if [[ "$use_sudo" == true ]]; then
+    sudo bash "$tmp_dir/installer.sh" || status=$?
+  else
+    bash "$tmp_dir/installer.sh" || status=$?
+  fi
+  rm -rf "$tmp_dir"
+  return "${status:-0}"
 }
 
 login_profile() {
@@ -223,12 +251,34 @@ install_node_26() {
 }
 
 install_python_315() {
-  local uv_bin python_path
+  local arch tmp_dir archive_name archive_url expected_sha256 install_dir python_path uv_bin
+  arch="$(machine_arch)" || return 1
+  case "$arch" in
+    x64)
+      archive_name="uv-x86_64-unknown-linux-gnu.tar.gz"
+      expected_sha256="5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+      ;;
+    arm64)
+      archive_name="uv-aarch64-unknown-linux-gnu.tar.gz"
+      expected_sha256="8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"
+      ;;
+  esac
+  tmp_dir="$(mktemp -d)"
+  archive_url="https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$archive_name"
+  install_dir="$LOCAL_PREFIX/opt/uv-$UV_VERSION"
+  mkdir -p "$install_dir"
   persist_local_bin
   uv_bin="$LOCAL_BIN/uv"
-  if [[ ! -x "$uv_bin" ]]; then
-    curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh
+  if [[ ! -x "$uv_bin" ]] || ! "$uv_bin" --version 2>/dev/null | grep -Fqx "uv $UV_VERSION"; then
+    if ! download_verified "$archive_url" "$tmp_dir/$archive_name" "$expected_sha256" ||
+      ! tar -xzf "$tmp_dir/$archive_name" -C "$install_dir" --strip-components=1; then
+      rm -rf "$tmp_dir"
+      return 1
+    fi
+    ln -sf "$install_dir/uv" "$uv_bin"
+    ln -sf "$install_dir/uvx" "$LOCAL_BIN/uvx"
   fi
+  rm -rf "$tmp_dir"
   "$uv_bin" python install "$MIN_PYTHON"
   python_path="$("$uv_bin" python find "$MIN_PYTHON")"
   ln -sf "$python_path" "$LOCAL_BIN/python3"
@@ -236,7 +286,28 @@ install_python_315() {
 }
 
 install_copilot_cli() {
-  curl -fsSL https://gh.io/copilot-install | bash
+  local arch tmp_dir archive_name archive_url expected_sha256
+  arch="$(machine_arch)" || return 1
+  case "$arch" in
+    x64)
+      archive_name="copilot-linux-x64.tar.gz"
+      expected_sha256="f8b2796127fd9df5f26d4fd9e540628f24dda1d47a3d9cd4ff44cf453ef7041d"
+      ;;
+    arm64)
+      archive_name="copilot-linux-arm64.tar.gz"
+      expected_sha256="59766546071d938bd6b46cd8d843186dfa0c31c0c5b40d21f8dad58dbc9286ca"
+      ;;
+  esac
+  tmp_dir="$(mktemp -d)"
+  archive_url="https://github.com/github/copilot-cli/releases/download/v$MIN_COPILOT_CLI_BUILD/$archive_name"
+  persist_local_bin
+  if ! download_verified "$archive_url" "$tmp_dir/$archive_name" "$expected_sha256" ||
+    ! tar -xzf "$tmp_dir/$archive_name" -C "$LOCAL_BIN"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  chmod +x "$LOCAL_BIN/copilot"
+  rm -rf "$tmp_dir"
 }
 
 install_lefthook() {
@@ -263,7 +334,7 @@ find_bicep() {
 install_azure_tools() {
   if ! check_tool "Azure CLI" "az" "version" "$MIN_AZURE_CLI"; then
     if command -v apt-get >/dev/null 2>&1; then
-      curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+      run_verified_installer "https://aka.ms/InstallAzureCLIDeb" "$AZURE_CLI_INSTALL_SHA256" true
     elif command -v dnf >/dev/null 2>&1; then
       sudo dnf install -y azure-cli
     else
@@ -305,7 +376,12 @@ install_azure_tools() {
     rm -rf "$tmp_dir"
   fi
   if ! command -v azd >/dev/null 2>&1; then
-    curl -fsSL https://aka.ms/install-azd.sh | bash
+    if command -v apt-get >/dev/null 2>&1 || command -v dnf >/dev/null 2>&1; then
+      run_verified_installer "https://aka.ms/install-azd.sh" "$AZD_INSTALL_SHA256" false
+    else
+      echo "[WARN] Install Azure Developer CLI manually from the signed package for your distribution." >&2
+      return 1
+    fi
   else
     echo "[OK]   Azure Developer CLI (azd)"
   fi

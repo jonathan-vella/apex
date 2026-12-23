@@ -38,6 +38,7 @@
     },
     "project": {
       "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$",
       "description": "Project slug under agent-output/{project}/. Optional for cost-only previews."
     },
     "creates": {

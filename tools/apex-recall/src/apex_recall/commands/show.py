@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 from types import SimpleNamespace
 
 from ..indexer import _SKIP_WALK_DIRS, classify_artifact, extract_step
+from ..config import is_link_or_junction
+from ..project_paths import contained_project_path
 from ..risk_gate import ACTIONS, evaluate_gate
 from ..state_writer import check_state_revision, project_dir, read_state, session_state_path, workspace_root_for
 from .complete_step import (
@@ -35,7 +39,19 @@ class ProjectInventory:
         else:
             self.rows = []
             if self.project_dir.exists():
-                for artifact in sorted(self.project_dir.rglob("*")):
+                artifacts = []
+                for root, dirs, files in os.walk(self.project_dir, followlinks=False):
+                    root_path = Path(root)
+                    for directory in dirs:
+                        child = root_path / directory
+                        if is_link_or_junction(child):
+                            raise ValueError(f"Linked project directories are not allowed: {child}")
+                    dirs[:] = [d for d in dirs if not d.startswith(".") and d not in _SKIP_WALK_DIRS]
+                    for name in files:
+                        artifacts.append(root_path / name)
+                for artifact in sorted(artifacts):
+                    if is_link_or_junction(artifact):
+                        raise ValueError(f"Linked artifact files are not allowed: {artifact}")
                     rel_parts = artifact.relative_to(self.project_dir).parts
                     if any(
                         part.startswith(".") or part in _SKIP_WALK_DIRS or part.endswith(".retail-evidence")
@@ -44,10 +60,10 @@ class ProjectInventory:
                         continue
                     if (
                         artifact.is_file()
-                        and not artifact.is_symlink()
                         and not artifact.name.startswith(".")
                         and artifact.suffix not in (".bak", ".lock", ".tmp")
                     ):
+                        contained_project_path(self.project_dir, artifact.relative_to(self.project_dir).as_posix())
                         self.rows.append(
                             (
                                 str(artifact.resolve().relative_to(self.root)),

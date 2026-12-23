@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from ..config import get_agent_output_dir, get_db_path
+from ..project_paths import workspace_root_for
 from ..indexer import _walk_agent_output, init_db
 
 
@@ -44,7 +45,7 @@ def run(args) -> int:
     report["db_size_bytes"] = db_path.stat().st_size
 
     try:
-        conn = init_db(db_path)
+        conn = init_db(db_path, workspace_root_for())
     except Exception as e:
         report["error"] = f"Failed to open database: {e}"
         report["schema_ok"] = False

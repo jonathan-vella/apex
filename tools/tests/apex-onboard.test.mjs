@@ -411,6 +411,67 @@ test("validateRepoDefaults rejects invalid schema values", () => {
   );
 });
 
+test("rejects management-group Bash and PowerShell metacharacters at onboarding boundaries", () => {
+  const baseDefaults = {
+    schema_version: "repo-defaults-v1",
+    iac_tool: "bicep",
+    default_region: "swedencentral",
+  };
+  for (const mgId of [
+    "mg; touch pwned",
+    'mg"$(touch pwned)"',
+    "mg$();echo-pwned",
+    "mg`Write-Error pwned`",
+    "mg\nWrite-Host pwned",
+    "mg.",
+    "mg-corp.",
+    "../outside",
+    "mg\\outside",
+  ]) {
+    assert.ok(validateRepoDefaults({ ...baseDefaults, management_group_id: mgId }).length > 0, mgId);
+    assert.throws(
+      () =>
+        planOnboarding({
+          modules: ["governance-baseline"],
+          mgId,
+          probeGh: false,
+          inspection: {
+            workspace: process.cwd(),
+            isGitRepo: true,
+            defaultBranch: "main",
+            visibility: "private",
+            detectedIac: "bicep",
+            lefthookInstalled: true,
+            existing: {},
+          },
+        }),
+      /Invalid management_group_id/,
+      mgId,
+    );
+  }
+
+  const plan = planOnboarding({
+    modules: ["governance-baseline"],
+    mgId: "mg.corp-(prod)_1",
+    probeGh: false,
+    inspection: {
+      workspace: process.cwd(),
+      isGitRepo: true,
+      defaultBranch: "main",
+      visibility: "private",
+      detectedIac: "bicep",
+      lefthookInstalled: true,
+      existing: {},
+    },
+  });
+  const bash = plan.files.find((file) => file.path === "scripts/setup-apex-governance-oidc.sh")?.content;
+  const powershell = plan.files.find((file) => file.path === "scripts/setup-apex-governance-oidc.ps1")?.content;
+  assert.match(bash, /MG_ID='mg\.corp-\(prod\)_1'/);
+  assert.match(powershell, /\[string\]\$ManagementGroupId = 'mg\.corp-\(prod\)_1'/);
+  assert.match(bash, /Invalid management group identifier/);
+  assert.match(powershell, /ValidatePattern\('\^\(\?:\[A-Za-z0-9\]/);
+});
+
 test("committed governance baseline never bypasses corp-policy-v1 private-evidence gate", () => {
   const dir = makeTempRepo();
   try {

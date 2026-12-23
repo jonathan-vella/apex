@@ -27,6 +27,7 @@ from render_governance import (
     _extract_management_groups,
     emit_preview_md,
     extract_arch_resources,
+    write_project_artifact,
 )
 
 
@@ -80,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="render_cached_governance",
         description="Render governance artifacts from a cached baseline envelope.",
+        allow_abbrev=False,
     )
     parser.add_argument("--in", dest="input", required=True, help="Path to governance-constraints-v1 JSON envelope.")
     parser.add_argument("--out", required=True, help="Path to project-local 04-governance-constraints.json.")
@@ -227,7 +229,6 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(json.dumps(status, separators=(",", ":")) + "\n")
         return 2
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     if "rule_evidence" in envelope:
         try:
             write_private_rule_envelope(out_path, envelope)
@@ -235,7 +236,8 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(json.dumps({"status": "FAILED", "error": "private-evidence-write"}) + "\n")
             return 2
     else:
-        out_path.write_text(json.dumps(envelope, indent=2, sort_keys=False) + "\n")
+        project_dir = out_path.parent.parent if out_path.parent.name == "contracts" else out_path.parent
+        write_project_artifact(project_dir, out_path, json.dumps(envelope, indent=2, sort_keys=False) + "\n")
 
     arch_resources = extract_arch_resources(args.arch) if args.arch else None
     preview_path = emit_preview_md(envelope, out_path, arch_resources=arch_resources)

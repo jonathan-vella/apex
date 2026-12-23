@@ -96,6 +96,130 @@ test("in-process runtime helpers operate against an injected brownfield workspac
   assert.ok(!costSource.includes("spawnSync"), "cost-estimate.mjs must not use spawnSync");
 });
 
+test("project and artifact helpers reject traversal and canonical-check final output paths", async (t) => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-project-paths-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "apex-project-outside-"));
+  t.after(() => {
+    fs.rmSync(ws, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  });
+
+  const { resolveProjectDirectory, resolveProjectFile, validateProjectIdentifier } =
+    await import("../scripts/_lib/project-paths.mjs");
+  for (const invalid of ["../escape", "/absolute", "C:\\absolute", "nested/project", "nested\\project", "."]) {
+    assert.throws(() => validateProjectIdentifier(invalid), /Invalid project identifier/);
+    assert.throws(() => resolveProjectDirectory(ws, invalid), /Invalid project identifier/);
+  }
+  assert.equal(validateProjectIdentifier("demo.project-1_test"), "demo.project-1_test");
+  const projectA = path.join(ws, "agent-output", "alpha");
+  const projectB = path.join(ws, "agent-output", "beta");
+  fs.mkdirSync(projectA, { recursive: true });
+  fs.mkdirSync(projectB, { recursive: true });
+  fs.writeFileSync(path.join(projectA, "inside.json"), "{}\n", "utf8");
+  fs.writeFileSync(path.join(projectB, "outside.json"), "{}\n", "utf8");
+  assert.equal(resolveProjectFile(projectA, "inside.json"), path.join(projectA, "inside.json"));
+  assert.throws(
+    () => resolveProjectFile(projectA, path.join(projectB, "outside.json")),
+    /Evidence reference targets a different project|escapes workspace root/,
+  );
+  assert.throws(() => resolveProjectFile(projectA, "../beta/outside.json"), /escapes workspace root/);
+
+  const { renderSkuManifestFile } = await import("../scripts/render-sku-manifest-md.mjs");
+  fs.writeFileSync(
+    path.join(ws, "input.json"),
+    JSON.stringify({ project: "demo", current_revision: 1, environments: [], services: [] }),
+    "utf8",
+  );
+  assert.throws(
+    () =>
+      renderSkuManifestFile({
+        inPath: path.join(ws, "input.json"),
+        outPath: path.join(outside, "escape.md"),
+        root: ws,
+      }),
+    /escapes workspace root/,
+  );
+
+  const linkedOut = path.join(ws, "linked-out");
+  fs.symlinkSync(outside, linkedOut, process.platform === "win32" ? "junction" : "dir");
+  assert.throws(
+    () =>
+      renderSkuManifestFile({
+        inPath: path.join(ws, "input.json"),
+        outPath: path.join(linkedOut, "escape.md"),
+        root: ws,
+      }),
+    /Symbolic links and junctions/,
+  );
+
+  const { runDeriveSkuAllowlist } = await import("../scripts/derive-sku-allowlist.mjs");
+  assert.throws(() => runDeriveSkuAllowlist({ project: "../escape", root: ws, quiet: true }), /Invalid project identifier/);
+  assert.throws(() => runDeriveSkuAllowlist({ project: "nested\\project", root: ws, quiet: true }), /Invalid project identifier/);
+  const linkedRoot = `${ws}-link`;
+  fs.symlinkSync(ws, linkedRoot, process.platform === "win32" ? "junction" : "dir");
+  t.after(() => fs.rmSync(linkedRoot, { force: true }));
+  assert.throws(
+    () => runDeriveSkuAllowlist({ project: "alpha", root: linkedRoot, quiet: true }),
+    /symbolic link or junction/,
+  );
+});
+
+test("private-review Python validation clears PYTHON environment and trusts only bundled script imports", async (t) => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "apex-private-python-"));
+  const pluginRoot = fs.mkdtempSync(path.join(os.tmpdir(), "apex-private-plugin-"));
+  const hostile = fs.mkdtempSync(path.join(os.tmpdir(), "apex-private-hostile-"));
+  const oldRoot = process.env.APEX_PLUGIN_ROOT;
+  const oldPythonPath = process.env.PYTHONPATH;
+  const oldPythonInspect = process.env.PYTHONINSPECT;
+  t.after(() => {
+    if (oldRoot === undefined) delete process.env.APEX_PLUGIN_ROOT;
+    else process.env.APEX_PLUGIN_ROOT = oldRoot;
+    if (oldPythonPath === undefined) delete process.env.PYTHONPATH;
+    else process.env.PYTHONPATH = oldPythonPath;
+    if (oldPythonInspect === undefined) delete process.env.PYTHONINSPECT;
+    else process.env.PYTHONINSPECT = oldPythonInspect;
+    fs.rmSync(ws, { recursive: true, force: true });
+    fs.rmSync(pluginRoot, { recursive: true, force: true });
+    fs.rmSync(hostile, { recursive: true, force: true });
+  });
+
+  const trustedDir = path.join(pluginRoot, "server", "python");
+  fs.mkdirSync(trustedDir, { recursive: true });
+  const marker = path.join(ws, "private-validation.json");
+  fs.writeFileSync(path.join(hostile, "hostile_only.py"), "raise RuntimeError('hostile PYTHONPATH import')\n", "utf8");
+  fs.writeFileSync(
+    path.join(trustedDir, "discover.py"),
+    [
+      "import json, os, pathlib, sys",
+      "assert not any(k.upper().startswith('PYTHON') for k in os.environ)",
+      "assert sys.flags.isolated == 1 and sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1",
+      "assert pathlib.Path(os.environ['APEX_ROOT']).resolve() == pathlib.Path.cwd().resolve()",
+      "try:",
+      "    import hostile_only",
+      "except ModuleNotFoundError:",
+      "    pass",
+      "else:",
+      "    raise AssertionError('hostile import was available')",
+      "pathlib.Path(sys.argv[sys.argv.index('--out') + 1]).write_text(json.dumps({'trusted': True}), encoding='utf-8')",
+    ].join("\n"),
+    "utf8",
+  );
+  process.env.APEX_PLUGIN_ROOT = path.relative(process.cwd(), pluginRoot) || ".";
+  process.env.PYTHONPATH = hostile;
+  process.env.PYTHONINSPECT = "1";
+
+  const { runPrivateGovernanceValidation } = await import("../scripts/_lib/project-paths.mjs");
+  const result = runPrivateGovernanceValidation({
+    root: ws,
+    project: "demo",
+    subscriptionId: "00000000-0000-0000-0000-000000000000",
+    outputPath: marker,
+  });
+  assert.equal(result.error, undefined, result.error?.message);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(marker, "utf8")), { trusted: true });
+});
+
 test("record-review tolerates trailing instructions after APEX_REVIEW_FILE JSON and whitespace-split hex SHAs", async () => {
   const { parseReviewEnvelopeHeader, normalizeReviewDoc } = await import("../scripts/record-review.mjs");
 

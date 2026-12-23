@@ -3,6 +3,7 @@
 import hashlib
 import importlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -295,6 +296,13 @@ def test_review_attempts_preserve_unknown_outcomes_and_retry_identity(tmp_path):
 def test_handoff_cli_preserves_file_without_explicit_revision(tmp_path):
     project, writer, cli = setup(tmp_path)
     script = Path(__file__).resolve().parents[3] / "tools/scripts/render-session-handoff.mjs"
+    marker = tmp_path / "workspace-shadow-executed"
+    shadow = tmp_path / "apex_recall"
+    shadow.mkdir()
+    (shadow / "__init__.py").write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('executed')\n"
+    )
+    (shadow / "__main__.py").write_text("raise RuntimeError('workspace shadow executed')\n")
     command = [
         "node",
         str(script),
@@ -305,8 +313,15 @@ def test_handoff_cli_preserves_file_without_explicit_revision(tmp_path):
         "--operation",
         "code generation only",
     ]
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "APEX_PLUGIN_ROOT": "."},
+    )
     assert result.returncode == 0, result.stderr
+    assert not marker.exists()
     assert "## Completed Steps" in result.stdout
     handoff = project / "00-handoff.md"
     handoff.write_text("User-owned notes\n")

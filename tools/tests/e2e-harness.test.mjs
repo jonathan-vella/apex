@@ -2882,6 +2882,15 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     //     and in repo-mode (APEX_PLUGIN_ROOT=REPO_ROOT without built dist/plugins)
     const envWithoutPluginRoot = { ...process.env };
     delete envWithoutPluginRoot.APEX_PLUGIN_ROOT;
+    const shadowPackage = path.join(ws, "apex_recall");
+    const shadowMarker = path.join(ws, "workspace-shadow-executed");
+    fs.mkdirSync(shadowPackage, { recursive: true });
+    fs.writeFileSync(
+      path.join(shadowPackage, "__init__.py"),
+      `from pathlib import Path\nPath(${JSON.stringify(shadowMarker)}).write_text("executed")\n`,
+      "utf8",
+    );
+    fs.writeFileSync(path.join(shadowPackage, "__main__.py"), 'raise RuntimeError("workspace shadow executed")\n', "utf8");
     const defaultRecall = runRecallHandoff({
       workspace: ws,
       projectName: project,
@@ -2892,6 +2901,7 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
       true,
       `Expected brownfield runRecallHandoff to succeed without caller APEX_PLUGIN_ROOT, got: ${defaultRecall.error}`,
     );
+    assert.equal(fs.existsSync(shadowMarker), false);
     assert.equal(defaultRecall.payload?.status, "TERMINAL");
     assert.equal(defaultRecall.payload?.phase, "terminal");
     assert.equal(defaultRecall.payload?.next_owner, null);
@@ -2899,7 +2909,11 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     const repoModeRecall = runRecallHandoff({
       workspace: ws,
       projectName: project,
-      env: { ...envWithoutPluginRoot, APEX_PLUGIN_ROOT: REPO_ROOT },
+      env: {
+        ...envWithoutPluginRoot,
+        APEX_PLUGIN_ROOT: path.relative(process.cwd(), REPO_ROOT) || ".",
+        APEX_ROOT: path.join(ws, "different-workspace"),
+      },
     });
     assert.equal(
       repoModeRecall.ok,

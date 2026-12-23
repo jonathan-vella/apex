@@ -39,7 +39,7 @@
     "schema_version": { "const": "retail-rate-quote-v1" },
     "purpose": { "const": "rate-quote" },
     "status": { "enum": ["COMPLETE", "FAILED"] },
-    "project_name": { "type": "string", "minLength": 1 },
+    "project_name": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" },
     "region": { "type": "string", "minLength": 1 },
     "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
     "queried_at": { "type": "string", "format": "date-time" },

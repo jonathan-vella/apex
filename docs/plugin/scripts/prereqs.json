@@ -1,6 +1,7 @@
 {
   "node": "26.13.1",
   "python": "3.15.0",
+  "uv": "0.14.0",
   "copilotCli": "1.0.128",
   "copilotCliBuild": "1.0.128-2",
   "azureCli": "2.55.0",

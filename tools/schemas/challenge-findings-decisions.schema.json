@@ -12,7 +12,7 @@
       "description": "Optional. When present, must be a v1.x identifier. v2 will tighten field names.",
       "pattern": "^(1\\.[0-9]+|v1)$"
     },
-    "project": { "type": "string" },
+    "project": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" },
     "artifact": {
       "type": "string",
       "description": "Path or basename of the artifact under review."

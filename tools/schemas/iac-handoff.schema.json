@@ -22,7 +22,7 @@
       "type": "string",
       "const": "iac-handoff-v1"
     },
-    "project": { "type": "string", "minLength": 1 },
+    "project": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" },
     "iac_tool": {
       "type": "string",
       "enum": ["Bicep", "Terraform"]

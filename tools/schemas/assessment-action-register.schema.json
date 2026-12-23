@@ -22,7 +22,12 @@
   ],
   "properties": {
     "schema_version": { "const": "action-register-v1" },
-    "project": { "$ref": "#/$defs/id" },
+    "project": {
+      "allOf": [
+        { "$ref": "#/$defs/id" },
+        { "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" }
+      ]
+    },
     "generated_at": { "$ref": "#/$defs/timestamp" },
     "as_of": { "$ref": "#/$defs/timestamp" },
     "source": { "enum": ["iac", "azure", "combined"] },

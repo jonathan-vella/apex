@@ -92,8 +92,27 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          curl -fsSL https://gh.io/copilot-install |
-            VERSION="v1.0.128-2" PREFIX="${RUNNER_TEMP}/copilot" bash
+          set -euo pipefail
+          VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("docs/plugin/scripts/prereqs.json","utf8")).copilotCliBuild')"
+          case "$(uname -m)" in
+            x86_64|amd64)
+              ASSET="copilot-linux-x64.tar.gz"
+              EXPECTED_SHA256="f8b2796127fd9df5f26d4fd9e540628f24dda1d47a3d9cd4ff44cf453ef7041d"
+              ;;
+            aarch64|arm64)
+              ASSET="copilot-linux-arm64.tar.gz"
+              EXPECTED_SHA256="59766546071d938bd6b46cd8d843186dfa0c31c0c5b40d21f8dad58dbc9286ca"
+              ;;
+            *)
+              echo "::error::Unsupported Linux architecture: $(uname -m)"
+              exit 1
+              ;;
+          esac
+          ARCHIVE="${RUNNER_TEMP}/$ASSET"
+          curl -fSLo "$ARCHIVE" "https://github.com/github/copilot-cli/releases/download/v$VERSION/$ASSET"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$ARCHIVE" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/copilot/bin"
+          tar -xzf "$ARCHIVE" -C "${RUNNER_TEMP}/copilot/bin"
           echo "${RUNNER_TEMP}/copilot/bin" >> "$GITHUB_PATH"
           "${RUNNER_TEMP}/copilot/bin/copilot" --version
 

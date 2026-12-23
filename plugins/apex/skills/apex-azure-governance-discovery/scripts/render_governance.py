@@ -12,6 +12,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import os
+import secrets
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -276,6 +279,233 @@ def extract_arch_resources(arch_path: str | Path) -> list[dict[str, str]]:
     return resources
 
 
+def validate_project_artifact_path(project_dir: Path, target: Path) -> Path:
+    """Resolve a target below a link-free project directory."""
+    base = project_dir.absolute()
+    candidate = target.absolute()
+    if base.is_symlink() or (hasattr(base, "is_junction") and base.is_junction()):
+        raise ValueError(f"Project directory cannot be a link: {base}")
+    try:
+        relative = candidate.relative_to(base)
+    except ValueError as error:
+        raise ValueError(f"Artifact path escapes project directory: {candidate}") from error
+    current = base
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink() or (hasattr(current, "is_junction") and current.is_junction()):
+            raise ValueError(f"Artifact path cannot contain links: {current}")
+    try:
+        candidate.resolve(strict=False).relative_to(base.resolve(strict=False))
+    except (OSError, RuntimeError, ValueError) as error:
+        raise ValueError(f"Artifact path escapes canonical project directory: {candidate}") from error
+    return candidate
+
+
+def _windows_handle_path(handle: int) -> str:
+    import ctypes
+
+    buffer = ctypes.create_unicode_buffer(32768)
+    length = ctypes.windll.kernel32.GetFinalPathNameByHandleW(
+        ctypes.c_void_p(handle), buffer, len(buffer), 0
+    )
+    if not length:
+        raise OSError(ctypes.get_last_error(), "GetFinalPathNameByHandleW failed")
+    value = buffer.value
+    if value.startswith("\\\\?\\UNC\\"):
+        return f"\\\\{value[8:]}"
+    return value.removeprefix("\\\\?\\")
+
+
+def _normalize_windows_path(value: str) -> str:
+    import ctypes
+
+    value = value.removeprefix("\\\\?\\")
+    if value.startswith("UNC\\"):
+        value = f"\\\\{value[4:]}"
+    buffer = ctypes.create_unicode_buffer(32768)
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GetLongPathNameW.restype = ctypes.c_uint32
+    length = kernel32.GetLongPathNameW(value, buffer, len(buffer))
+    return os.path.normcase(os.path.abspath(buffer.value if length else value))
+
+
+def _open_windows_directory(path: Path) -> int:
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GetFileAttributesW.restype = ctypes.c_uint32
+    attributes = kernel32.GetFileAttributesW(str(path))
+    if attributes == 0xFFFFFFFF or attributes & 0x400:
+        raise OSError(f"Project directory cannot be missing or reparse-linked: {path}")
+    handle = kernel32.CreateFileW(
+        str(path),
+        0x80000000,
+        0x00000003,
+        None,
+        3,
+        0x02000000 | 0x00200000,
+        None,
+    )
+    if handle == ctypes.c_void_p(-1).value:
+        raise OSError(ctypes.get_last_error(), f"Cannot pin project directory: {path}")
+    actual = _normalize_windows_path(_windows_handle_path(handle))
+    expected = _normalize_windows_path(str(path))
+    if actual != expected:
+        kernel32.CloseHandle(handle)
+        raise OSError(f"Project directory changed while being opened: {path}")
+    return handle
+
+
+def _open_project_parent(project_dir: Path, target: Path, *, create: bool) -> tuple[int, str]:
+    candidate = validate_project_artifact_path(project_dir, target)
+    relative = candidate.relative_to(project_dir.absolute())
+    if os.name != "posix":
+        if create:
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+        candidate = validate_project_artifact_path(project_dir, candidate)
+        return _open_windows_directory(candidate.parent), relative.name
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    base = project_dir.absolute()
+    anchor = base
+    while not anchor.exists():
+        anchor = anchor.parent
+    root_fd = os.open(anchor.resolve(), flags)
+    parent_fd = root_fd
+    try:
+        for part in base.relative_to(anchor).parts:
+            try:
+                next_fd = os.open(part, flags, dir_fd=parent_fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(part, mode=0o755, dir_fd=parent_fd)
+                next_fd = os.open(part, flags, dir_fd=parent_fd)
+            if parent_fd != root_fd:
+                os.close(parent_fd)
+            parent_fd = next_fd
+        for part in relative.parts[:-1]:
+            try:
+                next_fd = os.open(part, flags, dir_fd=parent_fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(part, mode=0o755, dir_fd=parent_fd)
+                next_fd = os.open(part, flags, dir_fd=parent_fd)
+            if parent_fd != root_fd:
+                os.close(parent_fd)
+            parent_fd = next_fd
+        if parent_fd != root_fd:
+            os.close(root_fd)
+        return parent_fd, relative.name
+    except BaseException:
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
+        raise
+
+
+def read_project_artifact(project_dir: Path, target: Path) -> str:
+    """Read a project artifact without following a replaced path on POSIX."""
+    candidate = validate_project_artifact_path(project_dir, target)
+    parent_fd, name = _open_project_parent(project_dir, candidate, create=False)
+    if os.name != "posix":
+        import ctypes
+        import msvcrt
+
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetFileAttributesW.restype = ctypes.c_uint32
+        try:
+            attributes = kernel32.GetFileAttributesW(str(candidate))
+            if attributes == 0xFFFFFFFF or attributes & 0x400:
+                raise OSError(f"Artifact cannot be missing or reparse-linked: {candidate}")
+            handle = kernel32.CreateFileW(
+                str(candidate),
+                0x80000000,
+                0x00000003,
+                None,
+                3,
+                0x00200000,
+                None,
+            )
+            if handle == ctypes.c_void_p(-1).value:
+                raise OSError(ctypes.get_last_error(), f"Cannot open artifact: {candidate}")
+            actual = _normalize_windows_path(_windows_handle_path(handle))
+            expected = _normalize_windows_path(str(candidate))
+            if actual != expected:
+                kernel32.CloseHandle(handle)
+                raise OSError(f"Artifact changed while being opened: {candidate}")
+            fd = msvcrt.open_osfhandle(handle, os.O_RDONLY)
+            with os.fdopen(fd, "r", encoding="utf-8") as stream:
+                return stream.read()
+        finally:
+            kernel32.CloseHandle(parent_fd)
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        with os.fdopen(fd, "r", encoding="utf-8") as stream:
+            return stream.read()
+    finally:
+        os.close(parent_fd)
+
+
+def write_project_artifact(project_dir: Path, target: Path, content: str) -> Path:
+    """Atomically write a project artifact relative to a pinned project directory."""
+    candidate = validate_project_artifact_path(project_dir, target)
+    parent_fd, name = _open_project_parent(project_dir, candidate, create=True)
+    if os.name != "posix":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        temp = candidate.parent / f".{name}.{secrets.token_hex(8)}.tmp"
+        try:
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            validate_project_artifact_path(project_dir, candidate)
+            os.replace(temp, candidate)
+            return candidate
+        finally:
+            try:
+                temp.unlink()
+            except FileNotFoundError:
+                pass
+            kernel32.CloseHandle(parent_fd)
+    temp = f".{name}.{secrets.token_hex(8)}.tmp"
+    fd = -1
+    try:
+        fd = os.open(
+            temp,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=parent_fd,
+        )
+        data = content.encode("utf-8")
+        while data:
+            written = os.write(fd, data)
+            data = data[written:]
+        os.fsync(fd)
+        os.close(fd)
+        fd = -1
+        try:
+            info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            info = None
+        if info is not None and not stat.S_ISREG(info.st_mode):
+            raise OSError(f"Output target is not a regular file: {candidate}")
+        os.replace(temp, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+        os.fsync(parent_fd)
+        return candidate
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            os.unlink(temp, dir_fd=parent_fd)
+        except FileNotFoundError:
+            pass
+        os.close(parent_fd)
+
+
 def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: list[dict[str, str]] | None = None) -> Path | None:
     """Write a sibling `.preview.md` with H2 structure matching the template.
 
@@ -289,10 +519,10 @@ def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: li
     pdir = out_path.parent.parent if out_path.parent.name == "contracts" else out_path.parent
     if (pdir / "_meta").is_dir() or out_path.parent.name == "contracts":
         preview_dir = pdir / "_meta" / "previews"
-        preview_dir.mkdir(parents=True, exist_ok=True)
         preview_path = preview_dir / out_path.with_suffix(".preview.md").name
     else:
         preview_path = out_path.with_suffix(".preview.md")
+    preview_path = validate_project_artifact_path(pdir, preview_path)
     project = envelope.get("project") or _infer_project_from_path(out_path)
     summary = envelope.get("discovery_summary", {})
     findings = envelope.get("findings", [])
@@ -696,5 +926,5 @@ def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: li
         footer_source = "the ALZ Corp default policy set (assumed, not tenant-verified)"
     a(f"_Governance constraints discovered from {footer_source}._\n")
 
-    preview_path.write_text("\n".join(lines) + "\n")
+    write_project_artifact(pdir, preview_path, "\n".join(lines) + "\n")
     return preview_path

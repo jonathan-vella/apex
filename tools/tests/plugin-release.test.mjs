@@ -201,6 +201,21 @@ test("publish-plugin guardrails validate tag parity, configure env auth, and red
   assert.equal(redacted.includes(b64Header), false);
 });
 
+test("publish workflow enforces release identity before exposing the publish token", () => {
+  const workflow = fs.readFileSync(path.join(import.meta.dirname, "../../.github/workflows/publish-plugin.yml"), "utf8");
+  const identityCheck = workflow.indexOf("- name: Verify release identity");
+  const publishStep = workflow.indexOf("- name: Publish plugin payload");
+  assert.ok(identityCheck >= 0);
+  assert.ok(publishStep > identityCheck);
+  assert.match(workflow, /workflow_dispatch is validation-only; live publishing requires the approved release tag workflow/);
+  assert.match(workflow, /Release tag '.+' does not match package\.json tag/);
+  assert.match(workflow, /INPUT_TAG/);
+  assert.match(
+    workflow,
+    /APEX_PLUGINS_PUBLISH_TOKEN: \$\{\{ github\.event_name == 'push' && secrets\.APEX_PLUGINS_PUBLISH_TOKEN \|\| '' \}\}/,
+  );
+});
+
 test("publishPlugins pushes atomically, supports idempotent reruns, rejects conflicting tags, and redacts clone errors", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "apex-publish-test-"));
   const targetBare = path.join(root, "apex-plugins.git");

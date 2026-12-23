@@ -1161,17 +1161,33 @@ function validateXlsxFile(filePath, label) {
 }
 
 export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExecutable(), env = process.env }) {
+  const workspaceRoot = path.resolve(workspace);
   const defaultPluginRoot = fs.existsSync(path.join(BUILT_PLUGINS_DIR, "plugins", "apex"))
     ? path.join(BUILT_PLUGINS_DIR, "plugins", "apex")
     : REPO_ROOT;
-  const pyEnv = {
-    ...env,
+  const pluginRoot = path.resolve(env.APEX_PLUGIN_ROOT || defaultPluginRoot);
+  const recallSource = [
+    path.join(pluginRoot, "server", "python"),
+    path.join(pluginRoot, "tools", "apex-recall", "src"),
+    RECALL_SRC_DIR,
+  ].find((candidate) => fs.existsSync(path.join(candidate, "apex_recall", "__main__.py")));
+  if (!recallSource) {
+    return { ok: false, error: "Bundled apex_recall package not found", payload: null };
+  }
+  const pyEnv = { ...env };
+  for (const key of Object.keys(pyEnv)) {
+    if (key.toUpperCase().startsWith("PYTHON")) delete pyEnv[key];
+  }
+  Object.assign(pyEnv, {
+    APEX_ROOT: workspaceRoot,
     PYTHONDONTWRITEBYTECODE: "1",
-    APEX_PLUGIN_ROOT: env.APEX_PLUGIN_ROOT || defaultPluginRoot,
-    PYTHONPATH: env.PYTHONPATH ? `${RECALL_SRC_DIR}${path.delimiter}${env.PYTHONPATH}` : RECALL_SRC_DIR,
-  };
-  const res = runCmd(pythonCmd, ["-m", "apex_recall", "handoff", projectName, "--json"], {
-    cwd: workspace,
+    PYTHONUTF8: "1",
+    APEX_PLUGIN_ROOT: pluginRoot,
+  });
+  const launcher =
+    "import runpy,sys; source=sys.argv.pop(1); sys.path.insert(0,source); runpy.run_module('apex_recall',run_name='__main__')";
+  const res = runCmd(pythonCmd, ["-I", "-S", "-B", "-c", launcher, recallSource, "handoff", projectName, "--json"], {
+    cwd: workspaceRoot,
     env: pyEnv,
     timeoutMs: 60_000,
     allowFail: true,
@@ -1488,15 +1504,18 @@ async function preflightDependencies({ copilotBin, pythonCmd }) {
       `${copilotBin} --version failed (exit ${copilotCheck.status}): ${(copilotCheck.stderr || copilotCheck.stdout || copilotCheck.error?.message || "").trim()}`,
     );
   }
-  const pyEnv = {
-    ...process.env,
-    PYTHONPATH: process.env.PYTHONPATH
-      ? `${RECALL_SRC_DIR}${path.delimiter}${process.env.PYTHONPATH}`
-      : RECALL_SRC_DIR,
-  };
+  const pyEnv = { ...process.env };
+  for (const key of Object.keys(pyEnv)) {
+    if (key.toUpperCase().startsWith("PYTHON")) delete pyEnv[key];
+  }
   const pyCheck = runCmd(
     pythonCmd,
-    ["-c", "import matplotlib, openpyxl, apex_recall; print('ok')"],
+    [
+      "-I",
+      "-c",
+      "import sys; sys.path.insert(0,sys.argv[1]); import matplotlib,openpyxl,apex_recall; print('ok')",
+      RECALL_SRC_DIR,
+    ],
     { env: pyEnv, timeoutMs: 30_000, allowFail: true },
   );
   if (!pyCheck.ok) {

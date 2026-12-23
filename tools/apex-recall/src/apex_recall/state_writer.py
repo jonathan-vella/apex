@@ -15,6 +15,7 @@ from pathlib import Path
 from .config import find_plugin_assets_root as find_plugin_assets_root
 from .config import find_workspace_root as find_workspace_root
 from .config import get_agent_output_dir as get_agent_output_dir
+from .config import is_link_or_junction
 from .project_paths import ensure_layout_v2_dirs as ensure_layout_v2_dirs
 from .project_paths import is_layout_v2 as is_layout_v2
 from .project_paths import project_dir as project_dir
@@ -24,6 +25,7 @@ from .project_paths import resolve_meta_path as resolve_meta_path
 from .project_paths import resolve_project_file as resolve_project_file
 from .project_paths import resolve_review_path as resolve_review_path
 from .project_paths import resolve_session_state_path
+from .project_paths import validate_project_identifier
 from .project_paths import workspace_root_for as workspace_root_for
 
 
@@ -240,8 +242,8 @@ class IndexCommitError(RuntimeError):
 
 
 def file_revision(path: Path) -> str | None:
-    if path.is_symlink():
-        raise ValueError(f"Symlink cannot be a revision input: {path}")
+    if is_link_or_junction(path):
+        raise ValueError(f"Link cannot be a revision input: {path}")
     if not path.exists():
         return None
     if path.is_dir():
@@ -252,8 +254,8 @@ def file_revision(path: Path) -> str | None:
             for child in sorted(directory.iterdir()):
                 if child.name in ignored:
                     continue
-                if child.is_symlink():
-                    raise ValueError(f"Symlink cannot be a revision input: {child}")
+                if is_link_or_junction(child):
+                    raise ValueError(f"Link cannot be a revision input: {child}")
                 if child.is_dir():
                     visit(child)
                 elif child.is_file():
@@ -278,6 +280,10 @@ class StateDocument(dict):
 def validate_state(data: dict) -> None:
     if not isinstance(data, dict) or not isinstance(data.get("project"), str) or not data["project"]:
         raise ValueError("State recovery required: missing project identity")
+    try:
+        validate_project_identifier(data["project"])
+    except ValueError as error:
+        raise ValueError("State recovery required: invalid project identity") from error
     if str(data.get("schema_version", "1.0")) not in ("1.0", "2.0", "3.0", "session-state-v3"):
         raise ValueError("Unsupported state schema; owner migration required")
     if (
@@ -379,12 +385,18 @@ def validate_state(data: dict) -> None:
 
 def read_state(path: Path) -> StateDocument:
     """Read primary state without recovery or index mutation."""
+    if is_link_or_junction(path):
+        raise ValueError(f"State file cannot be a link: {path}")
+    if not path.exists():
+        raise FileNotFoundError(path)
     content = path.read_bytes()
     try:
         data = json.loads(content)
         validate_state(data)
     except (ValueError, UnicodeError) as error:
-        raise ValueError(f"State recovery required for {path}; primary and backup were not changed") from error
+        raise ValueError(
+            f"State recovery required for {path}; primary and backup were not changed: {error}"
+        ) from error
     return StateDocument(data, path, hashlib.sha256(content).hexdigest())
 
 
@@ -466,6 +478,7 @@ def atomic_write(
 
 def write_state(project: str, data: dict, workspace_root: Path | None = None) -> Path:
     """Write session state atomically and update the index for that file."""
+    validate_project_identifier(project)
     path = session_state_path(project, workspace_root)
     with project_write_lock(path):
         if isinstance(data, StateDocument):
@@ -535,18 +548,22 @@ def _reindex_file(path: Path, project: str, workspace_root: Path | None = None) 
     from .config import get_db_path
     from .indexer import _read_text_safe, classify_artifact, extract_step, init_db
 
-    root = workspace_root or find_workspace_root()
+    validate_project_identifier(project)
+    root = workspace_root_for(workspace_root)
+    project_root = project_dir(project, root)
+    from .project_paths import contained_project_path
+
+    path = contained_project_path(project_root, path.relative_to(project_root).as_posix(), root)
+    if is_link_or_junction(path) or not path.is_file():
+        raise ValueError(f"Index input must be a regular file: {path}")
     db_path = get_db_path(root)
     if not db_path.exists():
         return  # No index yet; will be built on next read command
 
-    conn = init_db(db_path)
+    conn = init_db(db_path, root)
     try:
         agent_output_dir = get_agent_output_dir(root)
-        try:
-            rel_path = str(path.relative_to(agent_output_dir.parent))
-        except ValueError:
-            rel_path = str(path)
+        rel_path = str(path.relative_to(agent_output_dir.parent))
 
         filename = path.name
         artifact_type = classify_artifact(filename)

@@ -14,7 +14,7 @@
       "type": "string",
       "const": "policy-property-map-v1"
     },
-    "project": { "type": "string", "minLength": 1 },
+    "project": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" },
     "generated_at": { "type": "string", "format": "date-time" },
     "governance_depth": {
       "type": "string",

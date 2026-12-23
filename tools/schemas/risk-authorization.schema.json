@@ -123,7 +123,7 @@
       "properties": {
         "schema_version": { "const": "risk-authorization-v1" },
         "id": { "$ref": "#/$defs/text" },
-        "project": { "$ref": "#/$defs/text" },
+        "project": { "allOf": [{ "$ref": "#/$defs/text" }, { "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" }] },
         "scope": { "$ref": "#/$defs/scope" },
         "actions": { "$ref": "#/$defs/actions" },
         "issued_at": { "$ref": "#/$defs/text" },
@@ -161,7 +161,7 @@
       "properties": {
         "schema_version": { "const": "risk-gate-approval-v1" },
         "id": { "$ref": "#/$defs/text" },
-        "project": { "$ref": "#/$defs/text" },
+        "project": { "allOf": [{ "$ref": "#/$defs/text" }, { "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" }] },
         "authorization_sha256": { "$ref": "#/$defs/hash" },
         "actions": { "$ref": "#/$defs/actions" },
         "approved_at": { "$ref": "#/$defs/text" },
@@ -200,7 +200,7 @@
       "properties": {
         "schema_version": { "const": "risk-eligibility-v1" },
         "id": { "$ref": "#/$defs/text" },
-        "project": { "$ref": "#/$defs/text" },
+        "project": { "allOf": [{ "$ref": "#/$defs/text" }, { "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" }] },
         "actions": { "$ref": "#/$defs/actions" },
         "not_before": { "$ref": "#/$defs/text" },
         "expires_at": { "$ref": "#/$defs/text" },
@@ -243,7 +243,7 @@
       "properties": {
         "schema_version": { "const": "risk-mandatory-exception-v1" },
         "id": { "$ref": "#/$defs/text" },
-        "project": { "$ref": "#/$defs/text" },
+        "project": { "allOf": [{ "$ref": "#/$defs/text" }, { "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" }] },
         "actions": { "$ref": "#/$defs/actions" },
         "not_before": { "$ref": "#/$defs/text" },
         "expires_at": { "$ref": "#/$defs/text" },
@@ -277,7 +277,7 @@
       "properties": {
         "schema_version": { "const": "risk-lifecycle-receipt-v1" },
         "id": { "$ref": "#/$defs/text" },
-        "project": { "$ref": "#/$defs/text" },
+        "project": { "allOf": [{ "$ref": "#/$defs/text" }, { "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9_-])?$" }] },
         "actions": { "$ref": "#/$defs/actions" },
         "not_before": { "$ref": "#/$defs/text" },
         "expires_at": { "$ref": "#/$defs/text" },

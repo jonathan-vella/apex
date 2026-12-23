@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -64,6 +64,77 @@ function startApexMcp(envOverrides = {}) {
   };
 }
 
+test("governance Python parsers reject abbreviated options", () => {
+  const python = process.platform === "win32" ? "python" : "python3";
+  const scripts = path.join(REPO_ROOT, "plugins", "apex", "skills", "apex-azure-governance-discovery", "scripts");
+  const cases = [
+    [path.join(scripts, "discover.py"), ["--project", "demo", "--out", "out.json", "--sub", "id"], /--sub/],
+    [path.join(scripts, "render_cached_governance.py"), ["--in", "in.json", "--out", "out.json", "--proj", "demo"], /--proj/],
+  ];
+  for (const [script, args, expected] of cases) {
+    const result = spawnSync(python, [script, ...args], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+      timeout: 10_000,
+    });
+    assert.equal(result.status, 2, `${script}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
+    assert.match(result.stderr, /unrecognized arguments/);
+    assert.match(result.stderr, expected);
+  }
+});
+
+test("runDiscoverPy clears inherited PYTHON state and imports only its trusted script directory", async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "apex-mcp-python-isolation-"));
+  const pluginRoot = path.join(base, "plugin");
+  const hostile = path.join(base, "hostile");
+  const scriptDir = path.join(pluginRoot, "server", "python");
+  fs.mkdirSync(scriptDir, { recursive: true });
+  fs.mkdirSync(hostile, { recursive: true });
+  fs.writeFileSync(path.join(hostile, "hostile_only.py"), "raise RuntimeError('hostile import')\n", "utf8");
+  fs.writeFileSync(
+    path.join(scriptDir, "render_cached_governance.py"),
+    [
+      "import json, os, sys",
+      "assert not any(k.upper().startswith('PYTHON') for k in os.environ)",
+      "assert sys.flags.isolated == 1 and sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1",
+      "try:",
+      "    import hostile_only",
+      "except ModuleNotFoundError:",
+      "    pass",
+      "else:",
+      "    raise AssertionError('hostile import was available')",
+      "print(json.dumps({'status': 'TRUSTED', 'argv': sys.argv[1:]}))",
+    ].join("\n"),
+    "utf8",
+  );
+  const server = startApexMcp({
+    APEX_PLUGIN_ROOT: pluginRoot,
+    PLUGIN_DATA: path.join(base, "plugin-data"),
+    PYTHONPATH: hostile,
+    PYTHONINSPECT: "1",
+    PYTHONHOME: hostile,
+  });
+  t.after(() => {
+    server.close();
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+
+  const response = await server.request("tools/call", {
+    name: "apex_governance",
+    arguments: {
+      workspace: base,
+      action: "render",
+      args: ["--project", "demo"],
+    },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(response.isError, true, JSON.stringify(response));
+  assert.equal(response.structuredContent.status.status, "TRUSTED");
+  assert.deepEqual(response.structuredContent.status.argv, ["--project", "demo"]);
+});
+
 test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownfield workspace", async (t) => {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "apex-mcp-brownfield-"));
   const workspace = path.join(tmpBase, "brownfield-repo");
@@ -72,10 +143,21 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   fs.mkdirSync(workspace, { recursive: true });
   fs.mkdirSync(pluginData, { recursive: true });
   fs.mkdirSync(xdgState, { recursive: true });
+  const hostilePythonPath = path.join(tmpBase, "hostile-pythonpath");
+  for (const shadowRoot of [workspace, hostilePythonPath]) {
+    const shadowPackage = path.join(shadowRoot, "apex_recall");
+    fs.mkdirSync(shadowPackage, { recursive: true });
+    fs.writeFileSync(path.join(shadowPackage, "__init__.py"), "raise RuntimeError('shadow package imported')\n", "utf8");
+    fs.writeFileSync(path.join(shadowPackage, "__main__.py"), "raise RuntimeError('shadow package imported')\n", "utf8");
+  }
+  for (const shadowScript of ["discover.py", "render_governance.py", "governance_baseline.py"]) {
+    fs.writeFileSync(path.join(hostilePythonPath, shadowScript), "raise RuntimeError('shadow script imported')\n", "utf8");
+  }
 
   const server = startApexMcp({
     PLUGIN_DATA: pluginData,
     XDG_STATE_HOME: xdgState,
+    PYTHONPATH: hostilePythonPath,
   });
   t.after(() => {
     server.close();
@@ -126,6 +208,29 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   assert.notEqual(initRes.isError, true, JSON.stringify(initRes));
   assert.equal(initRes.structuredContent.result.created, true);
   assert.ok(fs.existsSync(path.join(workspace, "agent-output", "demo", "_meta", "00-session-state.json")));
+  assert.equal(fs.existsSync(path.join(workspace, "apex_recall", "__pycache__")), false);
+
+  const invalidSessionProject = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace, action: "show", args: ["../escape"] },
+    _meta: MODERN_META,
+  });
+  assert.equal(invalidSessionProject.isError, true);
+  assert.match(JSON.stringify(invalidSessionProject), /Invalid project identifier/);
+  const invalidBatchProject = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace, action: "batch", operations: [{ action: "show", args: ["nested/project"] }] },
+    _meta: MODERN_META,
+  });
+  assert.equal(invalidBatchProject.isError, true);
+  assert.match(JSON.stringify(invalidBatchProject), /Invalid project identifier/);
+  const separatorBypass = await server.request("tools/call", {
+    name: "apex_session",
+    arguments: { workspace, action: "show", args: ["--", "../escape"] },
+    _meta: MODERN_META,
+  });
+  assert.equal(separatorBypass.isError, true);
+  assert.match(JSON.stringify(separatorBypass), /Invalid project identifier/);
 
   const reindexRes = await server.request("tools/call", {
     name: "apex_session",
@@ -306,6 +411,83 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   });
   assert.notEqual(skuRes.isError, true);
   assert.equal(skuRes.structuredContent.ok, true);
+  const invalidCostProject = await server.request("tools/call", {
+    name: "apex_cost",
+    arguments: { workspace, action: "derive_sku_allowlist", project: "nested\\project", checkOnly: true },
+    _meta: MODERN_META,
+  });
+  assert.equal(invalidCostProject.isError, true);
+  assert.match(JSON.stringify(invalidCostProject), /Project must be/);
+  const escapingGovernanceOutput = await server.request("tools/call", {
+    name: "apex_governance",
+    arguments: {
+      workspace,
+      action: "discover",
+      args: ["--project", "demo", "--out", "../escape.json", "--subscription", "default"],
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(escapingGovernanceOutput.isError, true);
+  assert.match(JSON.stringify(escapingGovernanceOutput), /escapes workspace root/);
+  for (const [action, args, expected] of [
+    ["discover", ["--proj", "demo"], /Unsupported governance option/],
+    ["discover", ["--project", "demo", "--project=demo"], /Duplicate governance option/],
+    ["discover", ["--project", "demo", "--out", "one.json", "--out=two.json"], /Duplicate governance option/],
+    ["render", ["--refresh"], /Unsupported governance option.*render/],
+    ["discover", ["--retain-rule-evidence"], /Unsupported governance option.*discover/],
+    ["render", ["--retain-rule-evidence"], /Unsupported governance option.*render/],
+    ["validate_snapshot", ["--project", "demo"], /requires --validate-only/],
+    ["discover", ["unexpected"], /Unexpected positional governance argument/],
+  ]) {
+    const invalidGovernance = await server.request("tools/call", {
+      name: "apex_governance",
+      arguments: { workspace, action, args },
+      _meta: MODERN_META,
+    });
+    assert.equal(invalidGovernance.isError, true, JSON.stringify({ action, args, invalidGovernance }));
+    assert.match(JSON.stringify(invalidGovernance), expected);
+  }
+
+  const cachedInput = path.join(workspace, "agent-output", "demo", "_meta", "cached-input.json");
+  fs.writeFileSync(cachedInput, "{}\n", "utf8");
+  const isolatedGovernance = await server.request("tools/call", {
+    name: "apex_governance",
+    arguments: {
+      workspace,
+      action: "render",
+      args: [
+        "--in",
+        "agent-output/demo/_meta/cached-input.json",
+        "--out",
+        "agent-output/demo/contracts/cached-output.json",
+        "--project",
+        "demo",
+      ],
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(isolatedGovernance.structuredContent.exitCode, 2);
+  assert.equal(isolatedGovernance.structuredContent.status.error, "schema-mismatch");
+  assert.doesNotMatch(JSON.stringify(isolatedGovernance), /shadow script imported/);
+
+  const previewDir = path.join(workspace, "agent-output", "demo", "_meta", "previews");
+  fs.rmSync(previewDir, { recursive: true, force: true });
+  fs.symlinkSync(tmpBase, previewDir, process.platform === "win32" ? "junction" : "dir");
+  try {
+    const linkedPreview = await server.request("tools/call", {
+      name: "apex_governance",
+      arguments: {
+        workspace,
+        action: "discover",
+        args: ["--project", "demo", "--out", "agent-output/demo/contracts/04-governance-constraints.json"],
+      },
+      _meta: MODERN_META,
+    });
+    assert.equal(linkedPreview.isError, true);
+    assert.match(JSON.stringify(linkedPreview), /Symbolic links and junctions/);
+  } finally {
+    fs.rmSync(previewDir, { force: true, recursive: true });
+  }
 
   // 6b. apex_cost validate_sku_manifest (rejects invalid schema, accepts valid + rendered companion MD)
   const manifestDir = path.join(workspace, "agent-output", "demo", "contracts");

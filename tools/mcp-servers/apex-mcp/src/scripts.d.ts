@@ -1,6 +1,7 @@
 declare module "*/project-paths.mjs" {
   export function isPrivatePolicyReference(value: unknown): boolean;
   export function resolvePrivatePolicyReference(root: string, reference: string, expectedProject?: string): string;
+  export function validateProjectIdentifier(project: unknown): string;
 }
 
 declare module "*/workspace-containment.mjs" {
