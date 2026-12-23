@@ -1,6 +1,6 @@
 {
   "name": "apex",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "APEX Agent Plugins 1.1.0 runtime, validators, and build tooling.",
   "private": true,
   "type": "module",

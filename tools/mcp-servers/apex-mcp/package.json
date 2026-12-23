@@ -1,6 +1,6 @@
 {
   "name": "@apex/apex-mcp",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Bundled offline APEX MCP 2026-07-28 server.",
   "private": true,
   "type": "module",

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-23
+
+### Security
+
+- Hardened workspace and artifact containment across MCP, Python recall, governance discovery, onboarding, and SKU rendering; isolated Python launches; added symlink/junction and atomic-write protections; pinned and verified installer downloads; upgraded the Hono dependency; and added release identity and approval guardrails (#897).
+
 ## [1.9.0] - 2026-12-19
 
 ### Changed
