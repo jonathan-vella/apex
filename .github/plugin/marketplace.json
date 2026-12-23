@@ -2,7 +2,7 @@
   "name": "apex-plugins",
   "metadata": {
     "description": "APEX — Agentic Platform Engineering eXperience for Azure (Agent Plugins 1.1.0)",
-    "version": "1.9.0"
+    "version": "1.9.1"
   },
   "owner": {
     "name": "Jonathan Vella",
@@ -12,25 +12,25 @@
     {
       "name": "apex",
       "description": "Gated Azure architecture, Policy governance, deterministic retail pricing, WAF assessment, and AVM Bicep/Terraform contract validation powered by offline apex-mcp.",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "source": "plugins/apex"
     },
     {
       "name": "apex-diagrams",
       "description": "Zero-pip 4K Azure Architecture Center SVG/PNG diagram renderer (dlib.py) with 706 official Azure v23 icons and WAF/cost charts.",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "source": "plugins/apex-diagrams"
     },
     {
       "name": "apex-rfi-rfp",
       "description": "Source-verified Azure RFI, RFP, and BAFO pursuit engine (/apex-rfi-rfp) with Excel AST caching and SKU retirement auditing.",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "source": "plugins/apex-rfi-rfp"
     },
     {
       "name": "apex-ops",
       "description": "Companion scoped Git/GitHub operations (/apex-github-operations) and CoE spoke archetype adaptation (/apex-adapt-archetype).",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "source": "plugins/apex-ops"
     }
   ]

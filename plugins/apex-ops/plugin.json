@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "apex-ops",
   "displayName": "APEX Operations",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Companion repository and CoE operations skills for APEX: scoped Git/GitHub PR workflows (/apex-github-operations) and vended spoke archetype adaptation (/apex-adapt-archetype).",
   "author": {
     "name": "Jonathan Vella",
