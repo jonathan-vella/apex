@@ -352,9 +352,24 @@ def _open_project_parent(project_dir: Path, target: Path, *, create: bool) -> tu
         candidate = validate_project_artifact_path(project_dir, candidate)
         return _open_windows_directory(candidate.parent), relative.name
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    root_fd = os.open(project_dir.absolute(), flags)
+    base = project_dir.absolute()
+    anchor = base
+    while not anchor.exists():
+        anchor = anchor.parent
+    root_fd = os.open(anchor.resolve(), flags)
     parent_fd = root_fd
     try:
+        for part in base.relative_to(anchor).parts:
+            try:
+                next_fd = os.open(part, flags, dir_fd=parent_fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(part, mode=0o755, dir_fd=parent_fd)
+                next_fd = os.open(part, flags, dir_fd=parent_fd)
+            if parent_fd != root_fd:
+                os.close(parent_fd)
+            parent_fd = next_fd
         for part in relative.parts[:-1]:
             try:
                 next_fd = os.open(part, flags, dir_fd=parent_fd)
