@@ -1268,6 +1268,8 @@ def discover(
         rg_assignments_url = f"{rg_base}/policyAssignments?$filter={assignments_filter}&api-version={API_ASSIGNMENTS}"
         rg_exemptions_url = f"{rg_base}/policyExemptions?$filter=atScope()&api-version={API_EXEMPTIONS}"
         try:
+            # ARM lists inherited assignments (200) under a missing RG; only the RG GET returns 404.
+            az_rest(f"{ARM}/subscriptions/{subscription_id}/resourceGroups/{resource_group}?api-version=2021-04-01")
             primary = _parallel_list(
                 az_rest,
                 {"assignments": rg_assignments_url, "exemptions": rg_exemptions_url, **sub_def_urls},

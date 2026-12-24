@@ -30,11 +30,14 @@ import { parseArgs } from "node:util";
 import {
   APPROVED_SANDBOX_SUBSCRIPTION_ID,
   APPROVED_SANDBOX_TENANT_ID,
+  CANARY_SERVICE_SCOPE_ANSWERS,
+  CANARY_USAGE_ASSUMPTIONS,
   DEFAULT_REGION,
   assertApprovedSandboxScope,
   assertControlPlaneVerification,
   assertL3PolicyPrecheck,
   assertLiveDeployBudget,
+  canaryRegionConfirmation,
 } from "./e2e-bicep-canary.mjs";
 import { validateIacHandoffs } from "./validate-iac-handoff.mjs";
 import {
@@ -105,9 +108,10 @@ export function buildTerraformAgentDrivenPrompt({
     `- cost_monitoring_recipients: ["apex-canary@example.invalid"]`,
     `- performance_target: Not sure — standard dev/test latency (<500ms p95)`,
     `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
+    ...CANARY_SERVICE_SCOPE_ANSWERS,
     `- reservation_commitment: Pay-as-you-go (no reserved instances or savings plans)`,
     `- environment_sku_preferences: Single dev environment with exact pinned SKUs (P0v4, Standard_LRS, PerGB2018)`,
-    `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000; zero Internet/inter-region egress — same-region private-only via Private Endpoint); Log Analytics (ingested_gb: 1; default 30-day interactive retention included at $0, no extended paid retention); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
+    CANARY_USAGE_ASSUMPTIONS,
     `- data_sensitivity: ["Synthetic test data"]`,
     `- availability_target: Dev/test — occasional downtime acceptable`,
     `- availability_sla_target: 99.0%`,
@@ -140,7 +144,7 @@ export function buildTerraformAgentDrivenPrompt({
     `- resource_group: ${rgName} (harness-owned target Resource Group that DOES NOT EXIST YET in Azure during Steps 1–5 — the Step 6 deploy harness creates this RG immediately before live \`terraform plan\`/\`apply\`; reference it via \`data "azurerm_resource_group"\`, NEVER declare \`resource "azurerm_resource_group"\`, do NOT block Step 5 when \`az group show\` returns ResourceGroupNotFound, and use the approved pre-provision \`terraform validate\` \`validate_gate\` in Step 5).`,
     `- target_rg_lifecycle_resolution: the exact named resource group is intentionally absent until the live Step 6 harness; an exists=true result with zero RG-scope policies is inconsistent collector metadata and must use confirmed-absent subscription-scope fallback, not a new target`,
     `- canary_parameter_bindings: Approved non-secret canary bindings for Step 5 \`.tfvars.json\` / variables (never hardcoded as GUIDs in \`.tf\` source): projectName="${projectName}", environment="dev", location="${region}", resourceGroupName="${rgName}", operatorPrincipalId="${operatorPrincipalId}" (signed-in operator Entra User object ID when Graph resolution succeeded; omit \`principal_type\` or set \`principal_type = "User"\` if assigning operator RBAC), budgetAmountUsd=500, budgetStartDate="${new Date().toISOString().slice(0, 7)}-01T00:00:00Z", tags={"environment":"dev","owner":"apex-e2e","costcenter":"apex-e2e","application":"${projectName}","workload":"api","sla":"dev","backup-policy":"none","maint-window":"anytime","technical-contact":"apex-canary@example.invalid","ringValue":"r0"}. If operatorPrincipalId is the known fixture 11111111-1111-4111-8111-111111111111, omit every optional operator role assignment rather than deploying a placeholder principal; never create an assignment to a fixture GUID.`,
-    `- phase_2_7_preconfirmed: For this approved disposable canary only, required RG tag keys are ["ringValue"] with exact casing/value ringValue="r0"; allowed project location is "${region}"; RG and all created resources MUST remain in that same region. These are captured owner confirmations for the Phase 2.7 gate, not a waiver of contradictory live policy evidence.`,
+    canaryRegionConfirmation(region),
     `- state_backend: EXPLICIT USER-CONFIRMED OVERRIDE — use strictly LOCAL Terraform state (\`backend "local" { path = "${normalizedStatePath}" }\`) because Storage Accounts in this environment require Private Endpoints and no private runner is available. NEVER use \`backend "azurerm"\`.`,
     `- terraform_policy_constraints: Allowlist ONLY providers \`azurerm\`, \`azapi\`, \`random\`, \`time\`; allowlist ONLY data sources \`azurerm_resource_group\` and \`azurerm_client_config\`; ZERO \`provisioner\` blocks, ZERO \`null_resource\`/\`terraform_data\`; set \`enable_telemetry = false\` on any AVM modules; emit required root outputs \`storage_account_name\`, \`web_app_name\`, and \`app_service_plan_name\`.`,
     `- workload: Non-zonal Linux App Service Plan P0v4 (\`azurerm_service_plan\` with \`sku_name = "P0v4"\`, \`zone_balancing_enabled = false\`) + Linux Web App (\`azurerm_linux_web_app\` with \`public_network_access_enabled = false\`) + Storage Account \`Standard_LRS\` (\`azurerm_storage_account\` with \`public_network_access_enabled = false\`, \`shared_access_key_enabled = false\`) + Log Analytics Workspace (\`azurerm_log_analytics_workspace\`, standard ingestion) + User-Assigned Managed Identity (\`azurerm_user_assigned_identity\`) + Diagnostic Settings (\`azurerm_monitor_diagnostic_setting\`) + VNet (\`azurerm_virtual_network\`) + Private Endpoints (\`azurerm_private_endpoint\`) & Private DNS Zones (\`azurerm_private_dns_zone\`) for Storage Blob (\`privatelink.blob.core.windows.net\`) and App Service (\`privatelink.azurewebsites.net\`).`,
@@ -1648,6 +1652,7 @@ export async function runTerraformCanary({
           "--trust-folder",
           "--no-ask-user",
           "--allow-all-tools",
+          "--allow-all-paths",
           "--deny-tool",
           "shell(az group create:*)",
           "--deny-tool",

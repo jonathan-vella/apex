@@ -86,6 +86,29 @@ export function validateStep7AsBuiltCompletion(projectDir, requiredDeliverables 
   });
 }
 
+// Mandatory Phase 3/4 discovery fields; omitting any pauses unattended runs at Step 1.
+export const CANARY_SERVICE_SCOPE_ANSWERS = [
+  `- service_tier: Cost-optimized`,
+  `- compute_host: App Service`,
+  `- relational_db: None or not needed`,
+  `- non_relational_store: None or not needed`,
+  `- storage_needs: ["Blob storage"]`,
+  `- messaging_events: ["None"]`,
+  `- supporting_services: ["Log Analytics workspace"] (the workload service list below is exhaustive)`,
+  `- data_residency: No additional residency requirement`,
+  `- budget_alert_recipient_role: apex-canary@example.invalid is a disposable fixture and not an Owner; Owner-role budget routing is accepted and recipient deliverability is not required`,
+  `- policy_managed_cost_exposure: resources and charges (including Defender plans) created by existing subscription or management-group DeployIfNotExists or Modify policy, wherever that policy places them, are accepted as platform-owned, non-exempt, and outside this workload's scope, region constraint, estimate and budget; request no exemption and add no deployment-time enablement`,
+  `- upstream_correction: if a later step finds a factual error in an approved upstream artifact, its owning agent is authorized to make a bounded correction and re-review it within the same invocation`,
+  `- app_startup_dependencies: None — no application code or container image is deployed; the Web App keeps its built-in runtime stack with no startup network or identity dependencies beyond the listed managed identity and private endpoints`,
+  `- monitoring_owner: Platform Engineering team is accountable for Log Analytics monitoring and operator access`,
+];
+
+// Pricing stops unattended runs when traffic totals don't say whether they are per endpoint.
+export const CANARY_USAGE_ASSUMPTIONS = `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000; zero Internet/inter-region egress — same-region private-only via Private Endpoint); Log Analytics (ingested_gb: 1; default 30-day interactive retention included at $0, no extended paid retention); Private Endpoints (ingress_gb: 1, egress_gb: 1, totals aggregated across all endpoints, not per endpoint); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`;
+
+export const canaryRegionConfirmation = (region) =>
+  `- phase_2_7_preconfirmed: For this approved disposable canary only, required RG tag keys are ["ringValue"] with exact casing/value ringValue="r0"; allowed project location is "${region}"; RG and all created regional resources MUST remain in that same region. Resources that Azure only offers as global or location-less (Private DNS zones and their VNet links, budgets, role assignments) are approved with their required location. These are captured owner confirmations for the Phase 2.7 gate, not a waiver of contradictory live policy evidence.`;
+
 export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, region = DEFAULT_REGION, rgName, pluginSkillsRoot = null }) {
   return [
     `Execute the APEX Bicep workflow (Steps 1 through 5: Requirements, Architect, Governance, IaC Planner, CodeGen) for project "${projectName}" in this workspace.`,
@@ -111,9 +134,10 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- cost_monitoring_recipients: ["apex-canary@example.invalid"]`,
     `- performance_target: Not sure — standard dev/test latency (<500ms p95)`,
     `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
+    ...CANARY_SERVICE_SCOPE_ANSWERS,
     `- reservation_commitment: Pay-as-you-go (no reserved instances or savings plans)`,
     `- environment_sku_preferences: Single dev environment with exact pinned SKUs (P0v4, Standard_LRS, PerGB2018)`,
-    `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000; zero Internet/inter-region egress — same-region private-only via Private Endpoint); Log Analytics (ingested_gb: 1; default 30-day interactive retention included at $0, no extended paid retention); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
+    CANARY_USAGE_ASSUMPTIONS,
     `- data_sensitivity: ["Synthetic test data"]`,
     `- availability_target: Dev/test — occasional downtime acceptable`,
     `- availability_sla_target: 99.0%`,
@@ -145,8 +169,8 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- resource_group: ${rgName}`,
     `- target_rg_lifecycle_resolution: the exact named resource group is intentionally absent until the live Step 6 harness; an exists=true result with zero RG-scope policies is inconsistent collector metadata and must use confirmed-absent subscription-scope fallback, not a new target`,
     `- canary_parameter_bindings: For Step 5 validation / .bicepparam fixtures (never hardcoded as GUIDs in main.bicep), use approved non-secret canary bindings: projectName="${projectName}", environment="dev", location="${region}", resourceGroupName="${rgName}", blobContainerName="canarydata", budgetAmountUsd=250, budgetStartDate="${new Date().toISOString().slice(0, 7)}-01T00:00:00Z", apiAppClientId="11111111-1111-4111-8111-111111111111", existingApiAppObjectId="22222222-2222-4222-8222-222222222222", apiAllowedAudiences=["api://11111111-1111-4111-8111-111111111111"], allowedCallerClientIds=["33333333-3333-4333-8333-333333333333"], tags={"environment":"dev","owner":"apex-e2e","costcenter":"apex-e2e","application":"${projectName}","workload":"api","sla":"dev","backup-policy":"none","maint-window":"anytime","technical-contact":"apex-canary@example.invalid","ringValue":"r0"}.`,
-    `- phase_2_7_preconfirmed: For this approved disposable canary only, required RG tag keys are ["ringValue"] with exact casing/value ringValue="r0"; allowed project location is "${region}"; RG and all created resources MUST remain in that same region. These are captured owner confirmations for the Phase 2.7 gate, not a waiver of contradictory live policy evidence.`,
-    `- governance_audit_baseline: The approved Web App design sets FTPS disabled, minimum TLS 1.2+, HTTP-only transport, basic publishing credentials disabled, and remote debugging off. Render assigned App Service Audit checks against those fixed design decisions; do not report them as unspecified.`,
+    canaryRegionConfirmation(region),
+    `- governance_audit_baseline: The approved Web App design sets FTPS disabled, minimum TLS 1.2+, HTTPS-only transport, basic publishing credentials disabled, and remote debugging off. Render assigned App Service Audit checks against those fixed design decisions; do not report them as unspecified.`,
     `- workload: Linux App Service Plan P0v4 (zoneRedundant: false) + Linux Web App (publicNetworkAccess: 'Disabled') + Storage Account Standard_LRS (publicNetworkAccess: 'Disabled') + Log Analytics Workspace (standard ingestion) + User-Assigned Managed Identity + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones for Storage Blob (privatelink.blob.core.windows.net) and App Service (privatelink.azurewebsites.net).`,
     `- Strictly non-zonal everywhere (no zones, zoneRedundant: false).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
@@ -1216,6 +1240,7 @@ export async function runBicepCanary({
           "--trust-folder",
           "--no-ask-user",
           "--allow-all-tools",
+          "--allow-all-paths",
           "--deny-tool",
           "shell(az group create:*)",
           "--deny-tool",
@@ -1663,6 +1688,7 @@ export async function runBicepCanary({
             "--trust-folder",
             "--no-ask-user",
             "--allow-all-tools",
+            "--allow-all-paths",
             "--deny-tool",
             "shell(az group delete:*)",
             "--deny-tool",

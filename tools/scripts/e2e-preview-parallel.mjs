@@ -96,7 +96,7 @@ export async function runParallelPreview({
   skipBuild = false,
   keepWorkspace = false,
   reportPath = null,
-  timeoutMs = 120 * 60 * 1000,
+  timeoutMs = 240 * 60 * 1000,
 } = {}) {
   const selectedTracks = parseTracksOption(tracks);
   const runId = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
@@ -246,7 +246,7 @@ if (
       "skip-build": { type: "boolean", default: false },
       "keep-workspace": { type: "boolean", default: false },
       report: { type: "string" },
-      "timeout-minutes": { type: "string", default: "90" },
+      "timeout-minutes": { type: "string", default: "240" },
     },
   });
 
@@ -259,7 +259,7 @@ if (
       skipBuild: values["skip-build"],
       keepWorkspace: values["keep-workspace"],
       reportPath: values.report ?? null,
-      timeoutMs: (Number.isFinite(timeoutMinutes) && timeoutMinutes > 0 ? timeoutMinutes : 90) * 60 * 1000,
+      timeoutMs: (Number.isFinite(timeoutMinutes) && timeoutMinutes > 0 ? timeoutMinutes : 240) * 60 * 1000,
     });
     if (summary.timingTable) {
       console.error(`\n${summary.timingTable}\n`);

@@ -1805,7 +1805,8 @@ def test_discover_resource_group_404_falls_back_to_subscription_and_bypasses_sub
     rg = "rg-not-yet-created"
 
     def fake(url: str):
-        if f"/resourceGroups/{rg}/" in url:
+        # ARM serves assignment lists under a missing RG; only the RG GET 404s.
+        if f"/resourceGroups/{rg}?" in url:
             raise discover.ArmHttpError(url, 404, "Not Found", "ResourceGroupNotFound")
         return EMPTY
 

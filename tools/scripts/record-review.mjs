@@ -19,6 +19,7 @@ import {
   validateReview,
 } from "./validate-challenger-findings.mjs";
 import { reviewCompatibility } from "./_lib/review-compatibility.mjs";
+import { checkH2Order } from "./check-h2-order.mjs";
 import {
   isPrivatePolicyReference,
   resolvePrivatePolicyReference,
@@ -79,6 +80,18 @@ function isCompleteReviewDoc(doc) {
 }
 
 export function parseReviewJson(content) {
+  const parsed = extractReviewJson(content);
+  // Drop a review_execution that claims no provenance identity; the recorder stamps its own.
+  for (const entry of [parsed, ...(Array.isArray(parsed.batch_results) ? parsed.batch_results : [])]) {
+    const claimed = entry?.review_execution;
+    if (["reviewer", "worker_id", "parent_id", "completed_at"].every((key) => claimed?.[key] === undefined)) {
+      delete entry?.review_execution;
+    }
+  }
+  return parsed;
+}
+
+function extractReviewJson(content) {
   requireEvidence(nonempty(content), "Final JSON response is empty");
   const trimmed = content.trim();
   try {
@@ -351,13 +364,35 @@ function loadVerifiedReviewFileEnvelope(envelope, root) {
   return input;
 }
 
+function isReviewerTask(event) {
+  return (
+    event.type === "tool.execution_start" &&
+    event.data?.toolName === "task" &&
+    isRecordedReviewer(event.data.arguments?.agent_type)
+  );
+}
+
+// An APEX_REVIEW prompt that names the request but is not followed by the JSON envelope.
+function isMalformedDispatch(event, requestId) {
+  if (!isReviewerTask(event)) return false;
+  const prompt = event.data.arguments.prompt;
+  return (
+    typeof prompt === "string" &&
+    /^APEX_REVIEW(?:_FILE)?\s/.test(prompt) &&
+    !parseReviewEnvelopeHeader(prompt) &&
+    prompt.split(/[\s"',:]+/).includes(requestId)
+  );
+}
+
 function resolveReviewer(events, requestId) {
-  const dispatches = events.filter((event) => {
-    if (event.type !== "tool.execution_start" || event.data?.toolName !== "task") return false;
-    const args = event.data.arguments;
-    return isRecordedReviewer(args?.agent_type) && matchesRequest(args.prompt, requestId);
-  });
+  const dispatches = events.filter(
+    (event) => isReviewerTask(event) && matchesRequest(event.data.arguments.prompt, requestId),
+  );
   if (dispatches.length === 0) {
+    requireEvidence(
+      !events.some((event) => isMalformedDispatch(event, requestId)),
+      `Review dispatch for ${requestId} must be APEX_REVIEW followed by the preflighted JSON object; dispatch it again`,
+    );
     const requests = events.filter(
       (event) => event.type === "user.message" && matchesRequest(event.data?.content, requestId),
     );
@@ -408,12 +443,23 @@ function parseEvents(eventsPath, { allowTrailingPartial = false } = {}) {
   return events;
 }
 
+// A session interrupted mid-review leaves a worker that never completes.
+function isAbandonedReview(events, requestId) {
+  let workerId;
+  try {
+    ({ workerId } = resolveReviewer(events, requestId));
+  } catch {
+    return false;
+  }
+  return !events.some((event) => event.type === "subagent.completed" && event.agentId === workerId);
+}
+
 function hasRequestCandidate(events, requestId) {
-  const hasDispatch = events.some((event) => {
-    if (event.type !== "tool.execution_start" || event.data?.toolName !== "task") return false;
-    const args = event.data.arguments;
-    return isRecordedReviewer(args?.agent_type) && matchesRequest(args.prompt, requestId);
-  });
+  const hasDispatch = events.some(
+    (event) =>
+      (isReviewerTask(event) && matchesRequest(event.data.arguments.prompt, requestId)) ||
+      isMalformedDispatch(event, requestId),
+  );
   if (hasDispatch) return true;
   const requests = events.filter(
     (event) => event.type === "user.message" && matchesRequest(event.data?.content, requestId),
@@ -465,11 +511,15 @@ export function resolveEventsFromDir(eventsDir, requestId, { allowTrailingPartia
       if (error.code !== "ENOENT") throw error;
     }
   }
-  const matches = [];
+  const found = [];
   for (const candidate of candidates) {
     const parsed = parseEvents(candidate, { allowTrailingPartial });
-    if (hasRequestCandidate(parsed, requestId)) matches.push(candidate);
+    if (hasRequestCandidate(parsed, requestId)) {
+      found.push({ candidate, abandoned: isAbandonedReview(parsed, requestId) });
+    }
   }
+  const live = found.filter((entry) => !entry.abandoned);
+  const matches = (live.length ? live : found).map((entry) => entry.candidate);
   requireEvidence(
     matches.length === 1,
     matches.length > 1
@@ -534,6 +584,28 @@ function resolveRootHookDispatch(events, call) {
     dispatchEvents: [preStart, preEnd, postStart, postEnd],
     orderedBounds: [preStart, preEnd, postStart, postEnd],
   };
+}
+
+// A view starting past EOF reads nothing new, provided an earlier successful view already covered the whole file.
+export function viewedWholeFileEarlier(events, failedStart, failedFinish) {
+  const beyondEnd = /^Invalid view_range: start line \(\d+\) is beyond the end of the file\. The file has (\d+) lines\./.exec(
+    String(failedFinish.data?.result?.content ?? "").trim(),
+  );
+  const target = failedStart.data?.arguments?.path;
+  if (failedStart.data?.toolName !== "view" || !target || !beyondEnd) return false;
+  return events.slice(0, events.indexOf(failedStart)).some((start) => {
+    if (start.type !== "tool.execution_start" || start.data?.toolName !== "view") return false;
+    if (start.data.arguments?.path !== target) return false;
+    const [first = 1, last = -1] = start.data.arguments.view_range ?? [];
+    if (first !== 1 || (last !== -1 && last < Number(beyondEnd[1]))) return false;
+    return events.some(
+      (finish) =>
+        finish.type === "tool.execution_complete" &&
+        finish.data?.toolCallId === start.data.toolCallId &&
+        finish.data.success === true &&
+        !finish.data.error,
+    );
+  });
 }
 
 export function extractReview(events, workerId, parentId, { root = process.cwd() } = {}) {
@@ -842,7 +914,7 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
                 events.indexOf(finish) < events.indexOf(response),
             ),
         );
-      recovered = Boolean(recoveredView || recoveredSearch);
+      recovered = Boolean(recoveredView || recoveredSearch) || viewedWholeFileEarlier(worker, toolStart, toolFinish);
       if (recovered) {
         recoveredReads.add(toolFinish.data.toolCallId);
         if (privateCorrection) correctedPrivateRead = toolFinish.data.toolCallId;
@@ -908,13 +980,42 @@ function outputPath(root, project, output) {
   return resolved;
 }
 
+const portablePath = (file) => (typeof file === "string" ? file.split(path.sep).join("/") : file);
+
+// A dispatch may omit the derived preview digest (recomputed here) or use native
+// path separators, never alter any other field.
+export function privateInputsMatch(supplied, canonical) {
+  const comparable = (entry) => {
+    if (!object(entry)) return entry;
+    const copy = { ...entry };
+    for (const key of ["read_path", "preview_read_path"]) {
+      if (Object.hasOwn(copy, key)) copy[key] = portablePath(copy[key]);
+    }
+    return copy;
+  };
+  return (
+    Array.isArray(supplied) &&
+    supplied.length === canonical.length &&
+    canonical.every(({ preview_sha256, ...entry }, index) =>
+      isDeepStrictEqual(
+        comparable(supplied[index]),
+        comparable(
+          object(supplied[index]) && Object.hasOwn(supplied[index], "preview_sha256")
+            ? { ...entry, preview_sha256 }
+            : entry,
+        ),
+      ),
+    )
+  );
+}
+
 export function preflightReviewRequest(input, root = process.cwd()) {
   requireEvidence(object(input), "Review request must be an object");
   requireEvidence(
     /^[A-Za-z0-9_-]{1,100}$/.test(input.request_id ?? "") &&
       ["1", "2", "3", "3_5", "3.5", "4", "5", "6"].includes(input.step) &&
       ["default", "deep"].includes(input.review_depth),
-    "Review request_id, step and review_depth must be explicit",
+    'Review request_id, step (string "1"-"6", "3_5" or "3.5") and review_depth ("default" or "deep") must be explicit',
   );
   for (const key of ["artifact_path", "project_name", "artifact_type", "output_path"]) {
     requireEvidence(nonempty(input[key]), `Missing review input ${key}`);
@@ -963,12 +1064,31 @@ export function preflightReviewRequest(input, root = process.cwd()) {
     "Review artifact must remain in the workspace and output cannot be a reviewed input",
   );
   requireEvidence(!fs.existsSync(target) || input.overwrite === true, "Output exists without explicit overwrite:true");
+  // The Step 2 gate accepts only this pairing; any other spends the review allowance on unusable evidence.
+  const costDocument = path.join(root, "agent-output", input.project_name, "03-des-cost-estimate.md");
+  if (input.step === "2" && input.artifact_type === "cost-estimate" && fs.existsSync(costDocument)) {
+    requireEvidence(
+      artifact === path.resolve(costDocument) &&
+        /^challenge-findings-cost-estimate(-pass\d+)?\.json$/.test(path.basename(target)),
+      "Step 2 cost review must use artifact_path 03-des-cost-estimate.md and output challenge-findings-cost-estimate.json (-pass<N> for closure)",
+    );
+  }
+  // Fixing headings after review stales the receipt, so reject them before a review cycle is spent.
+  if (fs.existsSync(artifact)) {
+    const headings = checkH2Order({ filePath: artifact, root });
+    requireEvidence(
+      headings.status !== "MISMATCH",
+      `Artifact H2 headings do not match the template; fix before review (expected "${headings.expected}" at position ${headings.missingAt})`,
+    );
+  }
   const expectedCache = cacheInputs(input.artifact_path, root, input.cache_inputs.reviewer);
   const cacheCompat = reviewCompatibility(input.cache_inputs, expectedCache, root);
+  const mismatched = Object.keys(expectedCache).filter((key) => input.cache_inputs[key] !== expectedCache[key]);
   requireEvidence(
     input.cache_inputs.reviewer === STRUCTURED_REVIEWER &&
       (cacheCompat === "exact" || cacheCompat === "editorial-compatible"),
-    "Dispatched cache snapshot does not match current artifact or reviewer contract bytes",
+    "Dispatched cache snapshot does not match current artifact or reviewer contract bytes " +
+      `(mismatched: ${mismatched.join(", ") || "reviewer"}; recopy cache_inputs exactly from apex_review metadata)`,
   );
   const privateInputs = [];
   if (input.supporting_inputs !== undefined) {
@@ -1001,6 +1121,7 @@ export function preflightReviewRequest(input, root = process.cwd()) {
         "supporting bytes changed",
       );
       if (privateInput) {
+        // Forward slashes need no escaping when the root copies paths into the dispatch JSON.
         const previewPath = resolved.endsWith(".json") ? resolved.replace(/\.json$/, ".preview.md") : null;
         let previewEntry = {};
         if (previewPath && fs.existsSync(previewPath)) {
@@ -1012,13 +1133,13 @@ export function preflightReviewRequest(input, root = process.cwd()) {
             "Private policy preview must be an owner-only regular file",
           );
           previewEntry = {
-            preview_read_path: previewPath,
+            preview_read_path: portablePath(previewPath),
             preview_sha256: createHash("sha256").update(fs.readFileSync(previewPath)).digest("hex"),
           };
         }
         privateInputs.push({
           reference: support.path,
-          read_path: resolved,
+          read_path: portablePath(resolved),
           ...previewEntry,
         });
       }
@@ -1037,7 +1158,7 @@ export function preflightReviewRequest(input, root = process.cwd()) {
   }
   if (input.private_inputs !== undefined) {
     requireEvidence(
-      isDeepStrictEqual(input.private_inputs, privateInputs),
+      privateInputsMatch(input.private_inputs, privateInputs),
       "Transient private read mapping must exactly match canonical preflight inputs",
     );
   }
@@ -1228,6 +1349,28 @@ export function recordReview({
   return { output: target, review_execution: execution };
 }
 
+// Hash-bound APEX_REVIEW_FILE pointer for a saved request, or undefined when the file is not eligible.
+export function reviewFileEnvelope(requestPath, root = process.cwd()) {
+  try {
+    const realRoot = fs.realpathSync(root);
+    const rawBytes = fs.readFileSync(path.resolve(realRoot, requestPath));
+    const input = JSON.parse(rawBytes.toString("utf8"));
+    if (Object.hasOwn(input, "private_inputs")) return undefined;
+    const envelope = {
+      request_id: input.request_id,
+      project_name: input.project_name,
+      step: input.step,
+      review_depth: input.review_depth,
+      request_path: path.relative(realRoot, path.resolve(realRoot, requestPath)).replaceAll(path.sep, "/"),
+      request_sha256: createHash("sha256").update(rawBytes).digest("hex"),
+    };
+    loadVerifiedReviewFileEnvelope(envelope, realRoot);
+    return envelope;
+  } catch {
+    return undefined;
+  }
+}
+
 export function runRecorder(argv = process.argv.slice(2)) {
   try {
     const { values } = parseArgs({
@@ -1261,25 +1404,7 @@ export function runRecorder(argv = process.argv.slice(2)) {
       const rawBytes = fs.readFileSync(values.request);
       const input = JSON.parse(rawBytes.toString("utf8"));
       const result = preflightReviewRequest(input);
-      let fileEnvelope;
-      if (!Object.hasOwn(input, "private_inputs")) {
-        try {
-          const realCwd = fs.realpathSync(process.cwd());
-          const relRequest = path.relative(realCwd, path.resolve(realCwd, values.request)).replaceAll(path.sep, "/");
-          const candidate = {
-            request_id: input.request_id,
-            project_name: input.project_name,
-            step: input.step,
-            review_depth: input.review_depth,
-            request_path: relRequest,
-            request_sha256: createHash("sha256").update(rawBytes).digest("hex"),
-          };
-          loadVerifiedReviewFileEnvelope(candidate, realCwd);
-          fileEnvelope = candidate;
-        } catch {
-          fileEnvelope = undefined;
-        }
-      }
+      const fileEnvelope = reviewFileEnvelope(values.request);
       console.log(
         JSON.stringify({
           request_id: input.request_id,

@@ -42,7 +42,8 @@ For existing-workload Assessment, do not propose or require a budget cap or over
 cost evidence to an explicitly supplied planning target when present; otherwise state that budget alignment
 is unknown. This does not grant spending authority. Implementation-planning workflows retain the cases below.
 
-Run after pricing receive. Three cases:
+Run after pricing receive. A supplied planning or soft target counts as `budget_cap` here (record
+`budget_cap_known=true`); never require a hard cap. Cases:
 
 **Case A — `decisions.budget_cap_known == false` (no user-supplied
 budget)**: propose `round(monthly_total × 1.2)` and call
@@ -148,7 +149,7 @@ The separate cost-estimate review is mandatory in default and deep modes,
 regardless of budget utilization. For Assessment, retain this review for available cost evidence and disclosed
 coverage gaps without requiring a budget decision. For implementation planning, resolve the budget gate above, then
 run `rubber-duck` through [shared structured review](one-shot-review.md) with `artifact_type: cost-estimate`,
-`review_focus: cost-feasibility`, and
+`review_focus: cost-feasibility`, `artifact_path: agent-output/{project}/03-des-cost-estimate.md`, and
 `output_path: agent-output/{project}/challenge-findings-cost-estimate.json`.
 It does not replace architecture review or count as an architecture cascade pass.
 

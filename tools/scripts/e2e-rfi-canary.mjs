@@ -213,6 +213,7 @@ export async function runRfiCanary({
         "--trust-folder",
         "--no-ask-user",
         "--allow-all-tools",
+        "--allow-all-paths",
         "--deny-tool",
         "shell(az group:*)",
         "--deny-tool",

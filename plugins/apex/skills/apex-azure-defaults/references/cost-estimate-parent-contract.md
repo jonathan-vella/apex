@@ -90,7 +90,8 @@ independent cost-feasibility review and actual query counts.
 Parent-side model evaluation found agents hallucinating Azure SKU prices
 (e.g., AKS Standard at $0.60/hr instead of $0.10/hr) when writing from
 parametric knowledge. **ALL retail-price estimates in user-facing artifacts MUST
-come from `cost-estimate-subagent` (Azure MCP `pricing_get` primary; constrained first-party API evidence fallback).**
+come from `cost-estimate-subagent` (`apex_cost` catalog engine; Azure MCP `pricing_get` and constrained
+first-party API fallbacks).** Never restrict the worker to one of these sources in its prompt.
 Never write a retail price that did not originate from a subagent response.
 Standalone assessments may report actual spend and forecast returned by the authorized official
 Cost Management Query/Forecast APIs under
@@ -150,6 +151,10 @@ implementation continuation. All other paths retain the normal pricing gate belo
     Capture central/DINE zone ownership and shared-cost allocation; do not assume private traffic is zero because
     internet egress is excluded. Keep the deployment region unchanged; the worker selects the documented billing region.
     Record unknown usage as unresolved or obtain an explicit assumption before invoking; do not invent zero usage.
+    Request `usage` is one object or an array of them, each with a `scope` of `per-instance` or `aggregate`:
+    `[{"dimension":"hours","amount":730,"unit":"hours","scope":"per-instance"},`
+    `{"dimension":"capacity_gb","amount":100,"unit":"GB","scope":"aggregate"}]`.
+    `usage_dimension`, `usage_amount` and `usage_scope` are output-only field names.
     Validate the request and manifest payloads with the workspace Node validators (`node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" preflight --request <request.json>` and `node "$PLUGIN_ROOT/server/scripts/validate-sku-manifest.mjs" <manifest.json>`); do not search for a separate `cost-estimate-request.schema.json` or run Python `jsonschema`:
     `node "$PLUGIN_ROOT/server/scripts/cost-estimate.mjs" preflight --request <request.json>`
 2. **Check current pricing evidence**, then delegate only when needed.
@@ -241,7 +246,8 @@ Only after current pricing evidence exists may artifact generation and independe
 
 | Tool | Purpose | Context |
 | --- | --- | --- |
-| `pricing_get` (Azure MCP `pricing`) | Planned-resource retail prices, optional savings-plan data | Only pricing tool |
+| `apex_cost` `fetch_catalog` / `build_and_publish` | Planned-resource retail prices from the Retail Prices API | Default |
+| `pricing_get` (Azure MCP `pricing`) | Rate quotes, savings-plan data | When the catalog is network-blocked |
 
 The subagent uses no Azure Resource Manager MCP tools. Actual-cost, forecast and benefit analysis are outside this
 contract; the cost-optimization skill covers them. The subagent deduplicates identical service, SKU, region, meter,

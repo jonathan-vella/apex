@@ -11,6 +11,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const BUILT_CORE = path.join(REPO_ROOT, "dist", "plugins", "plugins", "apex");
 const PROTOCOL_VERSION = "2026-07-28";
 
+// Keep __pycache__ out of dist/plugins so its digest still matches the build sidecar.
+process.env.PYTHONDONTWRITEBYTECODE = "1";
+
 const MODERN_META = {
   "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
   "io.modelcontextprotocol/clientInfo": { name: "apex-phase4-matrix", version: "0.1.0" },
@@ -307,6 +310,35 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   assert.notEqual(preflightRes.isError, true, JSON.stringify(preflightRes));
   assert.equal(preflightRes.structuredContent.ok, true);
 
+  // Regression: a mistranscribed hash must name the field so the root can recopy it
+  const truncatedRes = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: {
+      workspace: wsA,
+      action: "preflight",
+      payload: {
+        request_id: "req-phase4-review-2",
+        step: "1",
+        review_depth: "default",
+        artifact_path: "agent-output/finops-app/01-requirements.md",
+        project_name: "finops-app",
+        artifact_type: "requirements",
+        review_focus: "comprehensive",
+        pass_number: 1,
+        output_path: "agent-output/finops-app/challenge-findings-requirements.json",
+        overwrite: false,
+        prior_findings: null,
+        cache_inputs: {
+          ...metaRes.structuredContent.cache_inputs,
+          artifact_sha: metaRes.structuredContent.cache_inputs.artifact_sha.slice(4),
+        },
+      },
+    },
+    _meta: MODERN_META,
+  });
+  assert.equal(truncatedRes.isError, true);
+  assert.match(JSON.stringify(truncatedRes), /mismatched: artifact_sha;/);
+
   // Regression: bundled server/scripts/record-review.mjs --preflight must run record-review's own CLI (not imported validate-challenger-findings)
   const reqFile = path.join(wsA, "agent-output", "finops-app", "_meta", "test-review-request.json");
   fs.writeFileSync(
@@ -345,6 +377,22 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   );
   assert.equal(recCli.status, 0, `record-review.mjs --preflight failed:\nstdout: ${recCli.stdout}\nstderr: ${recCli.stderr}`);
 
+  // Regression: a Step 2 cost review the gate can never accept is rejected before it spends the review allowance
+  const costDoc = path.join(wsA, "agent-output", "finops-app", "03-des-cost-estimate.md");
+  const costJson = path.join(wsA, "agent-output", "finops-app", "02-cost-estimate.json");
+  fs.mkdirSync(path.join(wsA, "agent-output", "finops-app", "reviews"), { recursive: true });
+  fs.writeFileSync(costDoc, "# Cost\n", "utf8");
+  fs.writeFileSync(costJson, "{}\n", "utf8");
+  const { preflightReviewRequest } = await import("../scripts/record-review.mjs");
+  const costRequest = {
+    ...JSON.parse(fs.readFileSync(reqFile, "utf8")),
+    step: "2",
+    artifact_path: "agent-output/finops-app/02-cost-estimate.json",
+    artifact_type: "cost-estimate",
+    review_focus: "cost-feasibility",
+    output_path: "agent-output/finops-app/reviews/challenge-findings-cost-feasibility.json",
+  };
+  assert.throws(() => preflightReviewRequest(costRequest, wsA), /must use artifact_path 03-des-cost-estimate\.md/);
   // Regression: bundled server/scripts/cost-estimate.mjs --help runs cleanly with zero node_modules
   const costCli = spawnSync(
     process.execPath,

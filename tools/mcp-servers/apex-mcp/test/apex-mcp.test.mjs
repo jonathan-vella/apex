@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -434,7 +435,7 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
     ["discover", ["--project", "demo", "--project=demo"], /Duplicate governance option/],
     ["discover", ["--project", "demo", "--out", "one.json", "--out=two.json"], /Duplicate governance option/],
     ["render", ["--refresh"], /Unsupported governance option.*render/],
-    ["discover", ["--retain-rule-evidence"], /Unsupported governance option.*discover/],
+    ["discover", ["--retain-rule-evidence"], /Unsupported governance option.*discover.*in a shell/],
     ["render", ["--retain-rule-evidence"], /Unsupported governance option.*render/],
     ["validate_snapshot", ["--project", "demo"], /requires --validate-only/],
     ["discover", ["unexpected"], /Unexpected positional governance argument/],
@@ -784,6 +785,62 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
   });
   assert.notEqual(h2ByTargetAndArtifact.isError, true, JSON.stringify(h2ByTargetAndArtifact));
   assert.equal(h2ByTargetAndArtifact.structuredContent.exitCode, 0);
+
+  // Preflight of a saved request returns the hash-bound APEX_REVIEW_FILE pointer
+  const preflightArtifact = "agent-output/demo/01-requirements.md";
+  const references = "skills/apex-azure-defaults/references";
+  fs.cpSync(path.join(REPO_ROOT, "plugins/apex", references), path.join(workspace, ".github", references), {
+    recursive: true,
+  });
+  const reviewMeta = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: { workspace, action: "metadata", targetPath: preflightArtifact },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(reviewMeta.isError, true, JSON.stringify(reviewMeta));
+  const requestPath = "agent-output/demo/_meta/review-request.json";
+  fs.mkdirSync(path.join(workspace, "agent-output/demo/_meta"), { recursive: true });
+  fs.writeFileSync(
+    path.join(workspace, requestPath),
+    JSON.stringify({
+      request_id: "envelope-1",
+      step: "1",
+      review_depth: "default",
+      artifact_path: "agent-output/demo/01-requirements.md",
+      project_name: "demo",
+      artifact_type: "requirements",
+      review_focus: "comprehensive",
+      pass_number: 1,
+      prior_findings: null,
+      output_path: "agent-output/demo/challenge-findings-requirements.json",
+      overwrite: false,
+      cache_inputs: reviewMeta.structuredContent.cache_inputs,
+    }),
+  );
+  const preflightRes = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: { workspace, action: "preflight", targetPath: requestPath },
+    _meta: MODERN_META,
+  });
+  assert.notEqual(preflightRes.isError, true, JSON.stringify(preflightRes));
+  assert.equal(preflightRes.structuredContent.review_file_envelope.request_path, requestPath);
+  assert.equal(
+    preflightRes.structuredContent.review_file_envelope.request_sha256,
+    createHash("sha256").update(fs.readFileSync(path.join(workspace, requestPath))).digest("hex"),
+  );
+
+  // Preflight rejects a broken H2 contract before a review cycle is spent
+  const artifactFile = path.join(workspace, preflightArtifact);
+  const artifactText = fs.readFileSync(artifactFile, "utf8");
+  fs.writeFileSync(artifactFile, artifactText.replace(/^## (.+)$/m, "## $1 (renamed)"));
+  const headingRes = await server.request("tools/call", {
+    name: "apex_review",
+    arguments: { workspace, action: "preflight", targetPath: requestPath },
+    _meta: MODERN_META,
+  });
+  assert.equal(headingRes.isError, true);
+  assert.match(JSON.stringify(headingRes), /H2 headings do not match/);
+  fs.writeFileSync(artifactFile, artifactText);
 
   // 7. Workspace containment rejects escaping paths
   const escapeRes = await server.request("tools/call", {

@@ -1,6 +1,6 @@
 ---
 name: cost-estimate-subagent
-description: Azure cost estimation subagent. Uses Azure MCP pricing (pricing_get) retail data only, then returns a structured cost breakdown through a file-based contract.
+description: Azure cost estimation subagent. Uses the apex_cost retail pricing engine (Azure MCP pricing_get fallback) and returns a structured cost breakdown through a file-based contract.
 user-invocable: false
 disable-model-invocation: false
 tools: [execute, read, edit, search, "azure/*", "apex-mcp/*"]
@@ -17,8 +17,9 @@ tools: [execute, read, edit, search, "azure/*", "apex-mcp/*"]
 
 ## Role
 
-Price planned Azure resources with the Azure MCP `pricing` tool (`pricing_get`) only;
-use only the documented public Retail Prices API fallback for unresolved meters after MCP failure.
+Price planned Azure resources with the `apex_cost` engine above; its Retail Prices API catalog evidence
+is authorized, even when a caller mentions only `pricing_get`. Use the Azure MCP `pricing` tool
+(`pricing_get`) only for the fallback cases above, and the direct-API fallback only after MCP failure.
 Parent agents provide paths and receive only a compact summary; write the
 full result to `output_path`.
 

@@ -354,7 +354,7 @@ test("4-plugin skill inventory (14 + 1 + 1 + 2 = 18), zero upstream skill copies
   // Exact byte-for-byte SHA-256 preservation of the 3 hashed review contracts
   const expectedHashes = {
     "plugins/apex/skills/apex-azure-defaults/references/one-shot-review.md":
-      "d1cf82854e6fc46140508f0212ff5e99718c8bad89f5e8fa4fd9b0f71b11628b",
+      "a0658a631ab3c2841907451930300ea69fd0b9cc281b467e832b160ac9f9d0ff",
     "plugins/apex/skills/apex-azure-defaults/references/adversarial-checklists.md":
       "1838956452d73f071b4ff8a6c8117b002ae4147fb287afa58ccd53aaa8a20be1",
     "plugins/apex/skills/apex-azure-defaults/references/adversarial-review-protocol.md":

@@ -809,7 +809,8 @@ function renderCopilotRepoHooksJson(iacTool) {
           windows: "node scripts/hooks/apex-copilot-guard.mjs",
           osx: "node scripts/hooks/apex-copilot-guard.mjs",
           linux: "node scripts/hooks/apex-copilot-guard.mjs",
-          timeoutSec: 5,
+          // The host runs the tool anyway when this hook times out.
+          timeoutSec: 30,
         },
       ],
     },

@@ -21,6 +21,8 @@ import {
   assertSweepAllowed,
   assertWhatIfNonDestructive,
   buildAgentDrivenPrompt,
+  CANARY_SERVICE_SCOPE_ANSWERS,
+  CANARY_USAGE_ASSUMPTIONS,
   resolveDeployDriver,
   STEP7_REQUIRED_DELIVERABLES,
   validateStep7AsBuiltCompletion,
@@ -53,6 +55,7 @@ import { evaluatePreToolGuard, serializePreToolDecision } from "../scripts/preto
 import { resolveAvmCachePath } from "../scripts/_lib/avm-module-resolver.mjs";
 import {
   acquireSandboxLock,
+  buildScopedStepPrompt,
   canReuseFrozenStepReceipt,
   ensureIsolatedCopilotCache,
   formatStepTimingTable,
@@ -148,6 +151,15 @@ test("immutable sandbox subscription and tenant fuse cannot be widened by caller
       }),
     /does not match approved sandbox tenant/,
   );
+});
+
+test("unattended canaries grant path access so absolute tool paths cannot stall a run", () => {
+  for (const name of ["bicep", "terraform", "rfi", "waf"]) {
+    const source = fs.readFileSync(path.join(REPO_ROOT, `tools/scripts/e2e-${name}-canary.mjs`), "utf8");
+    const allTools = source.match(/^\s*"--allow-all-tools",$/gm) ?? [];
+    assert.ok(allTools.length > 0, name);
+    assert.equal((source.match(/^\s*"--allow-all-paths",$/gm) ?? []).length, allTools.length, name);
+  }
 });
 
 test("fail-closed protected-path gate catches staged, unstaged, untracked, and renamed protected files", () => {
@@ -877,6 +889,29 @@ test("terraform canary enforces local backend (no azurerm storage state), non-zo
     assert.ok(tfPrompt.includes('"path":"infra/terraform/terraform-canary","kind":"terraform-root"'));
     assert.ok(tfPrompt.includes("Do NOT execute live Azure deployment writes"));
 
+    for (const field of [
+      "service_tier",
+      "compute_host",
+      "relational_db",
+      "non_relational_store",
+      "storage_needs",
+      "messaging_events",
+      "supporting_services",
+      "data_residency",
+      "budget_alert_recipient_role",
+      "app_startup_dependencies",
+      "monitoring_owner",
+    ]) {
+      const answer = CANARY_SERVICE_SCOPE_ANSWERS.find((line) => line.startsWith(`- ${field}:`));
+      assert.ok(answer, `missing canary answer for ${field}`);
+      assert.ok(prompt.includes(answer), `Bicep prompt omits ${field}`);
+    }
+    assert.match(CANARY_USAGE_ASSUMPTIONS, /Private Endpoints \([^)]*not per endpoint\)/);
+    assert.ok(prompt.includes(CANARY_USAGE_ASSUMPTIONS));
+    assert.ok(tfPrompt.includes(CANARY_USAGE_ASSUMPTIONS));
+    for (const text of [prompt, tfPrompt]) {
+      assert.match(text, /global or location-less \(Private DNS zones/);
+    }
     // Multi-file modular Terraform constraint check
     const modularSources = [
       { path: "providers.tf", content: 'terraform { backend "local" { path = "terraform.tfstate" } }' },
@@ -1334,6 +1369,9 @@ test("step-scoped canary runner reconciles step-scoped reviews, pricing ledger, 
             // Attempt 2 writes an invalid stub cost estimate — receipt MUST reject it (missing original request / invalid estimate)
             fs.writeFileSync(path.join(ws, "agent-output", project, "02-architecture-assessment.md"), "# Arch\n", "utf8");
             fs.writeFileSync(path.join(contractsDir, "02-cost-estimate.json"), JSON.stringify({ status: "COMPLETE" }), "utf8");
+            const preserved = path.join(contractsDir, "02-cost-estimate.failed-attempt-1.json");
+            fs.writeFileSync(preserved, JSON.stringify({ status: "FAILED" }), "utf8");
+            fs.utimesSync(preserved, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
             fs.writeFileSync(
               path.join(metaDir, "00-session-state.json"),
               JSON.stringify({ current_step: 3, steps: { "2": { status: "complete" } } }),
@@ -2502,6 +2540,15 @@ test("invalidateStepAndDownstream writes integer current_step compatible with ap
   }
 });
 
+test("unattended step prompts defer leftover should_fix findings instead of chasing another review cycle", () => {
+  const prompt = buildScopedStepPrompt({
+    basePrompt: "base",
+    step: { id: "2", label: "Architect", owner: "apex:architect" },
+    projectName: "canary",
+  });
+  assert.match(prompt, /zero must_fix findings, disposition any remaining should_fix findings as Defer/);
+});
+
 test("canary prompts declare app_publishing_origin out of scope, deployment_strategy: Single, and canary parameter bindings", () => {
   const bicepPrompt = buildAgentDrivenPrompt({ rgName: "rg-bicep-test" });
   const tfPrompt = buildTerraformAgentDrivenPrompt({ rgName: "rg-tf-test", statePath: "terraform.tfstate" });
@@ -2820,6 +2867,8 @@ test("WAF canary prompts separate scope and acceptance receipts and handle REVIE
   assert.match(base, /visual_charts: true/);
   assert.match(base, /canary-scope-r42/);
   assert.doesNotMatch(base, /canary-accept-r42/);
+  const [, reportingAsOf] = base.match(/reporting\.as_of: "([^"]+)"/);
+  assert.ok(Date.now() - Date.parse(reportingAsOf) < 5 * 60_000, "default as_of must be current");
 
   const reviewPrompt = buildScopedWafPhasePrompt({
     basePrompt: base,
@@ -2828,6 +2877,8 @@ test("WAF canary prompts separate scope and acceptance receipts and handle REVIE
     runId: "r42",
   });
   assert.match(reviewPrompt, /REVIEW_REQUIRED/);
+  assert.match(reviewPrompt, /review_extension/);
+  assert.match(reviewPrompt, /"--action", "advance", "--phase", "review"/);
   assert.doesNotMatch(reviewPrompt, /canary-accept-r42/);
 
   const acceptPrompt = buildScopedWafPhasePrompt({

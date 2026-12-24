@@ -49,6 +49,7 @@ import { scrubAzureEnv } from "./e2e-self-heal.mjs";
 import {
   DEFAULT_MAX_TIMEOUT_RETRIES,
   DEFAULT_STEP_TIMEOUT_MS,
+  REVIEW_RETRY_PREAUTHORIZATION,
   createImmutablePluginSnapshot,
   formatStepTimingTable,
   installAndVerifyPlugin,
@@ -615,7 +616,7 @@ export function buildWafAssessmentPrompt({
   projectName = CANARY_PROJECT_NAME,
   iacPaths = ["infra"],
   runId = "canary",
-  asOf = "2026-12-01T00:00:00Z",
+  asOf = new Date(Date.now() - 60_000).toISOString(),
   pluginRoot = null,
   pluginSkillsRoot = null,
   coreOnly = false,
@@ -623,8 +624,6 @@ export function buildWafAssessmentPrompt({
 } = {}) {
   const scopeRequestId = `canary-scope-${runId}`;
   const isLiveCombined = Boolean(liveAzureScope?.subscriptionId && liveAzureScope?.resourceGroup);
-  const effectiveAsOf =
-    isLiveCombined && asOf === "2026-12-01T00:00:00Z" ? new Date(Date.now() - 60_000).toISOString() : asOf;
   const azureScopePath = isLiveCombined
     ? `/subscriptions/${liveAzureScope.subscriptionId}/resourceGroups/${liveAzureScope.resourceGroup}`
     : null;
@@ -640,7 +639,7 @@ export function buildWafAssessmentPrompt({
     `- scope.categories: ${JSON.stringify(isLiveCombined ? ["configuration", "topology", "operations", "recovery", "billing", "policy"] : ["configuration", "topology", "operations", "recovery", "billing"])}`,
     `- scope.iac_paths: ${JSON.stringify(iacPaths)}`,
     `- scope.azure_scopes: ${JSON.stringify(azureScopePath ? [azureScopePath] : [])}`,
-    `- reporting.as_of: "${effectiveAsOf}"`,
+    `- reporting.as_of: "${asOf}"`,
     `- reporting.currency: "USD"`,
     `- reporting.periods: [{"id":"baseline_estimate","kind":"custom","from":"2026-11-01","to":"2026-11-30"}]`,
     `- scope receipt (for assessment --action start ONLY): {"owner":"canary-harness","request_id":"${scopeRequestId}","approved":true}`,
@@ -672,7 +671,12 @@ export function buildScopedWafPhasePrompt({
     "",
     `## Phase-Scoped Execution Boundary (MANDATORY)`,
     `- Execute ONLY assessment phase "${phase.id}" (${phase.label}, owner ${phase.owner}) for project "${projectName}" and stop immediately once phase "${phase.id}" is recorded complete in agent-output/${projectName}/_meta/00-session-state.json.`,
-    `- Do NOT advance into later assessment phases in this invocation.`,
+    `- Do NOT execute later assessment phases in this invocation.`,
+    ...(["scope", "acceptance"].includes(phase.id)
+      ? []
+      : [
+          `- Record completion with apex_session(action="assessment", args=["${projectName}", "--action", "advance", "--phase", "${phase.id}", "--json"]) once its outputs and checks succeed. That call moves the cursor to the next phase; this is required and is not executing it.`,
+        ]),
     `- Start by inspecting current state with apex_session(action="show", args=["${projectName}", "--json"]) so you resume cleanly from persisted artifacts without repeating completed work.`,
   ];
 
@@ -680,6 +684,7 @@ export function buildScopedWafPhasePrompt({
     lines.push(
       `- Both independent rubber-duck review lenses ("comprehensive" on 02-architecture-assessment.md and "cost-feasibility" on 03-cost-management-report.md) must be executed, recorded via apex_review(action="record"), and audited via apex_session(action="review_audit") before advancing phase "review".`,
       `- If apex:architect returns REVIEW_REQUIRED because nested subagent dispatch is unavailable, dispatch both read-only rubber-duck sibling tasks from the parent apex:apex orchestrator, record their results via apex_review, and advance phase "review".`,
+      REVIEW_RETRY_PREAUTHORIZATION,
     );
   }
 
@@ -1379,12 +1384,10 @@ export function validateWafTerminalBundle({
     const regInput = path.join(projectDir, "contracts", "assessment-action-register.json");
     if (fs.existsSync(regInput)) {
       try {
-        const registerAsOf =
-          run?.source && run.source !== "iac" ? new Date().toISOString() : run?.reporting?.as_of;
         validateAssessmentActionRegisterExport({
           root: projectDir,
           input: regInput,
-          asOf: registerAsOf,
+          asOf: new Date().toISOString(),
         });
         checks.actionRegisterExportVerified = true;
       } catch (err) {
@@ -1827,7 +1830,7 @@ Options:
   --from-phase <phase>          Restore pre-phase baseline and rerun from phase
                                 (scope|evidence|analysis|diagram|review|acceptance)
   --report <path>               Write structured JSON report to path
-  --timeout-minutes <n>         Per-phase timeout in minutes (default: 20)
+  --timeout-minutes <n>         Per-phase timeout in minutes (default: ${DEFAULT_STEP_TIMEOUT_MS / 60_000})
   --keep-workspace              Keep temp run directory after a passing run
   --help                        Show this help text`);
 }
@@ -1847,7 +1850,7 @@ if (
       resume: { type: "string" },
       "from-phase": { type: "string" },
       report: { type: "string" },
-      "timeout-minutes": { type: "string", default: "20" },
+      "timeout-minutes": { type: "string" },
       "keep-workspace": { type: "boolean", default: false },
       help: { type: "boolean", default: false },
     },

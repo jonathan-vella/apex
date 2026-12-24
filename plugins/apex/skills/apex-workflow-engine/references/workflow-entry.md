@@ -155,6 +155,8 @@ procedure. Run `apex_session(action="handoff", args=["<project>", "--json"], wor
 followed by `apex_session(action="show", args=["<project>", "--json"], workspace=<absWorkspace>)`. Use an explicit or auto-selected single active project without
 reconfirmation; ask only when `apex_session(action="handoff")` reports `AMBIGUOUS_PROJECT`. Empty recall is not permission
 to start fresh. Reconcile handoff, checkpoints, reviews and approvals before advancing.
+Recorded session state is authoritative for step status; `00-handoff.md` and `README.md` can lag an interrupted
+closure, so refresh them instead of treating a stale pending note as an incomplete step.
 For a delivery `BLOCKED` handoff, follow `next_action` and its actual affected prerequisite owners rather than
 delegating a formal downstream phase as if historical completion proved current readiness.
 Use the [complete-stage work package](practical-workflow.md#complete-stage-work-package):

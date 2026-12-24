@@ -213,11 +213,15 @@ not a second routing table. Use current `apex_session(action="show")` and `hando
    Architect owns the review phase and dispatches its existing read-only reviewer for comprehensive WAF
    and separate cost-feasibility lenses when nested tasks are available. Otherwise return `REVIEW_REQUIRED`
    for the authorized interactive parent's sibling invocation; existing native task, recorder and freshness rules apply.
-   Architecture review includes the diagram and evidence as supporting inputs. Cost review includes cost
-   source/coverage and actual query or verified pricing evidence; bound `supporting_inputs` to canonical
-   contracts, evidence and rendered outputs rather than `_meta/scratch/**` scripts.
+   Both lenses' `supporting_inputs` list every `assessment_run.frozen_inputs` file except the reviewed
+   artifact, as `agent-output/<project>/<path>` with its frozen digest; the gate rejects any subset.
+   Never add `_meta/scratch/**` scripts.
+   Follow the request shape and audit procedure in
+   [`one-shot-review.md`](../../apex-azure-defaults/references/one-shot-review.md): save each request under
+   `_meta/` and preflight that file with `targetPath` (no `payload`).
    When both lenses review the same frozen `input_digest`, record their `started` audit entries sequentially,
-   invoke both read-only `mode: sync` `rubber-duck` tasks in parallel, then run
+   invoke both read-only `mode: sync` tasks with `agent_type: "rubber-duck"` in parallel (the recorder rejects any
+   other agent type, including `general-purpose`), then run
    `record-review.mjs` and `completed` audit writes sequentially.
    The register source and exports belong to this same bundle. WAF review checks finding linkage,
    priorities, applicability and proposed status; cost review checks financial-kind evidence,
@@ -230,7 +234,8 @@ not a second routing table. Use current `apex_session(action="show")` and `hando
 
 Within actual granted scope, handoffs, deterministic repairs, rendering and already-granted bounded reviews
 continue without another user "continue". Required missing tools or reviewer evidence remain real blockers.
-An owner with no nested reviewer capability returns `REVIEW_REQUIRED` to the authorized interactive parent.
+An owner with no nested reviewer capability returns `REVIEW_REQUIRED` to the authorized interactive parent
+without recording a `started` (or failed) audit, which would consume the bounded allowance.
 Do not invent a reviewer result, substitute a wrapper or reset allowance.
 
 ## Required bundle

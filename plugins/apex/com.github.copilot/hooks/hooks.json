@@ -10,7 +10,7 @@
         "windows": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
         "osx": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
         "linux": "node \"${PLUGIN_ROOT}/server/scripts/pretool-guard.mjs\"",
-        "timeoutSec": 5
+        "timeoutSec": 30
       }
     ]
   }

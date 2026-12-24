@@ -8,6 +8,7 @@ import {
   assertSnapshots,
   digestObject,
   evidenceDirectoryPath,
+  isSamePageLink,
   readSnapshot,
   reserveQuery,
   safePath,
@@ -498,7 +499,7 @@ export async function fetchRetailEvidence(request, fetcher = fetch, options = {}
         const parsed = JSON.parse(page.raw_response);
         validatePage(parsed, request.query);
         if (index === 0 && page.url !== initial.href) throw new Error("Saved evidence query URL mismatch");
-        if (index < saved.pages.length - 1 && parsed.NextPageLink !== saved.pages[index + 1].url)
+        if (index < saved.pages.length - 1 && !isSamePageLink(parsed.NextPageLink, saved.pages[index + 1].url))
           throw new Error("Saved evidence pagination chain mismatch");
         if (parsed.NextPageLink !== null) validateNextPageLink(parsed.NextPageLink, request.query, page.url, queryOpts);
         const issued = sharedLedger.attempts.find((attempt) => attempt.call_id === completedAttempts[index]?.call_id);

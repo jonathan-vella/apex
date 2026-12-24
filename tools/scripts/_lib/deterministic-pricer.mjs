@@ -2,9 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   bindCostRequest,
+  isPrivateLinkLine,
+  lineMeterMatches,
   meterMatchesRequest,
   normalizeQueryGroupService,
   normalizeStorageProductName,
+  parseStorageSku,
+  PRIVATE_LINK_PATTERN,
   pricingRequestSnapshot,
   publishEstimate,
   resolveWorkspacePath,
@@ -214,13 +218,17 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
       if (svcLower.includes("managed disk") || /managed disks/i.test(line.product_name ?? "") || /^(?:E|P|S)\d+/i.test(sku)) {
         add({ ...base, armRegionName: region, skuName: sku });
       } else {
-        const effectiveProduct = normalizeStorageProductName(line.product_name, line.service_name) || "Blob Storage";
-        add({ ...base, armRegionName: region, productName: effectiveProduct, skuName: sku.replace(/^Standard_/i, "Hot ").replace(/^Premium_/i, "Premium ") });
+        const effectiveProduct = normalizeStorageProductName(line.product_name || "StorageV2", line.service_name, sku);
+        const parsed = parseStorageSku(sku);
+        const skuName = parsed
+          ? `${parsed.premium ? "Premium" : (parsed.accessTier ?? "Hot")} ${parsed.redundancy}`
+          : sku.replace(/^Standard_/i, "Hot ").replace(/^Premium_/i, "Premium ");
+        add({ ...base, armRegionName: region, productName: effectiveProduct, skuName });
       }
     } else if (svc === "NAT Gateway") {
       add({ ...base, armRegionName: "Global", productName: "NAT Gateway" });
     } else if (svc === "Virtual Network") {
-      if (/private\s+(?:link|endpoint)/i.test(`${line.service_name} ${line.name} ${line.product_name ?? ""}`)) {
+      if (isPrivateLinkLine(line)) {
         add({ ...base, armRegionName: "Global", productName: "Virtual Network Private Link" });
       } else if (/public\s*ip|ip\s*address/i.test(`${line.service_name} ${line.name} ${line.product_name ?? ""}`)) {
         add({ ...base, armRegionName: region, productName: "IP Addresses" });
@@ -249,14 +257,6 @@ export function planCatalogQueries(normalizedLines, currency, queryOverrides = [
     if (override && typeof override === "object") add(override);
   }
   return [...planned.values()];
-}
-
-function isPrivateLinkLine(line) {
-  const lineGroup = normalizeQueryGroupService(line.service_name);
-  return (
-    /private\s*(?:link|endpoint)/i.test(`${line.service_name ?? ""} ${line.product_name ?? ""}`) ||
-    (lineGroup === "Virtual Network" && /private\s*(?:link|endpoint)/i.test(String(line.name ?? "")))
-  );
 }
 
 function usesCompanionBandwidthForEgress(line) {
@@ -291,7 +291,7 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
         if (!skuMatchesNative(line.sku, meter, line.service_name)) continue;
         if (
           isPrivateLink &&
-          !/private\s*(?:link|endpoint)/i.test(`${meter.productName} ${meter.meterName}`)
+          !PRIVATE_LINK_PATTERN.test(`${meter.productName} ${meter.meterName}`)
         ) {
           continue;
         }
@@ -303,19 +303,11 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
           continue;
         }
       }
-      const expectedProduct = normalizeStorageProductName(line.product_name, line.service_name);
+      const expectedProduct = normalizeStorageProductName(line.product_name, line.service_name, line.sku);
       if (expectedProduct && !companionBandwidth && meter.productName !== expectedProduct) continue;
-      const applyLineMeterFilter =
-        Boolean(line.meter_name) &&
-        !companionBandwidth &&
-        !(
-          isPrivateLinkLine(line) &&
-          (spec.dimension === "ingress_gb" || spec.dimension === "egress_gb") &&
-          !/ingress|egress|data\s*processed/i.test(line.meter_name)
-        );
       if (spec.meter_name) {
         if (!meterMatchesRequest(spec.meter_name, meter.meterName)) continue;
-      } else if (applyLineMeterFilter && !meterMatchesRequest(line.meter_name, meter.meterName)) {
+      } else if (!companionBandwidth && !lineMeterMatches(line, spec.dimension, meter.meterName)) {
         continue;
       }
       if (osLower === "linux" && /\bwindows\b/i.test(meter.productName)) continue;
@@ -329,6 +321,7 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
       if (spec.dimension === "hours" && lineGroup === "Application Gateway" && /\bcapacity\s*unit/i.test(meter.meterName)) continue;
       if (spec.dimension === "ingress_gb" && /\begress\b/i.test(meter.meterName)) continue;
       if (spec.dimension === "egress_gb" && /\bingress\b/i.test(meter.meterName)) continue;
+      if (/^ingest(ed|ion)_gb$/.test(spec.dimension) && /\bretention\b/i.test(meter.meterName)) continue;
 
       const conv = unitConversionForDimension(meter.unitOfMeasure, spec.dimension, spec.unit);
       if (!conv) continue;
@@ -376,7 +369,7 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
     String(line.service_name ?? "").toLowerCase().includes("managed disk") ||
     /managed disks/i.test(line.product_name ?? "") ||
     /^(?:E|P|S)\d+/i.test(String(line.sku ?? "").trim());
-  const expectedProduct = normalizeStorageProductName(line.product_name, line.service_name);
+  const expectedProduct = normalizeStorageProductName(line.product_name, line.service_name, line.sku);
   if (candidates.length > 1 && lineGroup === "Storage" && !companionBandwidth && !isManagedDisk && !expectedProduct) {
     const blobStorageCandidates = candidates.filter((c) => c.product_name === "Blob Storage");
     if (blobStorageCandidates.length > 0) return blobStorageCandidates;

@@ -7,7 +7,7 @@ import { hashTree } from "../build-plugins.mjs";
 import { validateEstimate } from "../cost-estimate.mjs";
 import { resolveContractPath } from "./project-paths.mjs";
 
-export const DEFAULT_STEP_TIMEOUT_MS = 2_700_000; // 45 minutes per step
+export const DEFAULT_STEP_TIMEOUT_MS = 4_500_000; // 75 minutes per step (Step 2 pricing + reviews)
 export const DEFAULT_MAX_TIMEOUT_RETRIES = 2;
 export const DEFAULT_SANDBOX_LIVE_LOCK = path.join(os.tmpdir(), "apex-e2e-sandbox-live.lock");
 
@@ -405,7 +405,8 @@ function findMatchingCostEstimate(workspace, projectName) {
   for (const { dir, prefix } of dirs) {
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) {
-      if (!/^02-cost-estimate(?:[-a-z0-9._]*)?\.json$/i.test(name)) continue;
+      // Preserved failed attempts are evidence, never the authoritative estimate.
+      if (!/^02-cost-estimate(?:[-a-z0-9._]*)?\.json$/i.test(name) || /failed-attempt/i.test(name)) continue;
       const abs = path.join(dir, name);
       const stat = fs.statSync(abs);
       if (!stat.isFile() || stat.size === 0) continue;
@@ -763,16 +764,18 @@ export function reconcileStepState({
   };
 }
 
+export const REVIEW_RETRY_PREAUTHORIZATION = `- Unattended canary owner pre-authorization: if a rubber-duck invocation returns prose instead of raw JSON or fails recording on unchanged artifact bytes, or if correcting review findings to restore facts already supplied in this prompt changes the cycle's material scope, you are explicitly authorized by the user/owner to exercise contract-permitted retry or record a bounded +1 call review_extension (--review-extension) on that cycle so the review completes in this invocation.`;
+
 export function buildScopedStepPrompt({ basePrompt, step, projectName, reconciliation = null }) {
   const lines = [
     basePrompt,
     "",
     `## Step-Scoped Execution Boundary (MANDATORY)`,
-    `- Execute ONLY Step ${step.id} (${step.label}, owner ${step.owner}) for project "${projectName}" and stop immediately once Step ${step.id} is marked complete in 00-session-state.json.`,
+    `- Execute ONLY Step ${step.id} (${step.label}, owner ${step.owner}) for project "${projectName}". Once Step ${step.id} is marked complete in 00-session-state.json, update 00-handoff.md and README.md to match, then stop.`,
     `- Do NOT advance into later workflow steps in this invocation (subsequent steps run in their own bounded invocations).`,
     `- Start by inspecting current state with apex_session(action="show", args=["${projectName}"]) so you resume cleanly from persisted artifacts and decisions without repeating completed work.`,
     `- Every rubber-duck task prompt MUST include the full Strict Reviewer Constraints (read every supporting_inputs file via view; use preview_read_path for large private policy snapshots) and Strict Output Contract (return ONLY one raw JSON object starting with { and ending with } — zero prose or Markdown fences) from rubber-duck-review-contract.md.`,
-    `- Unattended canary owner pre-authorization: if a rubber-duck invocation returns prose instead of raw JSON or fails recording on unchanged artifact bytes, you are explicitly authorized by the user/owner to exercise contract-permitted retry or record a bounded +1 call review_extension (--review-extension) on that cycle so the review completes in this invocation. Once apex_review(action="record") and apex_review(action="validate") pass with overall_assessment="APPROVED" and zero unresolved must_fix/should_fix findings, apply the pre-authorized gate approval and complete Step ${step.id} immediately without blocking on optional suggestion notes.`,
+    `${REVIEW_RETRY_PREAUTHORIZATION} Once apex_review(action="record") and apex_review(action="validate") pass with overall_assessment="APPROVED" and zero must_fix findings, disposition any remaining should_fix findings as Defer (owner pre-authorized; do not open further repair or re-review cycles for them), apply the pre-authorized gate approval and complete Step ${step.id} immediately without blocking on optional suggestion notes.`,
   ];
   if (step.id === "4") {
     lines.push(

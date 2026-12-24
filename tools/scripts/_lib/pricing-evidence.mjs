@@ -19,6 +19,9 @@ export const stableJson = (value) =>
   );
 export const digestObject = (value) => sha256(stableJson(value));
 
+// The Retail Prices API returns NextPageLink with an explicit ":443" that URL normalization drops.
+export const isSamePageLink = (link, pageUrl) => URL.canParse(link) && new URL(link).href === pageUrl;
+
 export function rawPageBytes(page) {
   const bytes =
     page.raw_response_base64 === undefined

@@ -7,6 +7,7 @@ import {
   digestObject,
   evidenceDirectory,
   evidenceDirectoryPath,
+  isSamePageLink,
   ledgerCounts,
   rawPageBytes,
   readSnapshot,
@@ -176,7 +177,7 @@ function verifyCachedPages(pages, query, options = {}) {
     validateCatalogPage(body, query);
     if (i === 0 && page.url !== initial.href) return false;
     if (i < pages.length - 1) {
-      if (body.NextPageLink !== pages[i + 1].url) return false;
+      if (!isSamePageLink(body.NextPageLink, pages[i + 1].url)) return false;
       validateCatalogNextPageLink(body.NextPageLink, query, page.url, body.Items.length, options);
     } else if (body.NextPageLink !== null) {
       return false;
@@ -357,54 +358,52 @@ export async function fetchRetailCatalogQuery({
     return resolvedCacheDir;
   };
 
-  // 1. Reuse verified workspace evidence from a prior request in this workspace, then fall back to the 24h local catalog cache.
-  if (!bypassCache) {
-    const cached =
-      readVerifiedWorkspaceEvidence(evDir, query, { ...queryOpts, cacheTtlMs, skipPath: bundlePath }) ??
-      readVerifiedCacheEntry(getCacheDir(), query, { ...queryOpts, cacheTtlMs });
-    if (cached) {
-      const evidence = {
-        schema_version: "retail-catalog-evidence-v1",
-        status: "COMPLETE",
-        source: "cache",
-        cached: true,
-        data_source: "Azure Retail Prices API",
-        query,
-        query_hash: queryHash,
-        queried_at: cached.pages[0].queried_at,
-        pages: cached.pages,
-        attempts: [],
-        requests_used: 0,
-        ledger_path: path.relative(cwd, ledgerPath).replaceAll("\\", "/"),
-        request_binding_path: bindingRel,
-        request_binding_sha256: bindingSnapshot.sha256,
-      };
-      withLedger(outputPath, (ledger) => {
-        if (budgetTier === "portfolio") ledger.budget_tier = "portfolio";
-        const cacheCallId = `cache-${queryHash.slice(0, 12)}-${bindingSnapshot.sha256.slice(0, 8)}`;
-        if (!ledger.attempts.some((a) => a.call_id === cacheCallId)) {
-          ledger.attempts.push({
-            call_id: cacheCallId,
-            source: "cache",
-            query,
-            query_hash: queryHash,
-            state: "completed",
-            planned_at: new Date().toISOString(),
-            issued_at: cached.pages[0].queried_at,
-            issued_confirmed: true,
-            evidence_path: relBundlePath,
-            request_binding_path: bindingRel,
-            request_binding_sha256: bindingSnapshot.sha256,
-          });
-        }
-      });
-      if (!fs.existsSync(bundlePath)) {
-        writeExclusive(bundlePath, `${JSON.stringify(evidence, null, 2)}\n`);
+  // 1. Reuse verified workspace evidence from a prior request in this workspace (the ledger forbids re-querying it),
+  // then fall back to the 24h local catalog cache unless bypassed.
+  const cached =
+    readVerifiedWorkspaceEvidence(evDir, query, { ...queryOpts, cacheTtlMs, skipPath: bundlePath }) ??
+    (bypassCache ? null : readVerifiedCacheEntry(getCacheDir(), query, { ...queryOpts, cacheTtlMs }));
+  if (cached) {
+    const evidence = {
+      schema_version: "retail-catalog-evidence-v1",
+      status: "COMPLETE",
+      source: "cache",
+      cached: true,
+      data_source: "Azure Retail Prices API",
+      query,
+      query_hash: queryHash,
+      queried_at: cached.pages[0].queried_at,
+      pages: cached.pages,
+      attempts: [],
+      requests_used: 0,
+      ledger_path: path.relative(cwd, ledgerPath).replaceAll("\\", "/"),
+      request_binding_path: bindingRel,
+      request_binding_sha256: bindingSnapshot.sha256,
+    };
+    withLedger(outputPath, (ledger) => {
+      if (budgetTier === "portfolio") ledger.budget_tier = "portfolio";
+      const cacheCallId = `cache-${queryHash.slice(0, 12)}-${bindingSnapshot.sha256.slice(0, 8)}`;
+      if (!ledger.attempts.some((a) => a.call_id === cacheCallId)) {
+        ledger.attempts.push({
+          call_id: cacheCallId,
+          source: "cache",
+          query,
+          query_hash: queryHash,
+          state: "completed",
+          planned_at: new Date().toISOString(),
+          issued_at: cached.pages[0].queried_at,
+          issued_confirmed: true,
+          evidence_path: relBundlePath,
+          request_binding_path: bindingRel,
+          request_binding_sha256: bindingSnapshot.sha256,
+        });
       }
-      return { evidence, evidencePath: bundlePath, relativeEvidencePath: relBundlePath, cacheHit: true, httpCalls: 0 };
+    });
+    if (!fs.existsSync(bundlePath)) {
+      writeExclusive(bundlePath, `${JSON.stringify(evidence, null, 2)}\n`);
     }
+    return { evidence, evidencePath: bundlePath, relativeEvidencePath: relBundlePath, cacheHit: true, httpCalls: 0 };
   }
-
   if (cacheOnly) {
     throw new Error("cacheOnly=true: no verified workspace evidence or cached catalog entry found for query");
   }
