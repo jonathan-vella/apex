@@ -1909,7 +1909,8 @@ def main(argv: list[str] | None = None) -> int:
         scope_meta = (cached_env.get("discovery_metadata") or {}).get("scope") or {}
         cached_rg = scope_meta.get("resource_group")
         if target_rg is None:
-            return cached_rg is None
+            # A planned (nonexistent) RG adds no policy of its own, so its snapshot is subscription-equivalent.
+            return cached_rg is None or scope_meta.get("resource_group_exists") is False
         return isinstance(cached_rg, str) and cached_rg.lower() == target_rg.lower()
 
     out_path = Path(args.out)

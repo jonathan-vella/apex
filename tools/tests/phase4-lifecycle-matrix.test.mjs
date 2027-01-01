@@ -271,6 +271,14 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   });
   assert.equal(iac.structuredContent.ok, true);
 
+  // Review preflight requires template H2 headings; the placeholder is restored for the MISMATCH checks below.
+  const requirementsDoc = path.join(wsA, "agent-output", "finops-app", "01-requirements.md");
+  const placeholder = fs.readFileSync(requirementsDoc, "utf8");
+  fs.copyFileSync(
+    path.join(BUILT_CORE, "skills", "apex-azure-artifacts", "templates", "01-requirements.template.md"),
+    requirementsDoc,
+  );
+
   // Regression: brownfield apex_review(metadata) + apex_review(preflight) must resolve one-shot-review.md & checklists from PLUGIN_ROOT
   const metaRes = await server.request("tools/call", {
     name: "apex_review",
@@ -407,6 +415,8 @@ test("built release candidate executes full brownfield lifecycle & three-store i
   );
   assert.equal(costCli.status, 0, `cost-estimate.mjs --help failed:\n${costCli.stderr}`);
   assert.ok(costCli.stdout.includes("preflight --request"));
+
+  fs.writeFileSync(requirementsDoc, placeholder, "utf8");
 
   // Regression: apex_iac(check_h2_order) accepts path-only artifact without project
   const h2ByPath = await server.request("tools/call", {

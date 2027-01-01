@@ -350,7 +350,10 @@ def _select_replacement_review(
         raise ValueError("Selected review must be a regular, non-symlink file in the current project")
     match = re.fullmatch(rf"challenge-findings-{stem}-pass([2-9][0-9]*|1[0-9]+)\.json", candidate.name)
     if not match:
-        raise ValueError(f"Select an explicitly authorized later {label} pass using its canonical filename")
+        raise ValueError(
+            f"Select an explicitly authorized later {label} pass using its canonical filename "
+            f"challenge-findings-{stem}-pass<N>.json (N >= 2)"
+        )
     original = resolve_review_path(pdir, _CHALLENGER_GATE[expected_step][1])
     if not original.is_file():
         raise ValueError(f"Preserve the original {label} review before selecting a replacement")

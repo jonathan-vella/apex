@@ -20,6 +20,7 @@ import pytest
 from .test_assessment import (
     GRAPH,
     REPO,
+    TODAY,
     _repo_asset_source,
     analysis,
     audit,
@@ -156,7 +157,7 @@ def test_legacy_frozen_and_accepted_runs_keep_exact_contract_under_current_graph
     assert handoff["status"] == ("TERMINAL" if terminal else "READY")
     assert writer.session_state_path("synthetic").read_bytes() == before
     report = directory / "02-architecture-assessment.md"
-    report.write_text(report.read_text() + "Changed old bundle input.\n")
+    report.write_text(report.read_text(encoding="utf-8") + "Changed old bundle input.\n", encoding="utf-8")
     assert module.readiness("synthetic", state(writer))["status"] == "blocked"
     assert writer.session_state_path("synthetic").read_bytes() == before
 
@@ -373,7 +374,7 @@ def test_all_validated_export_and_transitive_finance_sources_are_watched_before_
     assessment_project, monkeypatch, days_later
 ):
     directory, writer, module, cli = assessment_project
-    clock = datetime(2026, 11, 6, 12, tzinfo=UTC) + timedelta(days=days_later)
+    clock = datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=UTC) + timedelta(days=days_later)
 
     class FixtureDatetime(datetime):
         @classmethod

@@ -293,7 +293,9 @@ Present such suggestions as information, preserving the actual review and its ex
 Separate genuine unresolved policy decisions from those findings; do not re-ask confirmed lifecycle facts.
 Apply the Per-Finding Decision Protocol to every must-fix/should-fix, including `requires_step=step-2`:
 separate batched typed fields, canonical Accept/Reject/Defer/Edit, notes and existing panel cap.
-Persist `challenge-findings-governance-constraints-decisions.json` and recall findings.
+Record dispositions with `apex-recall finding`/`decide`. `--sync-assessment` derives
+`challenge-findings-governance-constraints-decisions.json`; never create or hand-edit it
+(completion rejects a modified copy as stale).
 Acceptance is authorization for the stated mitigation, not verified closure or an exemption.
 
 Follow [reconciliation disposition](../../skills/apex-azure-governance-discovery/references/reconciliation-disposition.md):

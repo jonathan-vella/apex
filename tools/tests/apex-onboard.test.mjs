@@ -357,6 +357,27 @@ test("staged-content secret guard and repo Copilot hook block sensitive writes",
   }
 });
 
+test("refuses to plan writes through a junction or symlink in the target repo", () => {
+  const dir = makeTempRepo();
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "apex-onboard-outside-"));
+  try {
+    fs.symlinkSync(outside, path.join(dir, "scripts"), process.platform === "win32" ? "junction" : "dir");
+    const plan = planOnboarding({
+      workspace: dir,
+      modules: ["git-hooks"],
+      probeGh: false,
+      inspection: { workspace: dir, isGitRepo: true, defaultBranch: "main", visibility: "private", detectedIac: "bicep", lefthookInstalled: true, existing: {} },
+    });
+    assert.equal(plan.ok, false);
+    assert.ok(plan.blockers.some((b) => b.startsWith("scripts/hooks/apex-secret-guard.mjs:")));
+    assert.equal(applyOnboarding(plan).ok, false);
+    assert.deepEqual(fs.readdirSync(outside), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test("empty modules selection opts into zero modules and repo-hygiene re-run preserves existing defaults", () => {
   const dir = makeTempRepo();
   try {

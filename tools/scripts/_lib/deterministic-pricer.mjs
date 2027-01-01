@@ -29,6 +29,7 @@ import {
   writeExclusive,
 } from "./pricing-evidence.mjs";
 import { fetchRetailCatalogQuery, validateCatalogQuery } from "./retail-catalog.mjs";
+import { atomicWriteContainedFile } from "./workspace-containment.mjs";
 
 const HOURS_PER_MONTH = 730;
 const DAYS_PER_MONTH = 365 / 12;
@@ -313,10 +314,12 @@ function matchMetersForSpec(line, spec, allCatalogEntries) {
       if (osLower === "linux" && /\bwindows\b/i.test(meter.productName)) continue;
       if (osLower === "windows" && !/\bwindows\b/i.test(meter.productName)) continue;
 
-      // Dimension-specific meter-name refinement for common multi-meter services
-      if (spec.dimension === "read_operations" && !/\bread\b/i.test(meter.meterName)) continue;
-      if (spec.dimension === "write_operations" && !/\bwrite\b/i.test(meter.meterName)) continue;
-      if (spec.dimension === "list_operations" && !/\blist\b/i.test(meter.meterName)) continue;
+      // Dimension-specific meter-name refinement for common multi-meter services; an exact meter_name wins.
+      if (spec.meter_name !== meter.meterName) {
+        if (spec.dimension === "read_operations" && !/\bread\b/i.test(meter.meterName)) continue;
+        if (spec.dimension === "write_operations" && !/\bwrite\b/i.test(meter.meterName)) continue;
+        if (spec.dimension === "list_operations" && !/\blist\b/i.test(meter.meterName)) continue;
+      }
       if (spec.dimension === "cu_hours" && !/\bcapacity\s*unit/i.test(meter.meterName)) continue;
       if (spec.dimension === "hours" && lineGroup === "Application Gateway" && /\bcapacity\s*unit/i.test(meter.meterName)) continue;
       if (spec.dimension === "ingress_gb" && /\begress\b/i.test(meter.meterName)) continue;
@@ -499,8 +502,7 @@ export async function fetchCatalogForRequest({
     unresolved,
     fetch_errors: fetchErrors,
   };
-  fs.mkdirSync(path.dirname(sessionFile), { recursive: true });
-  fs.writeFileSync(sessionFile, `${JSON.stringify(sessionDoc, null, 2)}\n`, "utf8");
+  atomicWriteContainedFile(cwd, sessionFile, `${JSON.stringify(sessionDoc, null, 2)}\n`);
 
   return {
     ok: fetchErrors.length === 0,

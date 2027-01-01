@@ -1372,6 +1372,11 @@ export function ensureIsolatedCopilotCache(isolatedHome, env) {
   return env.COPILOT_CACHE_HOME;
 }
 
+// --model rather than COPILOT_MODEL: managed settings override the environment variable.
+export function modelArgs(env = process.env) {
+  return env.APEX_E2E_MODEL ? ["--model", env.APEX_E2E_MODEL] : [];
+}
+
 export function materializeMarketplaceForE2E(sourceDir, destinationDir, expectedDigest) {
   fs.rmSync(destinationDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   fs.mkdirSync(path.dirname(destinationDir), { recursive: true });

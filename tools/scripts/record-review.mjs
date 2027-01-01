@@ -608,6 +608,27 @@ export function viewedWholeFileEarlier(events, failedStart, failedFinish) {
   });
 }
 
+// A mistyped path reads nothing, provided the worker also read a file of that name successfully.
+export function viewedSameNameElsewhere(events, failedStart, failedFinish) {
+  const target = failedStart.data?.arguments?.path;
+  const message = failedFinish.data?.error?.message ?? failedFinish.data?.result?.message;
+  if (failedStart.data?.toolName !== "view" || !target || message !== "Path does not exist") return false;
+  if (fs.existsSync(target)) return false;
+  return events.some(
+    (start) =>
+      start.type === "tool.execution_start" &&
+      start.data?.toolName === "view" &&
+      path.basename(start.data.arguments?.path ?? "") === path.basename(target) &&
+      events.some(
+        (finish) =>
+          finish.type === "tool.execution_complete" &&
+          finish.data?.toolCallId === start.data.toolCallId &&
+          finish.data.success === true &&
+          !finish.data.error,
+      ),
+  );
+}
+
 export function extractReview(events, workerId, parentId, { root = process.cwd() } = {}) {
   requireEvidence(
     nonempty(workerId) && nonempty(parentId) && workerId !== parentId && workerId !== "root",
@@ -648,6 +669,9 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
   let finished;
   let rootHookBounds = null;
   let parentBoundaryEvents;
+  const dispatchError =
+    "Exactly one successful matching parent task dispatch without caller overrides is required; " +
+    "to retry, dispatch under a new request_id and omit model, reasoning_effort and context_tier";
   if (hasNativeTaskEvents || parentId !== "root") {
     dispatch = exactly(linked, "tool.execution_start");
     finished = exactly(linked, "tool.execution_complete");
@@ -661,7 +685,7 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
         !["model", "reasoning_effort", "context_tier"].some((key) => Object.hasOwn(args, key)) &&
         (finished.agentId ?? "root") === parentId &&
         finished.data.success === true,
-      "Exactly one successful matching parent task dispatch without caller overrides is required",
+      dispatchError,
     );
     parentBoundaryEvents = [finished];
   } else {
@@ -678,7 +702,7 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
         args.agent_type === reviewer &&
         (!Object.hasOwn(args, "mode") || args.mode === "sync") &&
         !["model", "reasoning_effort", "context_tier"].some((key) => Object.hasOwn(args, key)),
-      "Exactly one successful matching parent task dispatch without caller overrides is required",
+      dispatchError,
     );
   }
   const envelopeHeader = parseReviewEnvelopeHeader(args.prompt);
@@ -840,7 +864,6 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
         input.private_inputs.find(
           (entry) =>
             object(entry) &&
-            isPrivatePolicyReference(entry.reference) &&
             nonempty(entry.read_path) &&
             path.isAbsolute(entry.read_path) &&
             path.basename(readPath) === path.basename(entry.read_path),
@@ -862,7 +885,7 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
         privateCorrection && nonempty(privateInput?.preview_read_path)
           ? privateInput.preview_read_path
           : Array.isArray(input.private_inputs) && nonempty(readPath)
-            ? input.private_inputs.find((entry) => object(entry) && entry.read_path === readPath)?.preview_read_path ?? null
+            ? privatePreviewPath(input.private_inputs, readPath)
             : null;
       const isSearchTool = ["rg", "grep"].includes(toolStart.data?.toolName);
       const searchScope = toolStart.data?.arguments?.paths ?? toolStart.data?.arguments?.path ?? null;
@@ -882,8 +905,8 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
           (retry) =>
             retry.type === "tool.execution_start" &&
             retry.data?.toolName === "view" &&
-            (retry.data?.arguments?.path === retryPath ||
-              (nonempty(previewRetryPath) && retry.data?.arguments?.path === previewRetryPath)) &&
+            (samePath(retry.data?.arguments?.path, retryPath) ||
+              (nonempty(previewRetryPath) && samePath(retry.data?.arguments?.path, previewRetryPath))) &&
             events.indexOf(retry) > events.indexOf(toolFinish) &&
             worker.some(
               (finish) =>
@@ -914,7 +937,10 @@ export function extractReview(events, workerId, parentId, { root = process.cwd()
                 events.indexOf(finish) < events.indexOf(response),
             ),
         );
-      recovered = Boolean(recoveredView || recoveredSearch) || viewedWholeFileEarlier(worker, toolStart, toolFinish);
+      recovered =
+        Boolean(recoveredView || recoveredSearch) ||
+        viewedWholeFileEarlier(worker, toolStart, toolFinish) ||
+        viewedSameNameElsewhere(worker, toolStart, toolFinish);
       if (recovered) {
         recoveredReads.add(toolFinish.data.toolCallId);
         if (privateCorrection) correctedPrivateRead = toolFinish.data.toolCallId;
@@ -981,9 +1007,17 @@ function outputPath(root, project, output) {
 }
 
 const portablePath = (file) => (typeof file === "string" ? file.split(path.sep).join("/") : file);
+const samePath = (a, b) => portablePath(a) === portablePath(b);
 
-// A dispatch may omit the derived preview digest (recomputed here) or use native
-// path separators, never alter any other field.
+// Workers view private inputs with native separators; the mapping records "/".
+export function privatePreviewPath(privateInputs, readPath) {
+  return (
+    privateInputs.find((entry) => object(entry) && samePath(entry.read_path, readPath))?.preview_read_path ?? null
+  );
+}
+
+// A dispatch may omit the derived reference and preview digest (recomputed here)
+// or use native path separators, never alter any other field.
 export function privateInputsMatch(supplied, canonical) {
   const comparable = (entry) => {
     if (!object(entry)) return entry;
@@ -996,16 +1030,13 @@ export function privateInputsMatch(supplied, canonical) {
   return (
     Array.isArray(supplied) &&
     supplied.length === canonical.length &&
-    canonical.every(({ preview_sha256, ...entry }, index) =>
-      isDeepStrictEqual(
-        comparable(supplied[index]),
-        comparable(
-          object(supplied[index]) && Object.hasOwn(supplied[index], "preview_sha256")
-            ? { ...entry, preview_sha256 }
-            : entry,
-        ),
-      ),
-    )
+    canonical.every((entry, index) => {
+      const expected = { ...entry };
+      for (const key of ["reference", "preview_sha256"]) {
+        if (!object(supplied[index]) || !Object.hasOwn(supplied[index], key)) delete expected[key];
+      }
+      return isDeepStrictEqual(comparable(supplied[index]), comparable(expected));
+    })
   );
 }
 
@@ -1100,7 +1131,8 @@ export function preflightReviewRequest(input, root = process.cwd()) {
     for (const support of input.supporting_inputs) {
       requireEvidence(
         object(support) && nonempty(support.path) && /^[a-f0-9]{64}$/.test(support.sha256 ?? ""),
-        "Invalid supporting input record",
+        `Invalid supporting input record ${JSON.stringify(support)}; ` +
+          "copy the {path, sha256} records returned by apex_review metadata supporting_inputs",
       );
       const privateInput = isPrivatePolicyReference(support.path);
       const resolved = privateInput
@@ -1145,17 +1177,21 @@ export function preflightReviewRequest(input, root = process.cwd()) {
       }
     }
   }
-  for (const expected of requiredPrivateReviewInputs(
+  const missingPrivate = requiredPrivateReviewInputs(
     root,
     input.project_name,
     input.artifact_type,
     input.artifact_path,
-  )) {
-    requireEvidence(
-      input.supporting_inputs?.some((support) => support.path === expected.path && support.sha256 === expected.sha256),
-      "Required private policy evidence must be frozen in supporting inputs",
-    );
-  }
+  ).filter(
+    (expected) =>
+      !input.supporting_inputs?.some((support) => support.path === expected.path && support.sha256 === expected.sha256),
+  );
+  requireEvidence(
+    !missingPrivate.length,
+    `Required private policy evidence must be frozen in supporting inputs; add to supporting_inputs: ${JSON.stringify(
+      missingPrivate.map(({ path: reference, sha256 }) => ({ path: reference, sha256 })),
+    )}`,
+  );
   if (input.private_inputs !== undefined) {
     requireEvidence(
       privateInputsMatch(input.private_inputs, privateInputs),

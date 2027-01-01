@@ -72,6 +72,15 @@ function defaultCopilotSessionStateDir(): string {
   return path.join(resolveCopilotHome(), "session-state");
 }
 
+/** Reject glob or literal patterns that reach files outside the workspace. */
+function assertContainedPatterns(realRoot: string, patterns: readonly string[]): void {
+  for (const pattern of patterns) {
+    const matches = fs.globSync(pattern, { cwd: realRoot });
+    if (fs.existsSync(path.resolve(realRoot, pattern))) matches.push(pattern);
+    for (const match of matches) assertWorkspacePath(realRoot, path.resolve(realRoot, match));
+  }
+}
+
 function isSiblingLivePluginDisabled(copilotHome: string, pluginRoot: string, pluginName: string): boolean {
   const settingsPath = path.join(copilotHome, "settings.json");
   if (!fs.existsSync(settingsPath)) return false;
@@ -750,6 +759,9 @@ export function createApexMcpServer(): McpServer {
         if (resolvedEventsDir && !requestId) {
           return jsonResult({ ok: false, error: "requestId is required when recording from eventsDir" }, true);
         }
+        // Review evidence must be the host's own session log, never a caller-authored file.
+        const callerEvents = eventsPath ?? eventsDir;
+        if (callerEvents) assertWorkspacePath(defaultCopilotSessionStateDir(), callerEvents);
         const containedOut = assertWorkspacePath(realRoot, outTarget, { allowMissing: true });
         const recorded = recordReview({
           ...(eventsPath ? { events: eventsPath } : { eventsDir: resolvedEventsDir }),
@@ -1297,10 +1309,16 @@ export function createApexMcpServer(): McpServer {
       stage = "deploy",
     }) => {
       const realRoot = assertWorkspaceRoot(workspace);
+      assertContainedPatterns(realRoot, patterns);
       if (action === "check_h2_order") {
         const pathArg =
           targetPath ??
           (artifact && (artifact.includes("/") || artifact.includes("\\") || !project) ? artifact : null);
+        if (!pathArg && project) {
+          assertWorkspacePath(realRoot, path.join("agent-output", project, artifact ?? "01-requirements.md"), {
+            allowMissing: true,
+          });
+        }
         const res = pathArg
           ? checkH2Order({ filePath: assertWorkspacePath(realRoot, pathArg).realPath, root: realRoot })
           : checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });

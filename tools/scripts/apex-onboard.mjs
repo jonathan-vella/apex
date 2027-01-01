@@ -17,6 +17,7 @@
 
 import { spawnSync } from "node:child_process";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
+import { resolveContainedPath } from "./_lib/workspace-containment.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1074,9 +1075,21 @@ export function planOnboarding(options) {
   }
 
   const files = [];
+  // Refuse to read or overwrite through symlinks or junctions in the target repo.
+  const readExisting = (relPath) => {
+    if (!fs.existsSync(workspace)) return null;
+    try {
+      const { realPath } = resolveContainedPath(fs.realpathSync(workspace), relPath, { allowMissing: true });
+      return fs.existsSync(realPath) ? fs.readFileSync(realPath, "utf8") : null;
+    } catch (err) {
+      const blocker = `${relPath}: ${err.message}`;
+      if (!blockers.includes(blocker)) blockers.push(blocker);
+      return null;
+    }
+  };
   const addFile = (relPath, content) => {
-    const absPath = path.join(workspace, relPath);
-    const prev = fs.existsSync(absPath) ? normalizeLf(fs.readFileSync(absPath, "utf8")) : null;
+    const existing = readExisting(relPath);
+    const prev = existing === null ? null : normalizeLf(existing);
     const next = normalizeLf(content);
     const action = prev === null ? "create" : prev === next ? "unchanged" : "update";
     files.push({ path: relPath.split(path.sep).join("/"), action, content: next });
@@ -1098,19 +1111,13 @@ export function planOnboarding(options) {
   }
 
   if (modules.includes("git-hooks")) {
-    const existingLefthook = fs.existsSync(path.join(workspace, "lefthook.yml"))
-      ? fs.readFileSync(path.join(workspace, "lefthook.yml"), "utf8")
-      : null;
-    addFile("lefthook.yml", mergeLefthookYaml(existingLefthook, iacTool));
+    addFile("lefthook.yml", mergeLefthookYaml(readExisting("lefthook.yml"), iacTool));
     addFile("scripts/hooks/apex-secret-guard.mjs", renderSecretGuardScript());
     addFile("scripts/hooks/apex-iac-lint.sh", renderIacLintScript());
   }
 
   if (modules.includes("repo-hygiene")) {
-    const existingGitignore = fs.existsSync(path.join(workspace, ".gitignore"))
-      ? fs.readFileSync(path.join(workspace, ".gitignore"), "utf8")
-      : null;
-    addFile(".gitignore", mergeManagedBlock(existingGitignore, renderGitignoreManagedBlock()));
+    addFile(".gitignore", mergeManagedBlock(readExisting(".gitignore"), renderGitignoreManagedBlock()));
     const defaultsDoc = {
       schema_version: "repo-defaults-v1",
       iac_tool: iacTool,
@@ -1204,9 +1211,10 @@ export function applyOnboarding(plan, { dryRun = false } = {}) {
       continue;
     }
     if (!dryRun) {
-      const abs = path.join(plan.workspace, item.path);
-      fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, item.content, "utf8");
+      fs.mkdirSync(plan.workspace, { recursive: true });
+      const { realPath } = resolveContainedPath(fs.realpathSync(plan.workspace), item.path, { allowMissing: true });
+      fs.mkdirSync(path.dirname(realPath), { recursive: true });
+      fs.writeFileSync(realPath, item.content, "utf8");
     }
     written.push({ path: item.path, action: item.action });
   }

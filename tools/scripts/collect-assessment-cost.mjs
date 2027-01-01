@@ -233,23 +233,28 @@ export function defaultHttpExecutor(url, body, spawnFn = spawnSync) {
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), `apex-cost-${randomUUID().slice(0, 8)}-`));
   const outFile = path.join(scratchDir, "response.json");
   const bodyFile = path.join(scratchDir, "request.json");
+  const urlFile = path.join(scratchDir, "url.txt");
+  // Windows runs az.cmd through cmd.exe, which Node does not quote for. The URL (with `&`) is
+  // passed via `@file`, and file paths are quoted.
+  const quote = (value) => (process.platform === "win32" ? `"${value}"` : value);
   try {
+    fs.writeFileSync(urlFile, url, "utf8");
     // Use --only-show-errors rather than --debug so child stderr never contains Authorization headers.
     const args = [
       "rest",
       "--method",
       "post",
       "--url",
-      url,
+      quote(`@${urlFile}`),
       "--headers",
       "Content-Type=application/json",
       "--output-file",
-      outFile,
+      quote(outFile),
       "--only-show-errors",
     ];
     if (body !== null && body !== undefined) {
       fs.writeFileSync(bodyFile, JSON.stringify(body), "utf8");
-      args.push("--body", `@${bodyFile}`);
+      args.push("--body", quote(`@${bodyFile}`));
     }
     const res = spawnFn("az", args, {
       encoding: "utf8",

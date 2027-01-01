@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
-from pathlib import Path
 
+from ..project_paths import workspace_root_for
 from ..state_writer import (
     migrate_to_v3,
     read_state,
@@ -15,7 +16,7 @@ from ..state_writer import (
 
 
 def _read_bulk_payload(source: str) -> object:
-    """Read --add-many input from stdin (`-`) or a file path.
+    """Read --add-many input from stdin (`-`) or a file inside the workspace.
 
     Returns the parsed JSON value (caller validates the shape). Raises
     `json.JSONDecodeError` or `OSError` on failure — both surface to the
@@ -25,7 +26,12 @@ def _read_bulk_payload(source: str) -> object:
     if source == "-":
         raw = sys.stdin.read()
     else:
-        raw = Path(source).read_text(encoding="utf-8")
+        root = os.path.join(os.path.realpath(workspace_root_for()), "")
+        path = os.path.realpath(source)
+        if not path.startswith(root):
+            raise OSError(f"--add-many file must be inside the workspace: {source}")
+        with open(path, encoding="utf-8") as handle:
+            raw = handle.read()
     return json.loads(raw)
 
 

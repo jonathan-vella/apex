@@ -21,7 +21,7 @@ export function getPluginRoot(): string {
 export function getPluginDataDir(): string {
   const envData = (process.env.APEX_PLUGIN_DATA || process.env.PLUGIN_DATA || "").trim();
   if (envData) return path.resolve(envData);
-  return path.join(os.tmpdir(), "apex-plugin-data");
+  return path.join(os.homedir(), ".apex", "plugin-data");
 }
 
 export function getPrivateStateRoot(): string {
@@ -53,8 +53,11 @@ export function ensureRecallCacheVersion(
   schemaVersion: string = process.env.APEX_RECALL_CACHE_SCHEMA_VERSION || RECALL_CACHE_SCHEMA_VERSION,
 ): { recallDir: string; rebuilt: boolean; version: string } {
   const recallDir = path.join(path.resolve(pluginDataDir), "recall");
-  fs.mkdirSync(recallDir, { recursive: true });
-  const markerPath = path.join(recallDir, ".schema-version");
+  fs.mkdirSync(recallDir, { recursive: true, mode: 0o700 });
+  // Refuse a linked cache directory or marker.
+  const markerPath = resolveContainedPath(path.resolve(pluginDataDir), path.join("recall", ".schema-version"), {
+    allowMissing: true,
+  }).realPath;
   const current = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, "utf8").trim() : null;
   if (current === schemaVersion) {
     return { recallDir, rebuilt: false, version: schemaVersion };

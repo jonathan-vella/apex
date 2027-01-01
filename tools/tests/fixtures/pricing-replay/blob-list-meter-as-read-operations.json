@@ -1,0 +1,50 @@
+{
+  "name": "blob-list-meter-as-read-operations",
+  "description": "An explicit meter_name wins over the dimension-name heuristic (blob list meter requested as read_operations).",
+  "request": {
+    "project_name": "blob-replay",
+    "region": "swedencentral",
+    "currency": "USD",
+    "output_path": "agent-output/blob-replay/contracts/02-cost-estimate.json",
+    "resource_list": [
+      {
+        "name": "storage-account",
+        "service_name": "Storage",
+        "sku": "Standard_LRS",
+        "region": "swedencentral",
+        "quantity": 1,
+        "usage": [
+          { "dimension": "read_operations", "amount": 1000, "unit": "operations", "scope": "aggregate", "meter_name": "LRS List and Create Container Operations" },
+          { "dimension": "write_operations", "amount": 0, "unit": "operations", "scope": "aggregate", "zero_usage_confirmed": true },
+          { "dimension": "capacity_gb", "amount": 0, "unit": "GB", "scope": "aggregate", "zero_usage_confirmed": true },
+          { "dimension": "egress_gb", "amount": 0, "unit": "GB", "scope": "aggregate", "zero_usage_confirmed": true }
+        ]
+      }
+    ]
+  },
+  "catalog_items": [
+    {
+      "currencyCode": "USD",
+      "tierMinimumUnits": 0,
+      "retailPrice": 0.05,
+      "unitPrice": 0.05,
+      "armRegionName": "swedencentral",
+      "location": "SE Central",
+      "effectiveStartDate": "2025-01-01T00:00:00Z",
+      "meterId": "m-blob-list",
+      "meterName": "LRS List and Create Container Operations",
+      "productId": "p-blob",
+      "skuId": "s-blob",
+      "productName": "Blob Storage",
+      "skuName": "Hot LRS",
+      "serviceName": "Storage",
+      "serviceId": "svc-st",
+      "serviceFamily": "Storage",
+      "unitOfMeasure": "10K",
+      "type": "Consumption",
+      "isPrimaryMeterRegion": true,
+      "armSkuName": ""
+    }
+  ],
+  "expected": { "status": "COMPLETE", "resource_count": 1 }
+}

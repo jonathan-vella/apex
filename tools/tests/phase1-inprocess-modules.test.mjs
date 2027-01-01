@@ -283,7 +283,7 @@ test("renderHandoff selects deployment-complete gate for unnumbered As-Built own
   assert.match(rendered, /Next owner: As-Built/);
 });
 
-test("record-review private mapping allows only an omitted preview digest or native separators", async () => {
+test("record-review private mapping allows only omitted derived fields or native separators", async () => {
   const { privateInputsMatch } = await import("../scripts/record-review.mjs");
   const canonical = [{ reference: "apex-private-policy:x", read_path: "d/p", preview_read_path: "d/v", preview_sha256: "a" }];
   const [{ preview_sha256, ...omitted }] = canonical;
@@ -291,9 +291,19 @@ test("record-review private mapping allows only an omitted preview digest or nat
   assert.ok(privateInputsMatch([omitted], canonical));
   const native = { ...omitted, read_path: path.join("d", "p"), preview_read_path: path.join("d", "v") };
   assert.ok(privateInputsMatch([native], canonical));
+  const { reference, ...unreferenced } = omitted;
+  assert.ok(privateInputsMatch([unreferenced], canonical));
+  assert.ok(!privateInputsMatch([{ ...omitted, reference: "apex-private-policy:y" }], canonical));
   assert.ok(!privateInputsMatch([{ ...omitted, preview_sha256: "b" }], canonical));
   assert.ok(!privateInputsMatch([{ ...omitted, read_path: "q" }], canonical));
   assert.ok(!privateInputsMatch([], canonical));
+});
+
+test("record-review finds a private preview for a natively separated read path", async () => {
+  const { privatePreviewPath } = await import("../scripts/record-review.mjs");
+  const inputs = [{ read_path: "d/p.json", preview_read_path: "d/p.preview.md" }];
+  assert.equal(privatePreviewPath(inputs, path.join("d", "p.json")), "d/p.preview.md");
+  assert.equal(privatePreviewPath(inputs, path.join("d", "q.json")), null);
 });
 
 test("record-review accepts a past-EOF view only after the whole file was already read", async () => {
@@ -310,6 +320,20 @@ test("record-review accepts a past-EOF view only after the whole file was alread
   assert.equal(check(call("1", [1, 150])), true);
   assert.equal(check(call("1", undefined)), true);
   assert.equal(check(call("1", [1, 20])), false);
+  assert.equal(check([]), false);
+});
+
+test("record-review forgives a mistyped view only when that file name was otherwise read", async () => {
+  const { viewedSameNameElsewhere } = await import("../scripts/record-review.mjs");
+  const call = (id, file) => [
+    { type: "tool.execution_start", data: { toolCallId: id, toolName: "view", arguments: { path: file } } },
+    { type: "tool.execution_complete", data: { toolCallId: id, success: true } },
+  ];
+  const failedStart = call("2", path.join("missing", "plan.md"))[0];
+  const failedFinish = { data: { error: { message: "Path does not exist" } } };
+  const check = (others) => viewedSameNameElsewhere([failedStart, ...others], failedStart, failedFinish);
+  assert.equal(check(call("1", path.join("project", "plan.md"))), true);
+  assert.equal(check(call("1", path.join("project", "other.md"))), false);
   assert.equal(check([]), false);
 });
 
@@ -426,6 +450,20 @@ test("checkH2Order accepts untemplated Step 2 companion Markdown artifacts while
   assert.equal(unknownRes.exitCode, 2);
 });
 
+test("cost executor keeps URL metacharacters out of the shell command line", async () => {
+  const { defaultHttpExecutor } = await import("../scripts/collect-assessment-cost.mjs");
+  const url = "https://management.azure.com/x?api-version=1&$skiptoken=a|b";
+  let seenArgs;
+  let seenUrl;
+  defaultHttpExecutor(url, null, (_cmd, args) => {
+    seenArgs = args;
+    seenUrl = fs.readFileSync(args[args.indexOf("--url") + 1].replace(/^"?@|"$/g, ""), "utf8");
+    return { status: 1, stdout: "", stderr: "" };
+  });
+  assert.equal(seenUrl, url);
+  assert.ok(seenArgs.every((arg) => !arg.includes("&")));
+});
+
 test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatformDNS/IMDS/LKM and permits Deny or literal 168.63.129.16", async (t) => {
   const fs = await import("node:fs");
   const os = await import("node:os");
@@ -494,5 +532,12 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
   assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("infra/bicep/demo/azure.yaml") && /invalid infra\.path/i.test(v.message)));
   assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("infra/bicep/demo/azure.yaml") && /declares infra\.provider 'terraform'/i.test(v.message)));
   assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("network.bicep") && /SecurityRuleInvalidAccessType/i.test(v.message)));
+
+  // 5. Linked IaC is reported, never silently skipped
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "apex-linked-iac-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  fs.symlinkSync(outside, path.join(bicepDir, "linked"), "junction");
+  const linkedRes = validateIacSecurityBaseline({ root: tmpWs });
+  assert.ok(linkedRes.violations.some((v) => v.file === "infra/bicep/demo/linked"));
 });
 

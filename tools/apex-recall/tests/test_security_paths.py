@@ -13,6 +13,7 @@ import pytest
 from apex_recall import config
 from apex_recall import indexer
 from apex_recall import project_paths
+from apex_recall.commands import finding
 
 
 def _symlink(link: Path, target: Path, *, directory: bool = False) -> None:
@@ -343,6 +344,19 @@ def test_mismatched_explicit_and_ambient_roots_only_clear_explicit_cache(monkeyp
 
     assert not _indexed_content(explicit_db)
     assert _indexed_content(ambient_db) == ["AMBIENT CACHED"]
+
+
+def test_add_many_rejects_files_outside_workspace(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    _workspace(monkeypatch, workspace)
+    outside = tmp_path / "outside.json"
+    outside.write_text('["secret"]', encoding="utf-8")
+    inside = workspace / "agent-output" / "demo" / "findings.json"
+    inside.write_text('["ok"]', encoding="utf-8")
+
+    assert finding._read_bulk_payload(str(inside)) == ["ok"]
+    with pytest.raises(OSError, match="inside the workspace"):
+        finding._read_bulk_payload(str(outside))
 
 
 def test_deletion_only_marks_index_stale_and_rebuilds(monkeypatch, tmp_path):

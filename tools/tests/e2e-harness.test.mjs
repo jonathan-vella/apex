@@ -62,6 +62,7 @@ import {
   invalidateStepAndDownstream,
   isTimeoutResult,
   materializeMarketplaceForE2E,
+  modelArgs,
   reconcileStepState,
   releaseSandboxLock,
   resolveSpawnCommand,
@@ -407,6 +408,11 @@ test("parallel E2E installs isolate Copilot marketplace cache by run home", () =
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("canaries pin the agent model only when APEX_E2E_MODEL is set", () => {
+  assert.deepEqual(modelArgs({}), []);
+  assert.deepEqual(modelArgs({ APEX_E2E_MODEL: "claude-sonnet-5.6" }), ["--model", "claude-sonnet-5.6"]);
 });
 
 test("E2E marketplace materialization preserves the source candidate and verifies its digest", () => {

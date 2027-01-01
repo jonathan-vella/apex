@@ -1815,6 +1815,10 @@ def test_discover_resource_group_404_falls_back_to_subscription_and_bypasses_sub
     assert env["discovery_metadata"]["scope"]["resource_group"] == rg
     assert env["discovery_metadata"]["scope"]["resource_group_exists"] is False
     assert env["discovery_summary"]["resource_group_scope_count"] == 0
+    planned = tmp_path / "planned.json"
+    planned.write_text(json.dumps(env), encoding="utf-8")
+    # Revalidating without the planned RG must not force a rewrite of a review-bound snapshot
+    assert discover.main(["--project", "p", "--subscription", sub, "--out", str(planned), "--validate-only"]) == 0
 
     # A subscription-only cache must NOT satisfy a --resource-group run
     sub_only = discover.discover(sub, project="p", az_rest=lambda _url: EMPTY)

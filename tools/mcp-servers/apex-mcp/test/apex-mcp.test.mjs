@@ -155,7 +155,9 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
     fs.writeFileSync(path.join(hostilePythonPath, shadowScript), "raise RuntimeError('shadow script imported')\n", "utf8");
   }
 
+  const copilotHome = path.join(tmpBase, "copilot-home");
   const server = startApexMcp({
+    COPILOT_HOME: copilotHome,
     PLUGIN_DATA: pluginData,
     XDG_STATE_HOME: xdgState,
     PYTHONPATH: hostilePythonPath,
@@ -488,6 +490,28 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
     assert.match(JSON.stringify(linkedPreview), /Symbolic links and junctions/);
   } finally {
     fs.rmSync(previewDir, { force: true, recursive: true });
+  }
+
+  // Tool paths cannot escape through project junctions, patterns or caller-chosen review evidence
+  const linkedProject = path.join(workspace, "agent-output", "linked");
+  fs.symlinkSync(tmpBase, linkedProject, process.platform === "win32" ? "junction" : "dir");
+  fs.mkdirSync(path.join(copilotHome, "session-state"), { recursive: true });
+  try {
+    for (const [name, args] of [
+      ["apex_iac", { action: "check_h2_order", project: "linked" }],
+      ["apex_iac", { action: "validate_avm_pins", patterns: ["agent-output/linked"] }],
+      ["apex_review", { action: "record", outputPath: "review.json", requestId: "r1", eventsDir: tmpBase }],
+    ]) {
+      const escaped = await server.request("tools/call", {
+        name,
+        arguments: { workspace, ...args },
+        _meta: MODERN_META,
+      });
+      assert.equal(escaped.isError, true, JSON.stringify(escaped));
+      assert.match(JSON.stringify(escaped), /Symbolic link|escapes/, JSON.stringify(escaped));
+    }
+  } finally {
+    fs.rmSync(linkedProject, { force: true, recursive: true });
   }
 
   // 6b. apex_cost validate_sku_manifest (rejects invalid schema, accepts valid + rendered companion MD)

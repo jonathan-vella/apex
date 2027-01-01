@@ -7,7 +7,7 @@ import json
 import shutil
 import struct
 import subprocess
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -16,6 +16,13 @@ from .test_transition import _reimport_with_root
 
 REPO = Path(__file__).resolve().parents[3]
 GRAPH = ".github/skills/apex-workflow-engine/templates/workflow-graph.json"
+
+# Relative periods keep fixtures inside the 92-day Cost Management window.
+TODAY = datetime.now(UTC).date()
+MONTH_START = TODAY.replace(day=1)
+PREV_END = MONTH_START - timedelta(days=1)
+PREV_START = PREV_END.replace(day=1)
+MONTH_END = (MONTH_START + timedelta(days=32)).replace(day=1) - timedelta(days=1)
 
 
 def _repo_asset_source(rel: str) -> Path | None:
@@ -83,8 +90,8 @@ def request(source: str = "iac", scenario: str = "evidence_only") -> dict:
             ),
         },
         "reporting": {
-            "as_of": "2026-11-06T00:00:00Z",
-            "periods": [{"id": "previous_month", "from": "2026-10-01", "to": "2026-10-31"}],
+            "as_of": f"{TODAY}T00:00:00Z",
+            "periods": [{"id": "previous_month", "from": f"{PREV_START}", "to": f"{PREV_END}"}],
             "currency": None,
         },
     }
@@ -122,12 +129,37 @@ def evidence(directory: Path, req: dict) -> None:
     )
 
 
+WAF_H2 = (
+    "✅ Requirements Validation",
+    "💎 Executive Summary",
+    "🏛️ WAF Pillar Assessment",
+    "📦 Resource SKU Recommendations",
+    "🎯 Architecture Decision Summary",
+    "🚀 Implementation Handoff",
+    "🔒 Approval Gate",
+)
+COST_H2 = (
+    "Scope and Evidence",
+    "Cost Summary",
+    "Trends and Forecast",
+    "Cost Drivers and Allocation",
+    "Optimization Opportunities",
+    "Coverage and Limitations",
+)
+
+
+def templated(title: str, headings: tuple[str, ...], body: str) -> str:
+    return f"# {title}\n{body}\n" + "".join(f"## {heading}\n" for heading in headings)
+
+
 def analysis(directory: Path, req: dict) -> None:
     (directory / "02-architecture-assessment.md").write_text(
-        "# WAF report\nHigh workload risk remains disclosed; missing controls are not invented.\n"
+        templated("WAF report", WAF_H2, "High workload risk remains disclosed; missing controls are not invented."),
+        encoding="utf-8",
     )
     (directory / "03-cost-management-report.md").write_text(
-        "# Cost report\nNot assessed: billing denied. No zero charges or fake retail prices.\n"
+        templated("Cost report", COST_H2, "Not assessed: billing denied. No zero charges or fake retail prices."),
+        encoding="utf-8",
     )
     module = importlib.import_module("apex_recall.assessment")
     periods = module.cost_periods(req["reporting"])
@@ -435,7 +467,7 @@ def test_reviewer_integrity_blocks_even_when_workload_risks_are_reportable(asses
     seed_reviews(assessment_project, must_fix=problem == "must_fix")
     if problem == "stale_primary":
         path = directory / "02-architecture-assessment.md"
-        path.write_text(path.read_text() + "unreviewed claim")
+        path.write_text(path.read_text(encoding="utf-8") + "unreviewed claim", encoding="utf-8")
     elif problem == "stale_supporting":
         path = directory / "01-assessment-brief.md"
         path.write_text(path.read_text() + "changed scope")
@@ -717,7 +749,7 @@ def test_refreeze_report_repairs_does_not_reset_reviews(assessment_project, monk
     seed_reviews(assessment_project)
     cycles = copy_cycles = json.loads(json.dumps(state(writer)["decisions"]["review_cycles"]))
     path = directory / "02-architecture-assessment.md"
-    path.write_text(path.read_text() + "Report integrity repair\n")
+    path.write_text(path.read_text(encoding="utf-8") + "Report integrity repair\n", encoding="utf-8")
     assert invoke(cli, "advance", {"refresh_inputs": True}, phase="review") == 0
     assert state(writer)["decisions"]["review_cycles"] == copy_cycles
     assert state(writer)["assessment_run"]["phase"] == "review"
@@ -921,20 +953,20 @@ def test_configured_cost_plan_binds_kinds_metric_currency_and_view(assessment_pr
                 {
                     "id": "previous_month",
                     "kind": "closed_month",
-                    "from": "2026-10-01T00:00:00.000Z",
-                    "to": "2026-10-31T23:59:59.999Z",
+                    "from": f"{PREV_START}T00:00:00.000Z",
+                    "to": f"{PREV_END}T23:59:59.999Z",
                 },
                 {
                     "id": "mtd",
                     "kind": "month_to_date",
-                    "from": "2026-11-01T00:00:00.000Z",
-                    "to": "2026-11-06T00:00:00Z",
+                    "from": f"{MONTH_START}T00:00:00.000Z",
+                    "to": f"{TODAY}T00:00:00Z",
                 },
                 {
                     "id": "forecast",
                     "kind": "forecast",
-                    "from": "2026-11-01T00:00:00.000Z",
-                    "to": "2026-11-30T23:59:59.999Z",
+                    "from": f"{MONTH_START}T00:00:00.000Z",
+                    "to": f"{MONTH_END}T23:59:59.999Z",
                 },
             ],
         }
