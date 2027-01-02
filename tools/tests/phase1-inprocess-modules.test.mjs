@@ -248,18 +248,15 @@ test("record-review tolerates trailing instructions after APEX_REVIEW_FILE JSON 
   assert.equal(doc.cache_inputs.artifact_sha, sha);
   assert.equal(doc.cache_inputs.artifact_hash, sha);
   assert.equal(doc.supporting_inputs[0].sha256, sha);
-  assert.equal(doc.schema_version, "1.0");
 
-  // Non-hex or wrong-length strings must NOT be mutated into valid SHAs, nor a wrong schema_version replaced
+  // Non-hex or wrong-length strings must NOT be mutated into valid SHAs
   const badDoc = {
-    schema_version: "2.0",
     challenged_artifact: "agent-output/demo/01-requirements.md",
     cache_inputs: { artifact_sha: "not a sha" },
     findings: [],
   };
   normalizeReviewDoc(badDoc, { artifact_path: "agent-output/demo/01-requirements.md" }, process.cwd());
   assert.equal(badDoc.cache_inputs.artifact_sha, "not a sha");
-  assert.equal(badDoc.schema_version, "2.0");
 });
 
 test("renderHandoff selects deployment-complete gate for unnumbered As-Built owner (blocked and authorized)", async () => {

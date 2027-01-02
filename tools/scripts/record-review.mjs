@@ -165,8 +165,6 @@ export function normalizeReviewDoc(doc, input, root) {
   const entries = Array.isArray(doc.batch_results) ? doc.batch_results : [doc];
   for (const entry of entries) {
     if (!object(entry)) continue;
-    // Constant field that low-tier reviewers omit; a wrong value still fails validation.
-    if (!Object.hasOwn(entry, "schema_version")) entry.schema_version = "1.0";
     if (
       nonempty(entry.challenged_artifact) &&
       nonempty(input?.artifact_path) &&
