@@ -336,6 +336,37 @@ test("dlib SVG text keeps only balanced presentation tspans as markup", () => {
   );
 });
 
+test("dlib browser PNG fallback renders in a private temporary directory", () => {
+  const scriptsDir = path.join(REPO_ROOT, "plugins/apex-diagrams/skills/apex-python-diagrams/scripts");
+  const code = `
+import pathlib, sys, tempfile
+sys.path.insert(0, ${JSON.stringify(scriptsDir)})
+sys.modules["cairosvg"] = None
+import dlib
+
+class Browser:
+    def __init__(self, args, **kwargs):
+        flags = dict(a.split("=", 1) for a in args if "=" in a)
+        self.shot = pathlib.Path(flags["--screenshot"])
+        assert pathlib.Path(flags["--user-data-dir"]).parent == self.shot.parent
+        assert self.shot.parent != pathlib.Path(tempfile.gettempdir())
+        self.shot.write_bytes(b"x" * 2000)
+        print(self.shot.parent)
+    def poll(self):
+        return 0
+
+dlib.shutil.which = lambda name: sys.executable
+dlib.subprocess.Popen = Browser
+work = pathlib.Path(tempfile.mkdtemp())
+dlib._render_png("<svg/>", work / "a.svg", work / "a.png")
+print((work / "a.png").stat().st_size)
+dlib.shutil.rmtree(work)
+`;
+  const [privateDir, size] = execFileSync(resolvePythonBin(), ["-B", "-c", code], { encoding: "utf8" }).trim().split(/\r?\n/);
+  assert.equal(size, "2000");
+  assert.equal(fs.existsSync(privateDir), false);
+});
+
 test("4-plugin skill inventory (14 + 1 + 1 + 2 = 18), zero upstream skill copies, retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
   const expectedCounts = {
     "plugins/apex/skills": 14,

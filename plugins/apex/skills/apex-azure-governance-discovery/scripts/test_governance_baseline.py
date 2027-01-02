@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 
+import governance_baseline
 import pytest
 from governance_baseline import load_governance_json, resolve_path
 
@@ -26,6 +27,15 @@ def test_loads_plain_and_gzip_json(tmp_path, baseline):
 
     assert load_governance_json(plain) == baseline
     assert load_governance_json(compressed) == baseline
+
+
+def test_rejects_oversized_gzip(tmp_path, monkeypatch):
+    monkeypatch.setattr(governance_baseline, "MAX_DECOMPRESSED_BYTES", 1024)
+    bomb = tmp_path / "baseline.json.gz"
+    bomb.write_bytes(gzip.compress(b"0" * 4096))
+
+    with pytest.raises(ValueError, match="expands beyond"):
+        load_governance_json(bomb)
 
 
 def test_resolve_path(baseline):

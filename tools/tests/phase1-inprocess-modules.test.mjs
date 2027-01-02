@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { sanitizedGitEnv } from "../scripts/apex-onboard.mjs";
+import { formatBicepTree } from "../scripts/format-bicep-tree.mjs";
 import { validateIacSecurityBaseline } from "../scripts/validate-iac-security-baseline.mjs";
 
 const STAMPER = fileURLToPath(new URL("../scripts/stamp-sku-manifest-commit.mjs", import.meta.url));
@@ -91,7 +92,6 @@ test("in-process runtime helpers operate against an injected brownfield workspac
   assert.equal(validateDecisionSidecars({ all: true, root: ws, quiet: true }).ok, true);
 
   // 4. format-bicep-tree handles empty directory and missing directory cleanly without bash
-  const { formatBicepTree } = await import("../scripts/format-bicep-tree.mjs");
   const emptyBicepDir = path.join(ws, "infra", "bicep", "demo");
   fs.mkdirSync(emptyBicepDir, { recursive: true });
   const fmtEmpty = formatBicepTree({ projectDir: emptyBicepDir, workspaceRoot: ws, check: true });
@@ -101,6 +101,33 @@ test("in-process runtime helpers operate against an injected brownfield workspac
   // 5. cost-estimate imports renderManifest in-process (no spawnSync)
   const costSource = fs.readFileSync(new URL("../scripts/cost-estimate.mjs", import.meta.url), "utf8");
   assert.ok(!costSource.includes("spawnSync"), "cost-estimate.mjs must not use spawnSync");
+});
+
+test("format-bicep-tree hands Bicep only files inside the project", (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "apex-fmt-"));
+  const previous = process.env.NODE_OPTIONS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = previous;
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+  const project = path.join(base, "project");
+  const outside = path.join(base, "outside");
+  fs.mkdirSync(project);
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(project, "main.bicep"), "param a string\n");
+  fs.writeFileSync(path.join(outside, "external.bicep"), "param b string\n");
+  fs.symlinkSync(outside, path.join(project, "linked"), "junction");
+
+  // Node stands in for the Bicep CLI: the preload logs the arguments and exits.
+  const log = path.join(base, "calls.json");
+  const stub = path.join(base, "stub.cjs");
+  fs.writeFileSync(stub, `require("fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n"); process.exit(0);`);
+  process.env.NODE_OPTIONS = `--require ${JSON.stringify(stub.split(path.sep).join("/"))}`;
+
+  assert.equal(formatBicepTree({ projectDir: project, bicepBin: process.execPath }).ok, true);
+  const calls = fs.readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(calls, [[path.join(project, "main.bicep")]]);
 });
 
 test("contract validators refuse references outside the workspace", async (t) => {

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import difflib
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -936,48 +935,44 @@ def _render_png(svg_text: str, svg_path: Path, png_path: Path, width: int = 3840
     if not browser:
         raise RuntimeError("Neither 'cairosvg' nor a headless Chromium/Edge browser is available to render PNG output.")
 
-    tmp_dir = Path(tempfile.gettempdir())
-    tmp_png = tmp_dir / f"r_{png_path.stem}_{os.getpid()}.png"
-    if tmp_png.exists():
-        tmp_png.unlink()
-
     svg_uri = svg_path.resolve().as_uri()
-    for _ in range(4):
-        user_data_dir = tmp_dir / f"ed_{png_path.stem}_{os.getpid()}"
-        pr = subprocess.Popen(
-            [
-                browser,
-                "--headless=new",
-                "--disable-gpu",
-                "--hide-scrollbars",
-                "--no-first-run",
-                f"--user-data-dir={user_data_dir}",
-                f"--window-size={width},{height}",
-                f"--screenshot={tmp_png}",
-                svg_uri,
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        for _ in range(25):
+    # A private directory, so other local users cannot pre-create the screenshot or browser profile.
+    with tempfile.TemporaryDirectory(prefix="apex-png-", ignore_cleanup_errors=True) as tmp:
+        tmp_png = Path(tmp) / "render.png"
+        for _ in range(4):
+            pr = subprocess.Popen(
+                [
+                    browser,
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--hide-scrollbars",
+                    "--no-first-run",
+                    f"--user-data-dir={Path(tmp) / 'profile'}",
+                    f"--window-size={width},{height}",
+                    f"--screenshot={tmp_png}",
+                    svg_uri,
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            for _ in range(25):
+                if tmp_png.exists() and tmp_png.stat().st_size > 1000:
+                    break
+                if pr.poll() is not None:
+                    break
+                time.sleep(1)
+            if pr.poll() is None:
+                pr.terminate()
+                try:
+                    pr.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    pr.kill()
             if tmp_png.exists() and tmp_png.stat().st_size > 1000:
                 break
-            if pr.poll() is not None:
-                break
-            time.sleep(1)
-        if pr.poll() is None:
-            pr.terminate()
-            try:
-                pr.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                pr.kill()
-        if tmp_png.exists() and tmp_png.stat().st_size > 1000:
-            break
 
-    if not tmp_png.exists() or tmp_png.stat().st_size == 0:
-        raise RuntimeError(f"Failed to render PNG for {svg_path}")
-    shutil.copyfile(tmp_png, png_path)
-    tmp_png.unlink(missing_ok=True)
+        if not tmp_png.exists() or tmp_png.stat().st_size == 0:
+            raise RuntimeError(f"Failed to render PNG for {svg_path}")
+        shutil.copyfile(tmp_png, png_path)
 
 
 def _resolve_output_base(name: str | Path, out_dir: str | Path | None = None) -> Path:
