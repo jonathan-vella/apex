@@ -495,6 +495,22 @@ test("deterministic 2-call engine prices full 13-resource Project Fulcrum fixtur
   assert.equal(counter.calls, callsBefore);
   assert.equal(cat2.cache_hits, cat2.queries_planned);
 
+  // A planted draft symlink is refused, never written through (skipped where symlinks are unavailable)
+  const victim = path.join(os.tmpdir(), `apex-victim-${process.pid}.txt`);
+  fs.writeFileSync(victim, "keep", "utf8");
+  t.after(() => fs.rmSync(victim, { force: true }));
+  let linked = true;
+  try {
+    fs.symlinkSync(victim, `${out2Path}.tmp`, "file");
+  } catch {
+    linked = false;
+  }
+  if (linked) {
+    assert.throws(() => buildAndPublishEstimate({ requestPath: req2Path, outputPath: out2Path, cwd: dir }), /link/i);
+    assert.equal(fs.readFileSync(victim, "utf8"), "keep");
+    fs.unlinkSync(`${out2Path}.tmp`);
+  }
+
   const pub2 = buildAndPublishEstimate({ requestPath: req2Path, outputPath: out2Path, cwd: dir });
   assert.equal(pub2.estimate.status, "COMPLETE");
   // Shared ledger preserves req1's 14 outbound calls while cat2 made 0 new HTTP calls

@@ -32,6 +32,7 @@ import { Reporter } from "./_lib/reporter.mjs";
 import { readJson, sha256File } from "./_lib/json.mjs";
 import { createAvmBicepReferenceRegex, createAvmTerraformReferenceRegex } from "./_lib/avm-patterns.mjs";
 import { projectDirFromPath, resolveProjectFile } from "./_lib/project-paths.mjs";
+import { isContainedFileOrMissing } from "./_lib/workspace-containment.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -95,6 +96,10 @@ export function validateIacContractConsistency({ root = ROOT, patterns = [] } = 
     }
     const errorsBefore = r.errors;
     let planPath = path.resolve(path.dirname(contractPath), contract.plan_ref?.path ?? "");
+    if (contract.plan_ref?.path && !isContainedFileOrMissing(workspaceRoot, planPath)) {
+      r.error(contractRel, `plan_ref.path is not a file inside the workspace: ${contract.plan_ref.path}`);
+      continue;
+    }
     if (!fs.existsSync(planPath) && contract.plan_ref?.path) {
       planPath = resolveProjectFile(projectDirFromPath(contractPath), contract.plan_ref.path);
     }
@@ -107,7 +112,7 @@ export function validateIacContractConsistency({ root = ROOT, patterns = [] } = 
     if (declaredHash !== actualHash) {
       r.error(
         contractRel,
-        `plan_ref.sha256 mismatch: declared ${declaredHash.slice(0, 12)}… actual ${actualHash.slice(0, 12)}…. Plan has drifted from the contract — 05-IaC Planner must re-emit.`,
+        `plan_ref.sha256 mismatch: declared ${String(declaredHash).slice(0, 12)}… actual ${actualHash.slice(0, 12)}…. Plan has drifted from the contract — 05-IaC Planner must re-emit.`,
       );
       continue;
     }

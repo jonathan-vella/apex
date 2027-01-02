@@ -219,6 +219,18 @@ export function resolveContainedPath(workspaceRoot, targetPath, options = {}) {
 }
 
 /**
+ * True when `filePath` stays inside the workspace and is a regular file or does not exist.
+ */
+export function isContainedFileOrMissing(workspaceRoot, filePath) {
+  try {
+    const { realPath } = resolveContainedPath(workspaceRoot, filePath, { allowMissing: true });
+    return !fs.existsSync(realPath) || fs.statSync(realPath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Normalize a workspace-relative or contained absolute path to POSIX `/` format for durable artifacts.
  */
 export function toPosixArtifactPath(workspaceRoot, targetPath, options = {}) {

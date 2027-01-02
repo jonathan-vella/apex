@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 
-from ..practical import CONTRACT, adoption_report, grant_phase, record_input
+from ..practical import CONTRACT, PROTECTED_DECISIONS, adoption_report, grant_phase, record_input
 from ..state_writer import (
     _iso_now,
     migrate_to_v3,
@@ -103,8 +103,8 @@ def run(args) -> int:
     data = migrate_to_v3(data)
 
     if has_kv:
-        if key == "workflow_mode":
-            raise ValueError("Workflow mode changes require the assessment lifecycle; generic decide cannot change it")
+        if key in PROTECTED_DECISIONS:
+            raise ValueError(f"{key} is set by its own lifecycle command; generic decide cannot change it")
         # Mode A: key-value in decisions object
         data.setdefault("decisions", {})[key] = value
         if key in ("iac_tool", "region"):

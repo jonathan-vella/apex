@@ -42,6 +42,7 @@ from __future__ import annotations
 import json
 import sys
 
+from ..practical import PROTECTED_DECISIONS
 from ..reopen import clear_stale
 from ..risk_gate import COMPLETION_ACTIONS, check_entry, evaluate_gate, ordinary_entry_warning, record_authorization
 from ..state_writer import (
@@ -83,6 +84,8 @@ def _parse_decisions(raw_pairs: list[str] | None) -> dict[str, str]:
         value = value.strip()
         if not key:
             raise ValueError(f"--decision key is empty in {pair!r}")
+        if key in PROTECTED_DECISIONS:
+            raise ValueError(f"{key} is set by its own lifecycle command; transition cannot change it")
         out[key] = value
     return out
 

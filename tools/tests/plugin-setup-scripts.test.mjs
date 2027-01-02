@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +17,29 @@ const PREREQS = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "docs/plugin/scr
 function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
+
+test("run-sql.ps1 rejects sqlcmd directives in an approved SQL file", (t) => {
+  if (spawnSync("pwsh", ["-v"]).status !== 0) return t.skip("pwsh unavailable");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-run-sql-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [index, directive] of [":r other.sql", "  :CONNECT evil", "!! whoami", "ED", "quit", "EXIT(SELECT 1)", "RESET", "on error ignore"].entries()) {
+    const sqlFile = path.join(dir, `${index}.sql`);
+    const sql = `SELECT 1;\n${directive}\n`;
+    fs.writeFileSync(sqlFile, sql);
+    const result = spawnSync("pwsh", ["-NoProfile", "-File", path.join(REPO_ROOT, "tools/scripts/run-sql.ps1"), sqlFile], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        SQL_SERVER_FQDN: "server.invalid",
+        SQL_DATABASE: "db",
+        SQL_APPROVED_TARGET: "server.invalid/db",
+        SQL_APPROVED_SHA256: createHash("sha256").update(sql).digest("hex"),
+      },
+    });
+    assert.equal(result.status, 2, `${directive}: ${result.stderr}`);
+    assert.match(result.stderr, /directives/);
+  }
+});
 
 test("Agent Plugins 1.1 setup requires Copilot CLI 1.0.128 or later", () => {
   assert.equal(PREREQS.copilotCli, "1.0.128");

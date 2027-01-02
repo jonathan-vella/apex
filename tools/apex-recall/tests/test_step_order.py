@@ -99,6 +99,17 @@ def test_replay_of_logged_skip_needs_no_flags_again(tmp_path, capsys, via):
     assert len(saved["decisions"]["challenger_skip"]) == 1
 
 
+@pytest.mark.parametrize("key", ["workflow_mode", "workflow_contract", "policy_evidence_contract"])
+def test_gate_switches_cannot_be_set_generically(tmp_path, key):
+    project, cli = fresh(tmp_path)
+    state = project / "00-session-state.json"
+    before = state.read_bytes()
+    assert cli.main(["decide", "synthetic", "--key", key, "--value", "", "--json"]) != 0
+    move = ["transition", "synthetic", "--from-step", "1", "--to-step", "2", "--complete", "--decision", f"{key}="]
+    assert cli.main([*move, "--json"]) == 1
+    assert state.read_bytes() == before
+
+
 def test_decide_keeps_reason_and_step_for_key_value_decisions(tmp_path):
     project, cli = fresh(tmp_path)
     assert (

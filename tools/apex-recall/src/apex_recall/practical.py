@@ -26,6 +26,8 @@ from .state_writer import (
 )
 
 CONTRACT = "practical-v1"
+# Gate switches that only their own lifecycle commands may write.
+PROTECTED_DECISIONS = ("workflow_mode", "workflow_contract", "policy_evidence_contract")
 MECHANICAL_REPAIRS = frozenset({"render", "cross-reference", "schema", "count"})
 MARKER = "<!-- recall-assessment:"
 
