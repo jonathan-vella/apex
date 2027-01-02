@@ -1199,7 +1199,7 @@ export async function runAgentDrivenStepPipeline({
     ok: true,
     durationMs: totalDurationMs,
     steps: stepReports,
-    timingTable: formatStepTimingTable({ track, steps: stepReports, durationMs: totalDurationMs }),
+    timingTable: formatStepTimingTable({ track, steps: stepReports, durationMs: totalDurationMs }, steps),
     totals: {
       turnCount: finalUsage.turnCount,
       inputTokens: finalUsage.inputTokens,

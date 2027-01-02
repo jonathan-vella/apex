@@ -1168,7 +1168,7 @@ function validateXlsxFile(filePath, label) {
   return null;
 }
 
-export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExecutable(), env = process.env }) {
+export function runBundledRecall(args, { workspace, pythonCmd = pythonExecutable(), env = process.env }) {
   const workspaceRoot = path.resolve(workspace);
   const defaultPluginRoot = fs.existsSync(path.join(BUILT_PLUGINS_DIR, "plugins", "apex"))
     ? path.join(BUILT_PLUGINS_DIR, "plugins", "apex")
@@ -1180,7 +1180,7 @@ export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExe
     RECALL_SRC_DIR,
   ].find((candidate) => fs.existsSync(path.join(candidate, "apex_recall", "__main__.py")));
   if (!recallSource) {
-    return { ok: false, error: "Bundled apex_recall package not found", payload: null };
+    return { ok: false, status: null, stdout: "", stderr: "Bundled apex_recall package not found" };
   }
   const pyEnv = { ...env };
   for (const key of Object.keys(pyEnv)) {
@@ -1194,12 +1194,16 @@ export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExe
   });
   const launcher =
     "import runpy,sys; source=sys.argv.pop(1); sys.path.insert(0,source); runpy.run_module('apex_recall',run_name='__main__')";
-  const res = runCmd(pythonCmd, ["-I", "-S", "-B", "-c", launcher, recallSource, "handoff", projectName, "--json"], {
+  return runCmd(pythonCmd, ["-I", "-S", "-B", "-c", launcher, recallSource, ...args], {
     cwd: workspaceRoot,
     env: pyEnv,
-    timeoutMs: 60_000,
+    timeoutMs: 120_000,
     allowFail: true,
   });
+}
+
+export function runRecallHandoff({ projectName, ...options }) {
+  const res = runBundledRecall(["handoff", projectName, "--json"], options);
   if (!res.ok) {
     return {
       ok: false,

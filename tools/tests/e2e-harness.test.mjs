@@ -21,9 +21,11 @@ import {
   assertSweepAllowed,
   assertWhatIfNonDestructive,
   bindCanaryParameters,
+  bicepParamEnv,
   buildAgentDrivenPrompt,
   CANARY_SERVICE_SCOPE_ANSWERS,
   CANARY_USAGE_ASSUMPTIONS,
+  recordStep6Deployment,
   resolveDeployDriver,
   STEP7_REQUIRED_DELIVERABLES,
   validateStep7AsBuiltCompletion,
@@ -304,6 +306,55 @@ test("canary parameter binding fills required deploy inputs and rejects empty on
     () => bindCanaryParameters({ parameters, declaredParams, bindings }),
     /empty: platformEngineeringPrincipalId/,
   );
+});
+
+test("canary supplies the operator principal that a .bicepparam reads from the environment", () => {
+  const source = [
+    "param a = readEnvironmentVariable('APEX_MONITORING_PRINCIPAL_OBJECT_ID')",
+    "param b = readEnvironmentVariable('APEX_MONITORING_PRINCIPAL_TYPE', 'Group')",
+    "param c = readEnvironmentVariable('OTHER')",
+  ].join("\n");
+  assert.deepEqual(bicepParamEnv(source, "operator-id", {}), {
+    APEX_MONITORING_PRINCIPAL_OBJECT_ID: "operator-id",
+    APEX_MONITORING_PRINCIPAL_TYPE: "User",
+  });
+  const preset = { APEX_MONITORING_PRINCIPAL_OBJECT_ID: "preset", APEX_MONITORING_PRINCIPAL_TYPE: "Group" };
+  assert.deepEqual(bicepParamEnv(source, "operator-id", preset), preset);
+  assert.deepEqual(bicepParamEnv(source, null, {}), {});
+});
+
+test("bicep live harness records its own Step 6 deployment before Step 7", () => {
+  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-step6-"));
+  try {
+    const projectDir = path.join(runDir, "project");
+    const statePath = path.join(projectDir, "_meta", "00-session-state.json");
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    const write = (status) =>
+      fs.writeFileSync(
+        statePath,
+        JSON.stringify({
+          steps: { 6: { status } },
+          decisions: { phase_scopes: { 5: { input_ids: ["a"], environments: ["dev"] } } },
+        }),
+      );
+    const calls = [];
+    const recall = (args) => (calls.push(args[0]), { ok: true });
+
+    write("pending");
+    recordStep6Deployment({ projectDir, runDir, recall });
+    assert.deepEqual(calls, ["decide", "checkpoint", "start-step", "complete-step"]);
+    assert.throws(
+      () => recordStep6Deployment({ projectDir, runDir, recall: () => ({ ok: false, stdout: "blocked" }) }),
+      /Recording Step 6 failed at decide: blocked/,
+    );
+
+    write("complete");
+    calls.length = 0;
+    recordStep6Deployment({ projectDir, runDir, recall });
+    assert.deepEqual(calls, []);
+  } finally {
+    fs.rmSync(runDir, { recursive: true, force: true });
+  }
 });
 
 test("live deploy budget, preview no-sweep, what-if, and control-plane verification enforce contracts", () => {
@@ -1292,7 +1343,7 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
       track: "bicep",
       isolatedHome,
       basePrompt: "base",
-      steps: [{ id: "1", label: "Requirements", owner: "apex:requirements" }],
+      steps: [{ id: "1", label: "Custom label", owner: "apex:requirements" }],
       invokeStep: async () => {
         callCount += 1;
         fs.writeFileSync(path.join(ws, "agent-output", project, "01-requirements.md"), "# Requirements\n", "utf8");
@@ -1316,6 +1367,8 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
     assert.equal(callCount, 1);
     assert.equal(res.steps["1"].outcome, "completed_after_timeout");
     assert.ok(res.steps["1"].receipt.artifactHashes["agent-output/bicep-canary/01-requirements.md"]);
+    // The timing table follows the caller's step list (e.g. the optional design step).
+    assert.match(res.timingTable, /1 \(Custom label\)/);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }

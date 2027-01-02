@@ -87,6 +87,30 @@ export function validateStep7AsBuiltCompletion(projectDir, requiredDeliverables 
   });
 }
 
+// The harness deploys Step 6 itself, so it must record it or Step 7 is rejected as out of order.
+export function recordStep6Deployment({ projectDir, projectName = CANARY_PROJECT_NAME, runDir, recall }) {
+  const statePath = path.join(projectDir, "_meta", "00-session-state.json");
+  const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  if (state.steps?.["6"]?.status === "complete") return;
+  const commands = [];
+  const scope = state.decisions?.phase_scopes?.["5"];
+  if (scope) {
+    const scopeFile = path.join(runDir, "step6-phase-scope.json");
+    fs.writeFileSync(scopeFile, JSON.stringify({ ...scope, request_id: "apex-e2e-sandbox-auto-approve-step6" }));
+    commands.push(
+      ["decide", projectName, "--phase-scope", scopeFile, "--step", "6"],
+      ["checkpoint", projectName, "6", "deployed", "--sync-assessment"],
+    );
+  }
+  commands.push(["start-step", projectName, "6"], ["complete-step", projectName, "6"]);
+  for (const args of commands) {
+    const res = recall([...args, "--json"]);
+    if (!res.ok) {
+      throw new Error(`Recording Step 6 failed at ${args[0]}: ${(res.stdout || res.stderr || "").trim()}`);
+    }
+  }
+}
+
 // Mandatory Phase 3/4 discovery fields; omitting any pauses unattended runs at Step 1.
 export const CANARY_SERVICE_SCOPE_ANSWERS = [
   `- service_tier: Cost-optimized`,
@@ -213,6 +237,18 @@ export function assertApprovedSandboxScope(account, requestedSubscription = null
     subscriptionId: APPROVED_SANDBOX_SUBSCRIPTION_ID,
     tenantId: APPROVED_SANDBOX_TENANT_ID,
   };
+}
+
+// Generated .bicepparam files may read the operator principal from environment variables they name.
+export function bicepParamEnv(source, operatorPrincipalId, env = process.env) {
+  const result = { ...env };
+  if (!operatorPrincipalId) return result;
+  for (const [, name] of source.matchAll(/readEnvironmentVariable\(\s*'([^']*PRINCIPAL[^']*)'/g)) {
+    if (result[name]) continue;
+    if (name.endsWith("_ID")) result[name] = operatorPrincipalId;
+    else if (name.endsWith("_TYPE")) result[name] = "User";
+  }
+  return result;
 }
 
 export function bindCanaryParameters({ parameters = {}, declaredParams, bindings, operatorPrincipalId = null }) {
@@ -1469,6 +1505,12 @@ export async function runBicepCanary({
       /targetScope\s*=\s*['"]subscription['"]/.test(fs.readFileSync(mainPath, "utf8"));
 
     // Build ARM parameters JSON (merging any .bicepparam with approved canary bindings for required params)
+    const operatorProbe = runCmd(azBin(), ["ad", "signed-in-user", "show", "--query", "id", "-o", "tsv"], {
+      timeoutMs: 20_000,
+      allowFail: true,
+    });
+    const operatorId = operatorProbe.ok ? operatorProbe.stdout.trim() : "";
+    const operatorPrincipalId = /^[0-9a-f-]{36}$/i.test(operatorId) ? operatorId : null;
     let armParamArgs = [];
     const builtParamJson = path.join(runDir, "compiled-bicep-params.json");
     let paramDoc = { $schema: "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: {} };
@@ -1480,18 +1522,13 @@ export async function runBicepCanary({
       : [];
     if (bicepParamCandidates.length > 0) {
       const srcParamFile = path.join(bicepDir, bicepParamCandidates[0]);
-      const buildParamRes = runCmd(
-        azBin(),
-        ["bicep", "build-params", "--file", srcParamFile, "--outfile", builtParamJson],
-        { cwd: workspace, timeoutMs: 60_000, allowFail: true },
-      );
-      if (buildParamRes.ok && fs.existsSync(builtParamJson)) {
-        try {
-          paramDoc = JSON.parse(fs.readFileSync(builtParamJson, "utf8"));
-        } catch {
-          // keep empty paramDoc fallback
-        }
-      }
+      // Fails loudly: silently dropping the param file loses required values and tags.
+      runCmd(azBin(), ["bicep", "build-params", "--file", srcParamFile, "--outfile", builtParamJson], {
+        cwd: workspace,
+        env: bicepParamEnv(fs.readFileSync(srcParamFile, "utf8"), operatorPrincipalId),
+        timeoutMs: 60_000,
+      });
+      paramDoc = JSON.parse(fs.readFileSync(builtParamJson, "utf8"));
     }
     const compiledArmObj = JSON.parse(compiledArmText);
     const declaredParams = compiledArmObj?.parameters && typeof compiledArmObj.parameters === "object" ? compiledArmObj.parameters : {};
@@ -1521,16 +1558,11 @@ export async function runBicepCanary({
         "technical-contact": "apex-canary@example.invalid",
       },
     };
-    const operatorProbe = runCmd(azBin(), ["ad", "signed-in-user", "show", "--query", "id", "-o", "tsv"], {
-      timeoutMs: 20_000,
-      allowFail: true,
-    });
-    const operatorId = operatorProbe.ok ? operatorProbe.stdout.trim() : "";
     paramDoc.parameters = bindCanaryParameters({
       parameters: paramDoc.parameters,
       declaredParams,
       bindings: canaryFallbackBindings,
-      operatorPrincipalId: /^[0-9a-f-]{36}$/i.test(operatorId) ? operatorId : null,
+      operatorPrincipalId,
     });
     if (Object.keys(paramDoc.parameters).length > 0) {
       fs.writeFileSync(builtParamJson, `${JSON.stringify(paramDoc, null, 2)}\n`, "utf8");
@@ -1689,9 +1721,17 @@ export async function runBicepCanary({
       const hasCompleteStep7AsBuilt = () => validateStep7AsBuiltCompletion(projectDir, asBuiltRequiredDeliverables);
 
       if (!hasCompleteStep7AsBuilt()) {
+        const { runBundledRecall } = await import("./e2e-waf-canary.mjs");
+        recordStep6Deployment({
+          projectDir,
+          runDir,
+          recall: (args) =>
+            runBundledRecall(args, { workspace, env: { ...liveAgentEnv, APEX_PLUGIN_ROOT: step7InstalledPluginRoot } }),
+        });
         const asBuiltPrompt = [
           `Execute Step 7 (As-Built documentation via apex:as-built) for project "${CANARY_PROJECT_NAME}" in workspace ${workspace}.`,
           `Step 6 deployment succeeded in subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}, resource group "${rgName}" (${region}).`,
+          `This request grants the Step 7 phase scope with the same inputs and environments as Step 6.`,
           `Query the live deployed resources in resource group "${rgName}" (subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}) read-only (zero cloud mutations), compare against agent-output/${CANARY_PROJECT_NAME}/contracts/sku-manifest.json and infra/bicep/${CANARY_PROJECT_NAME}/main.bicep, generate all 7 canonical Step 7 deliverables under agent-output/${CANARY_PROJECT_NAME}/ (${asBuiltRequiredDeliverables.join(", ")}, plus updating README.md), record Step 7 complete via apex_session, and stop immediately.`,
           `Do NOT ask follow-up questions and do NOT modify or delete any Azure resources.`,
         ].join("\n");
