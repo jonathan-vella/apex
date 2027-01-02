@@ -173,6 +173,8 @@ def run_discover_for_subscription(
     proc = subprocess.run(
         [
             sys.executable,
+            "-E",
+            "-s",
             str(discover_script),
             "--project",
             "governance-baseline",

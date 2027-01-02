@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { readJson } from "./_lib/json.mjs";
-import { atomicWriteContainedFile, resolveContainedPath } from "./_lib/workspace-containment.mjs";
+import { atomicWriteContainedFile, isWithinRoot, resolveContainedPath } from "./_lib/workspace-containment.mjs";
 import {
   allowedPaginationPath,
   assessmentCostStatus,
@@ -465,7 +465,7 @@ export function runCollectCostCli(argv = process.argv.slice(2), runtimeOpts = {}
     if (!values.plan || !values.root) throw new Error("--plan and --root are required");
     const resolvedRoot = path.resolve(values.root);
     // A project root inside the working tree must not be reached through a link.
-    if (!path.relative(process.cwd(), resolvedRoot).startsWith("..")) {
+    if (isWithinRoot(process.cwd(), resolvedRoot)) {
       resolveContainedPath(process.cwd(), resolvedRoot, { allowMissing: true, allowRoot: true });
     }
     const saveCompanionPlan = (viewRoot, viewPlan) => {

@@ -100,7 +100,7 @@ runs:
         fi
 
         set +e
-        status_line="$(python3 "${args[@]}")"
+        status_line="$(python3 -E -s "${args[@]}")"
         rc=$?
         set -e
 

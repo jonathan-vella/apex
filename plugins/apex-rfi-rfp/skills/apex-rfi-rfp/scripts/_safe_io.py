@@ -35,7 +35,6 @@ def private_temp_path(target: Path) -> Path:
     """Create an unpredictably named sibling so a planted link cannot redirect the write."""
     fd, name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
     os.close(fd)
-    os.chmod(name, 0o644)
     return Path(name)
 
 

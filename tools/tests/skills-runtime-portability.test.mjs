@@ -34,7 +34,7 @@ test("pursuit packaging does not write through a planted temp file", (t) => {
   const victim = path.join(tmp, "victim.txt");
   fs.writeFileSync(victim, "keep");
   fs.writeFileSync(path.join(tmp, "doc.md"), "x");
-  fs.linkSync(victim, path.join(tmp, "pkg.zip.tmp"));
+  fs.linkSync(victim, path.join(tmp, ".pkg.zip.pkg.tmp")); // the former predictable name
   const script = `import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])

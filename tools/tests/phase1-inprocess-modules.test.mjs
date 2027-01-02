@@ -8,7 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { sanitizedGitEnv, inspectRepo } from "../scripts/apex-onboard.mjs";
 import { executePhysicalCostPlan } from "../scripts/collect-assessment-cost.mjs";
-import { globContainedFiles } from "../scripts/_lib/workspace-containment.mjs";
+import { globContainedFiles, isWithinRoot } from "../scripts/_lib/workspace-containment.mjs";
 import { formatBicepTree } from "../scripts/format-bicep-tree.mjs";
 import { validateIacSecurityBaseline } from "../scripts/validate-iac-security-baseline.mjs";
 
@@ -672,6 +672,15 @@ test("validator globs reject matches that resolve outside the workspace", (t) =>
   fs.writeFileSync(path.join(outside, "handoff.json"), "{}");
   fs.symlinkSync(outside, path.join(ws, "agent-output", "demo"), "junction");
   assert.throws(() => globContainedFiles(ws, "agent-output/demo/*.json"), /symbolic link|outside/i);
+  const linkedRoot = path.join(outside, "root");
+  fs.symlinkSync(ws, linkedRoot, "junction");
+  assert.throws(() => globContainedFiles(linkedRoot, "*.json"), /symbolic link/i);
+});
+
+test("containment accepts names that merely start with two dots", (t) => {
+  const { ws } = plantedWorkspace(t);
+  assert.equal(isWithinRoot(ws, path.join(ws, "..cache", "a.json")), true);
+  assert.equal(isWithinRoot(ws, path.join(ws, "..", "a.json")), false);
 });
 
 test("cost collection does not write through a linked folder", (t) => {
@@ -699,7 +708,16 @@ test("repo inspection never runs a repository-local lefthook", (t) => {
   const entry = path.join(ws, "node_modules", "lefthook", "bin");
   fs.mkdirSync(entry, { recursive: true });
   fs.writeFileSync(path.join(entry, "index.js"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");`);
-  inspectRepo(ws, { probeGh: false });
+  // A PATH entry inside the checkout, as npm adds for node_modules/.bin.
+  const bin = path.join(ws, "bin");
+  fs.mkdirSync(bin);
+  fs.copyFileSync(process.execPath, path.join(bin, process.platform === "win32" ? "lefthook.exe" : "lefthook"));
+  // The stand-in is node, so `lefthook version` would run this script if it were ever launched.
+  fs.writeFileSync(path.join(ws, "version.js"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");`);
+  const oldPath = process.env.PATH;
+  process.env.PATH = bin;
+  t.after(() => (process.env.PATH = oldPath));
+  assert.equal(inspectRepo(ws, { probeGh: false }).lefthookCommand, null);
   assert.equal(fs.existsSync(marker), false);
 });
 
