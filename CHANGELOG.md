@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.9.2] - 2027-01-02
+
+### Changed
+
+- Raised the `preToolUse` hook timeout to 30 seconds and documented that a timeout still lets the command run (#899).
+
+### Fixed
+
+- Governance discovery no longer fails on a missing resource group; the preview carries freshness metadata and rule conditions, and snapshot validation accepts the planned resource group, `--retain-rule-evidence` and private paths (#899).
+- Fixed `record-review` handling of Windows paths and omitted references, unclear errors, closure reviews with no `must_fix` findings, and the governance agent's decisions-file and closure-review instructions (#899).
+- The pricer accepts an explicit `meter_name`, and the RFI/RFP auditor accepts the storage SKU names and confirmed zero-usage lines the pricer accepts (#899).
+- Fixed WAF report line references, scoring of unassessed pillars, unknown-check counts, missing VNets and quick-win labels (#899).
+
+### Security
+
+- Fixed code-scanning findings across MCP, governance discovery, artifact handling and repository tooling (#899).
+
 ## [1.9.1] - 2026-12-23
 
 ### Security
