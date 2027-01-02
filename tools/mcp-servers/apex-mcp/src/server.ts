@@ -328,7 +328,13 @@ const GOVERNANCE_FLAG_OPTIONS = {
     "--exclude-defender-auto",
     "--verbose",
   ]),
-  validate_snapshot: new Set(["--validate-only", "--include-defender-auto", "--exclude-defender-auto", "--verbose"]),
+  validate_snapshot: new Set([
+    "--validate-only",
+    "--retain-rule-evidence",
+    "--include-defender-auto",
+    "--exclude-defender-auto",
+    "--verbose",
+  ]),
   render: new Set<string>(),
 } as const;
 
@@ -425,10 +431,15 @@ function containedGovernanceArgs(
     if (!option || value === null || !value) {
       continue;
     }
-    const contained = assertWorkspacePath(realRoot, value, { allowMissing: option === "--out" });
+    // Retained rule evidence is only readable offline, from the owner-only store outside the workspace.
+    const isPrivate =
+      option === "--out" && action === "validate_snapshot" && canonical.includes("--retain-rule-evidence");
+    const contained = assertWorkspacePath(isPrivate ? getPrivateStateRoot() : realRoot, value, {
+      allowMissing: option === "--out" && !isPrivate,
+    });
     if (inline) canonical[i] = `${option}=${contained.realPath}`;
     else canonical[i + 1] = contained.realPath;
-    if (option === "--out") {
+    if (option === "--out" && !isPrivate) {
       outputPath = contained.realPath;
       if (
         project &&

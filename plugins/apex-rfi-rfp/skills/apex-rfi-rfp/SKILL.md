@@ -51,6 +51,7 @@ Resolve this plugin's root (`APEX_RFI_PLUGIN_ROOT` — call `apex_health` and re
    ```bash
    python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py" \
      --validate-bundle agent-output/<project>/contracts/pursuit-cost-estimate.json \
+     --request agent-output/<project>/_meta/pricing-request.json \
      --out agent-output/<project>/_meta/sku-rate-audit.json
    ```
 

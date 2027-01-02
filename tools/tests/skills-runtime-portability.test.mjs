@@ -99,6 +99,20 @@ test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprec
           { dimension: "write_operations", amount: 10000, unit: "operations", scope: "aggregate" },
         ],
       },
+      {
+        // Declared zero usage has no meter and a zero line total; the auditor must accept it like the pricer.
+        name: "blob-standby",
+        service_name: "Storage",
+        sku: "Standard_ZRS Hot",
+        quantity: 1,
+        usage: ["capacity_gb", "read_operations", "write_operations"].map((dimension) => ({
+          dimension,
+          amount: 0,
+          unit: dimension === "capacity_gb" ? "GB" : "operations",
+          scope: "aggregate",
+          zero_usage_confirmed: true,
+        })),
+      },
     ],
   };
   fs.writeFileSync(reqPath, `${JSON.stringify(requestObj, null, 2)}\n`, "utf8");

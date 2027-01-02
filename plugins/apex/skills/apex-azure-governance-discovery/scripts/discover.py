@@ -1608,7 +1608,11 @@ def discover(
                 finding["assignment_parameters"] = effective_parameters
             if paths.get("pathSemantics"):
                 finding["pathSemantics"] = paths["pathSemantics"]
-            if condition is not None and finding.get("required_value") is None:
+            # A blocker's required value can be an allowed or a forbidden one; only the condition says which.
+            if condition is not None and (
+                finding.get("required_value") is None
+                or (finding["classification"] == "blocker" and "location_condition" not in finding)
+            ):
                 finding["policy_rule_if"] = condition
             # For Tags-category policies, extract enforced tag keys from the
             # policyRule body. Deny-style tag policies often hard-code keys

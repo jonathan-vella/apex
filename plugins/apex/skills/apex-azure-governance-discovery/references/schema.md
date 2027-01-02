@@ -85,6 +85,7 @@ Authoring rules:
 | `bicepPropertyPath`     | For blockers/auto-remediate | `{resourceType}::{path}`                                                                        |
 | `terraformPropertyPath` | No                          | Reserved for Step 4                                                                             |
 | `required_value`        | For blockers/auto-remediate | Value required by the policy                                                                    |
+| `policy_rule_if`        | No                          | Resolved `if` condition; kept for blockers and findings without `required_value`                |
 | `resource_types`        | No                          |                                                                                                 |
 | `classification`        | Yes                         | `blocker` \| `caller-identity` \| `auto-remediate` \| `informational`                           |
 | `identity_only`         | No                          | `true` when `policyRule.if` evaluates only `requestContext().identity` caller claims            |

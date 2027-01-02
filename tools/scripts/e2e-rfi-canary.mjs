@@ -131,8 +131,8 @@ export async function runRfiCanary({
 
   const sourcePluginDir = path.resolve(pluginDir || BUILT_PLUGINS_DIR);
   if (!skipBuild && !pluginDir) {
-    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-    runCmd(npm, ["run", "build:plugins"], { cwd: REPO_ROOT, timeoutMs: 180_000 });
+    // Node cannot spawn npm.cmd without a shell on Windows, so run the build script directly.
+    runCmd(process.execPath, [path.join(REPO_ROOT, "tools", "scripts", "build-plugins.mjs")], { timeoutMs: 180_000 });
   }
   verifyPluginDirectoryDigest(sourcePluginDir);
 
@@ -254,6 +254,8 @@ export async function runRfiCanary({
         path.join(rfiScriptsDir, "audit_pursuit_skus_and_rates.py"),
         "--validate-bundle",
         costBundle,
+        "--request",
+        path.join(projectDir, "_meta", "pricing-request.json"),
         "--root",
         workspace,
       ],

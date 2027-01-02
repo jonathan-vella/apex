@@ -2414,17 +2414,28 @@ def validate_pricing_bundle(
             components = line["components"]
 
         if components is not None:
+            # Confirmed-zero usage has no meter; only the canonical validator can check it was declared.
+            zero_usage = [
+                resolved_request is not None
+                and isinstance(calc_basis, Mapping)
+                and components is calc_basis.get("components")
+                and isinstance(comp, Mapping)
+                and comp.get("confirmed_zero") is True
+                for comp in components
+            ]
             if "monthly_cost" in line and line["monthly_cost"] is not None:
                 m_cost = line["monthly_cost"]
                 if not _is_finite_number(m_cost) or float(m_cost) < 0:
                     errors.append(f"{line_name}: invalid monthly_cost={m_cost!r}")
-                elif float(m_cost) == 0.0 and not _has_free_tier_justification(line):
+                elif float(m_cost) == 0.0 and not all(zero_usage) and not _has_free_tier_justification(line):
                     errors.append(f"{line_name}: monthly_cost=0.0 lacks explicit free-tier justification")
             for c_idx, comp in enumerate(components):
                 if not isinstance(comp, Mapping):
                     errors.append(f"{line_name}.components[{c_idx}]: must be an object")
                     continue
                 checked_units += 1
+                if zero_usage[c_idx]:
+                    continue
                 errors.extend(
                     _validate_single_priced_unit(
                         comp,

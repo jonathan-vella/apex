@@ -451,6 +451,25 @@ test("bundled apex-mcp speaks MCP 2026-07-28 and executes tools against a brownf
     assert.match(JSON.stringify(invalidGovernance), expected);
   }
 
+  const privateDir = path.join(xdgState, "apex", "policy", "ws", "ref");
+  fs.mkdirSync(privateDir, { recursive: true, mode: 0o700 });
+  const privateSnapshot = path.join(privateDir, "subscription-1.json");
+  fs.writeFileSync(privateSnapshot, "{}\n", { encoding: "utf8", mode: 0o600 });
+  for (const [out, expected] of [
+    [privateSnapshot, /"status\\?": ?\\?"INVALID/],
+    [path.join(workspace, "agent-output/demo/_meta/session-state.json"), /escapes workspace root/],
+  ]) {
+    const retained = await server.request("tools/call", {
+      name: "apex_governance",
+      arguments: {
+        workspace,
+        action: "validate_snapshot",
+        args: ["--validate-only", "--retain-rule-evidence", "--project", "demo", "--out", out],
+      },
+      _meta: MODERN_META,
+    });
+    assert.match(JSON.stringify(retained), expected);
+  }
   const cachedInput = path.join(workspace, "agent-output", "demo", "_meta", "cached-input.json");
   fs.writeFileSync(cachedInput, "{}\n", "utf8");
   const isolatedGovernance = await server.request("tools/call", {

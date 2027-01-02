@@ -785,6 +785,9 @@ def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: li
             a(f"- **Bicep Property Path**: `{bpp}`")
             constraint = _extract_constraint_value(f)
             a(f"- **Required Value**: {constraint or 'N/A — parameter values not available in cached baseline; run `--refresh` for live lookup'}")
+            condition = f.get("policy_rule_if") or f.get("location_condition")
+            if condition:
+                a(f"- **Rule Condition** (blocked when true): `{json.dumps(condition, separators=(',', ':'))}`")
             a("")
             # Resolution guidance is uniform whether or not architecture
             # context is present — the per-finding structured fields above

@@ -249,12 +249,16 @@ IGNORED_STATIC_DIRS = frozenset({".git", "node_modules", ".terraform", ".venv", 
 MAX_STATIC_FILE_BYTES = 1_048_576
 
 
+def _keep_newlines(match: re.Match[str]) -> str:
+    return "\n" * match.group(0).count("\n")
+
+
 def strip_static_comments(text: str, suffix: str) -> str:
     if suffix in {".bicep", ".bicepparam"}:
-        no_block = re.sub(r"/\*[\s\S]*?\*/", "", text)
+        no_block = re.sub(r"/\*[\s\S]*?\*/", _keep_newlines, text)
         return re.sub(r"(?m)//.*$", "", no_block)
     if suffix in {".tf", ".tfvars"}:
-        no_block = re.sub(r"/\*[\s\S]*?\*/", "", text)
+        no_block = re.sub(r"/\*[\s\S]*?\*/", _keep_newlines, text)
         no_slash = re.sub(r"(?m)//.*$", "", no_block)
         return re.sub(r"(?m)#.*$", "", no_slash)
     if suffix in {".yml", ".yaml"}:
@@ -277,6 +281,7 @@ def scan_static_iac_and_cicd(
     bicep_modules = 0
     tf_resources = 0
     tf_modules = 0
+    declared: list[dict[str, Any]] = []
     signals = {
         "avm_modules": False,
         "https_or_tls": False,
@@ -291,6 +296,10 @@ def scan_static_iac_and_cicd(
         "cicd_load_testing": False,
     }
     signal_sources: dict[str, str] = {}
+
+    def declare(rel: str, text: str, match: re.Match[str], symbol: str, kind: str) -> None:
+        line = text.count("\n", 0, match.start()) + 1
+        declared.append({"file": rel, "line": line, "symbol": symbol, "type": kind})
 
     def inspect_file(file_path: Path) -> None:
         nonlocal bicep_resources, bicep_modules, tf_resources, tf_modules
@@ -314,7 +323,9 @@ def scan_static_iac_and_cicd(
         low = cleaned.lower()
         if suffix in {".bicep", ".bicepparam"}:
             bicep_files.append(rel)
-            bicep_resources += len(re.findall(r"(?m)^\s*resource\s+[A-Za-z_]\w*\s+'", cleaned))
+            for match in re.finditer(r"(?m)^[ \t]*resource\s+([A-Za-z_]\w*)\s+'([^'@]+)", cleaned):
+                declare(rel, cleaned, match, match[1], match[2])
+                bicep_resources += 1
             bicep_modules += len(re.findall(r"(?m)^\s*module\s+[A-Za-z_]\w*\s+'", cleaned))
             if "br/public:avm/" in low or "mcr.microsoft.com/bicep/avm/" in low:
                 signals["avm_modules"] = True
@@ -338,7 +349,9 @@ def scan_static_iac_and_cicd(
                 signal_sources.setdefault("inline_key_access_pattern", rel)
         elif suffix in {".tf", ".tfvars"}:
             tf_files.append(rel)
-            tf_resources += len(re.findall(r'(?m)^\s*resource\s+"[^"]+"\s+"[^"]+"', cleaned))
+            for match in re.finditer(r'(?m)^[ \t]*resource\s+"([^"]+)"\s+"([^"]+)"', cleaned):
+                declare(rel, cleaned, match, match[2], match[1])
+                tf_resources += 1
             tf_modules += len(re.findall(r'(?m)^\s*module\s+"[^"]+"', cleaned))
             if "azure/avm-" in low:
                 signals["avm_modules"] = True
@@ -475,6 +488,7 @@ def scan_static_iac_and_cicd(
             "terraform_resource_count": tf_resources,
             "terraform_module_count": tf_modules,
         },
+        "declared_resources": declared,
         "signals": signals,
         "suggested_practice_inputs": suggestions,
     }
@@ -1880,6 +1894,9 @@ def _qw_rule(
     context_excluded_count: int | None = None,
 ) -> dict[str, Any]:
     deduped = list(dict.fromkeys(affected_ids))
+    # Missing evidence cannot show that a rule does not apply.
+    if status == "not_applicable" and incomplete_reason:
+        status = "unknown"
     entry: dict[str, Any] = {
         "rule_id": rule_id,
         "pillar": pillar,

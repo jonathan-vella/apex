@@ -978,6 +978,9 @@ def check_reviews(project: str, data: dict, graph: dict) -> list[dict]:
         safe_path(directory, sidecar.relative_to(directory).as_posix())
         _watch(data, sidecar)
         review = json.loads(sidecar.read_text(encoding="utf-8"))
+        # Same rule as complete_step: once the closure pass is spent, only must_fix or BLOCKED blocks.
+        closure = relative != Path(cycle["canonical_path"]).name and int(cycle.get("calls", 0)) >= 2
+        accepted = {"APPROVED", "NEEDS_REVISION"} if closure else {"APPROVED"}
         execution = review.get("review_execution", {})
         attempts = [
             item
@@ -994,7 +997,7 @@ def check_reviews(project: str, data: dict, graph: dict) -> list[dict]:
             review.get("review_focus") != lens
             or review.get("artifact_type") != LENSES[lens]
             or review.get("must_fix_count") != 0
-            or review.get("overall_assessment") != "APPROVED"
+            or review.get("overall_assessment") not in accepted
             or any(item.get("severity") == "must_fix" for item in review.get("findings", []))
             or review.get("challenged_artifact") != cycle.get("current_artifact", cycle["artifact"])
         ):

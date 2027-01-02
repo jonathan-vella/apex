@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE))
 FIXTURES = HERE / "fixtures"
 
 import discover  # noqa: E402
+import render_governance  # noqa: E402
 
 # --------------------------------------------------------------------------- #
 # Helpers                                                                     #
@@ -399,6 +400,33 @@ def test_r1_retains_resolved_policy_rule_if_when_required_value_is_none() -> Non
     finding = envelope["findings"][0]
     assert finding["required_value"] is None
     assert finding["policy_rule_if"] == definition["properties"]["policyRule"]["if"]
+
+
+def test_blocker_with_required_value_keeps_rule_condition_in_preview(tmp_path: Path) -> None:
+    policy_id = "/providers/Microsoft.Authorization/policyDefinitions/custom-sku-deny"
+    assignment = {
+        "id": "/subscriptions/s/providers/Microsoft.Authorization/policyAssignments/sku-deny",
+        "properties": {"scope": "/subscriptions/s", "policyDefinitionId": policy_id},
+    }
+    definition = {
+        "id": policy_id,
+        "properties": {
+            "displayName": "Block listed SKUs",
+            "parameters": {"listOfAllowedSKUs": {"type": "Array", "defaultValue": ["Premium"]}},
+            "policyRule": {
+                "if": {"field": "Microsoft.Storage/storageAccounts/sku.name", "in": "[parameters('listOfAllowedSKUs')]"},
+                "then": {"effect": "Deny"},
+            },
+        },
+    }
+    envelope = discover.discover("s", project="p", az_rest=_router({
+        "policyAssignments": {"value": [assignment]},
+        policy_id + "?": definition,
+    }))
+    assert envelope["findings"][0]["required_value"] == ["Premium"]
+    out = tmp_path / "04-governance-constraints.json"
+    render_governance.emit_preview_md(envelope, out)
+    assert '"in":["Premium"]' in out.with_suffix(".preview.md").read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- #

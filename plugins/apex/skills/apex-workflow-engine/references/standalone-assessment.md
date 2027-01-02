@@ -54,6 +54,12 @@ reviews `_meta/quick-wins.json`, surfaces validated items in the `### ⚡ 5-Pill
 `contracts/assessment-action-register.json` (using optional `quick_win` and `rollout_risk` fields rather than
 auto-inserting raw detector rows).
 
+Keep report facts traceable: build the IaC inventory from `declared_resources` in
+`_meta/static-iac-evidence.json` (every entry, with its `file` and `line`); cite any other line number only
+after reading it from a line-numbered search. Quote counts from `_meta/quick-wins.json` (rules) and
+`_meta/waf-scores.json` (checks) without mixing them, and state every pillar score with its observed-check
+count (for example `10/10 on 2 of 5 checks`).
+
 Cost settings are part of the scope: last completed calendar month, preceding-month comparison,
 month-to-date and current-month forecast when available are suggested defaults. Persist resolved dates;
 allow a custom period. Keep currencies and ActualCost/AmortizedCost views separate.
@@ -219,6 +225,9 @@ not a second routing table. Use current `apex_session(action="show")` and `hando
    Follow the request shape and audit procedure in
    [`one-shot-review.md`](../../apex-azure-defaults/references/one-shot-review.md): save each request under
    `_meta/` and preflight that file with `targetPath` (no `payload`).
+   The `.github/...` value in `cache_inputs.reviewer_contract` is a logical ID, not a readable path: give
+   each reviewer the installed absolute path of `one-shot-review.md`. Record every first-pass review
+   before editing a reviewed artifact; an edited artifact can no longer be recorded.
    When both lenses review the same frozen `input_digest`, record their `started` audit entries sequentially,
    invoke both read-only `mode: sync` tasks with `agent_type: "rubber-duck"` in parallel (the recorder rejects any
    other agent type, including `general-purpose`), then run
@@ -313,6 +322,8 @@ Workload risks belong to the primary report. Independent review checks whether t
 those risks and its evidence, including arithmetic, topology, coverage and traceability.
 An accurate report may describe critical workload risks and still be acceptable.
 Every independent reviewer must-fix remains blocking; never filter counts or relabel reviewer findings to pass.
+A `BLOCKED` verdict also blocks. A first review must be `APPROVED`; a closure review that returns
+`NEEDS_REVISION` with no must-fix does not block, so advance and present its open findings at the final form.
 Misclassified findings retain their actual result and use the bounded closure/escalation procedure.
 
 The final native form offers Accept assessment bundle, Revise reports, or Stop without accepting.

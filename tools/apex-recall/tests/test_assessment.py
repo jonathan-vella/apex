@@ -443,6 +443,21 @@ def test_reserved_projection_collision_and_scope_path_escape(assessment_project)
     assert "assessment_run" not in state(writer)
 
 
+@pytest.mark.parametrize("closure", [False, True])
+def test_needs_revision_without_must_fix_passes_only_on_closure_review(assessment_project, monkeypatch, closure):
+    directory, writer, _, cli = to_review(assessment_project, monkeypatch)
+    seed_reviews(assessment_project)
+    data = state(writer)
+    for index, cycle in enumerate(data["decisions"]["review_cycles"].values()):
+        path = directory / cycle["current_path"]
+        document = json.loads(path.read_text()) | {"overall_assessment": "NEEDS_REVISION"}
+        path.write_text(json.dumps(document))
+        if closure:
+            cycle.update(calls=2, canonical_path=f"agent-output/synthetic/initial-{index}.json")
+    writer.write_state("synthetic", data)
+    assert (invoke(cli, "advance", phase="review") == 0) is closure
+
+
 def test_missing_invalid_diagram_and_review_do_not_advance(assessment_project, monkeypatch):
     directory, writer, module, cli = to_review(assessment_project, monkeypatch)
     before = writer.session_state_path("synthetic").read_bytes()

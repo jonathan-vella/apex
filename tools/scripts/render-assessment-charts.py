@@ -183,13 +183,12 @@ def render_waf_posture(waf_doc: dict[str, Any], out_base: Path) -> None:
     bars = ax_score.barh(y_pos, scores, height=0.56, color=bar_colors, edgecolor="white", linewidth=1.2)
     for idx, (bar, item) in enumerate(zip(bars, ordered, strict=True)):
         if item["status"] == "not_assessed":
-            ax_score.barh(idx, 10.0, height=0.56, color="#F1F5F9", edgecolor="#94A3B8", hatch="//", linewidth=0.9)
             ax_score.text(
-                5.0,
+                0.2,
                 idx,
                 f"Not assessed (<2 observed checks) • {item['confidence']} confidence",
                 va="center",
-                ha="center",
+                ha="left",
                 fontsize=9.5,
                 fontweight="bold",
                 color=SLATE,
