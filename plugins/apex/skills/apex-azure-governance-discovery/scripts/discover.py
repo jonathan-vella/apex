@@ -31,6 +31,9 @@ from datetime import UTC, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+# Windows: never resolve executables (az) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
 # --------------------------------------------------------------------------- #
 # Constants                                                                   #
 # --------------------------------------------------------------------------- #

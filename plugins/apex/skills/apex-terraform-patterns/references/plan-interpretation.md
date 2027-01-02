@@ -38,7 +38,7 @@ terraform show -json plan.tfplan > plan.json
 ```bash
 # Quick count of changes
 terraform show -json plan.tfplan | \
-  python3 -c "
+  python3 -I -c "
 import json, sys
 plan = json.load(sys.stdin)
 changes = plan.get('resource_changes', [])

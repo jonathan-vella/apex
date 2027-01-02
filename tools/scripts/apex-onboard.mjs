@@ -16,8 +16,9 @@
  */
 
 import { spawnSync } from "node:child_process";
+import "./_lib/safe-exec-path.mjs";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
-import { isContainedFileOrMissing, resolveContainedPath } from "./_lib/workspace-containment.mjs";
+import { isContainedFileOrMissing, isWithinRoot, resolveContainedPath } from "./_lib/workspace-containment.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,11 +98,19 @@ function runCmd(cmd, args, cwd) {
   };
 }
 
+// Absolute PATH entries only: inspect and dry runs must never execute code from the target repository.
 function findLefthookCommand(root) {
-  if (runCmd("lefthook", ["version"], root).ok) return { cmd: "lefthook", prefixArgs: [] };
-  const localEntry = path.join(root, "node_modules", "lefthook", "bin", "index.js");
-  if (fs.existsSync(localEntry) && runCmd(process.execPath, [localEntry, "version"], root).ok) {
-    return { cmd: process.execPath, prefixArgs: [localEntry] };
+  const realRoot = fs.realpathSync(root);
+  const name = process.platform === "win32" ? "lefthook.exe" : "lefthook";
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!path.isAbsolute(dir)) continue;
+    const cmd = path.join(dir, name);
+    try {
+      if (isWithinRoot(realRoot, fs.realpathSync(cmd))) continue;
+    } catch {
+      continue;
+    }
+    if (runCmd(cmd, ["version"], root).ok) return { cmd, prefixArgs: [] };
   }
   return null;
 }

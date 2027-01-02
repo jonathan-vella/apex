@@ -8,19 +8,23 @@ Usage:
     python verify_installation.py
 """
 
+import os
 import sys
 import subprocess
 import shutil
 
+# Windows: never resolve executables (dot) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
 def check_python_version():
-    """Check Python version is 3.9+"""
+    """Check Python version is 3.12+ (older releases search the current directory on Windows)"""
     print("Checking Python version...", end=" ")
     version = sys.version_info
-    if version.major >= 3 and version.minor >= 9:
+    if version >= (3, 12):
         print(f"✅ Python {version.major}.{version.minor}.{version.micro}")
         return True
     else:
-        print(f"❌ Python {version.major}.{version.minor} (need 3.9+)")
+        print(f"❌ Python {version.major}.{version.minor} (need 3.12+)")
         return False
 
 def check_graphviz():
@@ -125,7 +129,7 @@ def main():
 
     results = []
 
-    results.append(("Python 3.9+", check_python_version()))
+    results.append(("Python 3.12+", check_python_version()))
     results.append(("dlib SVG/PNG engine", check_dlib_svg_engine()))
     results.append(("Graphviz", check_graphviz()))
     results.append(("Diagrams library", check_diagrams_library()))

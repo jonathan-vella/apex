@@ -7,6 +7,7 @@ import html
 import io
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -22,6 +23,9 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
+
+# Windows: never resolve executables from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 SHEETS = ("Action Register", "Financial Summary", "Basis & Evidence")
 TABLES = ("ActionRegister", "FinancialSummary", "BasisEvidence")

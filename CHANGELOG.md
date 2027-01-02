@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Gate switches can no longer be changed with generic `decide`/`transition`; `run-sql.ps1` rejects sqlcmd directives; pricing drafts, baseline writes and contract references no longer follow links or leave the workspace; diagram labels escape unsafe `<tspan>` markup.
 - The SKU manifest stamper and repo defaults loader no longer follow links; the baseline collector only writes inside the working folder; the IaC security lint catches bracketed values such as `= (true)`.
 - The Bicep formatter no longer follows links out of the project, baseline decompression is capped at 256 MB, and PNG rendering uses a private temporary directory.
+- Onboarding runs lefthook only from absolute `PATH` entries outside the checkout; scripts ignore executables planted in the current directory on Windows; cost collection and validator default globs no longer follow links out of the workspace; RFI/RFP tools use unpredictable temporary files; governance Python runs in isolated mode.
 
 ## [1.9.2] - 2027-01-02
 

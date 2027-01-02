@@ -239,7 +239,7 @@ resolved — only `Revise` and `Refresh governance` remain available.
 ### Step 6: Re-validate
 
 ```bash
-python3 -m json.tool agent-output/{project}/04-governance-constraints.json > /dev/null
+python3 -I -m json.tool agent-output/{project}/04-governance-constraints.json > /dev/null
 ```
 
 Check H2 heading order via `apex_iac(action="check_h2_order")` and validate content via `rubber-duck` review — do not

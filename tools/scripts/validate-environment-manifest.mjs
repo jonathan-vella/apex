@@ -26,7 +26,7 @@ import path from "node:path";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { globSync } from "node:fs";
+import { globContainedFiles } from "./_lib/workspace-containment.mjs";
 import { Reporter } from "./_lib/reporter.mjs";
 import { readJson } from "./_lib/json.mjs";
 import { loadValidator } from "./_lib/ajv-validator.mjs";
@@ -77,7 +77,7 @@ export function validateEnvironmentManifests({ root = ROOT, patterns = [], redac
 
   let files = [];
   for (const pat of activePatterns) {
-    const matched = globSync(pat, { cwd: workspaceRoot }).map((m) => path.resolve(workspaceRoot, m));
+    const matched = globContainedFiles(workspaceRoot, pat);
     if (explicit && matched.length === 0) {
       errors.push({ file: pat, message: "Explicit target matched no files; use an artifact path" });
     }

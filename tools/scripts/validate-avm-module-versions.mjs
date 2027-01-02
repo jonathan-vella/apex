@@ -42,7 +42,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { globSync } from "node:fs";
+import { globContainedFiles } from "./_lib/workspace-containment.mjs";
 import { Reporter } from "./_lib/reporter.mjs";
 import { resolveLatest, classifyPin, evaluatePinPolicy } from "./_lib/avm-module-resolver.mjs";
 import { createPinnedAvmBicepRegex, createAvmTerraformSourceRegex } from "./_lib/avm-patterns.mjs";
@@ -288,17 +288,11 @@ async function main() {
       .filter((p) => fs.existsSync(p));
   } else {
     contractPaths = [
-      ...globSync("agent-output/*/04-iac-contract.json", {
-        cwd: ROOT,
-        absolute: true,
-      }),
-      ...globSync("agent-output/*/contracts/04-iac-contract.json", {
-        cwd: ROOT,
-        absolute: true,
-      }),
+      ...globContainedFiles(ROOT, "agent-output/*/04-iac-contract.json"),
+      ...globContainedFiles(ROOT, "agent-output/*/contracts/04-iac-contract.json"),
     ];
-    bicepPaths = globSync("infra/bicep/**/*.bicep", { cwd: ROOT, absolute: true });
-    tfPaths = globSync("infra/terraform/**/*.tf", { cwd: ROOT, absolute: true });
+    bicepPaths = globContainedFiles(ROOT, "infra/bicep/**/*.bicep");
+    tfPaths = globContainedFiles(ROOT, "infra/terraform/**/*.tf");
   }
 
   if (contractPaths.length === 0 && bicepPaths.length === 0 && tfPaths.length === 0) {

@@ -7,6 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import "./_lib/safe-exec-path.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

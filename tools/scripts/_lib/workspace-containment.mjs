@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import "./safe-exec-path.mjs";
 
 export class WorkspaceContainmentError extends Error {
   constructor(message, code = "WORKSPACE_CONTAINMENT_VIOLATION") {
@@ -26,12 +27,12 @@ function normalizeForCompare(filePath, caseInsensitive) {
   return caseInsensitive ? normalized.toLowerCase() : normalized;
 }
 
-function isWithinRoot(rootPath, candidatePath, caseInsensitive) {
+export function isWithinRoot(rootPath, candidatePath, caseInsensitive = process.platform === "win32") {
   const rootCmp = normalizeForCompare(rootPath, caseInsensitive);
   const candCmp = normalizeForCompare(candidatePath, caseInsensitive);
   if (rootCmp === candCmp) return true;
   const rel = path.relative(rootCmp, candCmp);
-  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 function normalizeTargetPath(targetPath) {
@@ -228,6 +229,19 @@ export function isContainedFileOrMissing(workspaceRoot, filePath) {
   } catch {
     return false;
   }
+}
+
+/**
+ * `globSync` from the workspace, throwing if a match is a link or resolves outside it.
+ */
+export function globContainedFiles(workspaceRoot, pattern) {
+  const root = path.resolve(workspaceRoot);
+  resolveContainedPath(root, root); // rejects a linked root before it is scanned
+  return fs.globSync(pattern, { cwd: root }).map((match) => {
+    const file = path.resolve(root, match);
+    resolveContainedPath(root, file);
+    return file;
+  });
 }
 
 /**

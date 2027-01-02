@@ -40,6 +40,7 @@ import { fileURLToPath } from "node:url";
 import { Reporter } from "./_lib/reporter.mjs";
 import { parseArgs } from "node:util";
 import { readPreviewEvidence } from "./summarize-deployment-preview.mjs";
+import { globContainedFiles } from "./_lib/workspace-containment.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -74,28 +75,11 @@ export function validatePolicyPrechecks({
     }
   }
 
-  const agentOutputDir = path.join(workspaceRoot, "agent-output");
   const explicit = Array.isArray(patterns) && patterns.length > 0;
-  if (!explicit && !fs.existsSync(agentOutputDir)) {
-    return { ok: true, files: [], passed, errors, warnings, errorCount: 0, warningCount: 0 };
-  }
-
-  const precheckFiles = explicit
-    ? [
-        ...new Set(
-          patterns.flatMap((pattern) =>
-            fs.globSync(pattern, { cwd: workspaceRoot }).map((m) => path.resolve(workspaceRoot, m)),
-          ),
-        ),
-      ]
-    : fs
-        .readdirSync(agentOutputDir, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .flatMap((entry) => [
-          path.join(agentOutputDir, entry.name, "06-policy-precheck.json"),
-          path.join(agentOutputDir, entry.name, "contracts", "06-policy-precheck.json"),
-        ])
-        .filter((file) => fs.existsSync(file));
+  const activePatterns = explicit
+    ? patterns
+    : ["agent-output/*/06-policy-precheck.json", "agent-output/*/contracts/06-policy-precheck.json"];
+  const precheckFiles = [...new Set(activePatterns.flatMap((p) => globContainedFiles(workspaceRoot, p)))];
 
   if (precheckFiles.length === 0) {
     if (explicit) {
