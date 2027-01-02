@@ -583,7 +583,7 @@ test("IaC security baseline catches bracketed literals", (t) => {
   fs.mkdirSync(tfDir, { recursive: true });
   fs.writeFileSync(
     path.join(tfDir, "main.tf"),
-    `resource "x" "y" {\n  public_network_access_enabled = (true)\n  https_only = ((false))\n  min_tls_version = ("1.0")\n}\n`,
+    `resource "x" "y" {\n  public_network_access_enabled = (true)\n  https_only = ((false))\n  min_tls_version = ("1.0") # old\n  https_only = ((false) == false)\n  https_only = (false) == false\n}\n`,
   );
   assert.deepEqual(validateIacSecurityBaseline({ root: tmpWs }).violations.map((v) => v.line), [2, 3, 4]);
 });
