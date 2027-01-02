@@ -31,6 +31,7 @@ import {
   digestObject,
   extractPricingResponseFromEvents,
   isContainedTempOffloadFile,
+  isSamePageLink,
   METER_FIELDS,
   normalizeMeter,
   prepareQueriesBatch,
@@ -71,6 +72,29 @@ const ALLOWED_DATA_SOURCES = new Set([
 
 const VARIABLE_SERVICE_NAMES = new Set(["Key Vault", "Log Analytics", "Azure DNS"]);
 
+// Resource names are often slugs such as "private-endpoints".
+export const PRIVATE_LINK_PATTERN = /private[\s_-]*(?:link|endpoint)/i;
+
+export function isPrivateLinkLine(line) {
+  return (
+    PRIVATE_LINK_PATTERN.test(`${line.service_name ?? ""} ${line.product_name ?? ""}`) ||
+    (normalizeQueryGroupService(line.service_name) === "Virtual Network" &&
+      PRIVATE_LINK_PATTERN.test(`${line.name ?? ""} ${line.meter_name ?? ""}`))
+  );
+}
+
+// A Private Link line may name only its endpoint-hours meter; data-processed meters then match by direction.
+export function lineMeterMatches(line, dimension, nativeMeter) {
+  if (
+    /^(ingress|egress)_gb$/.test(dimension ?? "") &&
+    isPrivateLinkLine(line) &&
+    !/ingress|egress|data\s*processed/i.test(line.meter_name ?? "")
+  ) {
+    return !(dimension === "ingress_gb" ? /\begress\b/i : /\bingress\b/i).test(nativeMeter);
+  }
+  return meterMatchesRequest(line.meter_name, nativeMeter);
+}
+
 export function serviceRecipe(line) {
   const service = String(line.service_name)
     .toLowerCase()
@@ -80,7 +104,7 @@ export function serviceRecipe(line) {
   if (
     /^(private link|private endpoint|private endpoints|virtual network private link)$/.test(service) ||
     (service === "virtual network" &&
-      /private (link|endpoint)/i.test(`${line.product_name ?? ""} ${line.meter_name ?? ""}`))
+      PRIVATE_LINK_PATTERN.test(`${line.product_name ?? ""} ${line.meter_name ?? ""}`))
   ) {
     const entries = Array.isArray(line.usage) ? line.usage : line.usage ? [line.usage] : [];
     const hasProcessedGb = entries.some((entry) => entry?.dimension === "processed_gb" || Object.hasOwn(entry ?? {}, "processed_gb"));
@@ -351,10 +375,24 @@ export function normalizeQueryGroupService(serviceName) {
   return SERVICE_QUERY_GROUP_ALIASES.get(key) ?? String(serviceName ?? "").trim();
 }
 
-export function normalizeStorageProductName(productName, serviceName) {
+export function parseStorageSku(sku) {
+  const m = /^(?:(Hot|Cool|Cold|Archive)\s+)?(Standard|Premium)_(LRS|GRS|ZRS|GZRS|RAGRS|RAGZRS)(?:\s+(Hot|Cool|Cold|Archive))?$/i.exec(
+    String(sku ?? "").trim(),
+  );
+  if (!m || (m[1] && m[4])) return null;
+  const tier = m[1] ?? m[4];
+  return {
+    premium: m[2].toLowerCase() === "premium",
+    redundancy: m[3].toUpperCase().replace(/^RA/, "RA-"),
+    accessTier: tier ? tier[0].toUpperCase() + tier.slice(1).toLowerCase() : null,
+  };
+}
+
+export function normalizeStorageProductName(productName, serviceName, sku) {
   if (!productName) return productName;
   if (normalizeQueryGroupService(serviceName) === "Storage" && /^storage\s*v2$/i.test(String(productName).trim())) {
-    return "Blob Storage";
+    // The legacy "Blob Storage" product has no zone-redundant meters.
+    return /ZRS/i.test(String(sku ?? "")) ? "General Block Blob v2" : "Blob Storage";
   }
   return productName;
 }
@@ -398,15 +436,14 @@ export function skuMatchesNative(requestedSku, row, serviceName) {
   if (!req || (!nativeSku && !nativeArm)) return false;
 
   if (svc === "Storage") {
-    const m = /^(Standard|Premium)_(LRS|GRS|ZRS|GZRS|RAGRS|RAGZRS)$/i.exec(req);
-    if (m) {
-      const tier = m[1].toLowerCase();
-      const red = m[2].toUpperCase().replace(/^RA/, "RA-");
+    const parsed = parseStorageSku(req);
+    if (parsed) {
       const nativeLower = nativeSku.toLowerCase();
-      const tierOk = tier === "premium" ? nativeLower.includes("premium") : !nativeLower.includes("premium");
+      const tierOk = parsed.premium === nativeLower.includes("premium");
+      const accessOk = !parsed.accessTier || nativeLower.split(/\s+/).includes(parsed.accessTier.toLowerCase());
       const redTokens = nativeSku.toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
-      const redOk = redTokens.includes(m[2].toUpperCase()) || redTokens.includes(red);
-      return tierOk && redOk;
+      const redOk = redTokens.includes(parsed.redundancy.replace("-", "")) || redTokens.includes(parsed.redundancy);
+      return tierOk && accessOk && redOk;
     }
   }
   if (svc === "Key Vault") {
@@ -646,7 +683,9 @@ function validateUsageEntry(lineName, serviceName, sku, usage, quantity = 1, hou
       }
     }
     if (item.scope !== "per-instance" && item.scope !== "aggregate") {
-      problems.push(`${label}: usage scope must be 'per-instance' or 'aggregate'`);
+      problems.push(
+        `${label}: usage scope must be 'per-instance' or 'aggregate' in usage.scope, e.g. {"dimension":"hours","amount":730,"unit":"hours","scope":"per-instance"} (not the output field names usage_dimension/usage_amount/usage_scope)`,
+      );
     }
     const normSvc = normalizeQueryGroupService(serviceName);
     if (normSvc === "Log Analytics") {
@@ -1697,7 +1736,7 @@ function loadExactEvidence(entries, options, errors) {
             !Object.hasOwn(parsed, "NextPageLink") ||
             (index === evidence.pages.length - 1
               ? parsed.NextPageLink !== null
-              : parsed.NextPageLink !== evidence.pages[index + 1].url)
+              : !isSamePageLink(parsed.NextPageLink, evidence.pages[index + 1].url))
           )
             throw new Error("Incomplete direct evidence pagination");
           rows.push(...parsed.Items);
@@ -1772,7 +1811,7 @@ function loadExactEvidence(entries, options, errors) {
             throw new Error("Catalog page 0 URL differs from canonical query");
           }
           if (index < evidence.pages.length - 1) {
-            if (parsed.NextPageLink !== evidence.pages[index + 1].url) {
+            if (!isSamePageLink(parsed.NextPageLink, evidence.pages[index + 1].url)) {
               throw new Error("Incomplete catalog evidence pagination chain");
             }
             validateCatalogNextPageLink(parsed.NextPageLink, evidence.query, page.url, parsed.Items.length, queryOpts);
@@ -2005,10 +2044,11 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         const usageEntriesEarly = Array.isArray(input.usage) ? input.usage : input.usage ? [input.usage] : [];
         const applicableUsageEarly = usageEntriesEarly[usageEntriesEarly.length === 1 ? 0 : component.usage_index];
         const isCompanionBw = isCompanionBandwidthEgress(input, component, applicableUsageEarly, first);
-        const expectedProduct = normalizeStorageProductName(input.product_name, input.service_name);
+        const dimensionEarly = component.usage_dimension ?? applicableUsageEarly?.dimension;
+        const expectedProduct = normalizeStorageProductName(input.product_name, input.service_name, input.sku);
         if (!isCompanionBw && expectedProduct && expectedProduct !== first.productName)
           throw new Error("Selected native product contradicts request");
-        if (!isCompanionBw && input.meter_name && !meterMatchesRequest(input.meter_name, first.meterName))
+        if (!isCompanionBw && input.meter_name && !lineMeterMatches(input, dimensionEarly, first.meterName))
           throw new Error("Selected native meter contradicts request");
         for (const [field, native] of [
           ["sku_name", "skuName"],
@@ -2087,6 +2127,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
         const usageEntries = Array.isArray(input.usage) ? input.usage : input.usage ? [input.usage] : [];
         const applicableUsage = usageEntries[usageEntries.length === 1 ? 0 : component.usage_index];
         const companionBandwidth = isCompanionBandwidthEgress(input, component, applicableUsage, first);
+        const usageDimension = component.usage_dimension ?? applicableUsage?.dimension;
         if (
           !companionBandwidth &&
           Object.hasOwn(input, "redundancy") &&
@@ -2112,7 +2153,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
             row.unitOfMeasure === first.unitOfMeasure &&
             row.armRegionName === first.armRegionName &&
             (companionBandwidth || !expectedProduct || row.productName === expectedProduct) &&
-            (companionBandwidth || meterMatchesRequest(input.meter_name, row.meterName)) &&
+            (companionBandwidth || lineMeterMatches(input, usageDimension, row.meterName)) &&
             (!applicableUsage?.meter_name || row.meterName === applicableUsage.meter_name) &&
             (!explicitSelectionMatch || identity(row) === component.selected_meter_identity),
         );
@@ -2137,7 +2178,7 @@ function validateLinkedPricing(estimate, options, errors, quote = false) {
             skuMatchesNative(input.sku, rawRow, input.service_name) &&
             rawRow.unitOfMeasure === first.unitOfMeasure &&
             (!expectedProduct || rawRow.productName === expectedProduct) &&
-            meterMatchesRequest(input.meter_name, rawRow.meterName) &&
+            lineMeterMatches(input, usageDimension, rawRow.meterName) &&
             (!applicableUsage?.meter_name || rawRow.meterName === applicableUsage.meter_name);
           return potentiallyApplicable;
         });

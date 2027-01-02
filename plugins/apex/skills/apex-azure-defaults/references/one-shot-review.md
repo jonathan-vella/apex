@@ -21,6 +21,8 @@ Both comprehensive WAF and cost-feasibility lenses precede final bundle acceptan
 
 If an artifact owner is a delegated worker without nested task capability, it returns `REVIEW_REQUIRED`
 with exact project/step/artifact/type/lens/pass/output scope and current budget to its interactive parent.
+Check this **before** recording any review audit: a `started` or `failed` record for a call that was never
+dispatched consumes the bounded allowance and can leave no closure dispatch.
 The authorized Orchestrator invokes this same reviewer automatically as a sibling, captures current
 metadata and records the actual result with its own parent identity. It sends the receipt/results back
 to the artifact owner. Do not confuse absence of nested tools with absence of the reviewer itself.
@@ -109,7 +111,7 @@ No manual Challenger selection or leading approval prompt replaces this path.
      "output_path": "agent-output/example/challenge-findings-requirements.json",
      "overwrite": false,
      "cache_inputs": {},
-     "instructions": "## Inputs\nReview the supplied artifact and captured metadata using the one-shot review contract.\n## Activities\nRead the artifact and applicable Azure checklists independently. Read only supplied/linked paths; never call view on guessed paths (e.g., there is no tools/schemas/challenger-findings.schema.json). No shell commands, code execution, file writes (including scratch), direct session-state reads, delegation, user questions or Azure access. Do not request out-of-bounds file ranges; read short files without a range. Return missing context to the parent. Evaluate requirements at discovery scope; documented later-stage implementation unknowns are not defects solely because they remain open.\n## Outputs\nReturn your complete independent findings as one raw JSON object, starting with { and ending with }. Use traces_to arrays. Omit finding IDs and severity counts, as well as cache_inputs and supporting_inputs; the recorder derives and stamps those mechanical fields from verified dispatch metadata. No introduction, Markdown fence, conclusion or success summary."
+     "instructions": "## Inputs\nReview the supplied artifact and captured metadata using the one-shot review contract.\n## Activities\nRead the artifact and applicable Azure checklists independently. Read only supplied/linked paths; never call view on guessed paths (e.g., there is no tools/schemas/challenger-findings.schema.json). No shell commands, code execution, file writes (including scratch), direct session-state reads, delegation, user questions or Azure access. Do not request out-of-bounds file ranges; read short files without a range. Return missing context to the parent. Evaluate requirements at discovery scope; documented later-stage implementation unknowns are not defects solely because they remain open.\n## Outputs\nReturn your complete independent findings as one raw JSON object, starting with { and ending with }. Set schema_version to \"1.0\". Every finding requires severity, category, claim, evidence, impact, artifact_section, traces_to (array) and verification_anchors; every must_fix also requires suggested_fix with artifact_path and proposed_edit. Omit finding IDs and severity counts, as well as cache_inputs and supporting_inputs; the recorder derives and stamps those mechanical fields from verified dispatch metadata. No introduction, Markdown fence, conclusion or success summary."
    }
    ```
 
@@ -121,12 +123,9 @@ No manual Challenger selection or leading approval prompt replaces this path.
    dispatched values after verifying disk bytes; conflicting echoed values still fail closed.
    Use the actual owning step, project-scoped review depth and a stable, unique
    request ID for this reviewer dispatch, distinct from any parent task request ID.
-   When a preflighted request file under `agent-output/<project>/_meta/` is large (for example,
-   multi-subscription assessments with dozens of `supporting_inputs`), prefer the hash-bound
-   `APEX_REVIEW_FILE` prompt format using the `review_file_envelope` emitted by `--preflight`
-   instead of re-serializing the entire JSON inline:
-   `APEX_REVIEW_FILE` followed by a newline and
-   `{"request_id":"...","project_name":"...","step":"...","review_depth":"default","request_path":"agent-output/<project>/_meta/<request>.json","request_sha256":"<64-hex>"}`
+   When preflight returns `review_file_envelope` (saved request under `agent-output/<project>/_meta/`),
+   dispatch the hash-bound `APEX_REVIEW_FILE` format instead of retyping the request inline:
+   `APEX_REVIEW_FILE` followed by a newline and that envelope copied verbatim
    (adding transient `private_inputs` on the envelope only when required). `record-review.mjs`
    verifies `request_sha256` against the saved `_meta/` file on disk and enforces the exact same
    provenance and freshness checks as inline `APEX_REVIEW`.
@@ -244,7 +243,7 @@ An avoidable failed read is still an observed execution error.
 
 Return exactly one raw JSON object using the existing findings schema's substantive fields:
 `schema_version: "1.0"`, `challenged_artifact`, `artifact_type`, `review_focus`,
-`pass_number`, `overall_assessment`, `risk_level`, `findings` and captured `cache_inputs`.
+`pass_number`, `overall_assessment`, `risk_level` and `findings`.
 Every pass (including Pass 2 closure) **must** include top-level `"schema_version": "1.0"` and
 `"risk_level": "low" | "medium" | "high"`:
 
@@ -261,8 +260,8 @@ Every pass (including Pass 2 closure) **must** include top-level `"schema_versio
 }
 ```
 
-Copy supplied `supporting_inputs` unchanged. Do not include `review_execution`;
-the recorder derives it from actual runtime evidence.
+Omit `cache_inputs`, `supporting_inputs` and `review_execution`; the recorder stamps them
+from dispatch metadata and runtime evidence.
 
 Each finding carries `severity` (`must_fix`, `should_fix`, `suggestion`),
 `category`, `claim`, concrete `evidence`, `impact`, `artifact_section` and
@@ -295,7 +294,7 @@ Use these field types:
 | `overall_assessment` | `APPROVED`, `NEEDS_REVISION` or `BLOCKED`; never inferred from counts alone |
 | Severity counts | Omitted by reviewer; derived by the recorder from returned severities |
 | `pass_number` | Positive integer matching dispatch |
-| `cache_inputs`, optional `supporting_inputs` | Exact copies of the dispatched captured metadata |
+| `cache_inputs`, optional `supporting_inputs` | Omitted by reviewer; stamped by the recorder |
 
 The existing recorder performs deterministic normalization on the actual attributed response:
 finding IDs, severity counts, equivalent artifact paths and unambiguous string-to-array traces.

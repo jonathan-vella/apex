@@ -159,6 +159,7 @@ declare module "*/format-bicep-tree.mjs" {
 
 declare module "*/record-review.mjs" {
   export function preflightReviewRequest(input: unknown, root?: string): unknown;
+  export function reviewFileEnvelope(requestPath: string, root?: string): Record<string, string> | undefined;
   export function recordReview(options: {
     events?: string;
     eventsDir?: string;

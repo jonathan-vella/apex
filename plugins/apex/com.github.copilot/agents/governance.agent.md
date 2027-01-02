@@ -9,7 +9,7 @@ tools: [execute, read, agent, edit, search, web, "azure/*", "microsoft-learn/*",
 
 # Governance
 
-> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_governance`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. For post-write JSON validation and private policy-evidence inspection (such as `subscription-*.json` snapshots), use `apex_governance`, `apex_session`, `apex_cost`, and direct `view`/`grep` reads — never fall back to shell or PowerShell loops when shell is unavailable or denied. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`, `cache_inputs`, and `supporting_inputs` from the preflighted request alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
+> **Plugin runtime:** Prefer `apex-mcp` tools (`apex-mcp/apex_session`, `apex-mcp/apex_governance`, `apex-mcp/apex_review`, `apex-mcp/apex_cost`, `apex-mcp/apex_iac`) over bare `apex-recall` or `tools/scripts/` shell commands, passing the absolute `workspace` path. For post-write JSON validation and private policy-evidence inspection (such as `subscription-*.json` snapshots), use `apex_governance`, `apex_session`, `apex_cost`, and direct `view`/`grep` reads — never fall back to shell or PowerShell loops when shell is unavailable or denied. When dispatching `rubber-duck`, follow [`rubber-duck-review-contract.md`](../../skills/apex-azure-defaults/references/rubber-duck-review-contract.md) (calibration, closure-pass anti-drift, raw JSON output), format the `task` prompt as `APEX_REVIEW` (or `APEX_REVIEW_FILE`) followed by the single preflighted JSON object, require raw JSON echoing `challenged_artifact`, `artifact_type`, `review_focus`, and `pass_number` from the preflighted request (omit `cache_inputs` and `supporting_inputs`; the recorder stamps them) alongside `overall_assessment` in `["APPROVED","NEEDS_REVISION","BLOCKED"]` and finding `severity` in `["must_fix","should_fix","suggestion"]`, and record results via `apex_review(action="record")`.
 
 ## Role
 
@@ -293,7 +293,9 @@ Present such suggestions as information, preserving the actual review and its ex
 Separate genuine unresolved policy decisions from those findings; do not re-ask confirmed lifecycle facts.
 Apply the Per-Finding Decision Protocol to every must-fix/should-fix, including `requires_step=step-2`:
 separate batched typed fields, canonical Accept/Reject/Defer/Edit, notes and existing panel cap.
-Persist `challenge-findings-governance-constraints-decisions.json` and recall findings.
+Record dispositions with `apex-recall finding`/`decide`. `--sync-assessment` derives
+`challenge-findings-governance-constraints-decisions.json`; never create or hand-edit it
+(completion rejects a modified copy as stale).
 Acceptance is authorization for the stated mitigation, not verified closure or an exemption.
 
 Follow [reconciliation disposition](../../skills/apex-azure-governance-discovery/references/reconciliation-disposition.md):

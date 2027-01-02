@@ -150,7 +150,7 @@ jobs:
       - name: Run governance discovery and real CLI plugin smoke
         shell: bash
         run: |
-          python -m pytest plugins/apex/skills/apex-azure-governance-discovery/scripts -q
+          python -m pytest plugins/apex/skills/apex-azure-governance-discovery/scripts tools/tests/test_assessment_quick_wins.py -q
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             npm run smoke:plugins
           fi

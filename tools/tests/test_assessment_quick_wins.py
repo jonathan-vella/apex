@@ -598,4 +598,25 @@ def test_workload_context_time_boxed_lifespan_respects_commitment_term():
     assert f"{rg}/providers/microsoft.compute/virtualmachines/vm2" not in rules_24["CO-ADVISOR-SAVINGS"]["sample_resource_ids"]
 
 
+def test_missing_configuration_evidence_is_unknown_not_not_applicable():
+    inputs = _base_context_inputs("/subscriptions/00000000-0000-0000-0000-000000000016")
+    inputs["config_obs"] = []
+    rules = _rules_by_id(collector.derive_quick_wins(**inputs, scope_request={"reporting": {}}))
+    for rule in rules.values():
+        assert not (rule["status"] == "not_applicable" and rule.get("incomplete_reason")), rule["rule_id"]
+    assert rules["RE-APP-ALWAYSON"]["status"] == "unknown"
+
+
+def test_static_scan_lists_declared_resources_with_source_lines(tmp_path):
+    (tmp_path / "main.bicep").write_text(
+        "/* header\n   block */\nresource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {}\n",
+        encoding="utf-8",
+    )
+    summary, _ = collector.scan_static_iac_and_cicd(tmp_path, ["main.bicep"], "2026-01-01T00:00:00Z")
+    assert summary["declared_resources"] == [
+        {"file": "main.bicep", "line": 3, "symbol": "vnet", "type": "Microsoft.Network/virtualNetworks"}
+    ]
+    assert summary["counts"]["bicep_resource_count"] == 1
+
+
 

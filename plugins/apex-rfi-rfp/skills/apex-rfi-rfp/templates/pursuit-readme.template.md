@@ -108,7 +108,8 @@ python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/extract_pursuit_sources.py" \
 
 # 2. Audit SKU retirements, regional GA status, and retail meter evidence (excluding DevTestConsumption)
 python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/audit_pursuit_skus_and_rates.py" \
-  --validate-bundle "agent-output/{pursuit_slug}/contracts/pursuit-cost-estimate.json"
+  --validate-bundle "agent-output/{pursuit_slug}/contracts/pursuit-cost-estimate.json" \
+  --request "agent-output/{pursuit_slug}/_meta/pricing-request.json"
 
 # 3. Validate workbook formula AST grammar, typed <v> cached values, and <=255-char header/footer bounds
 python3 "$PLUGIN_ROOT/skills/apex-rfi-rfp/scripts/xlsx_ast_cache.py" \

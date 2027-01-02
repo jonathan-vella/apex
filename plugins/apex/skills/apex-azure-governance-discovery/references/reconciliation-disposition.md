@@ -22,6 +22,8 @@ question again under a scope-gap or finding-disposition label.
 - **Planned groups:** nonexistence during Governance, Planner and CodeGen is expected, not a should-fix finding.
   Record an informational handoff with the intended subscription and later scope-check owner. Missing names
   alone do not make subscription/MG discovery PARTIAL or require a refresh. Do not create groups to complete it.
+  Do not pass `--resource-group` for a planned group: it re-collects and overwrites the Step 2-bound
+  snapshot, invalidating Step 2 reviews.
 - **Existing groups:** pass `--resource-group <name>` to `discover.py` so RG child-scope assignments and exemptions
   are evaluated alongside subscription/MG inherited rules. Unevaluated child-scope assignments/exemptions remain a
   real coverage gap; never apply the planned-group exception to existing targets. If `discover.py --resource-group <name>`

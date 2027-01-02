@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE))
 FIXTURES = HERE / "fixtures"
 
 import discover  # noqa: E402
+import render_governance  # noqa: E402
 
 # --------------------------------------------------------------------------- #
 # Helpers                                                                     #
@@ -399,6 +400,33 @@ def test_r1_retains_resolved_policy_rule_if_when_required_value_is_none() -> Non
     finding = envelope["findings"][0]
     assert finding["required_value"] is None
     assert finding["policy_rule_if"] == definition["properties"]["policyRule"]["if"]
+
+
+def test_blocker_with_required_value_keeps_rule_condition_in_preview(tmp_path: Path) -> None:
+    policy_id = "/providers/Microsoft.Authorization/policyDefinitions/custom-sku-deny"
+    assignment = {
+        "id": "/subscriptions/s/providers/Microsoft.Authorization/policyAssignments/sku-deny",
+        "properties": {"scope": "/subscriptions/s", "policyDefinitionId": policy_id},
+    }
+    definition = {
+        "id": policy_id,
+        "properties": {
+            "displayName": "Block listed SKUs",
+            "parameters": {"listOfAllowedSKUs": {"type": "Array", "defaultValue": ["Premium"]}},
+            "policyRule": {
+                "if": {"field": "Microsoft.Storage/storageAccounts/sku.name", "in": "[parameters('listOfAllowedSKUs')]"},
+                "then": {"effect": "Deny"},
+            },
+        },
+    }
+    envelope = discover.discover("s", project="p", az_rest=_router({
+        "policyAssignments": {"value": [assignment]},
+        policy_id + "?": definition,
+    }))
+    assert envelope["findings"][0]["required_value"] == ["Premium"]
+    out = tmp_path / "04-governance-constraints.json"
+    render_governance.emit_preview_md(envelope, out)
+    assert '"in":["Premium"]' in out.with_suffix(".preview.md").read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- #
@@ -1805,7 +1833,8 @@ def test_discover_resource_group_404_falls_back_to_subscription_and_bypasses_sub
     rg = "rg-not-yet-created"
 
     def fake(url: str):
-        if f"/resourceGroups/{rg}/" in url:
+        # ARM serves assignment lists under a missing RG; only the RG GET 404s.
+        if f"/resourceGroups/{rg}?" in url:
             raise discover.ArmHttpError(url, 404, "Not Found", "ResourceGroupNotFound")
         return EMPTY
 
@@ -1814,6 +1843,10 @@ def test_discover_resource_group_404_falls_back_to_subscription_and_bypasses_sub
     assert env["discovery_metadata"]["scope"]["resource_group"] == rg
     assert env["discovery_metadata"]["scope"]["resource_group_exists"] is False
     assert env["discovery_summary"]["resource_group_scope_count"] == 0
+    planned = tmp_path / "planned.json"
+    planned.write_text(json.dumps(env), encoding="utf-8")
+    # Revalidating without the planned RG must not force a rewrite of a review-bound snapshot
+    assert discover.main(["--project", "p", "--subscription", sub, "--out", str(planned), "--validate-only"]) == 0
 
     # A subscription-only cache must NOT satisfy a --resource-group run
     sub_only = discover.discover(sub, project="p", az_rest=lambda _url: EMPTY)

@@ -615,6 +615,12 @@ def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: li
     a(f"**Discovery Method**: {discovery_method}")
     a(f"**Subscription**: {envelope.get('subscription_id', 'unknown')}")
     a(f"**Scope**: Subscription + management-group inherited\n")
+    metadata = envelope.get("discovery_metadata")
+    if metadata:
+        # Agents cannot open large private snapshots, so the preview carries the L0 freshness fields.
+        a(f"**Discovery Status**: {metadata.get('discovery_status')}")
+        a(f"**Discovered At**: {metadata.get('discovered_at')} (TTL {metadata.get('ttl_days')} days)")
+        a(f"**Completeness Signature**: `{metadata.get('completeness_signature')}`\n")
     a(
         "> **Resource-group lifecycle**: For new deployments, planned groups do not need to exist during Governance or IaC planning. "
         "Their absence is an informational lifecycle handoff, not a should-fix finding or an approval question. "
@@ -779,6 +785,9 @@ def emit_preview_md(envelope: dict[str, Any], out_path: Path, arch_resources: li
             a(f"- **Bicep Property Path**: `{bpp}`")
             constraint = _extract_constraint_value(f)
             a(f"- **Required Value**: {constraint or 'N/A — parameter values not available in cached baseline; run `--refresh` for live lookup'}")
+            condition = f.get("policy_rule_if") or f.get("location_condition")
+            if condition:
+                a(f"- **Rule Condition** (blocked when true): `{json.dumps(condition, separators=(',', ':'))}`")
             a("")
             # Resolution guidance is uniform whether or not architecture
             # context is present — the per-finding structured fields above

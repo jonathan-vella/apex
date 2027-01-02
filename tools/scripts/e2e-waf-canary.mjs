@@ -49,10 +49,12 @@ import { scrubAzureEnv } from "./e2e-self-heal.mjs";
 import {
   DEFAULT_MAX_TIMEOUT_RETRIES,
   DEFAULT_STEP_TIMEOUT_MS,
+  REVIEW_RETRY_PREAUTHORIZATION,
   createImmutablePluginSnapshot,
   formatStepTimingTable,
   installAndVerifyPlugin,
   isTimeoutResult,
+  modelArgs,
   runProcessTreeSafe,
   summarizeEventsTelemetry,
   verifyPluginDirectoryDigest,
@@ -578,6 +580,7 @@ export function buildWafCopilotArgs({ prompt, extraDirs = [], allowLiveAzure = f
       ...dirArgs,
       "--trust-folder",
       "--no-ask-user",
+      ...modelArgs(),
       "--allow-all-tools",
       "--allow-all-paths",
       "--deny-tool",
@@ -600,6 +603,7 @@ export function buildWafCopilotArgs({ prompt, extraDirs = [], allowLiveAzure = f
     ...dirArgs,
     "--trust-folder",
     "--no-ask-user",
+    ...modelArgs(),
     "--allow-all-tools",
     "--allow-all-paths",
     "--deny-tool",
@@ -615,7 +619,7 @@ export function buildWafAssessmentPrompt({
   projectName = CANARY_PROJECT_NAME,
   iacPaths = ["infra"],
   runId = "canary",
-  asOf = "2026-12-01T00:00:00Z",
+  asOf = new Date(Date.now() - 60_000).toISOString(),
   pluginRoot = null,
   pluginSkillsRoot = null,
   coreOnly = false,
@@ -623,11 +627,14 @@ export function buildWafAssessmentPrompt({
 } = {}) {
   const scopeRequestId = `canary-scope-${runId}`;
   const isLiveCombined = Boolean(liveAzureScope?.subscriptionId && liveAzureScope?.resourceGroup);
-  const effectiveAsOf =
-    isLiveCombined && asOf === "2026-12-01T00:00:00Z" ? new Date(Date.now() - 60_000).toISOString() : asOf;
   const azureScopePath = isLiveCombined
     ? `/subscriptions/${liveAzureScope.subscriptionId}/resourceGroups/${liveAzureScope.resourceGroup}`
     : null;
+  // The previous complete UTC month stays inside the assessment's 92-day cost window.
+  const month = (offset, day) =>
+    new Date(Date.UTC(new Date(asOf).getUTCFullYear(), new Date(asOf).getUTCMonth() + offset, day))
+      .toISOString()
+      .slice(0, 10);
   const lines = [
     `Execute the APEX standalone WAF assessment skill (apex-waf-assess) for project "${projectName}" in this workspace.`,
     `Do NOT pause for confirmation or ask follow-up questions; use the authorized upfront assessment scope below:`,
@@ -640,9 +647,9 @@ export function buildWafAssessmentPrompt({
     `- scope.categories: ${JSON.stringify(isLiveCombined ? ["configuration", "topology", "operations", "recovery", "billing", "policy"] : ["configuration", "topology", "operations", "recovery", "billing"])}`,
     `- scope.iac_paths: ${JSON.stringify(iacPaths)}`,
     `- scope.azure_scopes: ${JSON.stringify(azureScopePath ? [azureScopePath] : [])}`,
-    `- reporting.as_of: "${effectiveAsOf}"`,
+    `- reporting.as_of: "${asOf}"`,
     `- reporting.currency: "USD"`,
-    `- reporting.periods: [{"id":"baseline_estimate","kind":"custom","from":"2026-11-01","to":"2026-11-30"}]`,
+    `- reporting.periods: [{"id":"baseline_estimate","kind":"custom","from":"${month(-1, 1)}","to":"${month(0, 0)}"}]`,
     `- scope receipt (for assessment --action start ONLY): {"owner":"canary-harness","request_id":"${scopeRequestId}","approved":true}`,
     isLiveCombined
       ? `- Read-only live Azure inspection is EXPLICITLY AUTHORIZED across BOTH ${azureScopePath} AND subscription-level read-only posture/Defender pricings/RBAC counts/locks/budgets/policy/Advisor/Cost Management metadata in subscription ${liveAzureScope.subscriptionId} (tenant ${liveAzureScope.tenantId}) so bundled collect-assessment-evidence.py and collect-assessment-cost.mjs can run directly; NEVER mutate or delete any Azure resource.`
@@ -672,7 +679,12 @@ export function buildScopedWafPhasePrompt({
     "",
     `## Phase-Scoped Execution Boundary (MANDATORY)`,
     `- Execute ONLY assessment phase "${phase.id}" (${phase.label}, owner ${phase.owner}) for project "${projectName}" and stop immediately once phase "${phase.id}" is recorded complete in agent-output/${projectName}/_meta/00-session-state.json.`,
-    `- Do NOT advance into later assessment phases in this invocation.`,
+    `- Do NOT execute later assessment phases in this invocation.`,
+    ...(["scope", "acceptance"].includes(phase.id)
+      ? []
+      : [
+          `- Record completion with apex_session(action="assessment", args=["${projectName}", "--action", "advance", "--phase", "${phase.id}", "--json"]) once its outputs and checks succeed. That call moves the cursor to the next phase; this is required and is not executing it.`,
+        ]),
     `- Start by inspecting current state with apex_session(action="show", args=["${projectName}", "--json"]) so you resume cleanly from persisted artifacts without repeating completed work.`,
   ];
 
@@ -680,6 +692,7 @@ export function buildScopedWafPhasePrompt({
     lines.push(
       `- Both independent rubber-duck review lenses ("comprehensive" on 02-architecture-assessment.md and "cost-feasibility" on 03-cost-management-report.md) must be executed, recorded via apex_review(action="record"), and audited via apex_session(action="review_audit") before advancing phase "review".`,
       `- If apex:architect returns REVIEW_REQUIRED because nested subagent dispatch is unavailable, dispatch both read-only rubber-duck sibling tasks from the parent apex:apex orchestrator, record their results via apex_review, and advance phase "review".`,
+      REVIEW_RETRY_PREAUTHORIZATION,
     );
   }
 
@@ -1160,7 +1173,7 @@ function validateXlsxFile(filePath, label) {
   return null;
 }
 
-export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExecutable(), env = process.env }) {
+export function runBundledRecall(args, { workspace, pythonCmd = pythonExecutable(), env = process.env }) {
   const workspaceRoot = path.resolve(workspace);
   const defaultPluginRoot = fs.existsSync(path.join(BUILT_PLUGINS_DIR, "plugins", "apex"))
     ? path.join(BUILT_PLUGINS_DIR, "plugins", "apex")
@@ -1172,7 +1185,7 @@ export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExe
     RECALL_SRC_DIR,
   ].find((candidate) => fs.existsSync(path.join(candidate, "apex_recall", "__main__.py")));
   if (!recallSource) {
-    return { ok: false, error: "Bundled apex_recall package not found", payload: null };
+    return { ok: false, status: null, stdout: "", stderr: "Bundled apex_recall package not found" };
   }
   const pyEnv = { ...env };
   for (const key of Object.keys(pyEnv)) {
@@ -1186,12 +1199,16 @@ export function runRecallHandoff({ workspace, projectName, pythonCmd = pythonExe
   });
   const launcher =
     "import runpy,sys; source=sys.argv.pop(1); sys.path.insert(0,source); runpy.run_module('apex_recall',run_name='__main__')";
-  const res = runCmd(pythonCmd, ["-I", "-S", "-B", "-c", launcher, recallSource, "handoff", projectName, "--json"], {
+  return runCmd(pythonCmd, ["-I", "-S", "-B", "-c", launcher, recallSource, ...args], {
     cwd: workspaceRoot,
     env: pyEnv,
-    timeoutMs: 60_000,
+    timeoutMs: 120_000,
     allowFail: true,
   });
+}
+
+export function runRecallHandoff({ projectName, ...options }) {
+  const res = runBundledRecall(["handoff", projectName, "--json"], options);
   if (!res.ok) {
     return {
       ok: false,
@@ -1379,12 +1396,10 @@ export function validateWafTerminalBundle({
     const regInput = path.join(projectDir, "contracts", "assessment-action-register.json");
     if (fs.existsSync(regInput)) {
       try {
-        const registerAsOf =
-          run?.source && run.source !== "iac" ? new Date().toISOString() : run?.reporting?.as_of;
         validateAssessmentActionRegisterExport({
           root: projectDir,
           input: regInput,
-          asOf: registerAsOf,
+          asOf: new Date().toISOString(),
         });
         checks.actionRegisterExportVerified = true;
       } catch (err) {
@@ -1425,7 +1440,24 @@ export function validateWafTerminalBundle({
   if (validReviewDocs.length < 2) {
     errors.push(`Expected at least 2 valid review files in reviews/challenge-findings-*.json (found ${validReviewDocs.length})`);
   } else {
-    for (const r of validReviewDocs) {
+    // A closure review of the current artifact bytes supersedes the review it closes.
+    const superseded = new Set();
+    const passOf = (file) => {
+      const [, cycle, kind, number] = file.match(/^(.*?)(?:-(closure|pass)(\d*))?\.json$/i);
+      const pass = !kind ? 1 : kind.toLowerCase() === "pass" ? Number(number) : 1 + Number(number || 1);
+      return { cycle, pass };
+    };
+    for (const { file, doc } of validReviewDocs) {
+      const later = passOf(file);
+      if (later.pass < 2 || typeof doc.challenged_artifact !== "string") continue;
+      const artifact = path.resolve(workspace, doc.challenged_artifact);
+      if (!isRegularNonEmptyFile(artifact) || doc.cache_inputs?.artifact_sha !== sha256File(artifact)) continue;
+      for (const earlier of validReviewDocs) {
+        const { cycle, pass } = passOf(earlier.file);
+        if (cycle === later.cycle && pass < later.pass) superseded.add(earlier.file);
+      }
+    }
+    for (const r of validReviewDocs.filter((review) => !superseded.has(review.file))) {
       const unresolvedMustFix = Array.isArray(r.doc.findings)
         ? r.doc.findings.filter((f) => f?.severity === "must_fix" && f?.status !== "resolved" && f?.status !== "fixed")
         : [];
@@ -1827,7 +1859,7 @@ Options:
   --from-phase <phase>          Restore pre-phase baseline and rerun from phase
                                 (scope|evidence|analysis|diagram|review|acceptance)
   --report <path>               Write structured JSON report to path
-  --timeout-minutes <n>         Per-phase timeout in minutes (default: 20)
+  --timeout-minutes <n>         Per-phase timeout in minutes (default: ${DEFAULT_STEP_TIMEOUT_MS / 60_000})
   --keep-workspace              Keep temp run directory after a passing run
   --help                        Show this help text`);
 }
@@ -1847,7 +1879,7 @@ if (
       resume: { type: "string" },
       "from-phase": { type: "string" },
       report: { type: "string" },
-      "timeout-minutes": { type: "string", default: "20" },
+      "timeout-minutes": { type: "string" },
       "keep-workspace": { type: "boolean", default: false },
       help: { type: "boolean", default: false },
     },

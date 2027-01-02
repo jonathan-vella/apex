@@ -140,16 +140,29 @@ const TERRAFORM_WARNINGS = [
   ],
 ];
 
-function walkFiles(dir, ext) {
+// Links are recorded instead of followed, so linked IaC cannot pass unscanned.
+function walkFiles(dir, ext, links) {
   const results = [];
   if (!fs.existsSync(dir)) return results;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.name === ".terraform" || entry.name === "node_modules" || entry.name === ".git") continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) results.push(...walkFiles(full, ext));
+    if (entry.isSymbolicLink()) links.add(full);
+    else if (entry.isDirectory()) results.push(...walkFiles(full, ext, links));
     else if (entry.isFile() && (ext.startsWith(".") ? entry.name.endsWith(ext) : entry.name === ext)) results.push(full);
   }
   return results;
+}
+
+// Scan roots get the same treatment as their entries: a link on the way down is reported, not followed.
+function reportLinkedRoot(root, dir, links) {
+  const rel = path.relative(root, dir);
+  const inside = !rel.startsWith("..") && !path.isAbsolute(rel);
+  const parts = rel.split(path.sep).filter(Boolean);
+  const candidates = inside ? parts.map((_, i) => path.join(root, ...parts.slice(0, i + 1))) : [dir];
+  const link = candidates.find((entry) => fs.lstatSync(entry, { throwIfNoEntry: false })?.isSymbolicLink());
+  if (link) links.add(link);
+  return Boolean(link);
 }
 
 function isDedicatedWebApp(content, filePath) {
@@ -570,35 +583,46 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
     }
   }
 
+  const links = new Set();
   if (projectDir) {
     const targetDir = path.isAbsolute(projectDir) ? path.resolve(projectDir) : path.resolve(workspaceRoot, projectDir);
     if (!fs.existsSync(targetDir)) {
       violations.push({ file: projectDir, line: null, message: `Target directory not found: ${projectDir}` });
-    } else {
-      for (const f of walkFiles(targetDir, "azure.yaml")) scanAzureYaml(f);
-      for (const f of walkFiles(targetDir, "azure.yml")) scanAzureYaml(f);
-      for (const f of walkFiles(targetDir, ".bicepparam")) scanFile(f, BICEPPARAM_VIOLATIONS, []);
-      for (const f of walkFiles(targetDir, ".bicep")) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
-      for (const f of walkFiles(targetDir, ".tf")) scanFile(f, TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
+    } else if (!reportLinkedRoot(workspaceRoot, targetDir, links)) {
+      for (const f of walkFiles(targetDir, "azure.yaml", links)) scanAzureYaml(f);
+      for (const f of walkFiles(targetDir, "azure.yml", links)) scanAzureYaml(f);
+      for (const f of walkFiles(targetDir, ".bicepparam", links)) scanFile(f, BICEPPARAM_VIOLATIONS, []);
+      for (const f of walkFiles(targetDir, ".bicep", links)) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
+      for (const f of walkFiles(targetDir, ".tf", links)) scanFile(f, TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
     }
-  } else {
+  } else if (!reportLinkedRoot(workspaceRoot, path.join(workspaceRoot, "infra"), links)) {
     const infraDir = path.join(workspaceRoot, "infra");
     if (fs.existsSync(infraDir)) {
       for (const entry of fs.readdirSync(infraDir, { withFileTypes: true })) {
+        if (entry.isSymbolicLink()) links.add(path.join(infraDir, entry.name));
         if (!entry.isFile()) continue;
         if (entry.name.endsWith(".bicep")) scanFile(path.join(infraDir, entry.name), BICEP_VIOLATIONS, BICEP_WARNINGS);
         else if (entry.name.endsWith(".tf"))
           scanFile(path.join(infraDir, entry.name), TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
       }
     }
-    for (const f of walkFiles(path.join(infraDir, "bicep"), "azure.yaml")) scanAzureYaml(f);
-    for (const f of walkFiles(path.join(infraDir, "bicep"), "azure.yml")) scanAzureYaml(f);
-    for (const f of walkFiles(path.join(infraDir, "terraform"), "azure.yaml")) scanAzureYaml(f);
-    for (const f of walkFiles(path.join(infraDir, "terraform"), "azure.yml")) scanAzureYaml(f);
-    for (const f of walkFiles(path.join(infraDir, "bicep"), ".bicepparam")) scanFile(f, BICEPPARAM_VIOLATIONS, []);
-    for (const f of walkFiles(path.join(infraDir, "bicep"), ".bicep")) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
-    for (const f of walkFiles(path.join(infraDir, "terraform"), ".tf"))
-      scanFile(f, TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
+    const bicepDir = path.join(infraDir, "bicep");
+    const terraformDir = path.join(infraDir, "terraform");
+    for (const f of walkFiles(bicepDir, "azure.yaml", links)) scanAzureYaml(f);
+    for (const f of walkFiles(bicepDir, "azure.yml", links)) scanAzureYaml(f);
+    for (const f of walkFiles(terraformDir, "azure.yaml", links)) scanAzureYaml(f);
+    for (const f of walkFiles(terraformDir, "azure.yml", links)) scanAzureYaml(f);
+    for (const f of walkFiles(bicepDir, ".bicepparam", links)) scanFile(f, BICEPPARAM_VIOLATIONS, []);
+    for (const f of walkFiles(bicepDir, ".bicep", links)) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
+    for (const f of walkFiles(terraformDir, ".tf", links)) scanFile(f, TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
+  }
+
+  for (const link of links) {
+    violations.push({
+      file: path.relative(workspaceRoot, link).split(path.sep).join("/"),
+      line: null,
+      message: "Symbolic links and junctions are not scanned — replace with a regular file or directory",
+    });
   }
 
   for (const file of publicWebFiles) {

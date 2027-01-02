@@ -17,6 +17,9 @@ const VALIDATE_AS_OF = "2026-11-11T18:00:00.000Z";
 const PYTHON_CMD = process.platform === "win32" ? "python" : "python3";
 const PROTOCOL_VERSION = "2026-07-28";
 
+// Keep __pycache__ out of dist/plugins so its digest still matches the build sidecar.
+process.env.PYTHONDONTWRITEBYTECODE = "1";
+
 const MODERN_META = {
   "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
   "io.modelcontextprotocol/clientInfo": { name: "apex-waf-replay", version: "0.1.0" },

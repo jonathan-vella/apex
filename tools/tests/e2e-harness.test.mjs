@@ -20,7 +20,12 @@ import {
   assertLiveDeployBudget,
   assertSweepAllowed,
   assertWhatIfNonDestructive,
+  bindCanaryParameters,
+  bicepParamEnv,
   buildAgentDrivenPrompt,
+  CANARY_SERVICE_SCOPE_ANSWERS,
+  CANARY_USAGE_ASSUMPTIONS,
+  recordStep6Deployment,
   resolveDeployDriver,
   STEP7_REQUIRED_DELIVERABLES,
   validateStep7AsBuiltCompletion,
@@ -53,12 +58,14 @@ import { evaluatePreToolGuard, serializePreToolDecision } from "../scripts/preto
 import { resolveAvmCachePath } from "../scripts/_lib/avm-module-resolver.mjs";
 import {
   acquireSandboxLock,
+  buildScopedStepPrompt,
   canReuseFrozenStepReceipt,
   ensureIsolatedCopilotCache,
   formatStepTimingTable,
   invalidateStepAndDownstream,
   isTimeoutResult,
   materializeMarketplaceForE2E,
+  modelArgs,
   reconcileStepState,
   releaseSandboxLock,
   resolveSpawnCommand,
@@ -148,6 +155,15 @@ test("immutable sandbox subscription and tenant fuse cannot be widened by caller
       }),
     /does not match approved sandbox tenant/,
   );
+});
+
+test("unattended canaries grant path access so absolute tool paths cannot stall a run", () => {
+  for (const name of ["bicep", "terraform", "rfi", "waf"]) {
+    const source = fs.readFileSync(path.join(REPO_ROOT, `tools/scripts/e2e-${name}-canary.mjs`), "utf8");
+    const allTools = source.match(/^\s*"--allow-all-tools",$/gm) ?? [];
+    assert.ok(allTools.length > 0, name);
+    assert.equal((source.match(/^\s*"--allow-all-paths",$/gm) ?? []).length, allTools.length, name);
+  }
 });
 
 test("fail-closed protected-path gate catches staged, unstaged, untracked, and renamed protected files", () => {
@@ -270,6 +286,75 @@ test("canary Bicep static check enforces non-zonal P0v4 and Private Endpoints wi
     "resource app 'Microsoft.Web/sites@2023-12-01' = { properties: {} }",
   );
   assert.equal(assertCanaryBicepConstraints(publicAppBad).ok, false);
+});
+
+test("canary parameter binding fills required deploy inputs and rejects empty ones", () => {
+  const declaredParams = {
+    platformEngineeringPrincipalId: { type: "string" },
+    platformEngineeringPrincipalType: { type: "string", defaultValue: "Group" },
+    linuxFxVersion: { type: "string" },
+  };
+  const parameters = { platformEngineeringPrincipalId: { value: "" }, linuxFxVersion: { value: "" } };
+  const bindings = { linuxFxVersion: "NODE|24-lts" };
+
+  const bound = bindCanaryParameters({ parameters, declaredParams, bindings, operatorPrincipalId: "operator-id" });
+  assert.equal(bound.platformEngineeringPrincipalId.value, "operator-id");
+  assert.equal(bound.platformEngineeringPrincipalType.value, "User");
+  assert.equal(bound.linuxFxVersion.value, "NODE|24-lts");
+
+  assert.throws(
+    () => bindCanaryParameters({ parameters, declaredParams, bindings }),
+    /empty: platformEngineeringPrincipalId/,
+  );
+});
+
+test("canary supplies the operator principal that a .bicepparam reads from the environment", () => {
+  const source = [
+    "param a = readEnvironmentVariable('APEX_MONITORING_PRINCIPAL_OBJECT_ID')",
+    "param b = readEnvironmentVariable('APEX_MONITORING_PRINCIPAL_TYPE', 'Group')",
+    "param c = readEnvironmentVariable('OTHER')",
+  ].join("\n");
+  assert.deepEqual(bicepParamEnv(source, "operator-id", {}), {
+    APEX_MONITORING_PRINCIPAL_OBJECT_ID: "operator-id",
+    APEX_MONITORING_PRINCIPAL_TYPE: "User",
+  });
+  const preset = { APEX_MONITORING_PRINCIPAL_OBJECT_ID: "preset", APEX_MONITORING_PRINCIPAL_TYPE: "Group" };
+  assert.deepEqual(bicepParamEnv(source, "operator-id", preset), preset);
+  assert.deepEqual(bicepParamEnv(source, null, {}), {});
+});
+
+test("bicep live harness records its own Step 6 deployment before Step 7", () => {
+  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-step6-"));
+  try {
+    const projectDir = path.join(runDir, "project");
+    const statePath = path.join(projectDir, "_meta", "00-session-state.json");
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    const write = (status) =>
+      fs.writeFileSync(
+        statePath,
+        JSON.stringify({
+          steps: { 6: { status } },
+          decisions: { phase_scopes: { 5: { input_ids: ["a"], environments: ["dev"] } } },
+        }),
+      );
+    const calls = [];
+    const recall = (args) => (calls.push(args[0]), { ok: true });
+
+    write("pending");
+    recordStep6Deployment({ projectDir, runDir, recall });
+    assert.deepEqual(calls, ["decide", "checkpoint", "start-step", "complete-step"]);
+    assert.throws(
+      () => recordStep6Deployment({ projectDir, runDir, recall: () => ({ ok: false, stdout: "blocked" }) }),
+      /Recording Step 6 failed at decide: blocked/,
+    );
+
+    write("complete");
+    calls.length = 0;
+    recordStep6Deployment({ projectDir, runDir, recall });
+    assert.deepEqual(calls, []);
+  } finally {
+    fs.rmSync(runDir, { recursive: true, force: true });
+  }
 });
 
 test("live deploy budget, preview no-sweep, what-if, and control-plane verification enforce contracts", () => {
@@ -395,6 +480,11 @@ test("parallel E2E installs isolate Copilot marketplace cache by run home", () =
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("canaries pin the agent model only when APEX_E2E_MODEL is set", () => {
+  assert.deepEqual(modelArgs({}), []);
+  assert.deepEqual(modelArgs({ APEX_E2E_MODEL: "claude-sonnet-5.6" }), ["--model", "claude-sonnet-5.6"]);
 });
 
 test("E2E marketplace materialization preserves the source candidate and verifies its digest", () => {
@@ -877,6 +967,29 @@ test("terraform canary enforces local backend (no azurerm storage state), non-zo
     assert.ok(tfPrompt.includes('"path":"infra/terraform/terraform-canary","kind":"terraform-root"'));
     assert.ok(tfPrompt.includes("Do NOT execute live Azure deployment writes"));
 
+    for (const field of [
+      "service_tier",
+      "compute_host",
+      "relational_db",
+      "non_relational_store",
+      "storage_needs",
+      "messaging_events",
+      "supporting_services",
+      "data_residency",
+      "budget_alert_recipient_role",
+      "app_startup_dependencies",
+      "monitoring_owner",
+    ]) {
+      const answer = CANARY_SERVICE_SCOPE_ANSWERS.find((line) => line.startsWith(`- ${field}:`));
+      assert.ok(answer, `missing canary answer for ${field}`);
+      assert.ok(prompt.includes(answer), `Bicep prompt omits ${field}`);
+    }
+    assert.match(CANARY_USAGE_ASSUMPTIONS, /Private Endpoints \([^)]*not per endpoint\)/);
+    assert.ok(prompt.includes(CANARY_USAGE_ASSUMPTIONS));
+    assert.ok(tfPrompt.includes(CANARY_USAGE_ASSUMPTIONS));
+    for (const text of [prompt, tfPrompt]) {
+      assert.match(text, /global or location-less \(Private DNS zones/);
+    }
     // Multi-file modular Terraform constraint check
     const modularSources = [
       { path: "providers.tf", content: 'terraform { backend "local" { path = "terraform.tfstate" } }' },
@@ -1230,7 +1343,7 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
       track: "bicep",
       isolatedHome,
       basePrompt: "base",
-      steps: [{ id: "1", label: "Requirements", owner: "apex:requirements" }],
+      steps: [{ id: "1", label: "Custom label", owner: "apex:requirements" }],
       invokeStep: async () => {
         callCount += 1;
         fs.writeFileSync(path.join(ws, "agent-output", project, "01-requirements.md"), "# Requirements\n", "utf8");
@@ -1254,6 +1367,8 @@ test("step-scoped canary runner requires validated completion receipts, rejects 
     assert.equal(callCount, 1);
     assert.equal(res.steps["1"].outcome, "completed_after_timeout");
     assert.ok(res.steps["1"].receipt.artifactHashes["agent-output/bicep-canary/01-requirements.md"]);
+    // The timing table follows the caller's step list (e.g. the optional design step).
+    assert.match(res.timingTable, /1 \(Custom label\)/);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
@@ -1334,6 +1449,9 @@ test("step-scoped canary runner reconciles step-scoped reviews, pricing ledger, 
             // Attempt 2 writes an invalid stub cost estimate — receipt MUST reject it (missing original request / invalid estimate)
             fs.writeFileSync(path.join(ws, "agent-output", project, "02-architecture-assessment.md"), "# Arch\n", "utf8");
             fs.writeFileSync(path.join(contractsDir, "02-cost-estimate.json"), JSON.stringify({ status: "COMPLETE" }), "utf8");
+            const preserved = path.join(contractsDir, "02-cost-estimate.failed-attempt-1.json");
+            fs.writeFileSync(preserved, JSON.stringify({ status: "FAILED" }), "utf8");
+            fs.utimesSync(preserved, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
             fs.writeFileSync(
               path.join(metaDir, "00-session-state.json"),
               JSON.stringify({ current_step: 3, steps: { "2": { status: "complete" } } }),
@@ -2346,7 +2464,8 @@ test("Stage 2 regressions: 02-pricing-request.json resolves in Step 2 receipt an
 
     // 2. Step 2 receipt resolves 02-pricing-request.json (not only *cost*request*.json)
     fs.writeFileSync(path.join(ws, "agent-output", project, "02-architecture-assessment.md"), "# Arch\n", "utf8");
-    const reqPath = path.join(metaDir, "02-pricing-request.json");
+    const reqPath = path.join(metaDir, "inputs", "02-pricing-request.json");
+    fs.mkdirSync(path.dirname(reqPath), { recursive: true });
     const outPath = path.join(contractsDir, "02-cost-estimate.json");
     const rawReq = {
       project_name: project,
@@ -2500,6 +2619,15 @@ test("invalidateStepAndDownstream writes integer current_step compatible with ap
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
+});
+
+test("unattended step prompts defer leftover should_fix findings instead of chasing another review cycle", () => {
+  const prompt = buildScopedStepPrompt({
+    basePrompt: "base",
+    step: { id: "2", label: "Architect", owner: "apex:architect" },
+    projectName: "canary",
+  });
+  assert.match(prompt, /zero must_fix findings, disposition any remaining should_fix findings as Defer/);
 });
 
 test("canary prompts declare app_publishing_origin out of scope, deployment_strategy: Single, and canary parameter bindings", () => {
@@ -2820,6 +2948,9 @@ test("WAF canary prompts separate scope and acceptance receipts and handle REVIE
   assert.match(base, /visual_charts: true/);
   assert.match(base, /canary-scope-r42/);
   assert.doesNotMatch(base, /canary-accept-r42/);
+  const [, reportingAsOf] = base.match(/reporting\.as_of: "([^"]+)"/);
+  assert.ok(Date.now() - Date.parse(reportingAsOf) < 5 * 60_000, "default as_of must be current");
+  assert.match(buildWafAssessmentPrompt({ asOf: "2027-03-15T00:00:00Z" }), /"from":"2027-02-01","to":"2027-02-28"/);
 
   const reviewPrompt = buildScopedWafPhasePrompt({
     basePrompt: base,
@@ -2828,6 +2959,8 @@ test("WAF canary prompts separate scope and acceptance receipts and handle REVIE
     runId: "r42",
   });
   assert.match(reviewPrompt, /REVIEW_REQUIRED/);
+  assert.match(reviewPrompt, /review_extension/);
+  assert.match(reviewPrompt, /"--action", "advance", "--phase", "review"/);
   assert.doesNotMatch(reviewPrompt, /canary-accept-r42/);
 
   const acceptPrompt = buildScopedWafPhasePrompt({
@@ -2983,6 +3116,39 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     });
     assert.equal(badReview.ok, false);
     assert.ok(badReview.errors.some((e) => /unresolved must_fix/i.test(e)));
+
+    // A closure review supersedes it only while bound to the current artifact bytes
+    const artifactRel = `agent-output/${project}/02-architecture-assessment.md`;
+    const writeClosure = (artifactSha) =>
+      fs.writeFileSync(
+        path.join(ws, "agent-output", project, "reviews", "challenge-findings-architecture-closure.json"),
+        JSON.stringify({ challenged_artifact: artifactRel, cache_inputs: { artifact_sha: artifactSha }, findings: [] }),
+        "utf8",
+      );
+    const hasUnresolved = () =>
+      validateWafTerminalBundle({
+        workspace: ws,
+        projectName: project,
+        runRecallCheck: false,
+        runRegisterExportValidator: false,
+        runDiagramValidator: false,
+      }).errors.some((e) => /unresolved must_fix/i.test(e));
+    writeClosure("stale");
+    assert.equal(hasUnresolved(), true);
+    writeClosure(createHash("sha256").update(fs.readFileSync(path.join(ws, artifactRel))).digest("hex"));
+    assert.equal(hasUnresolved(), false);
+    // The plugin's canonical closure name is -pass<N>
+    const reviews = path.join(ws, "agent-output", project, "reviews");
+    fs.renameSync(
+      path.join(reviews, "challenge-findings-architecture-closure.json"),
+      path.join(reviews, "challenge-findings-architecture-pass2.json"),
+    );
+    assert.equal(hasUnresolved(), false);
+    // A later pass also supersedes an earlier closure that still had must_fix findings
+    const pass2 = path.join(reviews, "challenge-findings-architecture-pass2.json");
+    fs.copyFileSync(pass2, path.join(reviews, "challenge-findings-architecture-pass3.json"));
+    fs.writeFileSync(pass2, JSON.stringify({ findings: [{ severity: "must_fix", status: "open" }] }), "utf8");
+    assert.equal(hasUnresolved(), false);
 
     // 6. Missing evidence brief & corrupt XLSX signature fail closed
     seedCompleteWafBundle(ws, project);

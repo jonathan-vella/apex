@@ -411,6 +411,8 @@ Root `hooks.json` registers one Agent Plugins 1.1 portable `PreToolUse` handler.
 
 `com.github.copilot/hooks/hooks.json` is the Copilot App compatibility bridge for builds that expose Copilot hook registration. The shared script selects the result vocabulary from the incoming event shape: closed Agent Plugins 1.1 output for `PreToolUse`, or the Copilot `preToolUse` result envelope. Hosts that load both mechanisms may invoke the handler twice, so rollout tests assert that both invocations preserve the same denial rather than allowing a call through.
 
+**Limitation: a hook timeout fails open.** Copilot blocks the call if a `preToolUse` hook crashes, but runs it if the hook times out, and a plugin cannot change that. The bridge allows 30 seconds, but treat the guardrail as advisory: Azure RBAC and Policy are the enforced boundary.
+
 ---
 
 ## 6. Troubleshooting & FAQ

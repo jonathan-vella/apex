@@ -141,6 +141,8 @@ The canonical schema is
 version `action-register-v1`. Supply explicit immutable `as_of`/`generated_at`, scope, evidence references
 and JSON pointers, WAF findings, resources, comparable financial bases, actions, proposed scenarios,
 coverage and assumptions. Evidence files retain their original bytes and SHA256.
+`as_of` is the reporting date; `generated_at` is the actual generation time, never copied from `as_of`
+(validation rejects registers generated in the future or more than 7 days earlier).
 Use exact schema enum labels; there is no coercion of empty/unknown values into zero.
 
 The Node helper validates, calculates and owns publication of both views and their receipt:

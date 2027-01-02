@@ -31,7 +31,7 @@ import { deriveProjection, runDeriveSkuAllowlist } from "../../../scripts/derive
 import { fetchRetailEvidence } from "../../../scripts/fetch-retail-price-evidence.mjs";
 import { buildAndPublishEstimate, fetchCatalogForRequest } from "../../../scripts/_lib/deterministic-pricer.mjs";
 import { formatBicepTree } from "../../../scripts/format-bicep-tree.mjs";
-import { preflightReviewRequest, recordReview } from "../../../scripts/record-review.mjs";
+import { preflightReviewRequest, recordReview, reviewFileEnvelope } from "../../../scripts/record-review.mjs";
 import { renderSkuManifestFile } from "../../../scripts/render-sku-manifest-md.mjs";
 import { loadRepoDefaults } from "../../../scripts/apex-onboard.mjs";
 import { buildDiscoveryForm } from "../../../scripts/requirements-discovery.mjs";
@@ -70,6 +70,15 @@ function resolveCopilotHome(): string {
 
 function defaultCopilotSessionStateDir(): string {
   return path.join(resolveCopilotHome(), "session-state");
+}
+
+/** Reject glob or literal patterns that reach files outside the workspace. */
+function assertContainedPatterns(realRoot: string, patterns: readonly string[]): void {
+  for (const pattern of patterns) {
+    const matches = fs.globSync(pattern, { cwd: realRoot });
+    if (fs.existsSync(path.resolve(realRoot, pattern))) matches.push(pattern);
+    for (const match of matches) assertWorkspacePath(realRoot, path.resolve(realRoot, match));
+  }
 }
 
 function isSiblingLivePluginDisabled(copilotHome: string, pluginRoot: string, pluginName: string): boolean {
@@ -319,7 +328,13 @@ const GOVERNANCE_FLAG_OPTIONS = {
     "--exclude-defender-auto",
     "--verbose",
   ]),
-  validate_snapshot: new Set(["--validate-only", "--include-defender-auto", "--exclude-defender-auto", "--verbose"]),
+  validate_snapshot: new Set([
+    "--validate-only",
+    "--retain-rule-evidence",
+    "--include-defender-auto",
+    "--exclude-defender-auto",
+    "--verbose",
+  ]),
   render: new Set<string>(),
 } as const;
 
@@ -335,7 +350,11 @@ function validateGovernanceArguments(action: "discover" | "validate_snapshot" | 
     const equals = token.indexOf("=");
     const option = equals >= 0 ? token.slice(0, equals) : token;
     if (!valueOptions.has(option) && !flagOptions.has(option)) {
-      throw new Error(`Unsupported governance option for action '${action}': ${token}`);
+      const hint =
+        option === "--retain-rule-evidence"
+          ? ". Private rule evidence is written outside the workspace; run the bundled discover.py or render_cached_governance.py in a shell instead"
+          : "";
+      throw new Error(`Unsupported governance option for action '${action}': ${token}${hint}`);
     }
     if (seen.has(option)) {
       throw new Error(`Duplicate governance option is not permitted: ${option}`);
@@ -412,10 +431,15 @@ function containedGovernanceArgs(
     if (!option || value === null || !value) {
       continue;
     }
-    const contained = assertWorkspacePath(realRoot, value, { allowMissing: option === "--out" });
+    // Retained rule evidence is only readable offline, from the owner-only store outside the workspace.
+    const isPrivate =
+      option === "--out" && action === "validate_snapshot" && canonical.includes("--retain-rule-evidence");
+    const contained = assertWorkspacePath(isPrivate ? getPrivateStateRoot() : realRoot, value, {
+      allowMissing: option === "--out" && !isPrivate,
+    });
     if (inline) canonical[i] = `${option}=${contained.realPath}`;
     else canonical[i + 1] = contained.realPath;
-    if (option === "--out") {
+    if (option === "--out" && !isPrivate) {
       outputPath = contained.realPath;
       if (
         project &&
@@ -729,10 +753,12 @@ export function createApexMcpServer(): McpServer {
         return jsonResult({ ok: true, cache_inputs, ...(supporting_inputs.length > 0 ? { supporting_inputs } : {}) });
       }
       if (action === "preflight") {
-        const input = payload ?? (targetPath ? JSON.parse(fs.readFileSync(assertWorkspacePath(realRoot, targetPath).realPath, "utf8")) : null);
+        const requestFile = !payload && targetPath ? assertWorkspacePath(realRoot, targetPath).realPath : null;
+        const input = payload ?? (requestFile ? JSON.parse(fs.readFileSync(requestFile, "utf8")) : null);
         if (!input) return jsonResult({ ok: false, error: "payload or targetPath is required for preflight" }, true);
         const result = preflightReviewRequest(input, realRoot);
-        return jsonResult({ ok: true, result });
+        const review_file_envelope = requestFile ? reviewFileEnvelope(requestFile, realRoot) : undefined;
+        return jsonResult({ ok: true, result, ...(review_file_envelope ? { review_file_envelope } : {}) });
       }
       if (action === "record") {
         const outTarget = outputPath || targetPath;
@@ -744,6 +770,9 @@ export function createApexMcpServer(): McpServer {
         if (resolvedEventsDir && !requestId) {
           return jsonResult({ ok: false, error: "requestId is required when recording from eventsDir" }, true);
         }
+        // Review evidence must be the host's own session log, never a caller-authored file.
+        const callerEvents = eventsPath ?? eventsDir;
+        if (callerEvents) assertWorkspacePath(defaultCopilotSessionStateDir(), callerEvents);
         const containedOut = assertWorkspacePath(realRoot, outTarget, { allowMissing: true });
         const recorded = recordReview({
           ...(eventsPath ? { events: eventsPath } : { eventsDir: resolvedEventsDir }),
@@ -1291,10 +1320,16 @@ export function createApexMcpServer(): McpServer {
       stage = "deploy",
     }) => {
       const realRoot = assertWorkspaceRoot(workspace);
+      assertContainedPatterns(realRoot, patterns);
       if (action === "check_h2_order") {
         const pathArg =
           targetPath ??
           (artifact && (artifact.includes("/") || artifact.includes("\\") || !project) ? artifact : null);
+        if (!pathArg && project) {
+          assertWorkspacePath(realRoot, path.join("agent-output", project, artifact ?? "01-requirements.md"), {
+            allowMissing: true,
+          });
+        }
         const res = pathArg
           ? checkH2Order({ filePath: assertWorkspacePath(realRoot, pathArg).realPath, root: realRoot })
           : checkH2Order({ project: project ?? null, artifact: artifact ?? null, root: realRoot });

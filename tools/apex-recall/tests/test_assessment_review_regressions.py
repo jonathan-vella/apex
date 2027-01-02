@@ -225,7 +225,7 @@ def test_acceptance_repair_returns_without_weakening_scope_or_review_cycles(asse
     assert invoke(cli, "advance", phase="review") == 0
     if problem == "edited":
         report = directory / "02-architecture-assessment.md"
-        report.write_text(report.read_text() + "Report integrity repair.\n")
+        report.write_text(report.read_text(encoding="utf-8") + "Report integrity repair.\n", encoding="utf-8")
     else:
         later = datetime.now(UTC) + timedelta(days=8)
 
@@ -276,7 +276,8 @@ def test_revise_rejects_unauthorized_changes_and_exhausted_cycles_still_block(as
     assert invoke(cli, "advance", {"refresh_inputs": True}, phase="review") == 0
     close_original_cycles(assessment_project)
     assert invoke(cli, "advance", phase="review") == 0
-    (directory / "02-architecture-assessment.md").write_text("Another owner-approved report correction\n")
+    report = directory / "02-architecture-assessment.md"
+    report.write_text(report.read_text(encoding="utf-8") + "Another owner-approved report correction\n", encoding="utf-8")
     assert invoke(cli, "revise", {"receipt": {**receipt, "request_id": "actual-revise-again"}}) == 0
     assert invoke(cli, "advance", {"refresh_inputs": True}, phase="review") == 0
     cycle = next(iter(state(writer)["decisions"]["review_cycles"].values()))
@@ -495,8 +496,8 @@ def test_publication_retry_recovers_once_when_closure_fails_recorder_with_unchan
     )
     assert state(writer)["decisions"]["review_cycles"][waf_key]["calls"] == 2
 
-    original_report = (directory / "02-architecture-assessment.md").read_text()
-    (directory / "02-architecture-assessment.md").write_text(original_report + "\nMutated.\n")
+    original_report = (directory / "02-architecture-assessment.md").read_text(encoding="utf-8")
+    (directory / "02-architecture-assessment.md").write_text(original_report + "\nMutated.\n", encoding="utf-8")
     pub_req = copy.deepcopy(closure_req)
     pub_req["request_id"] = "waf-closure-pub-retry"
     pub_path = directory.parent.parent / "waf-pub-retry-req.json"
@@ -521,7 +522,7 @@ def test_publication_retry_recovers_once_when_closure_fails_recorder_with_unchan
         != 0
     )
 
-    (directory / "02-architecture-assessment.md").write_text(original_report)
+    (directory / "02-architecture-assessment.md").write_text(original_report, encoding="utf-8")
     assert (
         cli.main(
             [

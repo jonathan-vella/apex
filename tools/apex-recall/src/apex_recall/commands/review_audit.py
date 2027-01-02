@@ -52,6 +52,11 @@ def _register_native_request(
     }
 
 
+def _leading_json(text: str) -> object:
+    # Dispatch prompts carry reviewer instructions as plain text after the JSON object.
+    return json.JSONDecoder().raw_decode(text.lstrip())[0]
+
+
 def _parse_native_review_prompt(
     prompt: object,
     *,
@@ -62,14 +67,14 @@ def _parse_native_review_prompt(
     if not isinstance(prompt, str):
         return None
     if prompt.startswith("APEX_REVIEW\n"):
-        parsed = json.loads(prompt.removeprefix("APEX_REVIEW\n"))
+        parsed = _leading_json(prompt.removeprefix("APEX_REVIEW\n"))
         if not isinstance(parsed, dict):
             return None
         if parsed.get("project_name") != target_project or parsed.get("step") != target_step:
             return None
         return parsed
     if prompt.startswith("APEX_REVIEW_FILE\n"):
-        envelope = json.loads(prompt.removeprefix("APEX_REVIEW_FILE\n"))
+        envelope = _leading_json(prompt.removeprefix("APEX_REVIEW_FILE\n"))
         if not isinstance(envelope, dict):
             return None
         req_id = envelope.get("request_id")

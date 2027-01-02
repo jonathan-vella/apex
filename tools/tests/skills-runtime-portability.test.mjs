@@ -87,12 +87,39 @@ test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprec
         quantity: 1,
         operating_system: "linux",
       },
+      {
+        // ARM-style SKU whose retail skuName is translated ("Hot ZRS").
+        name: "blob-storage",
+        service_name: "Storage",
+        sku: "Standard_ZRS Hot",
+        quantity: 1,
+        usage: [
+          { dimension: "capacity_gb", amount: 100, unit: "GB", scope: "aggregate" },
+          { dimension: "read_operations", amount: 50000, unit: "operations", scope: "aggregate" },
+          { dimension: "write_operations", amount: 10000, unit: "operations", scope: "aggregate" },
+        ],
+      },
+      {
+        // Declared zero usage has no meter and a zero line total; the auditor must accept it like the pricer.
+        name: "blob-standby",
+        service_name: "Storage",
+        sku: "Standard_ZRS Hot",
+        quantity: 1,
+        usage: ["capacity_gb", "read_operations", "write_operations"].map((dimension) => ({
+          dimension,
+          amount: 0,
+          unit: dimension === "capacity_gb" ? "GB" : "operations",
+          scope: "aggregate",
+          zero_usage_confirmed: true,
+        })),
+      },
     ],
   };
   fs.writeFileSync(reqPath, `${JSON.stringify(requestObj, null, 2)}\n`, "utf8");
 
-  const mockFetcher = async () => {
-    const body = JSON.stringify({
+  const mockFetcher = async (url) => {
+    const service = decodeURIComponent(String(url).replace(/\+/g, " ")).match(/serviceName eq '([^']+)'/)[1];
+    const page = {
       BillingCurrency: "USD",
       CustomerEntityId: "Default",
       CustomerEntityType: "Retail",
@@ -119,10 +146,39 @@ test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprec
           isPrimaryMeterRegion: true,
           armSkuName: "Azure_App_Service_Premium_v3_Plan_Linux_P0_v3",
         },
+        {
+          currencyCode: "USD",
+          tierMinimumUnits: 0,
+          retailPrice: 0.025,
+          unitPrice: 0.025,
+          armRegionName: "swedencentral",
+          location: "SE Central",
+          effectiveStartDate: "2024-01-01T00:00:00Z",
+          meterId: "m-blob-zrs",
+          meterName: "Hot ZRS Data Stored",
+          productId: "p-blob",
+          skuId: "s-blob",
+          productName: "General Block Blob v2",
+          skuName: "Hot ZRS",
+          serviceName: "Storage",
+          serviceId: "svc-storage",
+          serviceFamily: "Storage",
+          unitOfMeasure: "1 GB/Month",
+          type: "Consumption",
+          isPrimaryMeterRegion: true,
+          armSkuName: "",
+        },
       ],
       NextPageLink: null,
-      Count: 1,
-    });
+    };
+    for (const [meterId, meterName] of [
+      ["m-blob-read", "Hot Read Operations"],
+      ["m-blob-write", "Hot ZRS Write Operations"],
+    ]) {
+      page.Items.push({ ...page.Items[1], meterId, meterName, skuId: meterId, unitOfMeasure: "10K" });
+    }
+    page.Items = page.Items.filter((item) => item.serviceName === service);
+    const body = JSON.stringify({ ...page, Count: page.Items.length });
     return {
       ok: true,
       status: 200,
@@ -354,7 +410,7 @@ test("4-plugin skill inventory (14 + 1 + 1 + 2 = 18), zero upstream skill copies
   // Exact byte-for-byte SHA-256 preservation of the 3 hashed review contracts
   const expectedHashes = {
     "plugins/apex/skills/apex-azure-defaults/references/one-shot-review.md":
-      "d1cf82854e6fc46140508f0212ff5e99718c8bad89f5e8fa4fd9b0f71b11628b",
+      "a0658a631ab3c2841907451930300ea69fd0b9cc281b467e832b160ac9f9d0ff",
     "plugins/apex/skills/apex-azure-defaults/references/adversarial-checklists.md":
       "1838956452d73f071b4ff8a6c8117b002ae4147fb287afa58ccd53aaa8a20be1",
     "plugins/apex/skills/apex-azure-defaults/references/adversarial-review-protocol.md":

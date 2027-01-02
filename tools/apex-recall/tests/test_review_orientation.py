@@ -117,7 +117,9 @@ def test_reconcile_includes_unmatched_empty_output_retries_but_not_repairs(tmp_p
 def test_reconcile_recognizes_root_hook_buffered_and_post_turn_flushed_dispatches(tmp_path: Path) -> None:
     setup(tmp_path)
     audit = importlib.import_module("apex_recall.commands.review_audit")
+    # Reviewer constraints follow the JSON object as plain text, as the review contract instructs.
     prompt = "APEX_REVIEW\n" + json.dumps({"project_name": "synthetic", "step": "2", "request_id": "root-closure-1"})
+    prompt += "\nReturn one JSON object."
     hook_events = [
         {
             "type": "hook.start",
@@ -320,7 +322,7 @@ def test_reconcile_recognizes_root_hook_buffered_and_post_turn_flushed_dispatche
             "request_path": "agent-output/synthetic/_meta/req.json",
             "request_sha256": hashlib.sha256(req_bytes).hexdigest(),
         }
-    )
+    ) + "\nRead request_path first."
     file_events = [
         {
             "type": "tool.execution_start",

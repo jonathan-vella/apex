@@ -283,6 +283,90 @@ test("renderHandoff selects deployment-complete gate for unnumbered As-Built own
   assert.match(rendered, /Next owner: As-Built/);
 });
 
+test("record-review private mapping allows only omitted derived fields or native separators", async () => {
+  const { privateInputsMatch } = await import("../scripts/record-review.mjs");
+  const canonical = [{ reference: "apex-private-policy:x", read_path: "d/p", preview_read_path: "d/v", preview_sha256: "a" }];
+  const [{ preview_sha256, ...omitted }] = canonical;
+  assert.ok(privateInputsMatch(canonical, canonical));
+  assert.ok(privateInputsMatch([omitted], canonical));
+  const native = { ...omitted, read_path: path.join("d", "p"), preview_read_path: path.join("d", "v") };
+  assert.ok(privateInputsMatch([native], canonical));
+  const { reference, ...unreferenced } = omitted;
+  assert.ok(privateInputsMatch([unreferenced], canonical));
+  assert.ok(!privateInputsMatch([{ ...omitted, reference: "apex-private-policy:y" }], canonical));
+  assert.ok(!privateInputsMatch([{ ...omitted, preview_sha256: "b" }], canonical));
+  assert.ok(!privateInputsMatch([{ ...omitted, read_path: "q" }], canonical));
+  assert.ok(!privateInputsMatch([], canonical));
+});
+
+test("record-review finds a private preview for a natively separated read path", async () => {
+  const { privatePreviewPath } = await import("../scripts/record-review.mjs");
+  const inputs = [{ read_path: "d/p.json", preview_read_path: "d/p.preview.md" }];
+  assert.equal(privatePreviewPath(inputs, path.join("d", "p.json")), "d/p.preview.md");
+  assert.equal(privatePreviewPath(inputs, path.join("d", "q.json")), null);
+});
+
+test("record-review accepts a past-EOF view only after the whole file was already read", async () => {
+  const { viewedWholeFileEarlier } = await import("../scripts/record-review.mjs");
+  const call = (id, viewRange) => [
+    { type: "tool.execution_start", data: { toolCallId: id, toolName: "view", arguments: { path: "a.json", view_range: viewRange } } },
+    { type: "tool.execution_complete", data: { toolCallId: id, success: true } },
+  ];
+  const failedStart = call("2", [150, 400])[0];
+  const failedFinish = {
+    data: { result: { content: "Invalid view_range: start line (150) is beyond the end of the file. The file has 36 lines." } },
+  };
+  const check = (earlier) => viewedWholeFileEarlier([...earlier, failedStart], failedStart, failedFinish);
+  assert.equal(check(call("1", [1, 150])), true);
+  assert.equal(check(call("1", undefined)), true);
+  assert.equal(check(call("1", [1, 20])), false);
+  assert.equal(check([]), false);
+});
+
+test("record-review forgives a mistyped view only when that file name was otherwise read", async () => {
+  const { viewedSameNameElsewhere } = await import("../scripts/record-review.mjs");
+  const call = (id, file) => [
+    { type: "tool.execution_start", data: { toolCallId: id, toolName: "view", arguments: { path: file } } },
+    { type: "tool.execution_complete", data: { toolCallId: id, success: true } },
+  ];
+  const failedStart = call("2", path.join("missing", "plan.md"))[0];
+  const failedFinish = { data: { error: { message: "Path does not exist" } } };
+  const check = (others) => viewedSameNameElsewhere([failedStart, ...others], failedStart, failedFinish);
+  assert.equal(check(call("1", path.join("project", "plan.md"))), true);
+  assert.equal(check(call("1", path.join("project", "other.md"))), false);
+  assert.equal(check([]), false);
+});
+
+test("record-review events-dir prefers completed reviews and names malformed dispatch prompts", async (t) => {
+  const { resolveEventsFromDir, recordReview } = await import("../scripts/record-review.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-review-dir-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const write = (name, prompt, completed) => {
+    const session = path.join(dir, name);
+    fs.mkdirSync(session);
+    const events = [
+      {
+        type: "tool.execution_start",
+        data: { toolName: "task", toolCallId: name, arguments: { agent_type: "rubber-duck", prompt } },
+      },
+      { type: "subagent.started", agentId: `w-${name}`, data: { toolCallId: name, agentName: "rubber-duck" } },
+      ...(completed ? [{ type: "subagent.completed", agentId: `w-${name}`, data: { toolCallId: name } }] : []),
+    ];
+    fs.writeFileSync(path.join(session, "events.jsonl"), events.map((e) => JSON.stringify(e)).join("\n"));
+    return path.join(session, "events.jsonl");
+  };
+  write("interrupted", 'APEX_REVIEW\n{"request_id":"r1"}', false);
+  write("abandoned", 'APEX_REVIEW\n{"request_id":"r2"}', false);
+  const finished = write("finished", 'APEX_REVIEW\n{"request_id":"r1"}', true);
+  const malformed = write("malformed", "APEX_REVIEW parent preflight request_id r2 step 2", true);
+  assert.equal(resolveEventsFromDir(dir, "r1"), finished);
+  assert.equal(resolveEventsFromDir(dir, "r2"), malformed);
+  assert.throws(
+    () => recordReview({ eventsDir: dir, requestId: "r2", output: "out.json", root: dir }),
+    /must be APEX_REVIEW followed by the preflighted JSON object/,
+  );
+});
+
 test("record-review parseReviewJson resolves self-corrected malformed draft but still rejects two complete review objects", async () => {
   const { parseReviewJson } = await import("../scripts/record-review.mjs");
   const completeReview = {
@@ -309,6 +393,10 @@ test("record-review parseReviewJson resolves self-corrected malformed draft but 
   };
   const selfCorrected = `${JSON.stringify(malformedDraft)}\n\nCorrection: that last key was malformed. The corrected, complete object follows.\n\n${JSON.stringify(completeReview)}`;
   assert.deepEqual(parseReviewJson(selfCorrected), completeReview);
+  for (const claimed of [null, { status: "completed" }]) {
+    assert.deepEqual(parseReviewJson(JSON.stringify({ ...completeReview, review_execution: claimed })), completeReview);
+  }
+  assert.ok("review_execution" in parseReviewJson(JSON.stringify({ review_execution: { reviewer: "x" } })));
 
   const conflictingSecond = { ...completeReview, overall_assessment: "NEEDS_REVISION" };
   const ambiguous = `${JSON.stringify(completeReview)}\n\n${JSON.stringify(conflictingSecond)}`;
@@ -360,6 +448,20 @@ test("checkH2Order accepts untemplated Step 2 companion Markdown artifacts while
   const unknownRes = checkH2Order({ project: "demo", artifact: "99-unknown.md", root: tmpWs });
   assert.equal(unknownRes.status, "ERROR");
   assert.equal(unknownRes.exitCode, 2);
+});
+
+test("cost executor keeps URL metacharacters out of the shell command line", async () => {
+  const { defaultHttpExecutor } = await import("../scripts/collect-assessment-cost.mjs");
+  const url = "https://management.azure.com/x?api-version=1&$skiptoken=a|b";
+  let seenArgs;
+  let seenUrl;
+  defaultHttpExecutor(url, null, (_cmd, args) => {
+    seenArgs = args;
+    seenUrl = fs.readFileSync(args[args.indexOf("--url") + 1].replace(/^"?@|"$/g, ""), "utf8");
+    return { status: 1, stdout: "", stderr: "" };
+  });
+  assert.equal(seenUrl, url);
+  assert.ok(seenArgs.every((arg) => !arg.includes("&")));
 });
 
 test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatformDNS/IMDS/LKM and permits Deny or literal 168.63.129.16", async (t) => {
@@ -430,5 +532,23 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
   assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("infra/bicep/demo/azure.yaml") && /invalid infra\.path/i.test(v.message)));
   assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("infra/bicep/demo/azure.yaml") && /declares infra\.provider 'terraform'/i.test(v.message)));
   assert.ok(badAzdRes.violations.some((v) => v.file.endsWith("network.bicep") && /SecurityRuleInvalidAccessType/i.test(v.message)));
+
+  // 5. Linked IaC is reported, never silently skipped
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "apex-linked-iac-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  fs.symlinkSync(outside, path.join(bicepDir, "linked"), "junction");
+  const linkedRes = validateIacSecurityBaseline({ root: tmpWs });
+  assert.ok(linkedRes.violations.some((v) => v.file === "infra/bicep/demo/linked"));
+
+  // A linked scan root is reported and never followed
+  fs.writeFileSync(path.join(outside, "external.bicep"), "param x string\n");
+  const linkedWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-linked-root-"));
+  t.after(() => fs.rmSync(linkedWs, { recursive: true, force: true }));
+  fs.symlinkSync(outside, path.join(linkedWs, "infra"), "junction");
+  for (const projectDir of [null, "infra"]) {
+    const rootRes = validateIacSecurityBaseline({ root: linkedWs, projectDir });
+    assert.ok(rootRes.violations.some((v) => v.file === "infra"));
+    assert.deepEqual(rootRes.files, []);
+  }
 });
 

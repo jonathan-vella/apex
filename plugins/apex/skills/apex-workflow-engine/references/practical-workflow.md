@@ -215,7 +215,10 @@ approval provenance. Neither scope nor its revision renews review history.
 Within granted write scope, `checkpoint <project> <step> <phase> --sync-assessment --json`
 renders `assessment-step-<step>.json` and a matching Markdown block. Governance also
 receives the derived `project_assessment` annotation without changing discovered findings
-or the discovery signature. Completion rechecks both against current authority.
+or the discovery signature, and regenerates
+`challenge-findings-governance-constraints-decisions.json` (carrying `projection_sha256`).
+Never create or hand-edit that file; record finding dispositions with `apex_session` `finding`/`decide`.
+Completion rechecks all three against current authority.
 Read-only roles never run this writer.
 
 For a review, freeze that JSON projection as a supporting input. Use
@@ -238,7 +241,8 @@ apex_session({
 
 Retain the request/digest. Record the actual outcome with that same request, and
 `--review-result <published-findings.json>` only after successful attributed recording.
-For closure supply `--closure-of <initial-request-id>` and a separate output path,
+For closure supply `--closure-of <initial-request-id>` and the next canonical
+`...-pass<N>.json` output path (no `closure-` variants; later-pass selection rejects them),
 preserving the original review. Empty-output retry eligibility remains separate.
 The CLI selects only validated current cycle evidence, not the newest-looking file.
 

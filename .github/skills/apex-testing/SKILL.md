@@ -38,6 +38,9 @@ Useful flags:
 - `--report <path>` to write structured JSON results and the combined per-step timing table.
 - `--keep-workspace` to retain temp run directories after passing runs (failing runs are always preserved).
 
+Set `APEX_E2E_MODEL=<model-id>` to run the canaries on a specific model instead of the runtime default.
+A pass on a pinned model does not prove the default model passes.
+
 ### Fast Resume After Editing a Failing Step
 
 When a track fails at Step `K`, rebuild the plugin and resume directly from Step `K`:

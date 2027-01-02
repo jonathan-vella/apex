@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildAndPublishEstimate, fetchCatalogForRequest } from "../scripts/_lib/deterministic-pricer.mjs";
 import { validateCatalogNextPageLink } from "../scripts/_lib/retail-catalog.mjs";
+import { validateCostRequest } from "../scripts/cost-estimate.mjs";
 
 function makeTempWorkspace(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-det-pricing-")));
@@ -685,6 +686,100 @@ test("rate-limit 429 retry succeeds, >4-page truncation fails closed, tampered c
   );
 });
 
+test("multi-page catalog with the API's explicit :443 NextPageLink publishes and reuses cache", async (t) => {
+  const { dir, cacheDir, metaDir } = makeTempWorkspace(t);
+  const reqPath = path.join(metaDir, "cost-paged.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate.json",
+      resource_list: [
+        { name: "app", service_name: "App Service", sku: "P0v3", region: "swedencentral", quantity: 1, operating_system: "linux" },
+      ],
+    }),
+    "utf8",
+  );
+  const items = fulcrumCatalogItems().filter((row) => row.skuName === "P0v3");
+  const fetcher = async (url) => {
+    const next = new URL(url);
+    if (next.searchParams.has("$skip")) return makePageResponse(items.slice(1));
+    next.searchParams.set("$skip", "1");
+    return makePageResponse(items.slice(0, 1), next.href.replace(".com/", ".com:443/"));
+  };
+
+  const cat = await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, fetcher, cwd: dir });
+  assert.equal(cat.ok, true, JSON.stringify(cat));
+  assert.equal(cat.http_calls, 2);
+  assert.equal(buildAndPublishEstimate({ requestPath: reqPath, cwd: dir }).estimate.status, "COMPLETE");
+
+  const req2Path = path.join(metaDir, "cost-paged-r2.json");
+  fs.writeFileSync(req2Path, fs.readFileSync(reqPath, "utf8").replace("02-cost-estimate.json", "02-cost-estimate-r2.json"), "utf8");
+  const cached = await fetchCatalogForRequest({ requestPath: req2Path, cacheDir, fetcher, cwd: dir });
+  assert.equal(cached.http_calls, 0);
+
+  // A revised request with bypassCache must replay workspace evidence, not collide with the reserved call id.
+  const req3Path = path.join(metaDir, "cost-paged-r3.json");
+  fs.writeFileSync(req3Path, fs.readFileSync(reqPath, "utf8").replace("02-cost-estimate.json", "02-cost-estimate-r3.json"), "utf8");
+  const bypassed = await fetchCatalogForRequest({ requestPath: req3Path, cacheDir, bypassCache: true, fetcher, cwd: dir });
+  assert.equal(bypassed.ok, true, JSON.stringify(bypassed));
+  assert.equal(bypassed.http_calls, 0);
+});
+
+for (const sku of ["Standard_ZRS Hot", "Hot Standard_ZRS"]) {
+test(`zone-redundant Storage "${sku}" prices from General Block Blob v2`, async (t) => {
+  const { dir, cacheDir, metaDir } = makeTempWorkspace(t);
+  const reqPath = path.join(metaDir, "cost-zrs.json");
+  fs.writeFileSync(
+    reqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate.json",
+      resource_list: [
+        {
+          name: "blob",
+          service_name: "Storage",
+          product_name: "StorageV2",
+          sku,
+          region: "swedencentral",
+          quantity: 1,
+          usage: [
+            { dimension: "capacity_gb", amount: 100, unit: "GB", scope: "aggregate" },
+            { dimension: "read_operations", amount: 0, unit: "operations", zero_usage_confirmed: true, scope: "aggregate" },
+            { dimension: "write_operations", amount: 0, unit: "operations", zero_usage_confirmed: true, scope: "aggregate" },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const fetcher = async (url) => {
+    const filter = new URL(url).searchParams.get("$filter");
+    assert.match(filter, /productName eq 'General Block Blob v2'/);
+    assert.match(filter, /skuName eq 'Hot ZRS'/);
+    return makePageResponse([
+      makeItem({
+        serviceName: "Storage",
+        productName: "General Block Blob v2",
+        skuName: "Hot ZRS",
+        meterName: "Hot ZRS Data Stored",
+        unitOfMeasure: "1 GB/Month",
+        retailPrice: 0.023,
+        unitPrice: 0.023,
+      }),
+    ]);
+  };
+
+  await fetchCatalogForRequest({ requestPath: reqPath, cacheDir, fetcher, cwd: dir });
+  const result = buildAndPublishEstimate({ requestPath: reqPath, cwd: dir });
+  assert.equal(result.estimate.status, "COMPLETE", JSON.stringify(result));
+});
+}
+
 test("matcher routes Private Link egress_gb to Private Link, supports Log Analytics ingested_gb, and filters DNS/Bandwidth duplicates", async (t) => {
   const { dir, cacheDir, contractsDir, metaDir } = makeTempWorkspace(t);
   const items = [
@@ -784,6 +879,45 @@ test("matcher routes Private Link egress_gb to Private Link, supports Log Analyt
   const pub = buildAndPublishEstimate({ requestPath: reqPath, cwd: dir });
   assert.equal(pub.estimate.status, "COMPLETE");
   assert.equal(pub.estimate.resources.length, 3);
+
+  // Slug-named "private-endpoints" on service "Virtual Network" with an hourly meter_name stays on Private Link meters
+  const slugReqPath = path.join(metaDir, "cost-pe-slug.json");
+  fs.writeFileSync(
+    slugReqPath,
+    JSON.stringify({
+      project_name: "fulcrum",
+      region: "swedencentral",
+      currency: "USD",
+      output_path: "agent-output/fulcrum/contracts/02-cost-estimate-pe-slug.json",
+      resource_list: [
+        {
+          name: "private-endpoints",
+          service_name: "Virtual Network",
+          sku: "Standard",
+          region: "Global",
+          quantity: 2,
+          meter_name: "Standard Private Endpoint",
+          usage: [
+            { dimension: "hours", amount: 730, unit: "hours", scope: "per-instance" },
+            { dimension: "ingress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+            { dimension: "egress_gb", amount: 1, unit: "GB", scope: "aggregate" },
+          ],
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const slugCat = await fetchCatalogForRequest({ requestPath: slugReqPath, cacheDir, fetcher: makeMockFetcher(items), cwd: dir });
+  assert.equal(slugCat.ok, true, JSON.stringify(slugCat));
+  assert.equal(slugCat.queries_planned, 1);
+  assert.deepEqual(
+    slugCat.unresolved.concat(slugCat.needs_selection),
+    [],
+    JSON.stringify(slugCat),
+  );
+  assert.equal(slugCat.matched.find((m) => m.dimension === "egress_gb")?.meter_id, "m-pe-egress");
+  const slugPub = buildAndPublishEstimate({ requestPath: slugReqPath, cwd: dir });
+  assert.equal(slugPub.estimate.status, "COMPLETE");
 
   // Public IP (Virtual Network / IP Addresses) with egress_gb MUST still plan Bandwidth and match Bandwidth egress
   const pipReqPath = path.join(metaDir, "cost-pip-egress.json");
@@ -1707,6 +1841,30 @@ test("Stage 2 regressions: timeout retries without Query-already-issued, Log Ana
   const peOut = pub.estimate.resources.find((r) => r.name === "pe");
   assert.equal(laOut.subscription, null);
   assert.equal(peOut.subscription, "sub-hub");
+});
+
+test("request usage with output field names gets the request-shape hint", (t) => {
+  const { dir, contractsDir } = makeTempWorkspace(t);
+  const result = validateCostRequest(
+    {
+      project_name: "fulcrum",
+      region: "swedencentral",
+      output_path: path.join(contractsDir, "estimate.json"),
+      resource_list: [
+        {
+          name: "plan",
+          service_name: "Azure App Service",
+          sku: "P0v4",
+          region: "swedencentral",
+          quantity: 1,
+          usage: { usage_amount: 730, usage_dimension: "hours", usage_scope: "per-instance" },
+        },
+      ],
+    },
+    { cwd: dir },
+  );
+  assert.equal(result.ok, false);
+  assert.match(result.unresolved_items.join("\n"), /usage\.scope, e\.g\. \{"dimension":"hours"/);
 });
 
 

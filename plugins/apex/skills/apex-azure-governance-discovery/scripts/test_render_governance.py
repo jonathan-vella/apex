@@ -143,6 +143,18 @@ class TestEmitPreviewMd:
         assert "## 🚫 Deployment Blockers" in content
         assert "Deny public blob access" in content
 
+    def test_includes_freshness_metadata(self, tmp_path, envelope):
+        envelope["discovery_metadata"] = {
+            "discovery_status": "COMPLETE",
+            "discovered_at": "2026-05-11T11:15:08Z",
+            "ttl_days": 7,
+            "completeness_signature": "sha256:abc",
+        }
+        content = render_governance.emit_preview_md(envelope, tmp_path / "04-governance-constraints.json").read_text()
+        assert "**Discovery Status**: COMPLETE" in content
+        assert "**Discovered At**: 2026-05-11T11:15:08Z (TTL 7 days)" in content
+        assert "**Completeness Signature**: `sha256:abc`" in content
+
     def test_includes_arch_resources(self, tmp_path, envelope, arch_file):
         out_path = tmp_path / "04-governance-constraints.json"
         out_path.write_text(json.dumps(envelope))
@@ -713,6 +725,12 @@ class TestCachedRenderer:
 
     def test_output_matches_shared_renderer(self, tmp_path, envelope):
         """Cached renderer output must be identical to direct shared renderer call."""
+        envelope["discovery_metadata"] = {
+            "discovery_status": "COMPLETE",
+            "discovered_at": envelope["discovered_at"],
+            "ttl_days": 7,
+            "completeness_signature": "sha256:abc",
+        }
         # Direct call
         direct_out = tmp_path / "direct" / "04-governance-constraints.json"
         direct_out.parent.mkdir()

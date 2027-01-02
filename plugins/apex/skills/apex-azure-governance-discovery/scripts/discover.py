@@ -1268,6 +1268,8 @@ def discover(
         rg_assignments_url = f"{rg_base}/policyAssignments?$filter={assignments_filter}&api-version={API_ASSIGNMENTS}"
         rg_exemptions_url = f"{rg_base}/policyExemptions?$filter=atScope()&api-version={API_EXEMPTIONS}"
         try:
+            # ARM lists inherited assignments (200) under a missing RG; only the RG GET returns 404.
+            az_rest(f"{ARM}/subscriptions/{subscription_id}/resourceGroups/{resource_group}?api-version=2021-04-01")
             primary = _parallel_list(
                 az_rest,
                 {"assignments": rg_assignments_url, "exemptions": rg_exemptions_url, **sub_def_urls},
@@ -1606,7 +1608,11 @@ def discover(
                 finding["assignment_parameters"] = effective_parameters
             if paths.get("pathSemantics"):
                 finding["pathSemantics"] = paths["pathSemantics"]
-            if condition is not None and finding.get("required_value") is None:
+            # A blocker's required value can be an allowed or a forbidden one; only the condition says which.
+            if condition is not None and (
+                finding.get("required_value") is None
+                or (finding["classification"] == "blocker" and "location_condition" not in finding)
+            ):
                 finding["policy_rule_if"] = condition
             # For Tags-category policies, extract enforced tag keys from the
             # policyRule body. Deny-style tag policies often hard-code keys
@@ -1907,7 +1913,8 @@ def main(argv: list[str] | None = None) -> int:
         scope_meta = (cached_env.get("discovery_metadata") or {}).get("scope") or {}
         cached_rg = scope_meta.get("resource_group")
         if target_rg is None:
-            return cached_rg is None
+            # A planned (nonexistent) RG adds no policy of its own, so its snapshot is subscription-equivalent.
+            return cached_rg is None or scope_meta.get("resource_group_exists") is False
         return isinstance(cached_rg, str) and cached_rg.lower() == target_rg.lower()
 
     out_path = Path(args.out)

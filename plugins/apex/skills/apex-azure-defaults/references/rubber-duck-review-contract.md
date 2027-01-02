@@ -10,11 +10,24 @@ independent reviews via `apex_review`.
 Format the `task` prompt to `rubber-duck` as either:
 
 - `APEX_REVIEW`, a newline, then one inline preflighted request JSON object; or
-- `APEX_REVIEW_FILE`, a newline, then a compact file-pointer JSON object
-  (`request_id`, `project_name`, `step`, `review_depth`, workspace-relative POSIX `request_path`
-  such as `agent-output/<project>/_meta/<request>.json`, `request_sha256`, and optional
-  transient `private_inputs`) — instructing `rubber-duck` to read `request_path` first via `view`
-  and treat that JSON object (plus any transient `private_inputs`) as the authoritative request.
+- `APEX_REVIEW_FILE`, a newline, then the `review_file_envelope` object returned by
+  `apex_review(action="preflight", targetPath=<saved request under agent-output/<project>/_meta/>)`
+  without `payload`, copied verbatim (add transient `private_inputs` only when required). Never
+  hand-build or retype it; if no envelope is returned, use `APEX_REVIEW`. After the JSON, instruct
+  `rubber-duck` to read `request_path` first via `view` and treat that JSON object (plus any transient
+  `private_inputs`) as the authoritative request.
+
+Put the reviewer constraints and output rules as plain text **after** the closing `}` of the JSON object, never
+as extra JSON fields: the recorder rejects unknown envelope fields, which discards a completed review.
+
+`rubber-duck` does not load this contract itself, so every dispatch prompt MUST state verbatim
+`schema_version: "1.0"`, the required top-level fields (`challenged_artifact` = the request's `artifact_path`,
+`artifact_type`, `review_focus`, `pass_number`, `overall_assessment`, `risk_level`, `findings`),
+the required finding fields (`severity`, `category`, `claim`, `evidence`, `impact`,
+`artifact_section`, `traces_to` array, `verification_anchors`, plus `suggested_fix` with `artifact_path` and
+`proposed_edit` on every `must_fix`) and the allowed values:
+`overall_assessment` = `APPROVED` | `NEEDS_REVISION` | `BLOCKED`; `risk_level` = `high` | `medium` | `low`;
+finding `severity` = `must_fix` | `should_fix` | `suggestion`.
 
 Required request fields: `request_id`, `step`, `review_depth`, `artifact_path`, `project_name`,
 `artifact_type`, `output_path`, `overwrite`, `prior_findings`, and parent-captured `cache_inputs`.
@@ -82,8 +95,8 @@ fences, preamble, prose report, or closing summary:
 - Single-lens substantive fields:
   `schema_version: "1.0"`, `challenged_artifact`, `artifact_type`, `review_focus`, `pass_number`,
   `overall_assessment` (`APPROVED` | `NEEDS_REVISION` | `BLOCKED`), `risk_level` (`high` | `medium` | `low`), `findings`.
-  Echo exact `cache_inputs` and `supporting_inputs` from the preflighted request (or omit them so `apex_review(action="record")`
-  stamps the verified dispatch hashes without transcription typos).
+  Omit `cache_inputs` and `supporting_inputs`: `apex_review(action="record")` stamps the verified dispatch values.
+  Never hand-copy hashes.
 - Each finding requires: `severity`, `category`, `claim`, `evidence`, `impact`, `artifact_section`, `traces_to` (array, default `[]`),
   and `verification_anchors`. Every `must_fix` also requires `suggested_fix.artifact_path` and `proposed_edit`.
   Omit finding IDs, severity counts, and `review_execution` (the recorder derives them deterministically).

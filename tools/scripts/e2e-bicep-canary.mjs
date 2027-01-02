@@ -32,6 +32,7 @@ import {
   DEFAULT_SANDBOX_LIVE_LOCK,
   acquireSandboxLock,
   installAndVerifyPlugin,
+  modelArgs,
   normalizeStepId,
   resolveSpawnCommand,
   runAgentDrivenStepPipeline,
@@ -86,6 +87,53 @@ export function validateStep7AsBuiltCompletion(projectDir, requiredDeliverables 
   });
 }
 
+// The harness deploys Step 6 itself, so it must record it or Step 7 is rejected as out of order.
+export function recordStep6Deployment({ projectDir, projectName = CANARY_PROJECT_NAME, runDir, recall }) {
+  const statePath = path.join(projectDir, "_meta", "00-session-state.json");
+  const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  if (state.steps?.["6"]?.status === "complete") return;
+  const commands = [];
+  const scope = state.decisions?.phase_scopes?.["5"];
+  if (scope) {
+    const scopeFile = path.join(runDir, "step6-phase-scope.json");
+    fs.writeFileSync(scopeFile, JSON.stringify({ ...scope, request_id: "apex-e2e-sandbox-auto-approve-step6" }));
+    commands.push(
+      ["decide", projectName, "--phase-scope", scopeFile, "--step", "6"],
+      ["checkpoint", projectName, "6", "deployed", "--sync-assessment"],
+    );
+  }
+  commands.push(["start-step", projectName, "6"], ["complete-step", projectName, "6"]);
+  for (const args of commands) {
+    const res = recall([...args, "--json"]);
+    if (!res.ok) {
+      throw new Error(`Recording Step 6 failed at ${args[0]}: ${(res.stdout || res.stderr || "").trim()}`);
+    }
+  }
+}
+
+// Mandatory Phase 3/4 discovery fields; omitting any pauses unattended runs at Step 1.
+export const CANARY_SERVICE_SCOPE_ANSWERS = [
+  `- service_tier: Cost-optimized`,
+  `- compute_host: App Service`,
+  `- relational_db: None or not needed`,
+  `- non_relational_store: None or not needed`,
+  `- storage_needs: ["Blob storage"]`,
+  `- messaging_events: ["None"]`,
+  `- supporting_services: ["Log Analytics workspace"] (the workload service list below is exhaustive)`,
+  `- data_residency: No additional residency requirement`,
+  `- budget_alert_recipient_role: apex-canary@example.invalid is a disposable fixture and not an Owner; Owner-role budget routing is accepted and recipient deliverability is not required`,
+  `- policy_managed_cost_exposure: resources and charges (including Defender plans) created by existing subscription or management-group DeployIfNotExists or Modify policy, wherever that policy places them, are accepted as platform-owned, non-exempt, and outside this workload's scope, region constraint, estimate and budget; request no exemption and add no deployment-time enablement`,
+  `- upstream_correction: if a later step finds a factual error in an approved upstream artifact, its owning agent is authorized to make a bounded correction and re-review it within the same invocation`,
+  `- app_startup_dependencies: None — no application code or container image is deployed; the Web App keeps its built-in runtime stack with no startup network or identity dependencies beyond the listed managed identity and private endpoints`,
+  `- monitoring_owner: Platform Engineering team is accountable for Log Analytics monitoring and operator access`,
+];
+
+// Pricing stops unattended runs when traffic totals don't say whether they are per endpoint.
+export const CANARY_USAGE_ASSUMPTIONS = `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000; zero Internet/inter-region egress — same-region private-only via Private Endpoint); Log Analytics (ingested_gb: 1; default 30-day interactive retention included at $0, no extended paid retention); Private Endpoints (ingress_gb: 1, egress_gb: 1, totals aggregated across all endpoints, not per endpoint); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`;
+
+export const canaryRegionConfirmation = (region) =>
+  `- phase_2_7_preconfirmed: For this approved disposable canary only, required RG tag keys are ["ringValue"] with exact casing/value ringValue="r0"; allowed project location is "${region}"; RG and all created regional resources MUST remain in that same region. Resources that Azure only offers as global or location-less (Private DNS zones and their VNet links, budgets, role assignments) are approved with their required location. These are captured owner confirmations for the Phase 2.7 gate, not a waiver of contradictory live policy evidence.`;
+
 export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, region = DEFAULT_REGION, rgName, pluginSkillsRoot = null }) {
   return [
     `Execute the APEX Bicep workflow (Steps 1 through 5: Requirements, Architect, Governance, IaC Planner, CodeGen) for project "${projectName}" in this workspace.`,
@@ -106,14 +154,15 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- budget_currency: USD`,
     `- cost_monitoring_mode: Alerts only (Azure Budget notifications, no automated shutdown)`,
     `- budget_notification_threshold_type: Actual; budget_notification_threshold_operator: GreaterThan; amount: USD 500`,
-    `- diagnostics_scope: dev-minimal and target-verified only — App Service Plan AllMetrics; Web App AppServiceHTTPLogs, AppServiceConsoleLogs, AppServiceAppLogs and AppServiceAuditLogs when supported; Blob service StorageRead, StorageWrite and StorageDelete plus AllMetrics; VNet VMProtectionAlerts plus AllMetrics and NSG NetworkSecurityGroupEvent/NetworkSecurityGroupRuleCounter only when the resource provider confirms them; no unsupported category is emitted; all included ingestion remains within the modeled 1 GB Log Analytics envelope`,
+    `- diagnostics_scope: dev-minimal, categories confirmed from Azure resource-provider documentation during planning (target resources do not exist before deployment) — App Service Plan AllMetrics; Web App AppServiceHTTPLogs, AppServiceConsoleLogs, AppServiceAppLogs and AppServiceAuditLogs when supported; Blob service StorageRead, StorageWrite and StorageDelete plus AllMetrics; VNet VMProtectionAlerts plus AllMetrics and NSG NetworkSecurityGroupEvent/NetworkSecurityGroupRuleCounter only when listed by the resource provider; no unsupported category is emitted; all included ingestion remains within the modeled 1 GB Log Analytics envelope`,
     `- cost_monitoring_baseline_resolution: for this disposable dev canary only, the owner-approved USD 500 Actual/GreaterThan RG Budget notification is the authorized dev-minimal override of the production five-threshold baseline; no additional thresholds, Action Group, subscription budget, or multi-budget topology is authorized`,
     `- cost_monitoring_recipients: ["apex-canary@example.invalid"]`,
     `- performance_target: Not sure — standard dev/test latency (<500ms p95)`,
     `- service_tier_preference: Minimum compliant dev tier using exact workload pins (P0v4 Linux App Service Plan, Standard_LRS Storage, PerGB2018 Log Analytics)`,
+    ...CANARY_SERVICE_SCOPE_ANSWERS,
     `- reservation_commitment: Pay-as-you-go (no reserved instances or savings plans)`,
     `- environment_sku_preferences: Single dev environment with exact pinned SKUs (P0v4, Standard_LRS, PerGB2018)`,
-    `- monthly_usage_assumptions: Storage Blob (capacity_gb: 5, read_operations: 10000, write_operations: 5000, list_operations: 1000; zero Internet/inter-region egress — same-region private-only via Private Endpoint); Log Analytics (ingested_gb: 1; default 30-day interactive retention included at $0, no extended paid retention); Private Endpoints (ingress_gb: 1, egress_gb: 1); Private DNS (2 hosted zones, queries: 100000); Application Bandwidth (egress_gb: 0, internal private-only traffic)`,
+    CANARY_USAGE_ASSUMPTIONS,
     `- data_sensitivity: ["Synthetic test data"]`,
     `- availability_target: Dev/test — occasional downtime acceptable`,
     `- availability_sla_target: 99.0%`,
@@ -145,8 +194,8 @@ export function buildAgentDrivenPrompt({ projectName = CANARY_PROJECT_NAME, regi
     `- resource_group: ${rgName}`,
     `- target_rg_lifecycle_resolution: the exact named resource group is intentionally absent until the live Step 6 harness; an exists=true result with zero RG-scope policies is inconsistent collector metadata and must use confirmed-absent subscription-scope fallback, not a new target`,
     `- canary_parameter_bindings: For Step 5 validation / .bicepparam fixtures (never hardcoded as GUIDs in main.bicep), use approved non-secret canary bindings: projectName="${projectName}", environment="dev", location="${region}", resourceGroupName="${rgName}", blobContainerName="canarydata", budgetAmountUsd=250, budgetStartDate="${new Date().toISOString().slice(0, 7)}-01T00:00:00Z", apiAppClientId="11111111-1111-4111-8111-111111111111", existingApiAppObjectId="22222222-2222-4222-8222-222222222222", apiAllowedAudiences=["api://11111111-1111-4111-8111-111111111111"], allowedCallerClientIds=["33333333-3333-4333-8333-333333333333"], tags={"environment":"dev","owner":"apex-e2e","costcenter":"apex-e2e","application":"${projectName}","workload":"api","sla":"dev","backup-policy":"none","maint-window":"anytime","technical-contact":"apex-canary@example.invalid","ringValue":"r0"}.`,
-    `- phase_2_7_preconfirmed: For this approved disposable canary only, required RG tag keys are ["ringValue"] with exact casing/value ringValue="r0"; allowed project location is "${region}"; RG and all created resources MUST remain in that same region. These are captured owner confirmations for the Phase 2.7 gate, not a waiver of contradictory live policy evidence.`,
-    `- governance_audit_baseline: The approved Web App design sets FTPS disabled, minimum TLS 1.2+, HTTP-only transport, basic publishing credentials disabled, and remote debugging off. Render assigned App Service Audit checks against those fixed design decisions; do not report them as unspecified.`,
+    canaryRegionConfirmation(region),
+    `- governance_audit_baseline: The approved Web App design sets FTPS disabled, minimum TLS 1.2+, HTTPS-only transport, basic publishing credentials disabled, and remote debugging off. Render assigned App Service Audit checks against those fixed design decisions; do not report them as unspecified.`,
     `- workload: Linux App Service Plan P0v4 (zoneRedundant: false) + Linux Web App (publicNetworkAccess: 'Disabled') + Storage Account Standard_LRS (publicNetworkAccess: 'Disabled') + Log Analytics Workspace (standard ingestion) + User-Assigned Managed Identity + Diagnostic Settings + VNet + Private Endpoints & Private DNS Zones for Storage Blob (privatelink.blob.core.windows.net) and App Service (privatelink.azurewebsites.net).`,
     `- Strictly non-zonal everywhere (no zones, zoneRedundant: false).`,
     `- If any specialist subagent lacks direct rubber-duck access, dispatch rubber-duck from the parent APEX orchestrator and record reviews via apex_review.`,
@@ -188,6 +237,47 @@ export function assertApprovedSandboxScope(account, requestedSubscription = null
     subscriptionId: APPROVED_SANDBOX_SUBSCRIPTION_ID,
     tenantId: APPROVED_SANDBOX_TENANT_ID,
   };
+}
+
+// Generated .bicepparam files may read the operator principal from environment variables they name.
+export function bicepParamEnv(source, operatorPrincipalId, env = process.env) {
+  const result = { ...env };
+  if (!operatorPrincipalId) return result;
+  for (const [, name] of source.matchAll(/readEnvironmentVariable\(\s*'([^']*PRINCIPAL[^']*)'/g)) {
+    if (result[name]) continue;
+    if (name.endsWith("_ID")) result[name] = operatorPrincipalId;
+    else if (name.endsWith("_TYPE")) result[name] = "User";
+  }
+  return result;
+}
+
+export function bindCanaryParameters({ parameters = {}, declaredParams, bindings, operatorPrincipalId = null }) {
+  const bound = { ...parameters };
+  for (const [pName, pDef] of Object.entries(declaredParams)) {
+    const existingVal = bound[pName]?.value;
+    const isPlaceholder =
+      existingVal === undefined ||
+      existingVal === "" ||
+      existingVal === "00000000-0000-0000-0000-000000000000" ||
+      (typeof existingVal === "string" && /placeholder|redacted|changeme|<.*>/i.test(existingVal));
+    if (pName === "resourceGroupName" || pName === "budgetStartDate") {
+      bound[pName] = { value: bindings[pName] };
+    } else if (isPlaceholder && pDef?.defaultValue === undefined && pName in bindings) {
+      bound[pName] = { value: bindings[pName] };
+    } else if (isPlaceholder && pName === "platformEngineeringPrincipalId" && operatorPrincipalId) {
+      bound[pName] = { value: operatorPrincipalId };
+      if ("platformEngineeringPrincipalType" in declaredParams) {
+        bound.platformEngineeringPrincipalType = { value: "User" };
+      }
+    }
+  }
+  const empty = Object.entries(declaredParams)
+    .filter(([pName, pDef]) => pDef?.defaultValue === undefined && bound[pName]?.value === "")
+    .map(([pName]) => pName);
+  if (empty.length > 0) {
+    throw new Error(`Required Bicep parameter(s) are empty: ${empty.join(", ")}.`);
+  }
+  return bound;
 }
 
 export function assertLiveDeployBudget(runState) {
@@ -1215,7 +1305,9 @@ export async function runBicepCanary({
           isolatedPricingCache,
           "--trust-folder",
           "--no-ask-user",
+          ...modelArgs(),
           "--allow-all-tools",
+          "--allow-all-paths",
           "--deny-tool",
           "shell(az group create:*)",
           "--deny-tool",
@@ -1413,6 +1505,12 @@ export async function runBicepCanary({
       /targetScope\s*=\s*['"]subscription['"]/.test(fs.readFileSync(mainPath, "utf8"));
 
     // Build ARM parameters JSON (merging any .bicepparam with approved canary bindings for required params)
+    const operatorProbe = runCmd(azBin(), ["ad", "signed-in-user", "show", "--query", "id", "-o", "tsv"], {
+      timeoutMs: 20_000,
+      allowFail: true,
+    });
+    const operatorId = operatorProbe.ok ? operatorProbe.stdout.trim() : "";
+    const operatorPrincipalId = /^[0-9a-f-]{36}$/i.test(operatorId) ? operatorId : null;
     let armParamArgs = [];
     const builtParamJson = path.join(runDir, "compiled-bicep-params.json");
     let paramDoc = { $schema: "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0", parameters: {} };
@@ -1424,18 +1522,13 @@ export async function runBicepCanary({
       : [];
     if (bicepParamCandidates.length > 0) {
       const srcParamFile = path.join(bicepDir, bicepParamCandidates[0]);
-      const buildParamRes = runCmd(
-        azBin(),
-        ["bicep", "build-params", "--file", srcParamFile, "--outfile", builtParamJson],
-        { cwd: workspace, timeoutMs: 60_000, allowFail: true },
-      );
-      if (buildParamRes.ok && fs.existsSync(builtParamJson)) {
-        try {
-          paramDoc = JSON.parse(fs.readFileSync(builtParamJson, "utf8"));
-        } catch {
-          // keep empty paramDoc fallback
-        }
-      }
+      // Fails loudly: silently dropping the param file loses required values and tags.
+      runCmd(azBin(), ["bicep", "build-params", "--file", srcParamFile, "--outfile", builtParamJson], {
+        cwd: workspace,
+        env: bicepParamEnv(fs.readFileSync(srcParamFile, "utf8"), operatorPrincipalId),
+        timeoutMs: 60_000,
+      });
+      paramDoc = JSON.parse(fs.readFileSync(builtParamJson, "utf8"));
     }
     const compiledArmObj = JSON.parse(compiledArmText);
     const declaredParams = compiledArmObj?.parameters && typeof compiledArmObj.parameters === "object" ? compiledArmObj.parameters : {};
@@ -1448,6 +1541,7 @@ export async function runBicepCanary({
       blobContainerName: "canarydata",
       budgetAmountUsd: 250,
       budgetStartDate: `${new Date().toISOString().slice(0, 7)}-01T00:00:00Z`,
+      linuxFxVersion: "NODE|24-lts",
       apiAppClientId: "11111111-1111-4111-8111-111111111111",
       existingApiAppObjectId: "22222222-2222-4222-8222-222222222222",
       apiAllowedAudiences: ["api://11111111-1111-4111-8111-111111111111"],
@@ -1464,22 +1558,12 @@ export async function runBicepCanary({
         "technical-contact": "apex-canary@example.invalid",
       },
     };
-    paramDoc.parameters = paramDoc.parameters || {};
-    for (const [pName, pDef] of Object.entries(declaredParams)) {
-      const existingVal = paramDoc.parameters[pName]?.value;
-      const isPlaceholder =
-        existingVal === undefined ||
-        existingVal === "" ||
-        existingVal === "00000000-0000-0000-0000-000000000000" ||
-        (typeof existingVal === "string" && /placeholder|redacted|changeme|<.*>/i.test(existingVal));
-      if (pName === "resourceGroupName") {
-        paramDoc.parameters[pName] = { value: rgName };
-      } else if (pName === "budgetStartDate") {
-        paramDoc.parameters[pName] = { value: canaryFallbackBindings.budgetStartDate };
-      } else if (isPlaceholder && pDef?.defaultValue === undefined && pName in canaryFallbackBindings) {
-        paramDoc.parameters[pName] = { value: canaryFallbackBindings[pName] };
-      }
-    }
+    paramDoc.parameters = bindCanaryParameters({
+      parameters: paramDoc.parameters,
+      declaredParams,
+      bindings: canaryFallbackBindings,
+      operatorPrincipalId,
+    });
     if (Object.keys(paramDoc.parameters).length > 0) {
       fs.writeFileSync(builtParamJson, `${JSON.stringify(paramDoc, null, 2)}\n`, "utf8");
       armParamArgs = ["--parameters", `@${builtParamJson}`];
@@ -1637,9 +1721,17 @@ export async function runBicepCanary({
       const hasCompleteStep7AsBuilt = () => validateStep7AsBuiltCompletion(projectDir, asBuiltRequiredDeliverables);
 
       if (!hasCompleteStep7AsBuilt()) {
+        const { runBundledRecall } = await import("./e2e-waf-canary.mjs");
+        recordStep6Deployment({
+          projectDir,
+          runDir,
+          recall: (args) =>
+            runBundledRecall(args, { workspace, env: { ...liveAgentEnv, APEX_PLUGIN_ROOT: step7InstalledPluginRoot } }),
+        });
         const asBuiltPrompt = [
           `Execute Step 7 (As-Built documentation via apex:as-built) for project "${CANARY_PROJECT_NAME}" in workspace ${workspace}.`,
           `Step 6 deployment succeeded in subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}, resource group "${rgName}" (${region}).`,
+          `This request grants the Step 7 phase scope with the same inputs and environments as Step 6.`,
           `Query the live deployed resources in resource group "${rgName}" (subscription ${APPROVED_SANDBOX_SUBSCRIPTION_ID}) read-only (zero cloud mutations), compare against agent-output/${CANARY_PROJECT_NAME}/contracts/sku-manifest.json and infra/bicep/${CANARY_PROJECT_NAME}/main.bicep, generate all 7 canonical Step 7 deliverables under agent-output/${CANARY_PROJECT_NAME}/ (${asBuiltRequiredDeliverables.join(", ")}, plus updating README.md), record Step 7 complete via apex_session, and stop immediately.`,
           `Do NOT ask follow-up questions and do NOT modify or delete any Azure resources.`,
         ].join("\n");
@@ -1662,7 +1754,9 @@ export async function runBicepCanary({
             isolatedPricingCache,
             "--trust-folder",
             "--no-ask-user",
+            ...modelArgs(),
             "--allow-all-tools",
+            "--allow-all-paths",
             "--deny-tool",
             "shell(az group delete:*)",
             "--deny-tool",
