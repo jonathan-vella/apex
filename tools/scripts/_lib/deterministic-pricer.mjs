@@ -713,7 +713,7 @@ export function buildAndPublishEstimate({
       direct_api_calls_used: ledgerCountsSnapshot.direct + ledgerCountsSnapshot.external,
       budget_exceeded: false,
     };
-    fs.writeFileSync(draftPath, `${JSON.stringify(failedDraft, null, 2)}\n`, "utf8");
+    atomicWriteContainedFile(cwd, draftPath, `${JSON.stringify(failedDraft, null, 2)}\n`);
     return publishEstimate({
       draftPath,
       outputPath: effectiveOutput,
@@ -798,7 +798,7 @@ export function buildAndPublishEstimate({
     resources,
   };
 
-  fs.writeFileSync(draftPath, `${JSON.stringify(draft, null, 2)}\n`, "utf8");
+  atomicWriteContainedFile(cwd, draftPath, `${JSON.stringify(draft, null, 2)}\n`);
   const published = publishEstimate({
     draftPath,
     outputPath: effectiveOutput,

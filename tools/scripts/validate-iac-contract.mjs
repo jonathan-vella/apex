@@ -42,6 +42,7 @@ import { Reporter } from "./_lib/reporter.mjs";
 import { readJson, sha256File } from "./_lib/json.mjs";
 import { projectDirFromPath, resolveProjectFile } from "./_lib/project-paths.mjs";
 import { loadSchema } from "./_lib/schema-loader.mjs";
+import { isContainedFileOrMissing } from "./_lib/workspace-containment.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const STAGES = ["deploy", "post-deploy", "go-live"];
@@ -263,7 +264,7 @@ function checkNsgRuleUniqueness(data, fileRel, r, root = ROOT) {
     }
   }
   const planRef = data.plan_ref?.path;
-  if (planRef) {
+  if (planRef && isContainedFileOrMissing(root, path.resolve(path.dirname(path.join(root, fileRel)), planRef))) {
     let planPath = path.resolve(path.dirname(path.join(root, fileRel)), planRef);
     if (!fs.existsSync(planPath)) planPath = resolveProjectFile(contractDir, planRef);
     if (fs.existsSync(planPath)) {
@@ -375,6 +376,10 @@ function checkRefHashes(data, fileRel, r, root = ROOT) {
     const ref = data[refKey];
     if (!ref || !ref.sha256) continue;
     let refPath = path.resolve(fileDir, ref.path);
+    if (!isContainedFileOrMissing(root, refPath)) {
+      r.error(fileRel, `${refKey}.path is not a file inside the workspace: ${ref.path}`);
+      continue;
+    }
     if (!fs.existsSync(refPath)) refPath = resolveProjectFile(pdir, ref.path);
     if (!fs.existsSync(refPath)) {
       r.warn(fileRel, `${refKey}.path not found on disk: ${ref.path} (skipping hash check)`);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -94,6 +95,23 @@ test("in-process runtime helpers operate against an injected brownfield workspac
   // 5. cost-estimate imports renderManifest in-process (no spawnSync)
   const costSource = fs.readFileSync(new URL("../scripts/cost-estimate.mjs", import.meta.url), "utf8");
   assert.ok(!costSource.includes("spawnSync"), "cost-estimate.mjs must not use spawnSync");
+});
+
+test("contract validators refuse references outside the workspace", async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "apex-refs-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const ws = path.join(base, "ws");
+  const contractDir = path.join(ws, "agent-output", "demo");
+  fs.mkdirSync(contractDir, { recursive: true });
+  const outside = path.join(base, "outside.md");
+  fs.writeFileSync(outside, "# Plan\n", "utf8");
+  const sha256 = createHash("sha256").update("# Plan\n").digest("hex");
+  fs.writeFileSync(
+    path.join(contractDir, "04-iac-contract.json"),
+    JSON.stringify({ iac_tool: "Bicep", plan_ref: { path: "../../../outside.md", sha256 }, resources: [] }),
+  );
+  const { validateIacContractConsistency } = await import("../scripts/validate-iac-contract-consistency.mjs");
+  assert.equal(validateIacContractConsistency({ root: ws }).errors, 1);
 });
 
 test("project and artifact helpers reject traversal and canonical-check final output paths", async (t) => {

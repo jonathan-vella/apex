@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -444,6 +445,11 @@ def _baseline_age_days(baseline: dict[str, Any], *, now: datetime | None = None)
 
 def write_baseline_gz(baseline: dict[str, Any], out_path: Path) -> None:
     """Write a deterministic gzipped JSON baseline (mtime=0 for clean diffs)."""
+    target = Path(os.path.abspath(out_path))
+    cwd = Path.cwd()
+    # A committed link must not redirect the write, either at the target or out of the checkout.
+    if target.is_symlink() or (target.is_relative_to(cwd) and not target.resolve().is_relative_to(cwd.resolve())):
+        raise ValueError(f"Refusing to write the governance baseline through a link: {out_path}")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     raw = (json.dumps(baseline, indent=2, sort_keys=False) + "\n").encode("utf-8")
     with out_path.open("wb") as fh:

@@ -314,6 +314,25 @@ test("topology_render.py builtin layout renders nested groups, non-overlapping t
   assert.match(svgText, /data-apex-role="zone"/);
 });
 
+test("dlib SVG text keeps only balanced presentation tspans as markup", () => {
+  const scriptsDir = path.join(REPO_ROOT, "plugins/apex-diagrams/skills/apex-python-diagrams/scripts");
+  const samples = [
+    'a & b <tspan fill="#fff">ok</tspan>',
+    '<tspan onload="alert(1)">x</tspan>',
+    "</tspan><script>alert(1)</script>",
+    "<tspan>unclosed",
+  ];
+  const code = [
+    "import json, sys",
+    `sys.path.insert(0, ${JSON.stringify(scriptsDir)})`,
+    "import dlib",
+    "print(json.dumps([dlib._xml_escape_text(s) for s in json.loads(sys.argv[1])]))",
+  ].join("\n");
+  const out = JSON.parse(execFileSync(resolvePythonBin(), ["-B", "-c", code, JSON.stringify(samples)], { encoding: "utf8" }));
+  assert.equal(out[0], 'a &amp; b <tspan fill="#fff">ok</tspan>');
+  for (const escaped of out.slice(1)) assert.doesNotMatch(escaped, /<(?:script|tspan(?:>| onload))/);
+});
+
 test("4-plugin skill inventory (14 + 1 + 1 + 2 = 18), zero upstream skill copies, retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
   const expectedCounts = {
     "plugins/apex/skills": 14,

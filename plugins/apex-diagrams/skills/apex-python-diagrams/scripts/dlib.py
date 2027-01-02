@@ -284,11 +284,25 @@ def box(
     return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" {ext}/>'
 
 
+_TSPAN_TAG = re.compile(
+    r"""(<tspan(?:\s+(?:font-(?:weight|size|style|family)|fill|dx|dy|x|y|letter-spacing|baseline-shift|text-decoration)"""
+    r"""\s*=\s*(?:"[^"<>&]*"|'[^'<>&]*'))*\s*>|</tspan\s*>)"""
+)
+
+
 def _xml_escape_text(s: str) -> str:
-    """Escape bare `&` and `<` while preserving intentional inline `<tspan>` tags and XML entities."""
+    """Escape bare `&` and `<`, preserving XML entities and balanced, presentation-only `<tspan>` tags."""
     escaped = re.sub(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)", "&amp;", str(s))
-    escaped = re.sub(r"<(?!(?:/?tspan\b))", "&lt;", escaped)
-    return escaped
+    parts = _TSPAN_TAG.split(escaped)  # odd indexes are allowed tags
+    depth = 0
+    for tag in parts[1::2]:
+        depth += -1 if tag.startswith("</") else 1
+        if depth < 0:
+            break
+    if depth:
+        return escaped.replace("<", "&lt;")
+    parts[::2] = [text.replace("<", "&lt;") for text in parts[::2]]
+    return "".join(parts)
 
 
 def t(

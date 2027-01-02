@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Gate switches can no longer be changed with generic `decide`/`transition`; `run-sql.ps1` rejects sqlcmd directives; pricing drafts, baseline writes and contract references no longer follow links or leave the workspace; diagram labels escape unsafe `<tspan>` markup.
+
 ## [1.9.2] - 2027-01-02
 
 ### Changed

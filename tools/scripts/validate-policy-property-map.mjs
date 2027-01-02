@@ -40,6 +40,7 @@ import {
   resolveProjectFile,
 } from "./_lib/project-paths.mjs";
 import { loadSchema } from "./_lib/schema-loader.mjs";
+import { isContainedFileOrMissing } from "./_lib/workspace-containment.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -194,6 +195,10 @@ function checkConstraintsRefHash(data, fileRel, r, root = ROOT) {
     }
   } else {
     refPath = path.resolve(fileDir, ref.path);
+    if (!isContainedFileOrMissing(root, refPath)) {
+      r.error(fileRel, `constraints_ref.path is not a file inside the workspace: ${ref.path}`);
+      return;
+    }
     if (!fs.existsSync(refPath)) refPath = resolveProjectFile(pdir, ref.path);
     if (!fs.existsSync(refPath)) refPath = resolveContractPath(pdir, path.basename(ref.path));
   }
