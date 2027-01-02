@@ -122,12 +122,25 @@ test("format-bicep-tree hands Bicep only files inside the project", (t) => {
   // Node stands in for the Bicep CLI: the preload logs the arguments and exits.
   const log = path.join(base, "calls.json");
   const stub = path.join(base, "stub.cjs");
-  fs.writeFileSync(stub, `require("fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n"); process.exit(0);`);
+  fs.writeFileSync(stub, `const args = process.argv.slice(2);
+require("fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
+if (args.includes("--stdout")) process.stdout.write("param a string\\n");
+process.exit(0);`);
   process.env.NODE_OPTIONS = `--require ${JSON.stringify(stub.split(path.sep).join("/"))}`;
 
+  const main = path.join(project, "main.bicep");
+  const calls = () => fs.readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(formatBicepTree({ projectDir: project, bicepBin: process.execPath }).ok, true);
-  const calls = fs.readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(calls, [[path.join(project, "main.bicep")]]);
+  assert.deepEqual(calls(), [[main]]);
+
+  const ugly = path.join(project, "ugly.bicep");
+  fs.writeFileSync(ugly, "param   a string\n");
+  fs.rmSync(log);
+  const checked = formatBicepTree({ projectDir: project, bicepBin: process.execPath, check: true });
+  assert.equal(checked.exitCode, 1);
+  assert.deepEqual(checked.driftedFiles, ["ugly.bicep"]);
+  assert.deepEqual(calls(), [[main, "--stdout"], [ugly, "--stdout"]]);
+  assert.equal(fs.readFileSync(ugly, "utf8"), "param   a string\n");
 });
 
 test("contract validators refuse references outside the workspace", async (t) => {
