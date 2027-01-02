@@ -356,7 +356,12 @@ function resolveOriginalPricingRequestPath(workspace, projectName, estimateAbs, 
   const expectedReqHash = typeof parsedEstimate?.request_sha256 === "string" ? parsedEstimate.request_sha256 : null;
 
   // Find candidate original request files under _meta/ (most recent first)
-  const searchDirs = [path.join(projectDir, "_meta"), path.join(projectDir, "contracts"), projectDir];
+  const searchDirs = [
+    path.join(projectDir, "_meta"),
+    path.join(projectDir, "_meta", "inputs"),
+    path.join(projectDir, "contracts"),
+    projectDir,
+  ];
   const jsonFiles = [];
   for (const dir of searchDirs) {
     if (!fs.existsSync(dir)) continue;

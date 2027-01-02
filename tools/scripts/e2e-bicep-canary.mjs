@@ -215,6 +215,35 @@ export function assertApprovedSandboxScope(account, requestedSubscription = null
   };
 }
 
+export function bindCanaryParameters({ parameters = {}, declaredParams, bindings, operatorPrincipalId = null }) {
+  const bound = { ...parameters };
+  for (const [pName, pDef] of Object.entries(declaredParams)) {
+    const existingVal = bound[pName]?.value;
+    const isPlaceholder =
+      existingVal === undefined ||
+      existingVal === "" ||
+      existingVal === "00000000-0000-0000-0000-000000000000" ||
+      (typeof existingVal === "string" && /placeholder|redacted|changeme|<.*>/i.test(existingVal));
+    if (pName === "resourceGroupName" || pName === "budgetStartDate") {
+      bound[pName] = { value: bindings[pName] };
+    } else if (isPlaceholder && pDef?.defaultValue === undefined && pName in bindings) {
+      bound[pName] = { value: bindings[pName] };
+    } else if (isPlaceholder && pName === "platformEngineeringPrincipalId" && operatorPrincipalId) {
+      bound[pName] = { value: operatorPrincipalId };
+      if ("platformEngineeringPrincipalType" in declaredParams) {
+        bound.platformEngineeringPrincipalType = { value: "User" };
+      }
+    }
+  }
+  const empty = Object.entries(declaredParams)
+    .filter(([pName, pDef]) => pDef?.defaultValue === undefined && bound[pName]?.value === "")
+    .map(([pName]) => pName);
+  if (empty.length > 0) {
+    throw new Error(`Required Bicep parameter(s) are empty: ${empty.join(", ")}.`);
+  }
+  return bound;
+}
+
 export function assertLiveDeployBudget(runState) {
   const used = Number(runState?.liveDeploysUsed ?? 0);
   if (used >= MAX_LIVE_DEPLOYS) {
@@ -1475,6 +1504,7 @@ export async function runBicepCanary({
       blobContainerName: "canarydata",
       budgetAmountUsd: 250,
       budgetStartDate: `${new Date().toISOString().slice(0, 7)}-01T00:00:00Z`,
+      linuxFxVersion: "NODE|24-lts",
       apiAppClientId: "11111111-1111-4111-8111-111111111111",
       existingApiAppObjectId: "22222222-2222-4222-8222-222222222222",
       apiAllowedAudiences: ["api://11111111-1111-4111-8111-111111111111"],
@@ -1491,22 +1521,17 @@ export async function runBicepCanary({
         "technical-contact": "apex-canary@example.invalid",
       },
     };
-    paramDoc.parameters = paramDoc.parameters || {};
-    for (const [pName, pDef] of Object.entries(declaredParams)) {
-      const existingVal = paramDoc.parameters[pName]?.value;
-      const isPlaceholder =
-        existingVal === undefined ||
-        existingVal === "" ||
-        existingVal === "00000000-0000-0000-0000-000000000000" ||
-        (typeof existingVal === "string" && /placeholder|redacted|changeme|<.*>/i.test(existingVal));
-      if (pName === "resourceGroupName") {
-        paramDoc.parameters[pName] = { value: rgName };
-      } else if (pName === "budgetStartDate") {
-        paramDoc.parameters[pName] = { value: canaryFallbackBindings.budgetStartDate };
-      } else if (isPlaceholder && pDef?.defaultValue === undefined && pName in canaryFallbackBindings) {
-        paramDoc.parameters[pName] = { value: canaryFallbackBindings[pName] };
-      }
-    }
+    const operatorProbe = runCmd(azBin(), ["ad", "signed-in-user", "show", "--query", "id", "-o", "tsv"], {
+      timeoutMs: 20_000,
+      allowFail: true,
+    });
+    const operatorId = operatorProbe.ok ? operatorProbe.stdout.trim() : "";
+    paramDoc.parameters = bindCanaryParameters({
+      parameters: paramDoc.parameters,
+      declaredParams,
+      bindings: canaryFallbackBindings,
+      operatorPrincipalId: /^[0-9a-f-]{36}$/i.test(operatorId) ? operatorId : null,
+    });
     if (Object.keys(paramDoc.parameters).length > 0) {
       fs.writeFileSync(builtParamJson, `${JSON.stringify(paramDoc, null, 2)}\n`, "utf8");
       armParamArgs = ["--parameters", `@${builtParamJson}`];

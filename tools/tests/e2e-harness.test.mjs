@@ -20,6 +20,7 @@ import {
   assertLiveDeployBudget,
   assertSweepAllowed,
   assertWhatIfNonDestructive,
+  bindCanaryParameters,
   buildAgentDrivenPrompt,
   CANARY_SERVICE_SCOPE_ANSWERS,
   CANARY_USAGE_ASSUMPTIONS,
@@ -283,6 +284,26 @@ test("canary Bicep static check enforces non-zonal P0v4 and Private Endpoints wi
     "resource app 'Microsoft.Web/sites@2023-12-01' = { properties: {} }",
   );
   assert.equal(assertCanaryBicepConstraints(publicAppBad).ok, false);
+});
+
+test("canary parameter binding fills required deploy inputs and rejects empty ones", () => {
+  const declaredParams = {
+    platformEngineeringPrincipalId: { type: "string" },
+    platformEngineeringPrincipalType: { type: "string", defaultValue: "Group" },
+    linuxFxVersion: { type: "string" },
+  };
+  const parameters = { platformEngineeringPrincipalId: { value: "" }, linuxFxVersion: { value: "" } };
+  const bindings = { linuxFxVersion: "NODE|24-lts" };
+
+  const bound = bindCanaryParameters({ parameters, declaredParams, bindings, operatorPrincipalId: "operator-id" });
+  assert.equal(bound.platformEngineeringPrincipalId.value, "operator-id");
+  assert.equal(bound.platformEngineeringPrincipalType.value, "User");
+  assert.equal(bound.linuxFxVersion.value, "NODE|24-lts");
+
+  assert.throws(
+    () => bindCanaryParameters({ parameters, declaredParams, bindings }),
+    /empty: platformEngineeringPrincipalId/,
+  );
 });
 
 test("live deploy budget, preview no-sweep, what-if, and control-plane verification enforce contracts", () => {
@@ -2390,7 +2411,8 @@ test("Stage 2 regressions: 02-pricing-request.json resolves in Step 2 receipt an
 
     // 2. Step 2 receipt resolves 02-pricing-request.json (not only *cost*request*.json)
     fs.writeFileSync(path.join(ws, "agent-output", project, "02-architecture-assessment.md"), "# Arch\n", "utf8");
-    const reqPath = path.join(metaDir, "02-pricing-request.json");
+    const reqPath = path.join(metaDir, "inputs", "02-pricing-request.json");
+    fs.mkdirSync(path.dirname(reqPath), { recursive: true });
     const outPath = path.join(contractsDir, "02-cost-estimate.json");
     const rawReq = {
       project_name: project,
@@ -3040,6 +3062,27 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     });
     assert.equal(badReview.ok, false);
     assert.ok(badReview.errors.some((e) => /unresolved must_fix/i.test(e)));
+
+    // A closure review supersedes it only while bound to the current artifact bytes
+    const artifactRel = `agent-output/${project}/02-architecture-assessment.md`;
+    const writeClosure = (artifactSha) =>
+      fs.writeFileSync(
+        path.join(ws, "agent-output", project, "reviews", "challenge-findings-architecture-closure.json"),
+        JSON.stringify({ challenged_artifact: artifactRel, cache_inputs: { artifact_sha: artifactSha }, findings: [] }),
+        "utf8",
+      );
+    const hasUnresolved = () =>
+      validateWafTerminalBundle({
+        workspace: ws,
+        projectName: project,
+        runRecallCheck: false,
+        runRegisterExportValidator: false,
+        runDiagramValidator: false,
+      }).errors.some((e) => /unresolved must_fix/i.test(e));
+    writeClosure("stale");
+    assert.equal(hasUnresolved(), true);
+    writeClosure(createHash("sha256").update(fs.readFileSync(path.join(ws, artifactRel))).digest("hex"));
+    assert.equal(hasUnresolved(), false);
 
     // 6. Missing evidence brief & corrupt XLSX signature fail closed
     seedCompleteWafBundle(ws, project);

@@ -54,6 +54,7 @@ import {
   formatStepTimingTable,
   installAndVerifyPlugin,
   isTimeoutResult,
+  modelArgs,
   runProcessTreeSafe,
   summarizeEventsTelemetry,
   verifyPluginDirectoryDigest,
@@ -579,6 +580,7 @@ export function buildWafCopilotArgs({ prompt, extraDirs = [], allowLiveAzure = f
       ...dirArgs,
       "--trust-folder",
       "--no-ask-user",
+      ...modelArgs(),
       "--allow-all-tools",
       "--allow-all-paths",
       "--deny-tool",
@@ -601,6 +603,7 @@ export function buildWafCopilotArgs({ prompt, extraDirs = [], allowLiveAzure = f
     ...dirArgs,
     "--trust-folder",
     "--no-ask-user",
+    ...modelArgs(),
     "--allow-all-tools",
     "--allow-all-paths",
     "--deny-tool",
@@ -1428,7 +1431,17 @@ export function validateWafTerminalBundle({
   if (validReviewDocs.length < 2) {
     errors.push(`Expected at least 2 valid review files in reviews/challenge-findings-*.json (found ${validReviewDocs.length})`);
   } else {
-    for (const r of validReviewDocs) {
+    // A closure review of the current artifact bytes supersedes the review it closes.
+    const superseded = new Set();
+    for (const { file, doc } of validReviewDocs) {
+      const original = file.match(/^(.*)-closure\d*\.json$/i)?.[1];
+      if (!original || typeof doc.challenged_artifact !== "string") continue;
+      const artifact = path.resolve(workspace, doc.challenged_artifact);
+      if (isRegularNonEmptyFile(artifact) && doc.cache_inputs?.artifact_sha === sha256File(artifact)) {
+        superseded.add(`${original}.json`);
+      }
+    }
+    for (const r of validReviewDocs.filter((review) => !superseded.has(review.file))) {
       const unresolvedMustFix = Array.isArray(r.doc.findings)
         ? r.doc.findings.filter((f) => f?.severity === "must_fix" && f?.status !== "resolved" && f?.status !== "fixed")
         : [];
