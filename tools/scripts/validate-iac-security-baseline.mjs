@@ -154,6 +154,17 @@ function walkFiles(dir, ext, links) {
   return results;
 }
 
+// Scan roots get the same treatment as their entries: a link on the way down is reported, not followed.
+function reportLinkedRoot(root, dir, links) {
+  const rel = path.relative(root, dir);
+  const inside = !rel.startsWith("..") && !path.isAbsolute(rel);
+  const parts = rel.split(path.sep).filter(Boolean);
+  const candidates = inside ? parts.map((_, i) => path.join(root, ...parts.slice(0, i + 1))) : [dir];
+  const link = candidates.find((entry) => fs.lstatSync(entry, { throwIfNoEntry: false })?.isSymbolicLink());
+  if (link) links.add(link);
+  return Boolean(link);
+}
+
 function isDedicatedWebApp(content, filePath) {
   const declarations = content.match(/^\s*(?:resource|module)\s+[^\n]+/gm) ?? [];
   if (declarations.length !== 1) return false;
@@ -577,14 +588,14 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
     const targetDir = path.isAbsolute(projectDir) ? path.resolve(projectDir) : path.resolve(workspaceRoot, projectDir);
     if (!fs.existsSync(targetDir)) {
       violations.push({ file: projectDir, line: null, message: `Target directory not found: ${projectDir}` });
-    } else {
+    } else if (!reportLinkedRoot(workspaceRoot, targetDir, links)) {
       for (const f of walkFiles(targetDir, "azure.yaml", links)) scanAzureYaml(f);
       for (const f of walkFiles(targetDir, "azure.yml", links)) scanAzureYaml(f);
       for (const f of walkFiles(targetDir, ".bicepparam", links)) scanFile(f, BICEPPARAM_VIOLATIONS, []);
       for (const f of walkFiles(targetDir, ".bicep", links)) scanFile(f, BICEP_VIOLATIONS, BICEP_WARNINGS);
       for (const f of walkFiles(targetDir, ".tf", links)) scanFile(f, TERRAFORM_VIOLATIONS, TERRAFORM_WARNINGS);
     }
-  } else {
+  } else if (!reportLinkedRoot(workspaceRoot, path.join(workspaceRoot, "infra"), links)) {
     const infraDir = path.join(workspaceRoot, "infra");
     if (fs.existsSync(infraDir)) {
       for (const entry of fs.readdirSync(infraDir, { withFileTypes: true })) {

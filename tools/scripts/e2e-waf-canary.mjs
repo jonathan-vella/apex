@@ -630,6 +630,11 @@ export function buildWafAssessmentPrompt({
   const azureScopePath = isLiveCombined
     ? `/subscriptions/${liveAzureScope.subscriptionId}/resourceGroups/${liveAzureScope.resourceGroup}`
     : null;
+  // The previous complete UTC month stays inside the assessment's 92-day cost window.
+  const month = (offset, day) =>
+    new Date(Date.UTC(new Date(asOf).getUTCFullYear(), new Date(asOf).getUTCMonth() + offset, day))
+      .toISOString()
+      .slice(0, 10);
   const lines = [
     `Execute the APEX standalone WAF assessment skill (apex-waf-assess) for project "${projectName}" in this workspace.`,
     `Do NOT pause for confirmation or ask follow-up questions; use the authorized upfront assessment scope below:`,
@@ -644,7 +649,7 @@ export function buildWafAssessmentPrompt({
     `- scope.azure_scopes: ${JSON.stringify(azureScopePath ? [azureScopePath] : [])}`,
     `- reporting.as_of: "${asOf}"`,
     `- reporting.currency: "USD"`,
-    `- reporting.periods: [{"id":"baseline_estimate","kind":"custom","from":"2026-11-01","to":"2026-11-30"}]`,
+    `- reporting.periods: [{"id":"baseline_estimate","kind":"custom","from":"${month(-1, 1)}","to":"${month(0, 0)}"}]`,
     `- scope receipt (for assessment --action start ONLY): {"owner":"canary-harness","request_id":"${scopeRequestId}","approved":true}`,
     isLiveCombined
       ? `- Read-only live Azure inspection is EXPLICITLY AUTHORIZED across BOTH ${azureScopePath} AND subscription-level read-only posture/Defender pricings/RBAC counts/locks/budgets/policy/Advisor/Cost Management metadata in subscription ${liveAzureScope.subscriptionId} (tenant ${liveAzureScope.tenantId}) so bundled collect-assessment-evidence.py and collect-assessment-cost.mjs can run directly; NEVER mutate or delete any Azure resource.`
@@ -1437,12 +1442,19 @@ export function validateWafTerminalBundle({
   } else {
     // A closure review of the current artifact bytes supersedes the review it closes.
     const superseded = new Set();
+    const passOf = (file) => {
+      const [, cycle, kind, number] = file.match(/^(.*?)(?:-(closure|pass)(\d*))?\.json$/i);
+      const pass = !kind ? 1 : kind.toLowerCase() === "pass" ? Number(number) : 1 + Number(number || 1);
+      return { cycle, pass };
+    };
     for (const { file, doc } of validReviewDocs) {
-      const original = file.match(/^(.*)-(?:closure\d*|pass(?:[2-9]|[1-9]\d+))\.json$/i)?.[1];
-      if (!original || typeof doc.challenged_artifact !== "string") continue;
+      const later = passOf(file);
+      if (later.pass < 2 || typeof doc.challenged_artifact !== "string") continue;
       const artifact = path.resolve(workspace, doc.challenged_artifact);
-      if (isRegularNonEmptyFile(artifact) && doc.cache_inputs?.artifact_sha === sha256File(artifact)) {
-        superseded.add(`${original}.json`);
+      if (!isRegularNonEmptyFile(artifact) || doc.cache_inputs?.artifact_sha !== sha256File(artifact)) continue;
+      for (const earlier of validReviewDocs) {
+        const { cycle, pass } = passOf(earlier.file);
+        if (cycle === later.cycle && pass < later.pass) superseded.add(earlier.file);
       }
     }
     for (const r of validReviewDocs.filter((review) => !superseded.has(review.file))) {

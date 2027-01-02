@@ -539,5 +539,16 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
   fs.symlinkSync(outside, path.join(bicepDir, "linked"), "junction");
   const linkedRes = validateIacSecurityBaseline({ root: tmpWs });
   assert.ok(linkedRes.violations.some((v) => v.file === "infra/bicep/demo/linked"));
+
+  // A linked scan root is reported and never followed
+  fs.writeFileSync(path.join(outside, "external.bicep"), "param x string\n");
+  const linkedWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-linked-root-"));
+  t.after(() => fs.rmSync(linkedWs, { recursive: true, force: true }));
+  fs.symlinkSync(outside, path.join(linkedWs, "infra"), "junction");
+  for (const projectDir of [null, "infra"]) {
+    const rootRes = validateIacSecurityBaseline({ root: linkedWs, projectDir });
+    assert.ok(rootRes.violations.some((v) => v.file === "infra"));
+    assert.deepEqual(rootRes.files, []);
+  }
 });
 

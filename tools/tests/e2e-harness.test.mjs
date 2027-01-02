@@ -2950,6 +2950,7 @@ test("WAF canary prompts separate scope and acceptance receipts and handle REVIE
   assert.doesNotMatch(base, /canary-accept-r42/);
   const [, reportingAsOf] = base.match(/reporting\.as_of: "([^"]+)"/);
   assert.ok(Date.now() - Date.parse(reportingAsOf) < 5 * 60_000, "default as_of must be current");
+  assert.match(buildWafAssessmentPrompt({ asOf: "2027-03-15T00:00:00Z" }), /"from":"2027-02-01","to":"2027-02-28"/);
 
   const reviewPrompt = buildScopedWafPhasePrompt({
     basePrompt: base,
@@ -3142,6 +3143,11 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
       path.join(reviews, "challenge-findings-architecture-closure.json"),
       path.join(reviews, "challenge-findings-architecture-pass2.json"),
     );
+    assert.equal(hasUnresolved(), false);
+    // A later pass also supersedes an earlier closure that still had must_fix findings
+    const pass2 = path.join(reviews, "challenge-findings-architecture-pass2.json");
+    fs.copyFileSync(pass2, path.join(reviews, "challenge-findings-architecture-pass3.json"));
+    fs.writeFileSync(pass2, JSON.stringify({ findings: [{ severity: "must_fix", status: "open" }] }), "utf8");
     assert.equal(hasUnresolved(), false);
 
     // 6. Missing evidence brief & corrupt XLSX signature fail closed
