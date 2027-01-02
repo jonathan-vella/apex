@@ -30,10 +30,14 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, TypeGuard
 
+# Windows: never resolve executables (node) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
 try:
     from ._safe_io import (
         ContainmentError,
         ensure_within_root,
+        private_temp_path,
         sha256_bytes,
         sha256_file,
     )
@@ -44,6 +48,7 @@ except ImportError:
     from _safe_io import (  # type: ignore[no-redef]
         ContainmentError,
         ensure_within_root,
+        private_temp_path,
         sha256_bytes,
         sha256_file,
     )
@@ -682,7 +687,7 @@ def fetch_retail_prices(
                 if sha256_file(raw_target) != page_sha:
                     raise ContainmentError(f"Raw evidence hash collision at {raw_target}")
             else:
-                tmp_raw = raw_target.parent / f".{raw_target.name}.{os.getpid()}.tmp"
+                tmp_raw = private_temp_path(raw_target)
                 try:
                     tmp_raw.write_bytes(raw_bytes)
                     os.replace(tmp_raw, raw_target)

@@ -26,6 +26,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import "./_lib/safe-exec-path.mjs";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import { isContainedFileOrMissing } from "./_lib/workspace-containment.mjs";
 

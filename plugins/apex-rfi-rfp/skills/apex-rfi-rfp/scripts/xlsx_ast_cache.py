@@ -44,11 +44,15 @@ from openpyxl.formula.translate import Translator
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
+# Windows: never resolve executables (soffice) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
 try:
     from ._safe_io import (
         ContainmentError,
         open_validated_zip,
         parse_safe_xml_bytes,
+        private_temp_path,
         read_safe_zip_bytes,
         validate_archive_member_name,
     )
@@ -60,6 +64,7 @@ except ImportError:
         ContainmentError,
         open_validated_zip,
         parse_safe_xml_bytes,
+        private_temp_path,
         read_safe_zip_bytes,
         validate_archive_member_name,
     )
@@ -2042,7 +2047,7 @@ def inject_and_verify_caches(
 
     stripped_empty_hf = 0
     truncated_hf = 0
-    tmp_out = target_path.parent / f".{target_path.name}.ast_cache.tmp"
+    tmp_out = private_temp_path(target_path)
     try:
         with (
             open_validated_zip(xlsx_path) as zin,

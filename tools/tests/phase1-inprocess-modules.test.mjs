@@ -6,7 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { sanitizedGitEnv } from "../scripts/apex-onboard.mjs";
+import { sanitizedGitEnv, inspectRepo } from "../scripts/apex-onboard.mjs";
+import { executePhysicalCostPlan } from "../scripts/collect-assessment-cost.mjs";
+import { globContainedFiles } from "../scripts/_lib/workspace-containment.mjs";
 import { formatBicepTree } from "../scripts/format-bicep-tree.mjs";
 import { validateIacSecurityBaseline } from "../scripts/validate-iac-security-baseline.mjs";
 
@@ -652,5 +654,65 @@ test("SKU manifest stamper does not write through a linked project folder", (t) 
 
   execFileSync(process.execPath, [STAMPER], { cwd: tmpWs, env });
   assert.equal(fs.readFileSync(path.join(outside, "sku-manifest.json"), "utf8"), '{"revisions":[{"rev":2}]}');
+});
+
+function plantedWorkspace(t) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "apex-planted-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const ws = path.join(base, "ws");
+  const outside = path.join(base, "outside");
+  fs.mkdirSync(ws);
+  fs.mkdirSync(outside);
+  return { ws, outside };
+}
+
+test("validator globs reject matches that resolve outside the workspace", (t) => {
+  const { ws, outside } = plantedWorkspace(t);
+  fs.mkdirSync(path.join(ws, "agent-output"));
+  fs.writeFileSync(path.join(outside, "handoff.json"), "{}");
+  fs.symlinkSync(outside, path.join(ws, "agent-output", "demo"), "junction");
+  assert.throws(() => globContainedFiles(ws, "agent-output/demo/*.json"), /symbolic link|outside/i);
+});
+
+test("cost collection does not write through a linked folder", (t) => {
+  const { ws, outside } = plantedWorkspace(t);
+  fs.symlinkSync(outside, path.join(ws, "_meta"), "junction");
+  assert.throws(
+    () =>
+      executePhysicalCostPlan(
+        { as_of: "2026-01-15T00:00:00Z", scopes: ["/subscriptions/00000000-0000-0000-0000-000000000000"] },
+        {
+          projectRoot: ws,
+          collectedAt: "2026-01-15T00:00:00Z",
+          executor: () => ({ status_code: 200, headers: {}, body: { properties: { columns: [], rows: [] } } }),
+          sleep: () => {},
+        },
+      ),
+    /link/i,
+  );
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test("repo inspection never runs a repository-local lefthook", (t) => {
+  const { ws, outside } = plantedWorkspace(t);
+  const marker = path.join(outside, "ran");
+  const entry = path.join(ws, "node_modules", "lefthook", "bin");
+  fs.mkdirSync(entry, { recursive: true });
+  fs.writeFileSync(path.join(entry, "index.js"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");`);
+  inspectRepo(ws, { probeGh: false });
+  assert.equal(fs.existsSync(marker), false);
+});
+
+test("scripts do not run executables planted in the current directory", { skip: process.platform !== "win32" }, (t) => {
+  const { ws } = plantedWorkspace(t);
+  fs.copyFileSync(process.execPath, path.join(ws, "apex-planted.exe"));
+  const guard = new URL("../scripts/_lib/safe-exec-path.mjs", import.meta.url).href;
+  const script = `await import(${JSON.stringify(guard)});
+const { spawnSync } = await import("node:child_process");
+process.stdout.write(spawnSync("apex-planted", ["--version"]).error?.code ?? "ran");`;
+  const env = { ...process.env };
+  delete env.NoDefaultCurrentDirectoryInExePath;
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ws, env, encoding: "utf8" });
+  assert.equal(out, "ENOENT");
 });
 

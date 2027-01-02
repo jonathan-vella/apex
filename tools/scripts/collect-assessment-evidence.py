@@ -7,6 +7,7 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,6 +17,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+
+# Windows: never resolve executables (az) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 SCOPE_RE = re.compile(
     r"^/subscriptions/(?P<sub>[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})"

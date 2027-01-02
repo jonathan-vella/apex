@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import difflib
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -17,6 +18,9 @@ import tempfile
 import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+
+# Windows: never resolve executables (browsers) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = SKILL_ROOT / "assets"

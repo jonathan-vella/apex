@@ -103,7 +103,7 @@ and validate content via `rubber-duck` review — do not run `markdownlint-cli2`
 `agent-output/**` (see [`../../apex-azure-artifacts/SKILL.md`](../../apex-azure-artifacts/SKILL.md)).
 
 ```bash
-python3 -m json.tool agent-output/{project}/04-governance-constraints.json > /dev/null
+python3 -I -m json.tool agent-output/{project}/04-governance-constraints.json > /dev/null
 ```
 
 Then repeat Cmd 4 with explicit exit-status handling. JSON parsing alone is not

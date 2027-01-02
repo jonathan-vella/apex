@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import stat
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -28,6 +29,14 @@ _DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
 
 class ContainmentError(ValueError):
     """Raised when a file path, symlink, archive entry, or XML payload violates safety bounds."""
+
+
+def private_temp_path(target: Path) -> Path:
+    """Create an unpredictably named sibling so a planted link cannot redirect the write."""
+    fd, name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    os.close(fd)
+    os.chmod(name, 0o644)
+    return Path(name)
 
 
 def sha256_bytes(data: bytes) -> str:

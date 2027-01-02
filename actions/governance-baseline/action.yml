@@ -109,7 +109,7 @@ runs:
           exit $rc
         fi
 
-        python3 - "${status_line}" <<'PY' >> "${GITHUB_OUTPUT}"
+        python3 -I - "${status_line}" <<'PY' >> "${GITHUB_OUTPUT}"
         import json, sys
         data = json.loads(sys.argv[1])
         for k in (
@@ -128,7 +128,7 @@ runs:
         PY
 
         echo "### APEX Governance Baseline" >> "${GITHUB_STEP_SUMMARY}"
-        python3 - "${status_line}" <<'PY' >> "${GITHUB_STEP_SUMMARY}"
+        python3 -I - "${status_line}" <<'PY' >> "${GITHUB_STEP_SUMMARY}"
         import json, sys
         d = json.loads(sys.argv[1])
         print(f"- **Coverage**: `{d.get('coverage_status')}`")

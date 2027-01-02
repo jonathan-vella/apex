@@ -17,6 +17,9 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+# Windows: never resolve executables (node) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
 SCRIPTS_DIR = Path(__file__).resolve().parent
 _ANCESTORS = SCRIPTS_DIR.parents
 PLUGIN_ROOT = Path(

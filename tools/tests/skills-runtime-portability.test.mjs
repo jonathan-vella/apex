@@ -28,6 +28,29 @@ function resolvePythonBin() {
   throw new Error("Python binary not found on PATH");
 }
 
+test("pursuit packaging does not write through a planted temp file", (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "apex-rfi-tmp-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const victim = path.join(tmp, "victim.txt");
+  fs.writeFileSync(victim, "keep");
+  fs.writeFileSync(path.join(tmp, "doc.md"), "x");
+  fs.linkSync(victim, path.join(tmp, "pkg.zip.tmp"));
+  const script = `import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from package_pursuit import _write_and_verify_zip
+tmp = Path(sys.argv[2])
+_write_and_verify_zip(tmp / "pkg.zip", [("doc.md", tmp / "doc.md")], exclude_restricted_originals=False, restricted_patterns=[])`;
+  execFileSync(resolvePythonBin(), [
+    "-B",
+    "-c",
+    script,
+    path.join(REPO_ROOT, "plugins/apex-rfi-rfp/skills/apex-rfi-rfp/scripts"),
+    tmp,
+  ]);
+  assert.equal(fs.readFileSync(victim, "utf8"), "keep");
+});
+
 test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprecations, and workspace-relative evidence from an isolated plugin layout", async (t) => {
   const tmpBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apex-skill-portability-")));
   t.after(() => fs.rmSync(tmpBase, { recursive: true, force: true }));

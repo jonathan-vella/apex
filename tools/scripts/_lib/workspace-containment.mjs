@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import "./safe-exec-path.mjs";
 
 export class WorkspaceContainmentError extends Error {
   constructor(message, code = "WORKSPACE_CONTAINMENT_VIOLATION") {
@@ -228,6 +229,19 @@ export function isContainedFileOrMissing(workspaceRoot, filePath) {
   } catch {
     return false;
   }
+}
+
+/**
+ * `globSync` from the workspace, throwing if a match is a link or resolves outside it.
+ */
+export function globContainedFiles(workspaceRoot, pattern) {
+  const root = path.resolve(workspaceRoot);
+  const realRoot = fs.realpathSync(root);
+  return fs.globSync(pattern, { cwd: root }).map((match) => {
+    const file = path.resolve(root, match);
+    resolveContainedPath(realRoot, path.join(realRoot, path.relative(root, file)));
+    return file;
+  });
 }
 
 /**

@@ -103,7 +103,7 @@ lefthook `artifact-validation` hook — do not duplicate that check here.
 
 | Artifact type                              | Validation command (run after write)                                |
 | ------------------------------------------ | ------------------------------------------------------------------- |
-| `*.json`                                   | `python -m json.tool <file> >/dev/null`                             |
+| `*.json`                                   | `python -I -m json.tool <file> >/dev/null`                          |
 | `*.bicep`                                  | `bicep build --stdout <file> >/dev/null`                            |
 | `*.tf`                                     | `terraform fmt -check <file>` + `terraform validate` (in module dir) |
 | `challenge-findings-*.json` (sidecar JSON) | `apex_review(action="validate")`        |

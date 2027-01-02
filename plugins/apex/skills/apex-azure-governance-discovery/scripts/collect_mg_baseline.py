@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,9 @@ from typing import Any
 from urllib.parse import quote
 
 from governance_baseline import load_governance_json
+
+# Windows: never resolve executables (az) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 ARM = "https://management.azure.com"
 MG_API_VERSION = "2021-04-01"

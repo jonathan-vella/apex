@@ -29,14 +29,13 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { globSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { loadValidator } from "./_lib/ajv-validator.mjs";
 import { Reporter } from "./_lib/reporter.mjs";
 import { readJson, sha256File } from "./_lib/json.mjs";
 import { projectDirFromPath, resolveProjectFile } from "./_lib/project-paths.mjs";
 import { loadSchema } from "./_lib/schema-loader.mjs";
-import { resolveContainedPath } from "./_lib/workspace-containment.mjs";
+import { globContainedFiles, resolveContainedPath } from "./_lib/workspace-containment.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -210,7 +209,7 @@ export function validateIacHandoffs({ root = ROOT, patterns = [], skipTreeHash =
 
   let files = [];
   for (const pat of effectivePatterns) {
-    const matched = globSync(pat, { cwd: workspaceRoot }).map((m) => path.resolve(workspaceRoot, m));
+    const matched = globContainedFiles(workspaceRoot, pat);
     files = files.concat(matched);
   }
   files = [...new Set(files)];

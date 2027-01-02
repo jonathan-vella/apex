@@ -27,6 +27,7 @@ try:
         ContainmentError,
         ensure_within_root,
         open_validated_zip,
+        private_temp_path,
         read_safe_zip_bytes,
         sha256_bytes,
         sha256_file,
@@ -40,6 +41,7 @@ except ImportError:
         ContainmentError,
         ensure_within_root,
         open_validated_zip,
+        private_temp_path,
         read_safe_zip_bytes,
         sha256_bytes,
         sha256_file,
@@ -347,7 +349,7 @@ def _write_and_verify_zip(
         raise ContainmentError(f"Refusing symlink output directory: {zip_path.parent}")
 
     expected_hashes: dict[str, str] = {}
-    tmp_zip = zip_path.parent / f".{zip_path.name}.pkg.tmp"
+    tmp_zip = private_temp_path(zip_path)
     try:
         with zipfile.ZipFile(tmp_zip, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
             for arcname, disk_path in members:
@@ -812,7 +814,7 @@ def scaffold_walkthrough_pptx(
         para.font.size = pt(16)
 
     output_pptx.parent.mkdir(parents=True, exist_ok=True)
-    tmp_pptx = output_pptx.parent / f".{output_pptx.name}.tmp"
+    tmp_pptx = private_temp_path(output_pptx)
     try:
         prs.save(str(tmp_pptx))
         os.replace(tmp_pptx, output_pptx)

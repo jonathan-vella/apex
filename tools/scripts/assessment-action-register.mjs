@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Offline, evidence-bound projections. This tool never authorizes or executes actions. */
 import { spawnSync } from "node:child_process";
+import "./_lib/safe-exec-path.mjs";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import { createHash } from "node:crypto";
 import fs from "node:fs";

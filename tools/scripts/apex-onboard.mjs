@@ -16,6 +16,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import "./_lib/safe-exec-path.mjs";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import { isContainedFileOrMissing, resolveContainedPath } from "./_lib/workspace-containment.mjs";
 import fs from "node:fs";
@@ -97,12 +98,9 @@ function runCmd(cmd, args, cwd) {
   };
 }
 
+// PATH only: inspect and dry runs must never execute code from the target repository.
 function findLefthookCommand(root) {
   if (runCmd("lefthook", ["version"], root).ok) return { cmd: "lefthook", prefixArgs: [] };
-  const localEntry = path.join(root, "node_modules", "lefthook", "bin", "index.js");
-  if (fs.existsSync(localEntry) && runCmd(process.execPath, [localEntry, "version"], root).ok) {
-    return { cmd: process.execPath, prefixArgs: [localEntry] };
-  }
   return null;
 }
 

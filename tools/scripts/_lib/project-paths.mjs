@@ -10,6 +10,7 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
+import "./safe-exec-path.mjs";
 
 import { canonicalJson, readJson, sha256File } from "./json.mjs";
 import { resolveContainedPath } from "./workspace-containment.mjs";

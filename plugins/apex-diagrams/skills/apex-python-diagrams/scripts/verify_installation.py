@@ -8,9 +8,13 @@ Usage:
     python verify_installation.py
 """
 
+import os
 import sys
 import subprocess
 import shutil
+
+# Windows: never resolve executables (dot) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 def check_python_version():
     """Check Python version is 3.9+"""

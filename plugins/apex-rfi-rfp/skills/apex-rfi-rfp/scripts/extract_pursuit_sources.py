@@ -29,6 +29,9 @@ from xml.etree import ElementTree as ET
 
 import openpyxl
 
+# Windows: never resolve executables (git, pdftotext) from the current directory.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
 try:
     from ._safe_io import (
         MAX_MEMBER_UNCOMPRESSED_BYTES,

@@ -36,13 +36,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { globSync } from "node:fs";
 import { loadValidator } from "./_lib/ajv-validator.mjs";
 import { Reporter } from "./_lib/reporter.mjs";
 import { readJson, sha256File } from "./_lib/json.mjs";
 import { projectDirFromPath, resolveProjectFile } from "./_lib/project-paths.mjs";
 import { loadSchema } from "./_lib/schema-loader.mjs";
-import { isContainedFileOrMissing } from "./_lib/workspace-containment.mjs";
+import { globContainedFiles, isContainedFileOrMissing } from "./_lib/workspace-containment.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const STAGES = ["deploy", "post-deploy", "go-live"];
@@ -411,7 +410,7 @@ export function validateIacContracts({ root = ROOT, patterns = [], readiness = f
 
   let files = [];
   for (const pat of effectivePatterns) {
-    const matched = globSync(pat, { cwd: workspaceRoot }).map((m) => path.resolve(workspaceRoot, m));
+    const matched = globContainedFiles(workspaceRoot, pat);
     if (patterns.length > 0 && matched.length === 0) {
       r.error(pat, "Explicit target matched no files; use an artifact path");
     }

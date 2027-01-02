@@ -4,6 +4,7 @@
  * sequential pacing, and HTTP 429 Retry-After / ratelimit backoff.
  */
 import { spawnSync } from "node:child_process";
+import "./_lib/safe-exec-path.mjs";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -11,7 +12,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import { readJson, writeJson } from "./_lib/json.mjs";
+import { readJson } from "./_lib/json.mjs";
+import { atomicWriteContainedFile, resolveContainedPath } from "./_lib/workspace-containment.mjs";
 import {
   allowedPaginationPath,
   assessmentCostStatus,
@@ -283,8 +285,10 @@ export function executePhysicalCostPlan(
 ) {
   const planned = planCostQueries(planConfig);
   const physicalCalls = planPhysicalCostCalls(planned);
-  const metaCostDir = path.join(projectRoot, "_meta/cost");
-  fs.mkdirSync(metaCostDir, { recursive: true });
+  fs.mkdirSync(projectRoot, { recursive: true });
+  // Refuses linked paths, so repository content cannot redirect writes.
+  const save = (relPath, text) => atomicWriteContainedFile(projectRoot, relPath, text);
+  const toJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
   const attemptsLog = [];
   const rawEnvelopes = new Map();
@@ -381,9 +385,8 @@ export function executePhysicalCostPlan(
   const evidence = [];
   for (const [id, env] of rawEnvelopes.entries()) {
     const relPath = `_meta/cost/${id}.json`;
-    const fullPath = path.join(projectRoot, relPath);
-    const encoded = `${JSON.stringify(env, null, 2)}\n`;
-    fs.writeFileSync(fullPath, encoded, "utf8");
+    const encoded = toJson(env);
+    save(relPath, encoded);
     const provenance = {
       path: relPath,
       sha256: sha256(Buffer.from(encoded, "utf8")),
@@ -399,7 +402,7 @@ export function executePhysicalCostPlan(
     );
   }
 
-  writeJson(path.join(metaCostDir, "attempts.json"), { collected_at: collectedAt, attempts: attemptsLog });
+  save("_meta/cost/attempts.json", toJson({ collected_at: collectedAt, attempts: attemptsLog }));
 
   const report = {
     schema_version: "1.0",
@@ -418,9 +421,7 @@ export function executePhysicalCostPlan(
     gaps: [],
   };
   report.status = assessmentCostStatus(report.evidence, report.estimates, report.gaps);
-  const reportPath = path.join(projectRoot, "contracts/03-cost-management.json");
-  fs.mkdirSync(path.dirname(reportPath), { recursive: true });
-  writeJson(reportPath, report);
+  save("contracts/03-cost-management.json", toJson(report));
   return { report, physical_call_count: physicalCalls.length, attempts: attemptsLog };
 }
 
@@ -463,15 +464,23 @@ export function runCollectCostCli(argv = process.argv.slice(2), runtimeOpts = {}
     }
     if (!values.plan || !values.root) throw new Error("--plan and --root are required");
     const resolvedRoot = path.resolve(values.root);
+    // A project root inside the working tree must not be reached through a link.
+    if (!path.relative(process.cwd(), resolvedRoot).startsWith("..")) {
+      resolveContainedPath(process.cwd(), resolvedRoot, { allowMissing: true, allowRoot: true });
+    }
+    const saveCompanionPlan = (viewRoot, viewPlan) => {
+      fs.mkdirSync(resolvedRoot, { recursive: true });
+      const relPath = path.join(path.relative(resolvedRoot, viewRoot), "_meta/cost-plan.json");
+      atomicWriteContainedFile(resolvedRoot, relPath, `${JSON.stringify(viewPlan, null, 2)}\n`);
+    };
     const planConfig = readJson(values.plan);
     const collectedAt = values["collected-at"] ?? new Date().toISOString();
     const out = runAndValidateCostView(planConfig, resolvedRoot, collectedAt, runtimeOpts);
     const companionViews = {};
     if (values["include-amortized"]) {
       const amortizedRoot = path.join(resolvedRoot, "_meta/amortized-cost");
-      fs.mkdirSync(path.join(amortizedRoot, "_meta"), { recursive: true });
       const amortizedPlan = { ...structuredClone(planConfig), cost_type: "AmortizedCost" };
-      writeJson(path.join(amortizedRoot, "_meta/cost-plan.json"), amortizedPlan);
+      saveCompanionPlan(amortizedRoot, amortizedPlan);
       const amOut = runAndValidateCostView(amortizedPlan, amortizedRoot, collectedAt, runtimeOpts);
       companionViews.amortized = {
         status: amOut.report.status,
@@ -484,13 +493,12 @@ export function runCollectCostCli(argv = process.argv.slice(2), runtimeOpts = {}
       const rgPeriods = resolvedPeriods.filter((p) => p.kind !== "forecast");
       if (rgPeriods.length > 0) {
         const rgRoot = path.join(resolvedRoot, "_meta/resource-group-cost");
-        fs.mkdirSync(path.join(rgRoot, "_meta"), { recursive: true });
         const rgPlan = {
           ...structuredClone(planConfig),
           periods: rgPeriods,
           group_by: ["ResourceGroupName", "ResourceId"],
         };
-        writeJson(path.join(rgRoot, "_meta/cost-plan.json"), rgPlan);
+        saveCompanionPlan(rgRoot, rgPlan);
         const rgOut = runAndValidateCostView(rgPlan, rgRoot, collectedAt, runtimeOpts);
         companionViews.resource_group = {
           status: rgOut.report.status,

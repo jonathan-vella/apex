@@ -4,6 +4,7 @@ import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
+import "./_lib/safe-exec-path.mjs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { ARTIFACT_HEADINGS } from "./_lib/artifact-headings.mjs";
