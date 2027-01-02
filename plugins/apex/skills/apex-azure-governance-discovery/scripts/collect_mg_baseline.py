@@ -24,7 +24,6 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -443,14 +442,18 @@ def _baseline_age_days(baseline: dict[str, Any], *, now: datetime | None = None)
     return max(0.0, (ref_now - oldest).total_seconds() / 86400.0)
 
 
+def _check_out_path(out_path: Path) -> None:
+    # The GitHub Action echoes this path into GITHUB_OUTPUT, where a line break adds extra outputs.
+    if "\n" in str(out_path) or "\r" in str(out_path):
+        raise ValueError("The output path must not contain line breaks")
+    # Resolve the raw path: ".." applies after links are followed, as it does for the write.
+    if out_path.is_symlink() or not out_path.resolve().is_relative_to(Path.cwd().resolve()):
+        raise ValueError(f"Refusing to write the governance baseline through a link or outside {Path.cwd()}: {out_path}")
+
+
 def write_baseline_gz(baseline: dict[str, Any], out_path: Path) -> None:
     """Write a deterministic gzipped JSON baseline (mtime=0 for clean diffs)."""
-    target = Path(os.path.abspath(out_path))
-    cwd = Path.cwd()
-    # A committed link must not redirect the write, either at the target or out of the checkout.
-    # Resolve the raw path: ".." applies after links are followed, as it does for the write.
-    if out_path.is_symlink() or (target.is_relative_to(cwd) and not out_path.resolve().is_relative_to(cwd.resolve())):
-        raise ValueError(f"Refusing to write the governance baseline through a link: {out_path}")
+    _check_out_path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     raw = (json.dumps(baseline, indent=2, sort_keys=False) + "\n").encode("utf-8")
     with out_path.open("wb") as fh:
@@ -489,6 +492,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     out_path = Path(args.out)
+    try:
+        _check_out_path(out_path)
+    except ValueError as exc:
+        parser.error(str(exc))
     previous_fingerprint: str | None = None
     previous_stale = False
     if args.check_changed and out_path.exists():

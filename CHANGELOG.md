@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - Gate switches can no longer be changed with generic `decide`/`transition`; `run-sql.ps1` rejects sqlcmd directives; pricing drafts, baseline writes and contract references no longer follow links or leave the workspace; diagram labels escape unsafe `<tspan>` markup.
+- The SKU manifest stamper and repo defaults loader no longer follow links; the baseline collector only writes inside the working folder; the IaC security lint catches bracketed values such as `= (true)`.
 
 ## [1.9.2] - 2027-01-02
 
