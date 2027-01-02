@@ -1686,6 +1686,19 @@ def _extract_unit_evidence_bindings(
     return page_digests, resolved_files, row_shas, binding_errors
 
 
+def _storage_catalog_sku_name(sku: str) -> str:
+    """Translate an ARM-style storage SKU to its retail skuName, matching the pricer."""
+    match = re.fullmatch(
+        r"(?:(hot|cool|cold|archive)\s+)?(standard|premium)_(lrs|grs|zrs|gzrs|ragrs|ragzrs)(?:\s+(hot|cool|cold|archive))?",
+        sku.strip().lower(),
+    )
+    if not match or (match[1] and match[4]):
+        return ""
+    tier = "premium" if match[2] == "premium" else match[1] or match[4] or "hot"
+    redundancy = re.sub(r"^ra", "ra-", match[3])
+    return f"{tier} {redundancy}"
+
+
 def _verify_unit_meter_against_catalog(
     *,
     label: str,
@@ -1808,7 +1821,11 @@ def _verify_unit_meter_against_catalog(
         if explicit_arm_sku:
             if row_arm_sku.lower() != explicit_arm_sku.lower():
                 continue
-        elif arm_sku and arm_sku.lower() not in {row_arm_sku.lower(), row_sku_name.lower()}:
+        elif (
+            arm_sku
+            and arm_sku.lower() not in {row_arm_sku.lower(), row_sku_name.lower()}
+            and _storage_catalog_sku_name(arm_sku) != row_sku_name.lower()
+        ):
             continue
         if meter_name and str(row.get("meterName") or "").strip().lower() != meter_name.lower():
             continue

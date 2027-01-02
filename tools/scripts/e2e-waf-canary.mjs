@@ -1438,7 +1438,7 @@ export function validateWafTerminalBundle({
     // A closure review of the current artifact bytes supersedes the review it closes.
     const superseded = new Set();
     for (const { file, doc } of validReviewDocs) {
-      const original = file.match(/^(.*)-closure\d*\.json$/i)?.[1];
+      const original = file.match(/^(.*)-(?:closure\d*|pass(?:[2-9]|[1-9]\d+))\.json$/i)?.[1];
       if (!original || typeof doc.challenged_artifact !== "string") continue;
       const artifact = path.resolve(workspace, doc.challenged_artifact);
       if (isRegularNonEmptyFile(artifact) && doc.cache_inputs?.artifact_sha === sha256File(artifact)) {

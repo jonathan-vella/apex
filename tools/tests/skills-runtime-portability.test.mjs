@@ -87,12 +87,25 @@ test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprec
         quantity: 1,
         operating_system: "linux",
       },
+      {
+        // ARM-style SKU whose retail skuName is translated ("Hot ZRS").
+        name: "blob-storage",
+        service_name: "Storage",
+        sku: "Standard_ZRS Hot",
+        quantity: 1,
+        usage: [
+          { dimension: "capacity_gb", amount: 100, unit: "GB", scope: "aggregate" },
+          { dimension: "read_operations", amount: 50000, unit: "operations", scope: "aggregate" },
+          { dimension: "write_operations", amount: 10000, unit: "operations", scope: "aggregate" },
+        ],
+      },
     ],
   };
   fs.writeFileSync(reqPath, `${JSON.stringify(requestObj, null, 2)}\n`, "utf8");
 
-  const mockFetcher = async () => {
-    const body = JSON.stringify({
+  const mockFetcher = async (url) => {
+    const service = decodeURIComponent(String(url).replace(/\+/g, " ")).match(/serviceName eq '([^']+)'/)[1];
+    const page = {
       BillingCurrency: "USD",
       CustomerEntityId: "Default",
       CustomerEntityType: "Retail",
@@ -119,10 +132,39 @@ test("audit_pursuit_skus_and_rates.py resolves bundled cost-estimate.mjs, deprec
           isPrimaryMeterRegion: true,
           armSkuName: "Azure_App_Service_Premium_v3_Plan_Linux_P0_v3",
         },
+        {
+          currencyCode: "USD",
+          tierMinimumUnits: 0,
+          retailPrice: 0.025,
+          unitPrice: 0.025,
+          armRegionName: "swedencentral",
+          location: "SE Central",
+          effectiveStartDate: "2024-01-01T00:00:00Z",
+          meterId: "m-blob-zrs",
+          meterName: "Hot ZRS Data Stored",
+          productId: "p-blob",
+          skuId: "s-blob",
+          productName: "General Block Blob v2",
+          skuName: "Hot ZRS",
+          serviceName: "Storage",
+          serviceId: "svc-storage",
+          serviceFamily: "Storage",
+          unitOfMeasure: "1 GB/Month",
+          type: "Consumption",
+          isPrimaryMeterRegion: true,
+          armSkuName: "",
+        },
       ],
       NextPageLink: null,
-      Count: 1,
-    });
+    };
+    for (const [meterId, meterName] of [
+      ["m-blob-read", "Hot Read Operations"],
+      ["m-blob-write", "Hot ZRS Write Operations"],
+    ]) {
+      page.Items.push({ ...page.Items[1], meterId, meterName, skuId: meterId, unitOfMeasure: "10K" });
+    }
+    page.Items = page.Items.filter((item) => item.serviceName === service);
+    const body = JSON.stringify({ ...page, Count: page.Items.length });
     return {
       ok: true,
       status: 200,

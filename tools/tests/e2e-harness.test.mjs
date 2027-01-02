@@ -3136,6 +3136,13 @@ test("WAF canary validateWafTerminalBundle validates complete bundle and fails c
     assert.equal(hasUnresolved(), true);
     writeClosure(createHash("sha256").update(fs.readFileSync(path.join(ws, artifactRel))).digest("hex"));
     assert.equal(hasUnresolved(), false);
+    // The plugin's canonical closure name is -pass<N>
+    const reviews = path.join(ws, "agent-output", project, "reviews");
+    fs.renameSync(
+      path.join(reviews, "challenge-findings-architecture-closure.json"),
+      path.join(reviews, "challenge-findings-architecture-pass2.json"),
+    );
+    assert.equal(hasUnresolved(), false);
 
     // 6. Missing evidence brief & corrupt XLSX signature fail closed
     seedCompleteWafBundle(ws, project);
