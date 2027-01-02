@@ -8,7 +8,6 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveContainedPath } from "./_lib/workspace-containment.mjs";
@@ -22,11 +21,13 @@ function listBicepFiles(dir, out = []) {
   return out.sort();
 }
 
-function runBicepFormat(pattern, { bicepBin = "bicep" } = {}) {
-  const res = spawnSync(bicepBin, ["format", "--pattern", pattern], {
+// One listed file per call: a --pattern wildcard would let Bicep follow links out of the project.
+function runBicepFormat(file, { bicepBin = "bicep", stdout = false } = {}) {
+  const res = spawnSync(bicepBin, ["format", file, ...(stdout ? ["--stdout"] : [])], {
     encoding: "utf8",
     shell: false,
     windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
   });
   if (res.error) {
     if (res.error.code === "ENOENT") {
@@ -37,7 +38,7 @@ function runBicepFormat(pattern, { bicepBin = "bicep" } = {}) {
   if (res.status !== 0) {
     return { exitCode: res.status ?? 1, error: (res.stderr || res.stdout || "bicep format failed").trim() };
   }
-  return { exitCode: 0, error: null };
+  return { exitCode: 0, error: null, output: res.stdout };
 }
 
 /**
@@ -46,7 +47,7 @@ function runBicepFormat(pattern, { bicepBin = "bicep" } = {}) {
  * @param {object} options
  * @param {string} options.projectDir - Directory containing `.bicep` files.
  * @param {string} [options.workspaceRoot] - Optional workspace root for realpath containment.
- * @param {boolean} [options.check=false] - When true, verify formatting in a temp snapshot without mutating source.
+ * @param {boolean} [options.check=false] - When true, report drift without writing any file.
  * @param {string} [options.bicepBin="bicep"] - Executable name or path for the Bicep CLI.
  */
 export function formatBicepTree({ projectDir, workspaceRoot = null, check = false, bicepBin = "bicep" } = {}) {
@@ -77,50 +78,36 @@ export function formatBicepTree({ projectDir, workspaceRoot = null, check = fals
     };
   }
 
-  if (check) {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "apex-bicep-fmt-"));
-    try {
-      const snapshotDir = path.join(tmpRoot, "snapshot");
-      fs.cpSync(absDir, snapshotDir, { recursive: true });
-      const pattern = `${snapshotDir.split(path.sep).join("/")}/**/*.bicep`;
-      const formatted = runBicepFormat(pattern, { bicepBin });
-      if (formatted.exitCode !== 0) {
-        return { ok: false, exitCode: formatted.exitCode, fileCount: files.length, driftedFiles: [], message: formatted.error };
-      }
-      const driftedFiles = [];
-      for (const origFile of files) {
-        const rel = path.relative(absDir, origFile);
-        const snapFile = path.join(snapshotDir, rel);
-        if (!fs.existsSync(snapFile) || !fs.readFileSync(origFile).equals(fs.readFileSync(snapFile))) {
-          driftedFiles.push(rel.split(path.sep).join("/"));
-        }
-      }
-      if (driftedFiles.length > 0) {
-        return {
-          ok: false,
-          exitCode: 1,
-          fileCount: files.length,
-          driftedFiles,
-          message: `format-bicep-tree: DRIFT (${driftedFiles.length}/${files.length} file(s) need formatting)`,
-        };
-      }
-      return {
-        ok: true,
-        exitCode: 0,
-        fileCount: files.length,
-        driftedFiles: [],
-        message: `format-bicep-tree: OK (${files.length} file(s) already formatted)`,
-      };
-    } finally {
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+  const driftedFiles = [];
+  for (const file of files) {
+    const formatted = runBicepFormat(file, { bicepBin, stdout: check });
+    if (formatted.exitCode !== 0) {
+      return { ok: false, exitCode: formatted.exitCode, fileCount: files.length, driftedFiles: [], message: formatted.error };
+    }
+    if (check && formatted.output !== fs.readFileSync(file, "utf8")) {
+      driftedFiles.push(path.relative(absDir, file).split(path.sep).join("/"));
     }
   }
 
-  const pattern = `${absDir.split(path.sep).join("/")}/**/*.bicep`;
-  const formatted = runBicepFormat(pattern, { bicepBin });
-  if (formatted.exitCode !== 0) {
-    return { ok: false, exitCode: formatted.exitCode, fileCount: files.length, driftedFiles: [], message: formatted.error };
+  if (check) {
+    if (driftedFiles.length > 0) {
+      return {
+        ok: false,
+        exitCode: 1,
+        fileCount: files.length,
+        driftedFiles,
+        message: `format-bicep-tree: DRIFT (${driftedFiles.length}/${files.length} file(s) need formatting)`,
+      };
+    }
+    return {
+      ok: true,
+      exitCode: 0,
+      fileCount: files.length,
+      driftedFiles: [],
+      message: `format-bicep-tree: OK (${files.length} file(s) already formatted)`,
+    };
   }
+
   return {
     ok: true,
     exitCode: 0,

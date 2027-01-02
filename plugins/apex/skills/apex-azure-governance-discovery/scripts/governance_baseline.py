@@ -5,10 +5,14 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import io
 import json
 import sys
 from pathlib import Path
 from typing import Any
+
+# The shipped baseline is about 5 MB; the cap stops a small archive from exhausting memory.
+MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024
 
 
 def load_governance_json(path: str | Path) -> dict[str, Any]:
@@ -16,7 +20,10 @@ def load_governance_json(path: str | Path) -> dict[str, Any]:
     baseline_path = Path(path)
     raw = baseline_path.read_bytes()
     if baseline_path.suffix == ".gz" or raw.startswith(b"\x1f\x8b"):
-        raw = gzip.decompress(raw)
+        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+            raw = stream.read(MAX_DECOMPRESSED_BYTES + 1)
+        if len(raw) > MAX_DECOMPRESSED_BYTES:
+            raise ValueError(f"governance baseline expands beyond {MAX_DECOMPRESSED_BYTES} bytes")
     parsed = json.loads(raw.decode("utf-8"))
     if not isinstance(parsed, dict):
         raise ValueError("governance baseline root must be an object")
