@@ -448,7 +448,8 @@ def write_baseline_gz(baseline: dict[str, Any], out_path: Path) -> None:
     target = Path(os.path.abspath(out_path))
     cwd = Path.cwd()
     # A committed link must not redirect the write, either at the target or out of the checkout.
-    if target.is_symlink() or (target.is_relative_to(cwd) and not target.resolve().is_relative_to(cwd.resolve())):
+    # Resolve the raw path: ".." applies after links are followed, as it does for the write.
+    if out_path.is_symlink() or (target.is_relative_to(cwd) and not out_path.resolve().is_relative_to(cwd.resolve())):
         raise ValueError(f"Refusing to write the governance baseline through a link: {out_path}")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     raw = (json.dumps(baseline, indent=2, sort_keys=False) + "\n").encode("utf-8")

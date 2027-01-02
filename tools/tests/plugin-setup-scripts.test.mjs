@@ -22,7 +22,7 @@ test("run-sql.ps1 rejects sqlcmd directives in an approved SQL file", (t) => {
   if (spawnSync("pwsh", ["-v"]).status !== 0) return t.skip("pwsh unavailable");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-run-sql-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const [index, directive] of [":r other.sql", "  :CONNECT evil", "!! whoami", "ED"].entries()) {
+  for (const [index, directive] of [":r other.sql", "  :CONNECT evil", "!! whoami", "ED", "quit", "EXIT(SELECT 1)", "RESET", "on error ignore"].entries()) {
     const sqlFile = path.join(dir, `${index}.sql`);
     const sql = `SELECT 1;\n${directive}\n`;
     fs.writeFileSync(sqlFile, sql);

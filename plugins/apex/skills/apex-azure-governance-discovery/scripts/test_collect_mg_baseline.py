@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -267,7 +268,10 @@ class CollectMgBaselineTests(unittest.TestCase):
             except OSError:
                 self.skipTest("symlinks unavailable")
             with mock.patch.object(collector.Path, "cwd", return_value=Path(tmp)):
-                for out in (Path(tmp) / "baseline.json.gz", Path(tmp) / "data" / "new.json.gz"):
+                linked = [Path(tmp) / "baseline.json.gz", Path(tmp) / "data" / "new.json.gz"]
+                if os.name != "nt":  # Windows collapses ".." before following links.
+                    linked.append(Path(tmp) / "data" / ".." / "new.json.gz")
+                for out in linked:
                     with self.assertRaises(ValueError):
                         collector.write_baseline_gz({}, out)
             self.assertEqual(victim.read_text(encoding="utf-8"), "keep")

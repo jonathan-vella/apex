@@ -49,7 +49,8 @@ if (-not $env:SQL_APPROVED_SHA256 -or $env:SQL_APPROVED_SHA256.ToLowerInvariant(
 }
 
 # sqlcmd directives (:r, :connect, !!, ED) can run host commands or leave the approved target.
-if (@(Get-Content -LiteralPath $SqlFile) -match '^\s*(:|!!|ED(\s|$))') {
+# Go sqlcmd also accepts ED, EXIT, QUIT, RESET and ON ERROR without the colon.
+if (@(Get-Content -LiteralPath $SqlFile) -match '^\s*(:|!!|(ED|QUIT|RESET|ON\s+ERROR)(\s|$)|EXIT(\s|\(|$))') {
   [Console]::Error.WriteLine('SQL file contains sqlcmd directives; only T-SQL is allowed.')
   exit 2
 }
