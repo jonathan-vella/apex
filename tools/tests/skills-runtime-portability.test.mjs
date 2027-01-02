@@ -330,7 +330,10 @@ test("dlib SVG text keeps only balanced presentation tspans as markup", () => {
   ].join("\n");
   const out = JSON.parse(execFileSync(resolvePythonBin(), ["-B", "-c", code, JSON.stringify(samples)], { encoding: "utf8" }));
   assert.equal(out[0], 'a &amp; b <tspan fill="#fff">ok</tspan>');
-  for (const escaped of out.slice(1)) assert.doesNotMatch(escaped, /<(?:script|tspan(?:>| onload))/);
+  assert.deepEqual(
+    out.slice(1),
+    samples.slice(1).map((s) => s.replaceAll("<", "&lt;")),
+  );
 });
 
 test("4-plugin skill inventory (14 + 1 + 1 + 2 = 18), zero upstream skill copies, retired-agent regex precision, and SHA-pinned review contracts remain intact", () => {
