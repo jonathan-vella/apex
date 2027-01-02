@@ -17,7 +17,7 @@
 
 import { spawnSync } from "node:child_process";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
-import { resolveContainedPath } from "./_lib/workspace-containment.mjs";
+import { isContainedFileOrMissing, resolveContainedPath } from "./_lib/workspace-containment.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -166,6 +166,14 @@ export function loadRepoDefaults(workspaceRoot) {
   const filePath = path.join(path.resolve(workspaceRoot), ".apex", "defaults.json");
   if (!fs.existsSync(filePath)) {
     return { found: false, path: ".apex/defaults.json", defaults: null, errors: [] };
+  }
+  if (!isContainedFileOrMissing(fs.realpathSync(workspaceRoot), ".apex/defaults.json")) {
+    return {
+      found: true,
+      path: ".apex/defaults.json",
+      defaults: null,
+      errors: ["Refusing to read .apex/defaults.json: it is linked or not a regular file"],
+    };
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));

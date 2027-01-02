@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { sanitizedGitEnv } from "../scripts/apex-onboard.mjs";
+import { validateIacSecurityBaseline } from "../scripts/validate-iac-security-baseline.mjs";
+
+const STAMPER = fileURLToPath(new URL("../scripts/stamp-sku-manifest-commit.mjs", import.meta.url));
 
 const RUNTIME_MODULES = [
   "../scripts/validate-challenger-findings.mjs",
@@ -568,5 +574,43 @@ test("validateIacSecurityBaseline rejects NSG Allow rules targeting AzurePlatfor
     assert.ok(rootRes.violations.some((v) => v.file === "infra"));
     assert.deepEqual(rootRes.files, []);
   }
+});
+
+test("IaC security baseline catches bracketed literals", (t) => {
+  const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-bracketed-"));
+  t.after(() => fs.rmSync(tmpWs, { recursive: true, force: true }));
+  const tfDir = path.join(tmpWs, "infra", "terraform", "demo");
+  fs.mkdirSync(tfDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(tfDir, "main.tf"),
+    `resource "x" "y" {\n  public_network_access_enabled = (true)\n  https_only = ((false))\n  min_tls_version = ("1.0") # old\n  https_only = ((false) == false)\n  https_only = (false) == false\n}\n`,
+  );
+  assert.deepEqual(validateIacSecurityBaseline({ root: tmpWs }).violations.map((v) => v.line), [2, 3, 4]);
+});
+
+test("SKU manifest stamper does not write through a linked project folder", (t) => {
+  const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "apex-stamp-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "apex-stamp-outside-"));
+  t.after(() => {
+    fs.rmSync(tmpWs, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  });
+  const env = sanitizedGitEnv();
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", ...args], { cwd: tmpWs, env });
+  const projectDir = path.join(tmpWs, "agent-output", "demo");
+  fs.mkdirSync(projectDir, { recursive: true });
+  git("init", "-q");
+  for (const rev of [1, 2]) {
+    fs.writeFileSync(path.join(projectDir, "sku-manifest.json"), `{"revisions":[{"rev":${rev}}]}`);
+    git("add", ".");
+    git("commit", "-qm", `rev ${rev}`);
+  }
+  fs.rmSync(projectDir, { recursive: true });
+  fs.writeFileSync(path.join(outside, "sku-manifest.json"), '{"revisions":[{"rev":2}]}');
+  fs.symlinkSync(outside, projectDir, "junction");
+
+  execFileSync(process.execPath, [STAMPER], { cwd: tmpWs, env });
+  assert.equal(fs.readFileSync(path.join(outside, "sku-manifest.json"), "utf8"), '{"revisions":[{"rev":2}]}');
 });
 

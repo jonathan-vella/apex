@@ -424,6 +424,22 @@ test("empty modules selection opts into zero modules and repo-hygiene re-run pre
   }
 });
 
+test("loadRepoDefaults does not read through a linked .apex folder", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-defaults-link-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "apex-defaults-outside-"));
+  try {
+    fs.writeFileSync(path.join(outside, "defaults.json"), "outside-secret");
+    fs.symlinkSync(outside, path.join(dir, ".apex"), "junction");
+    const loaded = loadRepoDefaults(dir);
+    assert.equal(loaded.defaults, null);
+    assert.match(loaded.errors[0], /Refusing to read/);
+    assert.doesNotMatch(loaded.errors[0], /outside-secret/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test("validateRepoDefaults rejects invalid schema values", () => {
   assert.ok(validateRepoDefaults({ schema_version: "wrong", iac_tool: "pulumi", default_region: "Bad Region!" }).length >= 3);
   assert.deepEqual(

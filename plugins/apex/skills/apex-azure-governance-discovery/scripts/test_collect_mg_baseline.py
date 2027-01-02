@@ -229,7 +229,7 @@ class CollectMgBaselineTests(unittest.TestCase):
             },
             "subscriptions": {sub_1: env},
         }
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(collector.Path, "cwd", return_value=Path(tmp)):
             out = Path(tmp) / "governance-policy-baseline.json.gz"
             collector.write_baseline_gz(baseline_obj, out)
             before_bytes = out.read_bytes()
@@ -276,6 +276,15 @@ class CollectMgBaselineTests(unittest.TestCase):
                         collector.write_baseline_gz({}, out)
             self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
             self.assertFalse((Path(outside) / "new.json.gz").exists())
+
+    def test_out_must_stay_in_working_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(collector.Path, "cwd", return_value=Path(tmp)):
+            outside = str(Path(tmp).parent / "baseline.json.gz")
+            for out in (outside, "../baseline.json.gz", "a.json.gz\nchanged=false"):
+                with mock.patch.object(collector, "collect_mg_baseline") as collect, mock.patch.object(sys, "stderr"):
+                    with self.assertRaises(SystemExit):
+                        collector.main(["--management-group-id", "mg-root", "--out", out])
+                collect.assert_not_called()
 
     def test_render_cached_governance_validates_project_binding(self) -> None:
         sub_1 = "11111111-1111-1111-1111-111111111111"

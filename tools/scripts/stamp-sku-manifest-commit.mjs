@@ -27,6 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
 import { isDirectCliInvocation } from "./_lib/cli-entry.mjs";
+import { isContainedFileOrMissing } from "./_lib/workspace-containment.mjs";
 
 function tryGit(cmd) {
   try {
@@ -63,7 +64,7 @@ function main() {
 
   for (const rel of manifests) {
     const abs = path.join(root, rel);
-    if (!fs.existsSync(abs)) continue;
+    if (!fs.existsSync(abs) || !isContainedFileOrMissing(root, rel)) continue;
     let data;
     try {
       data = JSON.parse(fs.readFileSync(abs, "utf-8"));

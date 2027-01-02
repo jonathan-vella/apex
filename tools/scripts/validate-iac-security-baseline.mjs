@@ -220,7 +220,12 @@ export function validateIacSecurityBaseline({ root = process.cwd(), projectDir =
     }
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+      // `= (true)` means `= true`. Values built from variables or expressions are left to plan and policy checks.
+      const line = lines[i].replace(
+        /([=:]\s*)((?:\(\s*)+)(true|false|"[^"]*"|'[^']*')((?:\s*\))+)(?=\s*(?:$|[,}\]]|#|\/\/|\/\*))/gi,
+        (match, assign, open, literal, close) =>
+          open.split("(").length === close.split(")").length ? assign + literal : match,
+      );
       for (const [pattern, message] of rules) {
         if (pattern.test(line)) {
           if (publicWebAllowed && message.startsWith("Public network access MUST")) continue;
